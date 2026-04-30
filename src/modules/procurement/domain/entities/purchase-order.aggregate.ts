@@ -1,0 +1,122 @@
+import { ErrorException } from '@shared/errors/error-exception';
+import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
+import { PurchaseReceiptEntity, PurchaseReceiptLineProps } from './purchase-receipt.entity';
+import { PurchaseOrderValidator } from '../validators/purchase-order.validator';
+
+export type PurchaseOrderLineProps = {
+  inventoryItemId: number;
+  orderedQty: number;
+  receivedQty: number;
+  unitCost: number;
+};
+
+export type PurchaseOrderProps = {
+  id?: number;
+  supplierId: number;
+  referenceNo?: string | null;
+  status: PurchaseOrderStatus;
+  totalCost: number;
+  expectedDeliveryAt?: string | null;
+  notes?: string | null;
+  createdBy?: number | null;
+  lines: PurchaseOrderLineProps[];
+};
+
+export class PurchaseOrderAggregate {
+  constructor(private readonly props: PurchaseOrderProps) {}
+
+  static create(props: Omit<PurchaseOrderProps, 'id'>) {
+    PurchaseOrderValidator.assertLines(props.lines.length);
+    return new PurchaseOrderAggregate(props);
+  }
+
+  withId(id: number) {
+    return new PurchaseOrderAggregate({ ...this.props, id });
+  }
+
+  assertCanAcceptReceipt() {
+    if (this.props.status === PurchaseOrderStatus.DRAFT) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Only confirmed purchase orders can accept receipts',
+      );
+    }
+
+    if (this.props.status === PurchaseOrderStatus.CANCELLED) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Cancelled purchase orders cannot accept receipts',
+      );
+    }
+
+    if (this.props.status === PurchaseOrderStatus.RECEIVED) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Fully received purchase orders cannot accept more receipts',
+      );
+    }
+  }
+
+  postReceipt(
+    receivedBy: number,
+    lines: PurchaseReceiptLineProps[],
+  ): {
+    updatedOrder: PurchaseOrderAggregate;
+    receipt: PurchaseReceiptEntity;
+  } {
+    this.assertCanAcceptReceipt();
+
+    const receipt = PurchaseReceiptEntity.create({
+      purchaseOrderId: this.props.id ?? 0,
+      supplierId: this.props.supplierId,
+      receivedBy,
+      lines,
+    });
+
+    return {
+      updatedOrder: this.markReceived(
+        lines.map((line) => ({
+          inventoryItemId: line.inventoryItemId,
+          receivedQty: line.receivedQty,
+        })),
+      ),
+      receipt,
+    };
+  }
+
+  markReceived(receivedLines: { inventoryItemId: number; receivedQty: number }[]) {
+    const hasPositiveReceipt = receivedLines.some((line) => line.receivedQty > 0);
+    if (!hasPositiveReceipt) {
+      return new PurchaseOrderAggregate({
+        ...this.props,
+        lines: this.props.lines.map((line) => ({ ...line })),
+      });
+    }
+
+    const nextLines = this.props.lines.map((line) => {
+      const received = receivedLines.find(
+        (item) => item.inventoryItemId === line.inventoryItemId,
+      );
+      if (!received) return line;
+      return {
+        ...line,
+        receivedQty: line.receivedQty + received.receivedQty,
+      };
+    });
+    const isComplete = nextLines.every((line) => line.receivedQty >= line.orderedQty);
+    return new PurchaseOrderAggregate({
+      ...this.props,
+      lines: nextLines,
+      status: isComplete
+        ? PurchaseOrderStatus.RECEIVED
+        : PurchaseOrderStatus.PARTIALLY_RECEIVED,
+    });
+  }
+
+  toProps(): PurchaseOrderProps {
+    return {
+      ...this.props,
+      lines: this.props.lines.map((line) => ({ ...line })),
+    };
+  }
+}

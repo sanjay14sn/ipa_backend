@@ -1,0 +1,193 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { CreateInventoryItemDto } from '../application/dto/create-inventory-item.dto';
+import { UpdateInventoryItemDto } from '../application/dto/update-inventory-item.dto';
+import { CreateInventoryCategoryDto } from '../application/dto/create-inventory-category.dto';
+import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
+import { UpdateProgramKitDto } from '../application/dto/update-program-kit.dto';
+import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franchise-program-kit-selection.dto';
+import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
+import { UpdateInventoryItemService } from '../application/services/update-inventory-item.service';
+import { InventoryCategoryService } from '../application/services/inventory-category.service';
+import { InventoryQueryService } from '../application/services/inventory-query.service';
+
+@Controller()
+export class InventoryManagementAdminAuthController {
+  constructor(
+    private readonly createInventoryItem: CreateInventoryItemService,
+    private readonly updateInventoryItem: UpdateInventoryItemService,
+    private readonly categories: InventoryCategoryService,
+    private readonly queries: InventoryQueryService,
+  ) {}
+
+  @Get('inventory-category')
+  @UseGuards(AdminJwtGuard)
+  listCategories() {
+    return this.categories.listActive();
+  }
+
+  @Post('inventory-category')
+  @UseGuards(AdminJwtGuard)
+  createCategory(@Body() dto: CreateInventoryCategoryDto) {
+    return this.categories.create(dto);
+  }
+
+  @Get('inventory')
+  @UseGuards(AdminJwtGuard)
+  listAll() {
+    return this.queries.listAll();
+  }
+
+  @Get('inventory/paginated')
+  @UseGuards(AdminJwtGuard)
+  listPaginated(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('programId') programId?: number,
+    @Query('levelId') levelId?: number,
+    @Query('status') status?: string,
+  ) {
+    return this.queries.listPaginated({
+      page,
+      limit,
+      search,
+      programId,
+      levelId,
+      status,
+    });
+  }
+
+  @Get('inventory/level/:levelId/items')
+  @UseGuards(AdminJwtGuard)
+  listForLevel(@Param('levelId', ParseIntPipe) levelId: number) {
+    return this.queries.listForLevel(levelId);
+  }
+
+  @Post('inventory/level/:levelId/items/assign')
+  @UseGuards(AdminJwtGuard)
+  async assignLevelItem(
+    @Param('levelId', ParseIntPipe) levelId: number,
+    @Body() body: { inventoryId: number; defaultQuantity?: number },
+  ) {
+    await this.queries.replaceLevelTemplate(
+      levelId,
+      body.inventoryId,
+      body.defaultQuantity ?? 1,
+    );
+    return { message: 'Item assigned to level' };
+  }
+
+  @Delete('inventory/level/:levelId/items/:inventoryId')
+  @UseGuards(AdminJwtGuard)
+  async unassignLevelItem(
+    @Param('levelId', ParseIntPipe) levelId: number,
+    @Param('inventoryId', ParseIntPipe) inventoryId: number,
+  ) {
+    await this.queries.removeLevelTemplate(levelId, inventoryId);
+    return { message: 'Item removed from level' };
+  }
+
+  @Get('inventory/kit-items')
+  @UseGuards(AdminJwtGuard)
+  listKitItems() {
+    return this.queries.listKitItems();
+  }
+
+  @Get('inventory/program/:programId/kit-items')
+  @UseGuards(AdminJwtGuard)
+  listProgramKitItems(@Param('programId', ParseIntPipe) programId: number) {
+    return this.queries.listProgramKitItems(programId);
+  }
+
+  @Post('inventory/program/:programId/kit-items/assign')
+  @UseGuards(AdminJwtGuard)
+  assignProgramKitItem(
+    @Param('programId', ParseIntPipe) programId: number,
+    @Body() dto: AssignProgramKitDto,
+  ) {
+    return this.queries.assignProgramKitItem(programId, dto);
+  }
+
+  @Patch('inventory/program/:programId/kit-items/:programKitId')
+  @UseGuards(AdminJwtGuard)
+  updateProgramKitItem(
+    @Param('programId', ParseIntPipe) programId: number,
+    @Param('programKitId', ParseIntPipe) programKitId: number,
+    @Body() dto: UpdateProgramKitDto,
+  ) {
+    return this.queries.updateProgramKitItem(programId, programKitId, dto);
+  }
+
+  @Delete('inventory/program/:programId/kit-items/:programKitId')
+  @UseGuards(AdminJwtGuard)
+  async removeProgramKitItem(
+    @Param('programId', ParseIntPipe) programId: number,
+    @Param('programKitId', ParseIntPipe) programKitId: number,
+  ) {
+    await this.queries.removeProgramKitItem(programId, programKitId);
+    return { message: 'Program kit item removed' };
+  }
+
+  @Get('inventory/franchise/:franchiseId/program/:programId/kit-items')
+  @UseGuards(AdminJwtGuard)
+  listFranchiseProgramKitItems(
+    @Param('franchiseId') franchiseId: string,
+    @Param('programId', ParseIntPipe) programId: number,
+  ) {
+    return this.queries.listFranchiseProgramKitItems(franchiseId, programId);
+  }
+
+  @Put('inventory/franchise/:franchiseId/program/:programId/kit-items')
+  @UseGuards(AdminJwtGuard)
+  setFranchiseProgramKitItems(
+    @Param('franchiseId') franchiseId: string,
+    @Param('programId', ParseIntPipe) programId: number,
+    @Body() dto: SetFranchiseProgramKitSelectionDto,
+  ) {
+    return this.queries.setFranchiseProgramKitItems(
+      franchiseId,
+      programId,
+      dto,
+    );
+  }
+
+  @Get('inventory/monitoring')
+  @UseGuards(AdminJwtGuard)
+  monitoring() {
+    return this.queries.getMonitoringSummary();
+  }
+
+  @Post('inventory')
+  @UseGuards(AdminJwtGuard)
+  create(@Body() dto: CreateInventoryItemDto) {
+    return this.createInventoryItem.execute(dto);
+  }
+
+  @Patch('inventory/update/:id')
+  @UseGuards(AdminJwtGuard)
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateInventoryItemDto,
+  ) {
+    return this.updateInventoryItem.execute(id, dto);
+  }
+
+  @Delete('inventory/:id')
+  @UseGuards(AdminJwtGuard)
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.queries.deleteItem(id);
+  }
+}

@@ -1,0 +1,220 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import type { IncludeOptions } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { ReceivablePlanAggregate } from "../../domain/entities/receivable-plan.aggregate";
+import { ReceivablePlanMapper } from "../mappers/receivable-plan.mapper";
+import { ReceivableItem } from "../persistence/receivable-item.model";
+import { ReceivablePlan } from "../persistence/receivable-plan.model";
+
+@Injectable()
+export class ReceivablePlanRepository extends BaseRepository<
+  ReceivablePlan,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
+    super(ReceivablePlan, sequelize);
+  }
+
+  private readonly withItems: IncludeOptions = {
+    model: ReceivableItem,
+    as: "items",
+    separate: true,
+    order: [["sortOrder", "ASC"]],
+  };
+
+  private hydrate(plan: ReceivablePlan | null): ReceivablePlanAggregate | null {
+    if (!plan) return null;
+    const items = plan.items ?? [];
+    return ReceivablePlanMapper.toDomain(plan, items);
+  }
+
+  async findByAgreementId(agreementId: number) {
+    const plan = await ReceivablePlan.findOne({
+      where: { agreementId },
+      include: [this.withItems],
+    });
+    return this.hydrate(plan);
+  }
+
+  async findByAgreementIds(agreementIds: number[]) {
+    const ids = [...new Set(agreementIds.filter((id) => Number.isFinite(id)))];
+    if (ids.length === 0) return [];
+    const rows = await ReceivablePlan.findAll({
+      where: { agreementId: { [Op.in]: ids } },
+      order: [["createdAt", "DESC"]],
+      include: [this.withItems],
+    });
+    return rows.map((row) => this.hydrate(row));
+  }
+
+  async findByFranchiseId(franchiseId: string) {
+    const plan = await ReceivablePlan.findOne({
+      where: {
+        franchiseId,
+        standing: { [Op.ne]: "completed" },
+      },
+      order: [["createdAt", "DESC"]],
+      include: [this.withItems],
+    });
+    return this.hydrate(plan);
+  }
+
+  async findByFranchiseIds(franchiseIds: string[]) {
+    const ids = [...new Set(franchiseIds.filter(Boolean))];
+    if (ids.length === 0) return [];
+    const rows = await ReceivablePlan.findAll({
+      where: {
+        franchiseId: { [Op.in]: ids },
+        standing: { [Op.ne]: "completed" },
+      },
+      order: [["createdAt", "DESC"]],
+      include: [this.withItems],
+    });
+    return rows.map((row) => this.hydrate(row));
+  }
+
+  async findByFranchiseeAndAgreement(
+    agreementId: number,
+    franchiseeId: number,
+  ) {
+    const plan = await ReceivablePlan.findOne({
+      where: { agreementId, franchiseeId },
+      include: [this.withItems],
+    });
+    return this.hydrate(plan);
+  }
+
+  async findByItemId(itemId: number) {
+    const item = await ReceivableItem.findByPk(itemId, {
+      include: [
+        {
+          model: ReceivablePlan,
+          as: "plan",
+          required: true,
+          include: [this.withItems],
+        },
+      ],
+    });
+    return item?.plan ? this.hydrate(item.plan as ReceivablePlan) : null;
+  }
+
+  async listOpenPlans() {
+    const rows = await ReceivablePlan.findAll({
+      where: { standing: { [Op.ne]: "completed" } },
+      order: [["createdAt", "ASC"]],
+      include: [this.withItems],
+    });
+    return rows.map((row) => this.hydrate(row));
+  }
+
+  async createPlan(plan: ReceivablePlanAggregate) {
+    const transaction = await this.sequelize.startUnmanagedTransaction();
+    try {
+      const props = plan.toProps();
+
+      const row = await ReceivablePlan.create(
+        {
+          templateId: props.templateId,
+          sourceType: props.sourceType,
+          sourceId: props.sourceId,
+          franchiseId: props.franchiseId,
+          franchiseeId: props.franchiseeId,
+          agreementId: props.agreementId,
+          standing: props.standing,
+          initialPayableItemId: null,
+          cycleDay: props.cycleDay,
+          shortMonthThresholdDays: props.shortMonthThresholdDays,
+          anchorPaidAt: props.anchorPaidAt,
+          holdReason: props.holdReason,
+          completedAt: props.completedAt,
+        } as any,
+        { transaction },
+      );
+
+      // Bulk-create items in one round-trip instead of one INSERT per item
+      const itemRows = await ReceivableItem.bulkCreate(
+        props.items.map((item) => ({
+          planId: row.id,
+          kind: item.kind,
+          sequenceNumber: item.sequenceNumber,
+          label: item.label,
+          amount: item.amount,
+          status: item.status,
+          dueAt: item.dueAt,
+          paidAt: item.paidAt,
+          paymentId: item.paymentId,
+          isInitialPayable: item.isInitialPayable,
+          sortOrder: item.sortOrder,
+        })),
+        { transaction, returning: true },
+      );
+
+      const initialPayableItemId =
+        itemRows.find((item) => item.isInitialPayable)?.id ?? null;
+      if (initialPayableItemId == null) {
+        throw new Error("Receivable plan is missing an initial payable item");
+      }
+
+      // Use Model.update (static) instead of a raw SQL UPDATE
+      await ReceivablePlan.update(
+        { initialPayableItemId },
+        { where: { id: row.id }, transaction },
+      );
+      row.initialPayableItemId = initialPayableItemId;
+
+      await transaction.commit();
+      return ReceivablePlanMapper.toDomain(row, itemRows);
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+  }
+
+  async save(plan: ReceivablePlanAggregate) {
+    const transaction = await this.sequelize.startUnmanagedTransaction();
+    try {
+      const props = plan.toProps();
+
+      const row = await ReceivablePlan.findByPk(props.id, { transaction });
+      if (!row) {
+        throw new Error(`Receivable plan ${props.id} not found`);
+      }
+
+      // Instance .save() only emits one UPDATE touching changed fields;
+      // Sequelize handles updatedAt automatically.
+      row.set({
+        standing: props.standing,
+        initialPayableItemId: props.initialPayableItemId,
+        anchorPaidAt: props.anchorPaidAt,
+        holdReason: props.holdReason,
+        completedAt: props.completedAt,
+      });
+      await row.save({ transaction });
+
+      // Update items that already have a persisted id
+      const itemsToUpdate = props.items.filter((item) => item.id);
+      if (itemsToUpdate.length > 0) {
+        await Promise.all(
+          itemsToUpdate.map((item) =>
+            ReceivableItem.update(
+              {
+                status: item.status,
+                dueAt: item.dueAt,
+                paidAt: item.paidAt,
+                paymentId: item.paymentId,
+              },
+              { where: { id: item.id! }, transaction },
+            ),
+          ),
+        );
+      }
+
+      await transaction.commit();
+      return this.findByAgreementId(props.agreementId);
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+  }
+}

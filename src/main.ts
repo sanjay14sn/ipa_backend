@@ -1,0 +1,63 @@
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import * as bodyParser from 'body-parser';
+import cookieParser from 'cookie-parser';
+import { ValidationPipe, BadRequestException } from '@nestjs/common';
+import { HttpExceptionFilter } from './infrastructure/filters/http-exception.filter';
+import { ResponseInterceptor } from './infrastructure/interceptors/response.interceptor';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import * as path from 'path';
+import * as fs from 'fs';
+import { resolveProjectRoot } from './infrastructure/paths/project-root';
+
+async function bootstrap() {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.use(bodyParser.json({ limit: '50mb' }));
+  app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
+  app.use(cookieParser());
+  app.use((req, res, next) => {
+    res.header('Vary', 'Origin');
+    next();
+  });
+
+  const rootDir = resolveProjectRoot();
+  const uploadsPath = path.join(rootDir, 'uploads');
+  fs.mkdirSync(uploadsPath, { recursive: true });
+  app.useStaticAssets(uploadsPath, {
+    prefix: '/uploads/',
+    index: false,
+    fallthrough: true,
+  });
+
+  app.enableCors({
+    origin: true,
+    credentials: true,
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Cookie',
+      'X-Requested-With',
+    ],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      exceptionFactory: (errors) => {
+        const messages = errors?.flatMap((err) =>
+          err?.constraints ? Object.values(err.constraints) : [],
+        );
+        return new BadRequestException(messages.filter(Boolean));
+      },
+    }),
+  );
+  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalInterceptors(new ResponseInterceptor());
+
+  const port = process.env.PORT ?? 5500;
+  await app.listen(port);
+  console.log(`IPA-new listening on ${port}`);
+}
+void bootstrap();

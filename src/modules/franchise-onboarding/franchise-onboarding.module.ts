@@ -1,0 +1,38 @@
+import { Module, forwardRef } from '@nestjs/common';
+import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
+import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
+import { FranchiseRepository } from './infrastructure/repositories/franchise.repository';
+import { FranchiseeRepository } from './infrastructure/repositories/franchisee.repository';
+import { FranchiseOnboardingService } from './application/services/franchise-onboarding.service';
+import { FranchiseReadFacade } from './application/services/franchise-read.facade';
+import { FranchiseeReadFacade } from './application/services/franchisee-read.facade';
+import { FranchiseOnboardingPublicController } from './controllers/public.controller';
+import { FranchiseOnboardingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
+import { FranchiseOnboardingAdminAuthController } from './controllers/admin-auth.controller';
+
+@Module({
+  imports: [
+    forwardRef(() => FranchiseNetworkModule),
+    forwardRef(() => PartnerIdentityModule),
+  ],
+  controllers: [
+    FranchiseOnboardingPublicController,
+    FranchiseOnboardingFranchiseeAuthController,
+    FranchiseOnboardingAdminAuthController,
+  ],
+  providers: [
+    FranchiseRepository,
+    FranchiseeRepository,
+    FranchiseOnboardingService,
+    FranchiseReadFacade,
+    FranchiseeReadFacade,
+  ],
+  exports: [
+    FranchiseRepository,
+    FranchiseeRepository,
+    FranchiseReadFacade,
+    FranchiseeReadFacade,
+  ],
+})
+export class FranchiseOnboardingModule {}
+

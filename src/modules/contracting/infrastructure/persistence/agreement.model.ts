@@ -1,0 +1,146 @@
+import {
+  Model,
+  InferAttributes,
+  InferCreationAttributes,
+  DataTypes,
+  NonAttribute,
+} from '@sequelize/core';
+import {
+  Attribute,
+  PrimaryKey,
+  AutoIncrement,
+  BelongsTo,
+  HasOne,
+  NotNull,
+  Unique,
+  Table,
+  Default,
+} from '@sequelize/core/decorators-legacy';
+import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
+import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
+import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
+import { ReceivablePlan } from '@receivables/infrastructure/persistence/receivable-plan.model';
+
+/** DB table per migrations/scripts (e.g. `001_agreements_payroll_drop_legacy.sql`). */
+@Table({ tableName: 'agreements', timestamps: true })
+export class Agreement extends Model<
+  InferAttributes<Agreement>,
+  InferCreationAttributes<Agreement>
+> {
+  @Attribute(DataTypes.INTEGER)
+  @PrimaryKey
+  @AutoIncrement
+  declare id: number;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare type: AgreementType;
+
+  @Attribute(DataTypes.STRING)
+  @Default(AgreementStatus.Draft)
+  declare status: AgreementStatus;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare franchiseId: string;
+
+  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  declare franchise?: NonAttribute<Franchise | null>;
+
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  declare franchiseeId: number;
+
+  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  declare franchisee?: NonAttribute<Franchisee | null>;
+
+  /** Single program this agreement covers (many agreements â†’ one program each). */
+  @Attribute(DataTypes.INTEGER)
+  declare programId: number | null;
+
+  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  declare program?: NonAttribute<Program | null>;
+
+  @Attribute(DataTypes.INTEGER)
+  declare paymentId: number | null;
+
+  @BelongsTo(() => FranchiseePayment, { foreignKey: 'paymentId' })
+  declare payment?: NonAttribute<FranchiseePayment | null>;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare title: string;
+
+  @Attribute(DataTypes.TEXT)
+  declare notes: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare tenure: number | null;
+
+  @Attribute(DataTypes.DATE)
+  declare expiresAt: Date | null;
+
+  /** Financial terms (formerly franchise_payroll); snapshotted on this agreement row. */
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare franchiseFee: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare monthlyFee: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare materialCost: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare kitCost: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare royalty: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare ciShare: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare franchiseShare: number | null;
+
+  @Attribute(DataTypes.BOOLEAN)
+  declare gstFranchiseFee: boolean | null;
+
+  @Attribute(DataTypes.BOOLEAN)
+  declare gstRoyalty: boolean | null;
+
+  @Attribute(DataTypes.BOOLEAN)
+  declare gstMaterialCost: boolean | null;
+
+  @Attribute(DataTypes.BOOLEAN)
+  declare installment: boolean | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare totalAmount: number | null;
+
+  @Attribute(DataTypes.JSONB)
+  declare metadata: Record<string, unknown> | null;
+
+  @Attribute(DataTypes.STRING)
+  @Unique
+  declare referenceCode: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare franchiseeSignature: string | null;
+
+  @Attribute(DataTypes.DATE)
+  declare franchiseeSignedAt: Date | null;
+
+  @Attribute(DataTypes.DATE)
+  declare dateOfSigning: Date | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare createdBy: number | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare updatedBy: number | null;
+
+  @HasOne(() => ReceivablePlan, { foreignKey: 'agreementId' })
+  declare receivablePlan?: NonAttribute<ReceivablePlan | null>;
+}

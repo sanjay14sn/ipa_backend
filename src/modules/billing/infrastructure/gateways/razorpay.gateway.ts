@@ -1,0 +1,100 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as crypto from 'crypto';
+import Razorpay from 'razorpay';
+import { ErrorException } from '@shared/errors/error-exception';
+
+function razorpayErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'object' && err !== null) {
+    const e = err as Record<string, unknown>;
+    const nested = e.error as Record<string, unknown> | undefined;
+    if (nested && typeof nested.description === 'string') {
+      return nested.description;
+    }
+    if (typeof e.description === 'string') return e.description;
+    if (typeof e.message === 'string') return e.message;
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return 'Razorpay request failed';
+    }
+  }
+  return String(err);
+}
+
+export interface IPaymentGateway {
+  verifySignature(orderId: string, paymentId: string, signature: string): boolean;
+  fetchPayment(paymentId: string): Promise<{ status: string }>;
+  createOrder(
+    amountPaise: number,
+    currency: string,
+    receipt: string,
+    notes?: Record<string, string>,
+  ): Promise<{ id: string }>;
+}
+
+@Injectable()
+export class RazorpayGateway implements IPaymentGateway {
+  private client: Razorpay;
+
+  constructor(private readonly config: ConfigService) {
+    const key = this.config.get<string>('razorpay.keyId');
+    const secret = this.config.get<string>('razorpay.keySecret');
+    if (key && secret) {
+      this.client = new Razorpay({ key_id: key, key_secret: secret });
+    }
+  }
+
+  /** Publishable key for Checkout (safe to send to the client). */
+  getKeyId(): string {
+    return this.config.get<string>('razorpay.keyId') ?? '';
+  }
+
+  verifySignature(orderId: string, paymentId: string, signature: string): boolean {
+    const secret = this.config.get<string>('razorpay.keySecret') || '';
+    const body = `${orderId}|${paymentId}`;
+    const expected = crypto
+      .createHmac('sha256', secret)
+      .update(body)
+      .digest('hex');
+    return expected === signature;
+  }
+
+  async fetchPayment(paymentId: string): Promise<{ status: string }> {
+    if (!this.client) return { status: 'failed' };
+    const p = await this.client.payments.fetch(paymentId);
+    return { status: p.status };
+  }
+
+  async createOrder(
+    amountPaise: number,
+    currency: string,
+    receipt: string,
+    notes?: Record<string, string>,
+  ): Promise<{ id: string }> {
+    if (!this.client) {
+      return { id: `mock_${receipt}` };
+    }
+    if (!Number.isFinite(amountPaise) || amountPaise < 100) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Invalid payment amount for Razorpay (paise): ${amountPaise}. Minimum is 100 (1.00 INR).`,
+      );
+    }
+    try {
+      const o = await this.client.orders.create({
+        amount: amountPaise,
+        currency,
+        receipt,
+        notes,
+      } as any);
+      return { id: o.id };
+    } catch (err) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        razorpayErrorMessage(err),
+      );
+    }
+  }
+}

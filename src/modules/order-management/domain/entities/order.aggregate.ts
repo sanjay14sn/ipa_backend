@@ -1,0 +1,143 @@
+import {
+  OrderAllocationStatus,
+  OrderFulfillmentStatus,
+  OrderLifecycleStatus,
+  OrderPaymentStatus,
+  OrderType,
+} from '@shared/enums/domain.enums';
+import { ErrorException } from '@shared/errors/error-exception';
+
+export type OrderLineProps = {
+  id?: number;
+  inventoryItemId: number;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  studentId?: number | null;
+  instructorId?: number | null;
+  reservedQty: number;
+  backorderedQty: number;
+  fulfilledQty: number;
+};
+
+export type OrderProps = {
+  id?: number;
+  referenceId: string;
+  franchiseId: string;
+  franchiseeId: number;
+  orderType: OrderType;
+  paymentStatus: OrderPaymentStatus;
+  status: OrderLifecycleStatus;
+  allocationStatus: OrderAllocationStatus;
+  fulfillmentStatus: OrderFulfillmentStatus;
+  totalAmount: number;
+  notes?: string | null;
+  createdBy: number;
+  paidAt?: Date | null;
+  readyToShipAt?: Date | null;
+  backorderedAt?: Date | null;
+  cancelledAt?: Date | null;
+  lines: OrderLineProps[];
+};
+
+export class OrderAggregate {
+  constructor(private readonly props: OrderProps) {}
+
+  static create(props: Omit<OrderProps, 'id'>) {
+    if (!props.referenceId?.trim()) {
+      throw new ErrorException('BAD_REQUEST', 'Order referenceId is required');
+    }
+    if (!props.lines.length) {
+      throw new ErrorException('BAD_REQUEST', 'Order must have at least one line');
+    }
+    return new OrderAggregate(props);
+  }
+
+  withId(id: number) {
+    return new OrderAggregate({ ...this.props, id });
+  }
+
+  markPaid() {
+    if (this.props.paymentStatus === OrderPaymentStatus.PAID) {
+      throw new ErrorException('BAD_REQUEST', 'Order is already paid');
+    }
+    return new OrderAggregate({
+      ...this.props,
+      paymentStatus: OrderPaymentStatus.PAID,
+      paidAt: new Date(),
+      allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+      fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+    });
+  }
+
+  markCancelled() {
+    if (this.props.status === OrderLifecycleStatus.CANCELLED) {
+      throw new ErrorException('BAD_REQUEST', 'Order is already cancelled');
+    }
+    return new OrderAggregate({
+      ...this.props,
+      status: OrderLifecycleStatus.CANCELLED,
+      allocationStatus: OrderAllocationStatus.RELEASED,
+      fulfillmentStatus: OrderFulfillmentStatus.CANCELLED,
+      cancelledAt: new Date(),
+    });
+  }
+
+  applyAllocation(
+    lines: { orderItemId: number; reservedQty: number; backorderedQty: number }[],
+  ) {
+    const nextLines = this.props.lines.map((line) => {
+      const update = lines.find((candidate) => candidate.orderItemId === line.id);
+      if (!update) return line;
+      return {
+        ...line,
+        reservedQty: update.reservedQty,
+        backorderedQty: update.backorderedQty,
+      };
+    });
+
+    const ready = nextLines.every((line) => line.backorderedQty === 0);
+    return new OrderAggregate({
+      ...this.props,
+      lines: nextLines,
+      allocationStatus: ready
+        ? OrderAllocationStatus.ALLOCATED
+        : OrderAllocationStatus.BACKORDERED,
+      fulfillmentStatus: ready
+        ? OrderFulfillmentStatus.READY_TO_SHIP
+        : OrderFulfillmentStatus.BACKORDERED,
+      readyToShipAt: ready ? new Date() : null,
+      backorderedAt: ready ? null : new Date(),
+    });
+  }
+
+  applyCancellationRelease(
+    lines: { orderItemId: number; reservedQty: number; backorderedQty: number }[],
+  ) {
+    const nextLines = this.props.lines.map((line) => {
+      const update = lines.find((candidate) => candidate.orderItemId === line.id);
+      if (!update) return line;
+      return {
+        ...line,
+        reservedQty: update.reservedQty,
+        backorderedQty: update.backorderedQty,
+      };
+    });
+
+    return new OrderAggregate({
+      ...this.props,
+      lines: nextLines,
+      allocationStatus: OrderAllocationStatus.RELEASED,
+      fulfillmentStatus: OrderFulfillmentStatus.CANCELLED,
+      readyToShipAt: null,
+      backorderedAt: null,
+    });
+  }
+
+  toProps(): OrderProps {
+    return {
+      ...this.props,
+      lines: this.props.lines.map((line) => ({ ...line })),
+    };
+  }
+}

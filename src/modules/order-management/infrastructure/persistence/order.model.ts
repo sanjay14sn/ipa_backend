@@ -1,0 +1,116 @@
+import {
+  DataTypes,
+  InferAttributes,
+  InferCreationAttributes,
+  Model,
+  NonAttribute,
+} from '@sequelize/core';
+import {
+  Attribute,
+  AutoIncrement,
+  BelongsTo,
+  Default,
+  HasMany,
+  HasOne,
+  NotNull,
+  PrimaryKey,
+  Table,
+  Unique,
+} from '@sequelize/core/decorators-legacy';
+import {
+  OrderAllocationStatus,
+  OrderFulfillmentStatus,
+  OrderLifecycleStatus,
+  OrderPaymentStatus,
+  OrderType,
+} from '@shared/enums/domain.enums';
+import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+import { OrderLineRecord } from './order-line.model';
+import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
+import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
+import { ShipmentRecord } from '@fulfillment/infrastructure/persistence/shipment.model';
+
+@Table({ tableName: 'orders', timestamps: true })
+export class OrderRecord extends Model<
+  InferAttributes<OrderRecord>,
+  InferCreationAttributes<OrderRecord>
+> {
+  @Attribute(DataTypes.INTEGER)
+  @PrimaryKey
+  @AutoIncrement
+  declare id: number;
+
+  @Attribute(DataTypes.STRING)
+  @Unique
+  @NotNull
+  declare referenceId: string;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare franchiseId: string;
+
+  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  declare franchise?: NonAttribute<Franchise | null>;
+
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  declare franchiseeId: number;
+
+  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  declare franchisee?: NonAttribute<Franchisee | null>;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare orderType: OrderType;
+
+  @Attribute(DataTypes.STRING)
+  @Default(OrderPaymentStatus.PENDING)
+  declare paymentStatus: OrderPaymentStatus;
+
+  @Attribute(DataTypes.STRING)
+  @Default(OrderLifecycleStatus.ACTIVE)
+  declare status: OrderLifecycleStatus;
+
+  @Attribute(DataTypes.STRING)
+  @Default(OrderAllocationStatus.PENDING_ALLOCATION)
+  declare allocationStatus: OrderAllocationStatus;
+
+  @Attribute(DataTypes.STRING)
+  @Default(OrderFulfillmentStatus.PENDING_ALLOCATION)
+  declare fulfillmentStatus: OrderFulfillmentStatus;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @Default(0)
+  declare totalAmount: number;
+
+  @Attribute(DataTypes.TEXT)
+  declare notes: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare createdBy: number;
+
+  @Attribute(DataTypes.DATE)
+  declare paidAt: Date | null;
+
+  @Attribute(DataTypes.DATE)
+  declare readyToShipAt: Date | null;
+
+  @Attribute(DataTypes.DATE)
+  declare backorderedAt: Date | null;
+
+  @Attribute(DataTypes.DATE)
+  declare cancelledAt: Date | null;
+
+  @HasMany(() => OrderLineRecord, { foreignKey: 'orderId' })
+  declare items?: NonAttribute<OrderLineRecord[]>;
+
+  @HasMany(() => InventoryReservation, { foreignKey: 'orderId' })
+  declare reservations?: NonAttribute<InventoryReservation[]>;
+
+  @HasMany(() => FranchiseePayment, { foreignKey: 'orderId' })
+  declare payments?: NonAttribute<FranchiseePayment[]>;
+
+  @HasOne(() => ShipmentRecord, { foreignKey: 'orderId' })
+  declare shipment?: NonAttribute<ShipmentRecord | null>;
+}

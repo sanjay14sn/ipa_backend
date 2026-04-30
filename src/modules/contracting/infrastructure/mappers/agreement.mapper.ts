@@ -1,0 +1,81 @@
+import { Agreement } from '../persistence/agreement.model';
+import { AgreementEntity, AgreementProps } from '../../domain/entities/agreement.entity';
+
+export class AgreementMapper {
+  static toDomain(model: Agreement): AgreementEntity {
+    const props: AgreementProps = {
+      id: model.id,
+      type: model.type,
+      status: model.status,
+      franchiseId: model.franchiseId,
+      franchiseeId: model.franchiseeId,
+      programId: model.programId != null ? Number(model.programId) : null,
+      title: model.title,
+      notes: model.notes ?? null,
+      metadata: model.metadata ?? null,
+      tenure: model.tenure ?? null,
+      expiresAt: model.expiresAt ?? null,
+      franchiseFee:
+        model.franchiseFee != null ? Number(model.franchiseFee) : null,
+      monthlyFee:
+        model.monthlyFee != null ? Number(model.monthlyFee) : null,
+      materialCost:
+        model.materialCost != null ? Number(model.materialCost) : null,
+      kitCost: model.kitCost != null ? Number(model.kitCost) : null,
+      royalty: model.royalty != null ? Number(model.royalty) : null,
+      ciShare: model.ciShare != null ? Number(model.ciShare) : null,
+      franchiseShare:
+        model.franchiseShare != null ? Number(model.franchiseShare) : null,
+      gstFranchiseFee: model.gstFranchiseFee ?? null,
+      gstRoyalty: model.gstRoyalty ?? null,
+      gstMaterialCost: model.gstMaterialCost ?? null,
+      installment: model.installment ?? null,
+      totalAmount:
+        model.totalAmount != null ? Number(model.totalAmount) : null,
+      franchiseeSignature: model.franchiseeSignature ?? null,
+      franchiseeSignedAt: model.franchiseeSignedAt ?? null,
+      dateOfSigning: model.dateOfSigning ?? null,
+      createdAt: (model as { createdAt?: Date | null }).createdAt ?? null,
+      paymentId: model.paymentId ?? null,
+      createdBy: model.createdBy ?? null,
+      updatedBy: model.updatedBy ?? null,
+      pendingSince:
+        (model as { updatedAt?: Date | null }).updatedAt ?? null,
+    };
+    return AgreementEntity.reconstitute(props);
+  }
+
+  static toPersistence(entity: AgreementEntity): Record<string, unknown> {
+    const p = entity.toProps();
+    return {
+      type: p.type,
+      status: p.status,
+      franchiseId: p.franchiseId,
+      franchiseeId: p.franchiseeId,
+      programId: p.programId,
+      title: p.title,
+      notes: p.notes,
+      metadata: p.metadata,
+      tenure: p.tenure,
+      expiresAt: p.expiresAt,
+      franchiseFee: p.franchiseFee,
+      monthlyFee: p.monthlyFee,
+      materialCost: p.materialCost,
+      kitCost: p.kitCost,
+      royalty: p.royalty,
+      ciShare: p.ciShare,
+      franchiseShare: p.franchiseShare,
+      gstFranchiseFee: p.gstFranchiseFee,
+      gstRoyalty: p.gstRoyalty,
+      gstMaterialCost: p.gstMaterialCost,
+      installment: p.installment,
+      totalAmount: p.totalAmount,
+      franchiseeSignature: p.franchiseeSignature,
+      franchiseeSignedAt: p.franchiseeSignedAt,
+      dateOfSigning: p.dateOfSigning,
+      paymentId: p.paymentId,
+      createdBy: p.createdBy,
+      updatedBy: p.updatedBy,
+    };
+  }
+}

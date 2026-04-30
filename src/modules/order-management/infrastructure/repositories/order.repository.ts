@@ -1,0 +1,62 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Sequelize } from '@sequelize/core';
+import { BaseRepository } from '@shared/repository/base.repository';
+import { OrderAggregate } from '../../domain/entities/order.aggregate';
+import { OrderMapper } from '../mappers/order.mapper';
+import { OrderLineRecord } from '../persistence/order-line.model';
+import { OrderRecord } from '../persistence/order.model';
+
+@Injectable()
+export class OrderRepository extends BaseRepository<OrderRecord, number> {
+  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+    super(OrderRecord, sequelize);
+  }
+
+  async createAggregate(order: OrderAggregate) {
+    const props = order.toProps();
+    const row = await super.create(OrderMapper.toPersistence(order) as any);
+    if (props.lines.length) {
+      await OrderLineRecord.bulkCreate(
+        props.lines.map((line) => ({
+          orderId: row.id,
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          totalPrice: line.totalPrice,
+          studentId: line.studentId ?? null,
+          instructorId: line.instructorId ?? null,
+          reservedQty: line.reservedQty,
+          backorderedQty: line.backorderedQty,
+          fulfilledQty: line.fulfilledQty,
+        })) as any,
+      );
+    }
+    return this.findAggregateById(row.id);
+  }
+
+  async findAggregateById(id: number) {
+    const row = await super.findById(id);
+    if (!row) return null;
+    const lines = (await OrderLineRecord.findAll({
+      where: { orderId: id },
+    } as any)) as OrderLineRecord[];
+    return OrderMapper.toDomain(row, lines);
+  }
+
+  async updateAggregate(order: OrderAggregate) {
+    const props = order.toProps();
+    await super.update({ id: props.id } as any, OrderMapper.toPersistence(order) as any);
+    for (const line of props.lines) {
+      if (!line.id) continue;
+      await OrderLineRecord.update(
+        {
+          reservedQty: line.reservedQty,
+          backorderedQty: line.backorderedQty,
+          fulfilledQty: line.fulfilledQty,
+        } as any,
+        { where: { id: line.id } } as any,
+      );
+    }
+    return this.findAggregateById(props.id!);
+  }
+}

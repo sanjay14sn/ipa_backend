@@ -1,0 +1,354 @@
+/** Immutable domain event payloads (context listeners subscribe by name). */
+
+import { AgreementType, PaymentType } from '../enums/domain.enums';
+
+/** Line items for inventory adjustments (order-management supplies these on paid/cancelled). */
+export type OrderInventoryLine = { inventoryId: number; qty: number };
+export type OrderAllocationLine = {
+  orderItemId: number;
+  inventoryItemId: number;
+  orderedQty: number;
+  reservedQty: number;
+  backorderedQty: number;
+};
+export type ProcurementReceiptLine = {
+  inventoryItemId: number;
+  receivedQty: number;
+  rejectedQty: number;
+  unitCost: number;
+};
+
+export class FranchiseApplicationSubmittedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly franchiseeName: string,
+    readonly franchiseeEmail: string,
+    readonly programIds: number[],
+  ) {}
+}
+
+export class FranchiseApprovedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly programId: number,
+    readonly tenure: number,
+    readonly franchiseeId: number,
+    readonly approvedBy: number,
+    readonly franchiseName: string,
+    readonly franchiseeEmail: string,
+    readonly franchiseeName: string,
+  ) {}
+}
+
+export class FranchiseActivatedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly franchiseeName: string,
+    readonly franchiseeEmail: string,
+    readonly franchiseName: string,
+  ) {}
+}
+
+export class FranchiseRejectedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly franchiseeName: string,
+    readonly franchiseeEmail: string,
+    readonly rejectionReason: string,
+  ) {}
+}
+
+export class FranchiseeCredentialsIssuedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly franchiseeName: string,
+    readonly franchiseeEmail: string,
+    readonly plainPassword: string,
+    readonly mustChangePassword: boolean,
+  ) {}
+}
+
+/** After franchise approval: draft agreement exists; notify franchisee to sign. */
+export class AgreementDraftReadyEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly agreementId: number | null,
+  ) {}
+}
+
+export class AgreementIssuedEvent {
+  constructor(
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+  ) {}
+}
+
+export class AgreementSignedEvent {
+  constructor(
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly type: AgreementType,
+    readonly programId: number,
+    readonly paymentId: number | null,
+    readonly expiresAt: Date | null,
+    readonly tenure: number | null,
+  ) {}
+}
+
+export class PaymentVerifiedEvent {
+  constructor(
+    readonly paymentId: number,
+    readonly franchiseeId: number,
+    readonly paymentType: PaymentType,
+    readonly orderId?: number | null,
+    readonly franchiseId?: string | null,
+    readonly payrollId?: number | null,
+    readonly ciTrainingIds?: number[] | null,
+    /** Set when fee payment was initiated via agreement (acquirerData.agreementId). */
+    readonly agreementId?: number | null,
+    readonly receivableItemId?: number | null,
+    readonly paidAt?: Date | null,
+  ) {}
+}
+
+export class ReceivablesInitialPayableCollectedEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly receivableItemId: number,
+    readonly paymentId: number,
+    readonly collectedAt: Date,
+  ) {}
+}
+
+export class ReceivablesInstallmentPaidEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly receivableItemId: number,
+    readonly paymentId: number,
+    readonly kind: 'down-payment' | 'installment',
+    readonly sequenceNumber: number | null,
+    readonly paidAt: Date,
+  ) {}
+}
+
+export class ReceivablesInstallmentOverdueEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly receivableItemId: number,
+    readonly label: string,
+    readonly dueAt: Date,
+    readonly daysPastDue: number,
+  ) {}
+}
+
+export class ReceivablesAgreementHoldAppliedEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly receivableItemId: number,
+    readonly holdReason: string,
+    readonly appliedAt: Date,
+  ) {}
+}
+
+export class ReceivablesAgreementHoldClearedEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly clearedAt: Date,
+  ) {}
+}
+
+export class ReceivablesInstallmentReminderRequestedEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly receivableItemId: number,
+    readonly label: string,
+    readonly reminderType: 'due-today' | 'overdue',
+    readonly dueAt: Date,
+  ) {}
+}
+
+export class OrderPaidEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly items: OrderInventoryLine[],
+  ) {}
+}
+
+export class OrderCreatedFreeEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+  ) {}
+}
+
+export class OrderCancelledEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly restoreStock: boolean,
+    readonly adminId: number,
+    readonly items: OrderInventoryLine[],
+  ) {}
+}
+
+export class OrderShippedEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseeId: number,
+    readonly dcPdfPath: string,
+  ) {}
+}
+
+export class SupplierOrderReceivedEvent {
+  constructor(
+    readonly supplierOrderId: number,
+    readonly items: { inventoryId: number; receivedQty: number }[],
+  ) {}
+}
+
+/** Emitted by course-instructor after CI training payment; order-management creates zero materials order. */
+export class CiMaterialsOrderNeededEvent {
+  constructor(
+    readonly instructorId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+  ) {}
+}
+
+export class OrderManagementOrderPaidEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly items: OrderAllocationLine[],
+  ) {}
+}
+
+export class OrderManagementOrderCancelledEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly adminId: number | null,
+    readonly items: OrderAllocationLine[],
+  ) {}
+}
+
+export class InventoryManagementOrderAllocatedEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly items: OrderAllocationLine[],
+  ) {}
+}
+
+export class InventoryManagementOrderBackorderedEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly items: OrderAllocationLine[],
+  ) {}
+}
+
+export class InventoryManagementStockReleasedEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly items: OrderAllocationLine[],
+  ) {}
+}
+
+export class OrderManagementOrderReadyToShipEvent {
+  constructor(
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+  ) {}
+}
+
+export class ProcurementPurchaseReceiptPostedEvent {
+  constructor(
+    readonly purchaseOrderId: number,
+    readonly receiptId: number,
+    readonly supplierId: number,
+    readonly receivedBy: number,
+    readonly items: ProcurementReceiptLine[],
+  ) {}
+}
+
+export class InventoryManagementStockReceivedEvent {
+  constructor(
+    readonly purchaseOrderId: number,
+    readonly receiptId: number,
+    readonly items: ProcurementReceiptLine[],
+  ) {}
+}
+
+export class InventoryManagementStockBelowReorderPointDetectedEvent {
+  constructor(
+    readonly inventoryItemId: number,
+    readonly itemName: string,
+    readonly locationCode: string,
+    readonly availableQty: number,
+    readonly reorderPoint: number,
+  ) {}
+}
+
+export class InventoryManagementCycleCountVarianceDetectedEvent {
+  constructor(
+    readonly cycleCountSessionId: number,
+    readonly inventoryItemId: number,
+    readonly itemName: string,
+    readonly expectedQty: number,
+    readonly countedQty: number,
+  ) {}
+}
+
+export class ProcurementReplenishmentDraftCreatedEvent {
+  constructor(
+    readonly purchaseOrderId: number,
+    readonly supplierId: number,
+    readonly supplierName: string,
+  ) {}
+}
+
+export class FulfillmentShipmentCreatedEvent {
+  constructor(
+    readonly shipmentId: number,
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+  ) {}
+}

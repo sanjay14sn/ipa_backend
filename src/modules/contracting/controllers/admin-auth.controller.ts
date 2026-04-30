@@ -1,0 +1,103 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { ListQueryDto } from '@shared/pagination/pagination.dto';
+import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { CurrentUser } from '@infra/auth/current-user.decorator';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
+import { RenewFranchiseDto } from '../../franchise-network/application/dto/renew-franchise.dto';
+import { SetFranchiseTermsDto } from '../../franchise-network/application/dto/set-franchise-terms.dto';
+import { CreateAgreementDto } from '../application/dto/create-agreement.dto';
+import { AgreementDetailViewService } from '../application/services/agreement-detail-view.service';
+import { AgreementScheduleBPdfService } from '../application/services/agreement-schedule-b-pdf.service';
+import { AgreementsService } from '../application/services/agreements.service';
+
+@Controller('admin/agreement')
+@UseGuards(AdminJwtGuard)
+export class ContractingAdminAuthController {
+  constructor(
+    private readonly agreements: AgreementsService,
+    private readonly detailView: AgreementDetailViewService,
+    private readonly scheduleB: AgreementScheduleBPdfService,
+  ) {}
+
+  @Get()
+  list(@Query() query: ListQueryDto) {
+    return this.detailView.listForAdmin(query);
+  }
+
+  @Get(':id')
+  one(@Param('id', ParseIntPipe) id: number) {
+    return this.detailView.getForAdmin(id);
+  }
+
+  @Get(':id/schedule-b-pdf')
+  async scheduleBAdmin(
+    @Param('id', ParseIntPipe) id: number,
+    @Res() res: Response,
+  ) {
+    const agreement = await this.agreements.getAgreementForAdmin(id);
+    const pdf = await this.scheduleB.buildBuffer(agreement);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="IPA-agreement-${id}-schedule-b.pdf"`,
+    );
+    res.send(Buffer.from(pdf));
+  }
+
+  @Post()
+  create(
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: CreateAgreementDto,
+  ) {
+    return this.agreements.createDraft({
+      ...dto,
+      createdBy: admin.sub,
+    });
+  }
+
+  @Post(':id/set-terms')
+  setTerms(
+    @Param('id', ParseIntPipe) agreementId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: SetFranchiseTermsDto,
+  ) {
+    return this.agreements.adminSetTermsOnDraftAgreement(
+      agreementId,
+      admin.sub,
+      dto,
+    );
+  }
+
+  @Patch(':id/send')
+  send(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.agreements.sendForSignature(id, admin.sub);
+  }
+
+  @Post('franchise/:franchiseId/renew')
+  renewFranchise(
+    @Param('franchiseId') franchiseId: string,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() body: RenewFranchiseDto,
+  ) {
+    return this.agreements.createRenewalAgreement(
+      franchiseId,
+      admin.sub,
+      body?.tenure,
+    );
+  }
+}

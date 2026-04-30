@@ -1,0 +1,69 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
+import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
+import { CurrentUser } from '@infra/auth/current-user.decorator';
+import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
+import { CreateOrderDto } from '../application/dto/create-order.dto';
+import { PreviewInvoiceDto } from '../application/dto/preview-invoice.dto';
+import { CreateOrderService } from '../application/services/create-order.service';
+import { OrderPricingService } from '../application/services/order-pricing.service';
+import { OrderQueryService } from '../application/services/order-query.service';
+
+@Controller('order')
+@UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
+export class OrderManagementFranchiseeAuthController {
+  constructor(
+    private readonly createOrder: CreateOrderService,
+    private readonly pricing: OrderPricingService,
+    private readonly queries: OrderQueryService,
+  ) {}
+
+  @Get()
+  list(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.queries.listForFranchise(user.franchiseId, {
+      page,
+      limit,
+      search,
+      status,
+    });
+  }
+
+  @Get(':id')
+  detail(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.queries.findForFranchise(id, user.franchiseId);
+  }
+
+  @Post('preview-invoice')
+  preview(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: PreviewInvoiceDto,
+  ) {
+    return this.pricing.previewForStudents(dto.studentIds, user.franchiseId);
+  }
+
+  @Post()
+  create(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: CreateOrderDto,
+  ) {
+    return this.createOrder.execute(dto, user.franchiseId, user.sub);
+  }
+}

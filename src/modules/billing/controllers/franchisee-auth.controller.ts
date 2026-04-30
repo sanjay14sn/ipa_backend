@@ -1,0 +1,77 @@
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
+import { CurrentUser } from '@infra/auth/current-user.decorator';
+import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
+import { AbandonPaymentDto } from '../application/dto/abandon-payment.dto';
+import { InitiateAgreementPaymentDto } from '../application/dto/initiate-agreement-payment.dto';
+import { InitiatePaymentDto } from '../application/dto/initiate-payment.dto';
+import { InitiateReceivableItemPaymentDto } from '../application/dto/initiate-receivable-item-payment.dto';
+import { VerifyPaymentDto } from '../application/dto/verify-payment.dto';
+import { PaymentService } from '../application/services/payment.service';
+
+@Controller('billing')
+@UseGuards(FranchiseeJwtGuard)
+export class BillingFranchiseeAuthController {
+  constructor(private readonly payments: PaymentService) {}
+
+  @Post('payment/initiate')
+  initiate(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: InitiatePaymentDto,
+  ) {
+    return this.payments.initiatePayment({
+      franchiseeId: user.sub,
+      franchiseId: dto.franchiseId ?? user.franchiseId,
+      type: dto.type,
+      amount: dto.amount,
+      orderId: dto.orderId ?? null,
+      acquirerData: dto.acquirerData ?? null,
+    });
+  }
+
+  @Post('payment/initiate-agreement')
+  initiateAgreement(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: InitiateAgreementPaymentDto,
+  ) {
+    return this.payments.initiateAgreementPayment({
+      franchiseeId: user.sub,
+      agreementId: dto.agreementId,
+    });
+  }
+
+  @Post('payment/initiate-receivable-item')
+  initiateReceivableItem(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: InitiateReceivableItemPaymentDto,
+  ) {
+    return this.payments.initiateReceivableItemPayment({
+      franchiseeId: user.sub,
+      agreementId: dto.agreementId,
+    });
+  }
+
+  @Post('payment/verify')
+  verify(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: VerifyPaymentDto,
+  ) {
+    return this.payments.verifyOrderPayment({
+      ...dto,
+      franchiseeId: user.sub,
+    });
+  }
+
+  @Post('payment/abandon')
+  abandon(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: AbandonPaymentDto,
+  ) {
+    return this.payments.reportPaymentAbandoned({
+      franchiseeId: user.sub,
+      paymentId: dto.paymentId,
+      razorpayOrderId: dto.razorpayOrderId,
+      note: dto.note,
+    });
+  }
+}

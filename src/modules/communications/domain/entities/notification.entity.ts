@@ -1,0 +1,49 @@
+import { NotificationRecipientType } from '@shared/enums/domain.enums';
+import { ErrorException } from '@shared/errors/error-exception';
+
+export interface NotificationProps {
+  id: number;
+  recipientId: number;
+  recipientType: NotificationRecipientType;
+  type: string;
+  title: string;
+  body: string;
+  metadata: Record<string, unknown> | null;
+  isRead: boolean;
+  readAt: Date | null;
+}
+
+export class NotificationEntity {
+  private constructor(private readonly props: NotificationProps) {}
+
+  static reconstitute(props: NotificationProps): NotificationEntity {
+    return new NotificationEntity(props);
+  }
+
+  get id() {
+    return this.props.id;
+  }
+  get recipientId() {
+    return this.props.recipientId;
+  }
+
+  /** Idempotent: already-read stays read. */
+  markRead(): NotificationEntity {
+    if (this.props.isRead) return this;
+    return new NotificationEntity({
+      ...this.props,
+      isRead: true,
+      readAt: new Date(),
+    });
+  }
+
+  assertOwnedBy(recipientId: number): void {
+    if (this.props.recipientId !== recipientId) {
+      throw new ErrorException('FORBIDDEN', 'Notification does not belong to this recipient');
+    }
+  }
+
+  toProps(): NotificationProps {
+    return { ...this.props };
+  }
+}

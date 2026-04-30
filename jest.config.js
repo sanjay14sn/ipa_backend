@@ -1,0 +1,47 @@
+/** @type {import('jest').Config} */
+module.exports = {
+  moduleFileExtensions: ['js', 'json', 'ts'],
+  rootDir: '.',
+  testEnvironment: 'node',
+  setupFiles: ['<rootDir>/test/setup-env.ts'],
+  moduleNameMapper: {
+    '^@/(.*)$': '<rootDir>/src/$1',
+    '^@shared/(.*)$': '<rootDir>/src/shared-kernel/$1',
+    '^@infra/(.*)$': '<rootDir>/src/infrastructure/$1',
+    '^@config/(.*)$': '<rootDir>/src/config/$1',
+    '^@modules/(.*)$': '<rootDir>/src/modules/$1',
+    '^@model-pool$': '<rootDir>/src/infrastructure/database/model-pool.ts',
+    '^@academic-catalog/(.*)$':
+      '<rootDir>/src/modules/academic-catalog/$1',
+    '^@billing/(.*)$': '<rootDir>/src/modules/billing/$1',
+    '^@commerce/(.*)$': '<rootDir>/src/modules/commerce/$1',
+    '^@communications/(.*)$': '<rootDir>/src/modules/communications/$1',
+    '^@contracting/(.*)$': '<rootDir>/src/modules/contracting/$1',
+    '^@fulfillment/(.*)$': '<rootDir>/src/modules/fulfillment/$1',
+    '^@franchise-network/(.*)$':
+      '<rootDir>/src/modules/franchise-network/$1',
+    '^@franchise-onboarding/(.*)$':
+      '<rootDir>/src/modules/franchise-onboarding/$1',
+    '^@inventory-management/(.*)$':
+      '<rootDir>/src/modules/inventory-management/$1',
+    '^@operations/(.*)$': '<rootDir>/src/modules/operations/$1',
+    '^@order-management/(.*)$':
+      '<rootDir>/src/modules/order-management/$1',
+    '^@receivables/(.*)$': '<rootDir>/src/modules/receivables/$1',
+    '^@partner-identity/(.*)$':
+      '<rootDir>/src/modules/partner-identity/$1',
+    '^@platform-admin/(.*)$': '<rootDir>/src/modules/platform-admin/$1',
+    '^@procurement/(.*)$': '<rootDir>/src/modules/procurement/$1',
+    '^uuid$': '<rootDir>/test/mocks/uuid.ts',
+  },
+  testRegex: String.raw`.*\.e2e-spec\.ts$`,
+  transform: {
+    '^.+\\.ts$': [
+      'ts-jest',
+      {
+        tsconfig: '<rootDir>/tsconfig.spec.json',
+      },
+    ],
+  },
+  testTimeout: 60000,
+};

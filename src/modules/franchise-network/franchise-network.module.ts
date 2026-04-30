@@ -1,0 +1,28 @@
+import { Module, forwardRef } from '@nestjs/common';
+import { FranchiseRepository } from './infrastructure/repositories/franchise.repository';
+import { ProgramReadRepository } from './infrastructure/repositories/program-read.repository';
+import { FranchiseNetworkService } from './application/services/franchise-network.service';
+import { FranchiseNetworkEventEmitter } from './events/franchise-network.emitter';
+import { FranchisePaymentListener } from './application/listeners/franchise-payment.listener';
+import { ContractingModule } from '../contracting/contracting.module';
+import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
+import { ReceivablesModule } from '../receivables/receivables.module';
+import { FranchiseNetworkFranchiseeAuthController } from './controllers/franchisee-auth.controller';
+
+@Module({
+  imports: [
+    forwardRef(() => ContractingModule),
+    forwardRef(() => PartnerIdentityModule),
+    forwardRef(() => ReceivablesModule),
+  ],
+  controllers: [FranchiseNetworkFranchiseeAuthController],
+  providers: [
+    FranchiseRepository,
+    ProgramReadRepository,
+    FranchiseNetworkEventEmitter,
+    FranchisePaymentListener,
+    FranchiseNetworkService,
+  ],
+  exports: [FranchiseNetworkService, FranchiseRepository],
+})
+export class FranchiseNetworkModule {}

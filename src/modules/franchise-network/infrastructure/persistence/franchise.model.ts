@@ -1,0 +1,118 @@
+import {
+  Model,
+  InferAttributes,
+  InferCreationAttributes,
+  DataTypes,
+  NonAttribute,
+} from "@sequelize/core";
+import {
+  Attribute,
+  BelongsTo,
+  HasMany,
+  PrimaryKey,
+  NotNull,
+  Unique,
+  Table,
+} from "@sequelize/core/decorators-legacy";
+import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
+import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
+import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
+import { CourseInstructor } from "../../../../contexts/course-instructor/infrastructure/persistence/course-instructor.model";
+import { Student } from "../../../../contexts/students/infrastructure/persistence/student.model";
+
+@Table({ tableName: "franchise", timestamps: true })
+export class Franchise extends Model<
+  InferAttributes<Franchise>,
+  InferCreationAttributes<Franchise>
+> {
+  @Attribute(DataTypes.STRING)
+  @PrimaryKey
+  declare id: string;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  @Unique
+  declare name: string;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare type: FranchiseType;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare status: FranchiseStatus;
+
+  @Attribute(DataTypes.STRING)
+  declare address: string | null;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare city: string;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare state: string;
+
+  @Attribute(DataTypes.STRING)
+  declare pincode: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  declare franchiseeId: number;
+
+  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
+  declare franchisee?: NonAttribute<Franchisee | null>;
+
+  @Attribute(DataTypes.INTEGER)
+  declare programId: number | null;
+
+  @BelongsTo(() => Program, {
+    foreignKey: {
+      name: "programId",
+      onDelete: "SET NULL",
+      onUpdate: "CASCADE",
+    },
+  })
+  declare program?: Program | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare approvedBy: number | null;
+
+  @Attribute(DataTypes.DATE)
+  declare approvedAt: Date | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare rejectedBy: number | null;
+
+  @Attribute(DataTypes.DATE)
+  declare rejectedAt: Date | null;
+
+  @Attribute(DataTypes.STRING)
+  declare rejectionReason: string | null;
+
+  @HasMany(() => Agreement, { foreignKey: "franchiseId" })
+  declare agreements?: NonAttribute<Agreement[]>;
+
+  @HasMany(() => OrderRecord, { foreignKey: "franchiseId" })
+  declare orders?: NonAttribute<OrderRecord[]>;
+
+  @HasMany(() => ShipmentRecord, { foreignKey: "franchiseId" })
+  declare shipments?: NonAttribute<ShipmentRecord[]>;
+
+  @HasMany(() => ReceivableTemplate, { foreignKey: "franchiseId" })
+  declare receivableTemplates?: NonAttribute<ReceivableTemplate[]>;
+
+  @HasMany(() => ReceivablePlan, { foreignKey: "franchiseId" })
+  declare receivablePlans?: NonAttribute<ReceivablePlan[]>;
+
+  @HasMany(() => CourseInstructor, { foreignKey: "franchiseId" })
+  declare instructors?: NonAttribute<CourseInstructor[]>;
+
+  @HasMany(() => Student, { foreignKey: "franchiseId" })
+  declare students?: NonAttribute<Student[]>;
+}

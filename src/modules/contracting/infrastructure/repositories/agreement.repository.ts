@@ -1,0 +1,376 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Op, Sequelize, Transaction } from '@sequelize/core';
+import { BaseRepository } from '@shared/repository/base.repository';
+import { Agreement } from '../persistence/agreement.model';
+import { AgreementMapper } from '../mappers/agreement.mapper';
+import { AgreementEntity, AgreementProps } from '../../domain/entities/agreement.entity';
+import { IAgreementRepository } from '../../domain/interfaces/agreement.repository.interface';
+import { ErrorException } from '@shared/errors/error-exception';
+import {
+  AgreementStatus,
+  AgreementType,
+} from '@shared/enums/domain.enums';
+import { PaginationService } from '@shared/pagination/pagination.service';
+import { ListQueryDto } from '@shared/pagination/pagination.dto';
+
+@Injectable()
+export class AgreementRepository
+  extends BaseRepository<Agreement, number>
+  implements IAgreementRepository
+{
+  constructor(
+    @Inject('SEQUELIZE') s: Sequelize,
+    private readonly pagination: PaginationService,
+  ) {
+    super(Agreement, s);
+  }
+
+  private assertProgramId(row: Agreement, context: string): void {
+    if (row.programId == null) {
+      throw new ErrorException(
+        'NOT_FOUND',
+        `Agreement ${context} missing programId`,
+      );
+    }
+  }
+
+  private rowToProps(row: Agreement): AgreementProps {
+    return AgreementMapper.toDomain(row as Agreement).toProps();
+  }
+
+  async findEntityById(id: number): Promise<AgreementEntity | null> {
+    const row = await (this.model as typeof Agreement).findByPk(id);
+    if (!row) return null;
+    this.assertProgramId(row as Agreement, String(id));
+    return AgreementMapper.toDomain(row as Agreement);
+  }
+
+  async findEntityByIdForFranchisee(
+    id: number,
+    franchiseeId: number,
+  ): Promise<AgreementEntity | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: { id, franchiseeId } as any,
+    } as any);
+    if (!row) return null;
+    this.assertProgramId(row as Agreement, String(id));
+    return AgreementMapper.toDomain(row as Agreement);
+  }
+
+  async findAllForAdmin(franchiseId?: string): Promise<AgreementEntity[]> {
+    const where: Record<string, unknown> = {};
+    if (franchiseId != null && franchiseId !== '') {
+      where.franchiseId = franchiseId;
+    }
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: where as any,
+      order: [['createdAt', 'DESC']],
+    } as any);
+    return this.mapRowsToEntities(rows as Agreement[]);
+  }
+
+  async mapRowsToEntities(rows: Agreement[]): Promise<AgreementEntity[]> {
+    return rows.map((row) => {
+      this.assertProgramId(row as Agreement, String(row.id));
+      return AgreementMapper.toDomain(row as Agreement);
+    });
+  }
+
+  async findAllForFranchisee(
+    franchiseeId: number,
+    franchiseId?: string,
+  ): Promise<AgreementEntity[]> {
+    const where: Record<string, unknown> = { franchiseeId };
+    if (franchiseId != null) where.franchiseId = franchiseId;
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: where as any,
+      order: [['createdAt', 'DESC']],
+    } as any);
+    return this.mapRowsToEntities(rows as Agreement[]);
+  }
+
+  async findLatestSignedAgreementForFranchise(
+    franchiseId: string,
+  ): Promise<AgreementEntity | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        franchiseId,
+        status: AgreementStatus.Signed,
+        type: { [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.RENEWAL] },
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    if (!row) return null;
+    this.assertProgramId(row as Agreement, String(row.id));
+    return AgreementMapper.toDomain(row as Agreement);
+  }
+
+  async save(entity: AgreementEntity): Promise<AgreementEntity> {
+    const p = entity.toProps();
+    if (!p.id) {
+      throw new ErrorException('BAD_REQUEST', 'Cannot save agreement without id');
+    }
+    await this.update(
+      { id: p.id } as any,
+      AgreementMapper.toPersistence(entity) as any,
+    );
+    const reloaded = await this.findEntityById(p.id);
+    if (!reloaded) {
+      throw new ErrorException('NOT_FOUND', 'Agreement missing after save');
+    }
+    return reloaded;
+  }
+
+  async createWithProgram(entity: AgreementEntity): Promise<AgreementEntity> {
+    const p = entity.toProps();
+    if (p.id !== 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'createWithProgram expects a new entity (id 0)',
+      );
+    }
+    const row = await this.create({
+      type: p.type,
+      status: p.status,
+      franchiseId: p.franchiseId,
+      franchiseeId: p.franchiseeId,
+      programId: p.programId,
+      title: p.title,
+      notes: p.notes,
+      metadata: p.metadata,
+      tenure: p.tenure,
+      expiresAt: p.expiresAt,
+      franchiseFee: p.franchiseFee,
+      monthlyFee: p.monthlyFee,
+      materialCost: p.materialCost,
+      kitCost: p.kitCost,
+      royalty: p.royalty,
+      ciShare: p.ciShare,
+      franchiseShare: p.franchiseShare,
+      gstFranchiseFee: p.gstFranchiseFee,
+      gstRoyalty: p.gstRoyalty,
+      gstMaterialCost: p.gstMaterialCost,
+      installment: p.installment,
+      totalAmount: p.totalAmount,
+      paymentId: p.paymentId,
+      franchiseeSignature: p.franchiseeSignature,
+      franchiseeSignedAt: p.franchiseeSignedAt,
+      dateOfSigning: p.dateOfSigning,
+      createdBy: p.createdBy,
+      updatedBy: p.updatedBy,
+    } as any);
+    return AgreementMapper.toDomain(row as Agreement);
+  }
+
+  async findPaginatedForFranchisee(
+    franchiseeId: number,
+    query: ListQueryDto,
+    franchiseId?: string,
+  ): Promise<{ rows: AgreementProps[]; total: number; page: number; limit: number }> {
+    const staticWhere: Record<string, unknown> = { franchiseeId };
+    if (franchiseId != null && franchiseId !== '') {
+      staticWhere.franchiseId = franchiseId;
+    }
+    const extraWhere: Record<string, unknown> = {};
+    if (query.status != null && query.status !== '') {
+      extraWhere.status = query.status;
+    }
+    if (query.type != null && query.type !== '') {
+      extraWhere.type = query.type;
+    }
+    const page = await this.pagination.paginateWithQuery<Agreement>(Agreement, query, {
+      staticWhere,
+      extraWhere,
+      searchFields: ['title'],
+      defaultSortField: 'createdAt',
+    });
+    const rows = (page.rows as Agreement[]).map((r) => this.rowToProps(r));
+    return {
+      rows,
+      total: page.total,
+      page: page.page,
+      limit: page.limit,
+    };
+  }
+
+  async findPaginatedForAdmin(query: ListQueryDto): Promise<{
+    rows: AgreementProps[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const staticWhere: Record<string, unknown> = {};
+    const franchiseId = query.franchiseId;
+    if (franchiseId != null && franchiseId !== '') {
+      staticWhere.franchiseId = franchiseId;
+    }
+    const extraWhere: Record<string, unknown> = {};
+    if (query.status != null && query.status !== '') {
+      extraWhere.status = query.status;
+    }
+    if (query.type != null && query.type !== '') {
+      extraWhere.type = query.type;
+    }
+    const page = await this.pagination.paginateWithQuery<Agreement>(Agreement, query, {
+      staticWhere:
+        Object.keys(staticWhere).length > 0 ? staticWhere : undefined,
+      extraWhere,
+      searchFields: ['title'],
+      defaultSortField: 'createdAt',
+    });
+    const rows = (page.rows as Agreement[]).map((r) => this.rowToProps(r));
+    return {
+      rows,
+      total: page.total,
+      page: page.page,
+      limit: page.limit,
+    };
+  }
+
+  async findSignedAgreementsForFranchiseDesc(
+    franchiseId: string,
+  ): Promise<AgreementProps[]> {
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: { franchiseId, status: AgreementStatus.Signed } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return (rows as Agreement[]).map((r) => this.rowToProps(r));
+  }
+
+  async findLatestSignedForFranchiseProgram(
+    franchiseId: string,
+    programId: number,
+  ): Promise<AgreementProps | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        franchiseId,
+        status: AgreementStatus.Signed,
+        programId,
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  async findAllByFranchiseIdsForAdmin(
+    franchiseIds: string[],
+  ): Promise<AgreementProps[]> {
+    if (!franchiseIds.length) return [];
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: { franchiseId: { [Op.in]: franchiseIds } } as any,
+      order: [
+        ['franchiseId', 'ASC'],
+        ['programId', 'ASC'],
+        ['id', 'DESC'],
+      ],
+    } as any);
+    return (rows as Agreement[]).map((r) => this.rowToProps(r));
+  }
+
+  async findPendingForFranchisee(
+    franchiseId: string,
+    franchiseeId: number,
+  ): Promise<AgreementProps[]> {
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: {
+        franchiseId,
+        franchiseeId,
+        status: {
+          [Op.in]: [AgreementStatus.Draft, AgreementStatus.PendingSignature],
+        },
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return (rows as Agreement[]).map((r) => this.rowToProps(r));
+  }
+
+  async findLatestDraftForFranchise(
+    franchiseId: string,
+  ): Promise<AgreementProps | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: { franchiseId, status: AgreementStatus.Draft } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  async findLatestDraftForFranchiseProgram(
+    franchiseId: string,
+    programId: number,
+  ): Promise<AgreementProps | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        franchiseId,
+        status: AgreementStatus.Draft,
+        programId,
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  async createDraftNewFranchiseApplication(
+    input: {
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number;
+      title: string;
+    },
+    t: Transaction,
+  ): Promise<AgreementProps> {
+    const row = await Agreement.create(
+      {
+        type: AgreementType.NEW_FRANCHISE,
+        status: AgreementStatus.Draft,
+        franchiseId: input.franchiseId,
+        franchiseeId: input.franchiseeId,
+        programId: input.programId,
+        title: input.title,
+      } as any,
+      { transaction: t },
+    );
+    return this.rowToProps(row as Agreement);
+  }
+
+  /** One bulk insert for draft agreements when registering a new franchise (replaces per-program loop). */
+  async bulkCreateDraftsForPrograms(
+    rows: Array<{
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number;
+      title: string;
+    }>,
+    t: Transaction,
+  ): Promise<void> {
+    if (!rows.length) return;
+    await Agreement.bulkCreate(
+      rows.map((r) => ({
+        type: AgreementType.NEW_FRANCHISE,
+        status: AgreementStatus.Draft,
+        franchiseId: r.franchiseId,
+        franchiseeId: r.franchiseeId,
+        programId: r.programId,
+        title: r.title,
+      })) as any,
+      { transaction: t },
+    );
+  }
+
+  async findLatestDraftEntityForFranchise(
+    franchiseId: string,
+    programId?: number,
+  ): Promise<AgreementEntity | null> {
+    const where: Record<string, unknown> = {
+      franchiseId,
+      status: AgreementStatus.Draft,
+    };
+    if (programId != null) where.programId = programId;
+    const row = await (this.model as typeof Agreement).findOne({
+      where: where as any,
+      order: [['id', 'DESC']],
+    } as any);
+    if (!row) return null;
+    if (row.programId == null) return null;
+    return AgreementMapper.toDomain(row as Agreement);
+  }
+}

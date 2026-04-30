@@ -1,0 +1,16 @@
+import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { AgreementIssuedEvent } from '@shared/events/domain-events.classes';
+import { DomainEvent } from '@shared/events/domain-events.enum';
+import { ReceivablePlanService } from '../services/receivable-plan.service';
+
+@Injectable()
+export class ReceivablesAgreementIssuedListener {
+  constructor(private readonly plans: ReceivablePlanService) {}
+
+  @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true })
+  async handle(event: AgreementIssuedEvent) {
+    await this.plans.ensurePlanForIssuedAgreement(event.agreementId);
+  }
+}
+

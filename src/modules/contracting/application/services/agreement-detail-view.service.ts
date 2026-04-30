@@ -1,0 +1,164 @@
+import { Injectable } from '@nestjs/common';
+import { AgreementsService } from '@contracting/application/services/agreements.service';
+import type { AgreementProps } from '@contracting/domain/entities/agreement.entity';
+import { BillingReadFacade } from '../../../billing/application/services/billing-read.facade';
+import { FranchiseReadFacade } from '../../../franchise-onboarding/application/services/franchise-read.facade';
+import { FranchiseeReadFacade } from '../../../franchise-onboarding/application/services/franchisee-read.facade';
+import { OperationsReadFacade } from '../../../operations/application/services/operations-read.facade';
+import { ReceivablesReadFacade } from '../../../receivables/application/services/receivables-read.facade';
+import { AgreementScheduleBDataService } from './agreement-schedule-b-data.service';
+
+@Injectable()
+export class AgreementDetailViewService {
+  constructor(
+    private readonly agreements: AgreementsService,
+    private readonly scheduleB: AgreementScheduleBDataService,
+    private readonly billing: BillingReadFacade,
+    private readonly franchises: FranchiseReadFacade,
+    private readonly franchisees: FranchiseeReadFacade,
+    private readonly operations: OperationsReadFacade,
+    private readonly receivables: ReceivablesReadFacade,
+  ) {}
+
+  async getForAdmin(id: number) {
+    const agreement = await this.agreements.getAgreementForAdmin(id);
+    return this.buildView(agreement, 'admin');
+  }
+
+  async getForFranchisee(id: number, franchiseeId: number) {
+    const agreement = await this.agreements.getAgreementForFranchisee(
+      id,
+      franchiseeId,
+    );
+    return this.buildView(agreement, 'franchisee');
+  }
+
+  async listForAdmin(query: Parameters<AgreementsService['listForAdmin']>[0]) {
+    const page = await this.agreements.listForAdmin(query);
+    return this.attachCompactReceivables(page);
+  }
+
+  async listForFranchisee(
+    franchiseeId: number,
+    query: Parameters<AgreementsService['listForFranchisee']>[1],
+  ) {
+    const page = await this.agreements.listForFranchisee(franchiseeId, query);
+    return this.attachCompactReceivables(page);
+  }
+
+  private async attachCompactReceivables<T extends { rows: AgreementProps[] }>(
+    page: T,
+  ) {
+    const agreementIds = page.rows.map((row) => row.id);
+    const summaries =
+      await this.receivables.getCompactSummariesForAgreementIds(agreementIds);
+    return {
+      ...page,
+      rows: page.rows.map((agreement) => ({
+        ...agreement,
+        receivables: {
+          installmentSummary: summaries.get(agreement.id) ?? {
+            hasPlan: false,
+            planId: null,
+            agreementId: agreement.id,
+            franchiseId: agreement.franchiseId,
+            standing: null,
+            holdReason: null,
+            paidAmount: 0,
+            outstandingAmount: 0,
+            overdueAmount: 0,
+            nextDueAt: null,
+            nextDueAmount: null,
+            initialPayableLabel: null,
+          },
+        },
+      })),
+    };
+  }
+
+  private async buildProgram(programId: number | null) {
+    if (programId == null) return null;
+
+    const base = await this.operations.findProgramById(programId);
+    const streams = await this.operations.findStreamsByProgram(programId);
+
+    const streamsWithLevels = await Promise.all(
+      streams
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
+        .map(async (stream) => ({
+          ...stream,
+          levels: (await this.operations.findLevelsByStream(stream.id)).sort(
+            (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0),
+          ),
+        })),
+    );
+
+    return {
+      ...base,
+      streams: streamsWithLevels,
+    };
+  }
+
+  private async buildView(
+    agreement: AgreementProps,
+    viewer: 'admin' | 'franchisee',
+  ) {
+    const [
+      franchise,
+      franchisee,
+      program,
+      payment,
+      scheduleB,
+      paymentSummary,
+      operationalStanding,
+    ] =
+      await Promise.all([
+        this.franchises.findById(agreement.franchiseId),
+        this.franchisees.findById(agreement.franchiseeId),
+        this.buildProgram(agreement.programId),
+        agreement.paymentId != null
+          ? this.billing.findPaymentById(agreement.paymentId)
+          : Promise.resolve(null),
+        this.scheduleB.build(agreement),
+        viewer === 'admin'
+          ? this.receivables.getAgreementPaymentSummaryForAdmin(agreement.id)
+          : this.receivables.getAgreementPaymentSummary(
+              agreement.id,
+              agreement.franchiseeId,
+            ),
+        this.receivables.getOperationalStandingForFranchise({
+          franchiseId: agreement.franchiseId,
+          franchiseeId: agreement.franchiseeId,
+        }),
+      ]);
+
+    const programName =
+      program?.name ??
+      (agreement.programId != null ? `Program #${agreement.programId}` : null);
+
+    return {
+      ...agreement,
+      programName,
+      program,
+      programs:
+        program != null
+          ? [
+              {
+                id: program.id,
+                name: program.name,
+                AgreementProgram: { displayOrder: 1 },
+              },
+            ]
+          : [],
+      franchise,
+      franchisee,
+      payment,
+      receivables: {
+        installmentSummary: paymentSummary,
+        paymentSummary,
+        operationalStanding,
+      },
+      scheduleB,
+    };
+  }
+}

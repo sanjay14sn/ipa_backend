@@ -1,0 +1,62 @@
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
+import {
+  InventoryLifecycleStatus,
+  InventoryType,
+} from '@shared/enums/domain.enums';
+
+export class CreateInventoryItemDto {
+  @IsOptional()
+  @IsString()
+  sku?: string;
+
+  @IsOptional()
+  @IsString()
+  itemCode?: string;
+
+  @IsOptional()
+  @IsString()
+  isoCode?: string;
+
+  @IsString()
+  name: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsInt()
+  categoryId?: number;
+
+  @IsEnum(InventoryLifecycleStatus)
+  lifecycleStatus: InventoryLifecycleStatus;
+
+  @IsEnum(InventoryType)
+  inventoryType: InventoryType;
+
+  @IsOptional()
+  @IsString()
+  unitOfMeasurement?: string;
+
+  @IsInt()
+  @Min(0)
+  reorderPoint: number;
+
+  @IsInt()
+  @Min(0)
+  safetyStock: number;
+
+  @IsInt()
+  @Min(1)
+  reorderCycleDays: number;
+
+  @IsBoolean()
+  isActive: boolean;
+}

@@ -1,0 +1,28 @@
+import { FranchiseeAlreadyInactiveError } from '../../partner-identity.errors';
+
+export interface FranchiseeProps {
+  id: number;
+  isActive: boolean;
+  refreshToken: string | null;
+}
+
+export class FranchiseeEntity {
+  private constructor(private readonly props: FranchiseeProps) {}
+
+  static reconstitute(props: FranchiseeProps): FranchiseeEntity {
+    return new FranchiseeEntity(props);
+  }
+
+  deactivate(): FranchiseeEntity {
+    if (!this.props.isActive) throw new FranchiseeAlreadyInactiveError();
+    return new FranchiseeEntity({ ...this.props, isActive: false });
+  }
+
+  storeRefreshToken(hashed: string | null): FranchiseeEntity {
+    return new FranchiseeEntity({ ...this.props, refreshToken: hashed });
+  }
+
+  toProps(): FranchiseeProps {
+    return { ...this.props };
+  }
+}

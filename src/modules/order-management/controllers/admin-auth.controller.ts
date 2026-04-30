@@ -1,0 +1,102 @@
+import {
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { CurrentUser } from '@infra/auth/current-user.decorator';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
+import { MarkOrderPaidService } from '../application/services/mark-order-paid.service';
+import { CancelOrderService } from '../application/services/cancel-order.service';
+import { OrderQueryService } from '../application/services/order-query.service';
+
+@Controller('admin/order')
+@UseGuards(AdminJwtGuard)
+export class OrderManagementAdminAuthController {
+  constructor(
+    private readonly markOrderPaid: MarkOrderPaidService,
+    private readonly cancelOrder: CancelOrderService,
+    private readonly queries: OrderQueryService,
+  ) {}
+
+  @Get()
+  list(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('phase') phase?: 'orders' | 'shipping',
+    @Query('franchiseId') franchiseId?: string,
+  ) {
+    return this.queries.listForAdmin({
+      page,
+      limit,
+      search,
+      status,
+      phase,
+      franchiseId,
+    });
+  }
+
+  @Get('by-franchise')
+  async byFranchise(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('phase') phase?: 'orders' | 'shipping',
+    @Query('franchiseId') franchiseId?: string,
+  ) {
+    const result = await this.queries.listForAdmin({
+      page,
+      limit,
+      search,
+      status,
+      phase,
+      franchiseId,
+    });
+    const data = result.rows.reduce(
+      (acc, row) => {
+        const key = row.franchise?.name ?? row.franchiseId;
+        acc[key] = acc[key] ?? [];
+        acc[key].push(row);
+        return acc;
+      },
+      {} as Record<string, typeof result.rows>,
+    );
+
+    return {
+      data,
+      meta: {
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: result.totalPages,
+        hasNextPage: result.page < result.totalPages,
+        hasPreviousPage: result.page > 1,
+      },
+    };
+  }
+
+  @Get(':id')
+  detail(@Param('id', ParseIntPipe) id: number) {
+    return this.queries.findForAdmin(id);
+  }
+
+  @Post(':id/pay')
+  markPaid(@Param('id', ParseIntPipe) id: number) {
+    return this.markOrderPaid.execute(id);
+  }
+
+  @Post(':id/cancel')
+  cancel(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.cancelOrder.execute(id, admin.sub);
+  }
+}

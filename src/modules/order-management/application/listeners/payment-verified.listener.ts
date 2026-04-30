@@ -1,0 +1,18 @@
+import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { DomainEvent } from '@shared/events/domain-events.enum';
+import { PaymentVerifiedEvent } from '@shared/events/domain-events.classes';
+import { PaymentType } from '@shared/enums/domain.enums';
+import { MarkOrderPaidService } from '../services/mark-order-paid.service';
+
+@Injectable()
+export class PaymentVerifiedListener {
+  constructor(private readonly markOrderPaid: MarkOrderPaidService) {}
+
+  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true })
+  async handle(event: PaymentVerifiedEvent) {
+    if (event.paymentType !== PaymentType.ORDER_PAYMENT) return;
+    if (!event.orderId) return;
+    await this.markOrderPaid.execute(event.orderId);
+  }
+}

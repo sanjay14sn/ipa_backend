@@ -1,0 +1,27 @@
+export type JwtRole = 'admin' | 'franchisee';
+
+export interface FranchiseeJwtPayload {
+  sub: number;
+  franchiseId: string;
+  role: 'franchisee';
+  /** Present on refresh tokens only (used for Redis denylist on logout). */
+  jti?: string;
+}
+
+export interface AdminJwtPayload {
+  sub: number;
+  role: 'admin';
+  /** Present on refresh tokens only (used for Redis denylist on logout). */
+  jti?: string;
+}
+
+export const REFRESH_JTI_DENY_PREFIX = 'auth:refresh:denied:';
+
+export function refreshJtiDenyKey(jti: string): string {
+  return `${REFRESH_JTI_DENY_PREFIX}${jti}`;
+}
+
+export const COOKIE_FRANCHISEE_ACCESS = 'franchiseeAccessToken';
+export const COOKIE_FRANCHISEE_REFRESH = 'franchiseeRefreshToken';
+export const COOKIE_ADMIN_ACCESS = 'adminAccessToken';
+export const COOKIE_ADMIN_REFRESH = 'adminRefreshToken';

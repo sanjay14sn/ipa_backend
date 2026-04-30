@@ -1,0 +1,292 @@
+import { Injectable } from '@nestjs/common';
+import { Op } from '@sequelize/core';
+import {
+  OrderAllocationStatus,
+  OrderFulfillmentStatus,
+  OrderLifecycleStatus,
+  OrderPaymentStatus,
+  ShipmentStatus,
+} from '@shared/enums/domain.enums';
+import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+import { InventoryItem } from '../../../inventory-management/infrastructure/persistence/inventory-item.model';
+import { ShipmentRecord } from '../../../fulfillment/infrastructure/persistence/shipment.model';
+import { OrderLineRecord } from '../../infrastructure/persistence/order-line.model';
+import { OrderRecord } from '../../infrastructure/persistence/order.model';
+
+type OrderListParams = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+  phase?: 'orders' | 'shipping';
+  franchiseId?: string;
+};
+
+@Injectable()
+export class OrderQueryService {
+  async listForFranchise(franchiseId: string, params: OrderListParams = {}) {
+    const all = await this.listInternal({
+      ...params,
+      franchiseId,
+      audience: 'franchisee',
+    });
+    return this.paginate(all, params.page, params.limit ?? 10_000);
+  }
+
+  async listForAdmin(params: OrderListParams = {}) {
+    const all = await this.listInternal({
+      ...params,
+      audience: 'admin',
+      franchiseId: params.franchiseId,
+    });
+    return this.paginate(all, params.page, params.limit ?? 20);
+  }
+
+  async findForFranchise(orderId: number, franchiseId: string) {
+    const [row] = await this.listInternal({
+      audience: 'franchisee',
+      franchiseId,
+      orderId,
+    });
+    return row ?? null;
+  }
+
+  async findForAdmin(orderId: number) {
+    const [row] = await this.listInternal({
+      audience: 'admin',
+      orderId,
+    });
+    return row ?? null;
+  }
+
+  private async listInternal(params: {
+    audience: 'admin' | 'franchisee';
+    franchiseId?: string;
+    orderId?: number;
+    search?: string;
+    status?: string;
+    phase?: 'orders' | 'shipping';
+  }) {
+    const where: Record<string, unknown> = {};
+    if (params.franchiseId) where.franchiseId = params.franchiseId;
+    if (params.orderId) where.id = params.orderId;
+
+    const rows = (await OrderRecord.findAll({
+      where,
+      order: [['createdAt', 'DESC']],
+    } as any)) as any[];
+    if (rows.length === 0) return [];
+
+    const orderIds = rows.map((row) => row.id);
+    const [lines, shipments, franchises] = await Promise.all([
+      OrderLineRecord.findAll({
+        where: { orderId: { [Op.in]: orderIds } } as any,
+        order: [['orderId', 'ASC'], ['id', 'ASC']],
+      } as any) as Promise<any[]>,
+      ShipmentRecord.findAll({
+        where: { orderId: { [Op.in]: orderIds } } as any,
+      } as any) as Promise<any[]>,
+      Franchise.findAll({
+        where: { id: [...new Set(rows.map((row) => row.franchiseId))] } as any,
+      } as any) as Promise<any[]>,
+    ]);
+
+    const inventoryItems = lines.length
+      ? ((await InventoryItem.findAll({
+          where: {
+            id: [...new Set(lines.map((line) => line.inventoryItemId))],
+          } as any,
+        } as any)) as any[])
+      : [];
+
+    const linesByOrderId = new Map<number, any[]>();
+    for (const line of lines) {
+      const bucket = linesByOrderId.get(line.orderId) ?? [];
+      bucket.push(line);
+      linesByOrderId.set(line.orderId, bucket);
+    }
+    const shipmentByOrderId = new Map(
+      shipments.map((shipment) => [shipment.orderId, shipment]),
+    );
+    const franchiseById = new Map(franchises.map((franchise) => [franchise.id, franchise]));
+    const inventoryById = new Map(
+      inventoryItems.map((item) => [item.id, item]),
+    );
+
+    let mapped = rows.map((row) => {
+      const orderLines = linesByOrderId.get(row.id) ?? [];
+      const shipment = shipmentByOrderId.get(row.id) ?? null;
+      const franchise = franchiseById.get(row.franchiseId) ?? null;
+      const adminStatus = this.toAdminStatus(row, shipment);
+      const franchiseeStatus = this.toFranchiseeStatus(row, shipment);
+
+      return {
+        id: row.id,
+        referenceId: row.referenceId,
+        franchiseId: row.franchiseId,
+        franchiseeId: row.franchiseeId,
+        totalAmount: Number(row.totalAmount ?? 0),
+        status: params.audience === 'admin' ? adminStatus : franchiseeStatus,
+        adminStatus,
+        franchiseeStatus,
+        orderType: row.orderType,
+        notes: row.notes ?? null,
+        paymentStatus: row.paymentStatus,
+        allocationStatus: row.allocationStatus,
+        fulfillmentStatus: shipment?.status ?? row.fulfillmentStatus,
+        readyToShipAt: row.readyToShipAt ?? null,
+        backorderedAt: row.backorderedAt ?? null,
+        createdAt: (row as any).createdAt,
+        updatedAt: (row as any).updatedAt,
+        dcPdfPath: shipment?.dcPdfPath ?? null,
+        shipment: shipment
+          ? {
+              id: shipment.id,
+              status: shipment.status,
+              trackingNumber: shipment.trackingNumber ?? null,
+              carrier: shipment.carrier ?? null,
+              dcPdfPath: shipment.dcPdfPath ?? null,
+            }
+          : null,
+        franchise: franchise
+          ? {
+              id: franchise.id,
+              name: franchise.name,
+              city: franchise.city,
+            }
+          : null,
+        totalItems: orderLines.reduce((sum, line) => sum + line.quantity, 0),
+        totalStudents: new Set(
+          orderLines
+            .map((line) => line.studentId)
+            .filter((value): value is number => !!value),
+        ).size,
+        totalInstructors: new Set(
+          orderLines
+            .map((line) => line.instructorId)
+            .filter((value): value is number => !!value),
+        ).size,
+        orderItems: orderLines.map((line) => ({
+          id: line.id,
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          unitPrice: Number(line.unitPrice ?? 0),
+          totalPrice: Number(line.totalPrice ?? 0),
+          reservedQty: line.reservedQty,
+          backorderedQty: line.backorderedQty,
+          fulfilledQty: line.fulfilledQty,
+          studentId: line.studentId ?? null,
+          instructorId: line.instructorId ?? null,
+          inventory: inventoryById.get(line.inventoryItemId)
+            ? {
+                id: inventoryById.get(line.inventoryItemId)!.id,
+                name: inventoryById.get(line.inventoryItemId)!.name,
+                sku: inventoryById.get(line.inventoryItemId)!.sku,
+              }
+            : null,
+        })),
+      };
+    });
+
+    if (params.phase === 'orders') {
+      mapped = mapped.filter((row) =>
+        [
+          'Pending allocation',
+          'Backordered',
+          'Allocated',
+          'Ready to ship',
+          'Cancelled',
+          'Pending payment',
+        ].includes(row.adminStatus),
+      );
+    }
+
+    if (params.phase === 'shipping') {
+      mapped = mapped.filter((row) =>
+        ['Ready to ship', 'Verified', 'Shipped', 'Delivered', 'Cancelled'].includes(
+          row.adminStatus,
+        ),
+      );
+    }
+
+    if (params.search?.trim()) {
+      const needle = params.search.trim().toLowerCase();
+      mapped = mapped.filter((row) =>
+        [
+          row.id,
+          row.referenceId,
+          row.franchise?.name,
+          row.adminStatus,
+          row.franchiseeStatus,
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(needle)),
+      );
+    }
+
+    if (params.status?.trim() && params.status !== 'all') {
+      const needle = params.status.trim().toLowerCase();
+      mapped = mapped.filter((row) => {
+        const candidates =
+          params.audience === 'admin'
+            ? [row.adminStatus, row.allocationStatus, row.fulfillmentStatus]
+            : [row.franchiseeStatus];
+        return candidates.some(
+          (value) => String(value).toLowerCase() === needle,
+        );
+      });
+    }
+
+    return mapped;
+  }
+
+  private paginate<T>(rows: T[], page = 1, limit = 20) {
+    const safePage = Math.max(1, Number(page ?? 1));
+    const safeLimit = Math.max(1, Number(limit ?? 20));
+    const start = (safePage - 1) * safeLimit;
+    return {
+      rows: rows.slice(start, start + safeLimit),
+      total: rows.length,
+      page: safePage,
+      limit: safeLimit,
+      totalPages: Math.max(1, Math.ceil(rows.length / safeLimit)),
+    };
+  }
+
+  private toAdminStatus(order: any, shipment: any | null) {
+    if (order.status === OrderLifecycleStatus.CANCELLED) return 'Cancelled';
+    if (shipment) {
+      switch (shipment.status) {
+        case ShipmentStatus.VERIFIED:
+          return 'Verified';
+        case ShipmentStatus.SHIPPED:
+          return 'Shipped';
+        case ShipmentStatus.DELIVERED:
+          return 'Delivered';
+        case ShipmentStatus.CANCELLED:
+          return 'Cancelled';
+        default:
+          return 'Ready to ship';
+      }
+    }
+    if (order.paymentStatus !== OrderPaymentStatus.PAID) return 'Pending payment';
+    if (order.allocationStatus === OrderAllocationStatus.BACKORDERED) {
+      return 'Backordered';
+    }
+    if (order.fulfillmentStatus === OrderFulfillmentStatus.READY_TO_SHIP) {
+      return 'Ready to ship';
+    }
+    if (order.allocationStatus === OrderAllocationStatus.ALLOCATED) {
+      return 'Allocated';
+    }
+    return 'Pending allocation';
+  }
+
+  private toFranchiseeStatus(order: any, shipment: any | null) {
+    if (order.status === OrderLifecycleStatus.CANCELLED) return 'Cancelled';
+    if (shipment?.status === ShipmentStatus.DELIVERED) return 'Delivered';
+    if (shipment?.status === ShipmentStatus.SHIPPED) return 'Shipped';
+    if (order.paymentStatus === OrderPaymentStatus.PENDING) return 'Pending';
+    return 'Processing';
+  }
+}
