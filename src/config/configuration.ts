@@ -37,10 +37,18 @@ export default () => ({
       process.env.ADMIN_ACCESS_TOKEN_SECRET || 'admin-access-dev',
     adminRefreshSecret:
       process.env.ADMIN_REFRESH_TOKEN_SECRET || 'admin-refresh-dev',
+    courseInstructorAccessSecret:
+      process.env.CI_ACCESS_TOKEN_SECRET || 'ci-access-dev',
+    courseInstructorRefreshSecret:
+      process.env.CI_REFRESH_TOKEN_SECRET || 'ci-refresh-dev',
     franchiseeAccessExpires: process.env.ACCESS_TOKEN_EXPIRATION || '15m',
     franchiseeRefreshExpires: process.env.REFRESH_TOKEN_EXPIRATION || '7d',
     adminAccessExpires: process.env.ADMIN_ACCESS_TOKEN_EXPIRATION || '15m',
     adminRefreshExpires: process.env.ADMIN_REFRESH_TOKEN_EXPIRATION || '7d',
+    courseInstructorAccessExpires:
+      process.env.CI_ACCESS_TOKEN_EXPIRATION || '15m',
+    courseInstructorRefreshExpires:
+      process.env.CI_REFRESH_TOKEN_EXPIRATION || '7d',
   },
   razorpay: {
     keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_RQtg8RZScUjWqM',

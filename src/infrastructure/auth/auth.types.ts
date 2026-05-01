@@ -1,4 +1,4 @@
-export type JwtRole = 'admin' | 'franchisee';
+export type JwtRole = 'admin' | 'franchisee' | 'course-instructor';
 
 export interface FranchiseeJwtPayload {
   sub: number;
@@ -17,6 +17,15 @@ export interface AdminJwtPayload {
   jti?: string;
 }
 
+export interface CourseInstructorJwtPayload {
+  sub: number;
+  instructorId: number;
+  franchiseId: string;
+  programId: number;
+  role: 'course-instructor';
+  jti?: string;
+}
+
 export const REFRESH_JTI_DENY_PREFIX = 'auth:refresh:denied:';
 
 export function refreshJtiDenyKey(jti: string): string {
@@ -27,3 +36,5 @@ export const COOKIE_FRANCHISEE_ACCESS = 'franchiseeAccessToken';
 export const COOKIE_FRANCHISEE_REFRESH = 'franchiseeRefreshToken';
 export const COOKIE_ADMIN_ACCESS = 'adminAccessToken';
 export const COOKIE_ADMIN_REFRESH = 'adminRefreshToken';
+export const COOKIE_CI_ACCESS = 'courseInstructorAccessToken';
+export const COOKIE_CI_REFRESH = 'courseInstructorRefreshToken';

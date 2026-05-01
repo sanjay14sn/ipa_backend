@@ -14,6 +14,8 @@ import { ContractingModule } from './modules/contracting/contracting.module';
 import { CommunicationsModule } from './modules/communications/communications.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { OperationsModule } from './modules/operations/operations.module';
+import { CourseInstructorModule } from './modules/course-instructor/course-instructor.module';
+import { CITrainingModule } from './modules/ci-training/ci-training.module';
 import { InventoryManagementModule } from './modules/inventory-management/inventory-management.module';
 import { ProcurementModule } from './modules/procurement/procurement.module';
 import { OrderManagementModule } from './modules/order-management/order-management.module';
@@ -35,6 +37,8 @@ import { ReceivablesModule } from './modules/receivables/receivables.module';
     ContractingModule,
     CommunicationsModule,
     BillingModule,
+    CourseInstructorModule,
+    CITrainingModule,
     OperationsModule,
     InventoryManagementModule,
     ProcurementModule,

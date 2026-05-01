@@ -42,6 +42,11 @@ export class CreateLevelDto {
   durationInMonths?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(1)
+  ciTrainingLevelId?: number;
+
+  @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 }

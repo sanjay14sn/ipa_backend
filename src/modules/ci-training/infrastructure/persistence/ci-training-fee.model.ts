@@ -7,10 +7,10 @@ import {
 } from '@sequelize/core';
 import {
   Attribute,
-  PrimaryKey,
   AutoIncrement,
   BelongsTo,
   NotNull,
+  PrimaryKey,
   Table,
 } from '@sequelize/core/decorators-legacy';
 import { CITraining } from './ci-training.model';
@@ -48,3 +48,4 @@ export class CITrainingFee extends Model<
   @BelongsTo(() => FranchiseePayment, { foreignKey: 'franchiseePaymentId' })
   declare franchiseePayment?: NonAttribute<FranchiseePayment | null>;
 }
+

@@ -20,8 +20,7 @@ import { Level } from './level.model';
 import { StreamTransition } from './stream-transition.model';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
-import { TrainingLevel } from '../../../../contexts/ci-training-curriculum/infrastructure/persistence/training-level.model';
-import { CourseInstructor } from '../../../../contexts/course-instructor/infrastructure/persistence/course-instructor.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { Certificate } from '../../../../contexts/certification/infrastructure/persistence/certificate.model';
 import { CertificateTemplate } from '../../../../contexts/certification/infrastructure/persistence/certificate-template.model';
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
@@ -78,9 +77,6 @@ export class Program extends Model<
 
   @HasMany(() => Student, { foreignKey: 'programId' })
   declare students?: NonAttribute<Student[]>;
-
-  @HasMany(() => TrainingLevel, { foreignKey: 'programId' })
-  declare trainingLevels?: NonAttribute<TrainingLevel[]>;
 
   @HasMany(() => CourseInstructor, { foreignKey: 'programId' })
   declare instructors?: NonAttribute<CourseInstructor[]>;

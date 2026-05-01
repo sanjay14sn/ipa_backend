@@ -3,13 +3,13 @@ import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { FranchiseePaymentRepository } from '../../infrastructure/repositories/franchisee-payment.repository';
 import { PaymentType } from '@shared/enums/domain.enums';
-import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
+import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 
 @Injectable()
 export class BillingReadFacade {
   constructor(
     private readonly payments: FranchiseePaymentRepository,
-    private readonly franchiseRepo: FranchiseRepository,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
@@ -25,13 +25,10 @@ export class BillingReadFacade {
       return this.payments.findAdminPaymentsPaginated(query);
     }
 
-    const page = await this.franchiseRepo.findAllPaginated(
-      { page: 1, limit: 10_000 },
-      { assignedAdminId: admin.sub },
-    );
+    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
     return this.payments.findAdminPaymentsPaginated(
       query,
-      page.rows.map((franchise) => franchise.id),
+      visible ?? undefined,
     );
   }
 

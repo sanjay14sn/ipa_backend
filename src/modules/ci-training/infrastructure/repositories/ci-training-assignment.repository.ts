@@ -1,0 +1,78 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Op, Sequelize } from '@sequelize/core';
+import { BaseRepository } from '@shared/repository/base.repository';
+import { CITrainingAssignment } from '../persistence/ci-training-assignment.model';
+
+@Injectable()
+export class CITrainingAssignmentRepository extends BaseRepository<
+  CITrainingAssignment,
+  number
+> {
+  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+    super(CITrainingAssignment, s);
+  }
+
+  async clearOpenAssignmentsForTraining(trainingId: number) {
+    await this.update(
+      {
+        trainingId,
+        status: { [Op.in]: ['WAITING', 'ASSIGNED'] },
+      } as any,
+      { status: 'CANCELLED', updatedBy: null } as any,
+    );
+  }
+
+  findOpenByTraining(trainingId: number) {
+    return this.findOne(
+      {
+        trainingId,
+        status: { [Op.in]: ['WAITING', 'ASSIGNED'] },
+      } as any,
+      { order: [['id', 'DESC']] } as any,
+    );
+  }
+
+  findLatestByTraining(trainingId: number) {
+    return this.findOne(
+      { trainingId } as any,
+      { order: [['id', 'DESC']] } as any,
+    );
+  }
+
+  findWaitingByRegionAndLevel(region: string, trainingLevelId: number) {
+    return this.findAll({
+      where: {
+        region,
+        trainingLevelId,
+        status: 'WAITING',
+      } as any,
+      order: [['id', 'ASC']],
+    } as any);
+  }
+
+  findUpcomingAssignmentsForInstructor(instructorId: number, day: string) {
+    return this.findAll({
+      where: {
+        instructorId,
+        status: 'ASSIGNED',
+      } as any,
+      include: [
+        {
+          association: 'session',
+          required: true,
+          where: {
+            sessionDate: { [Op.gte]: day },
+          },
+        },
+      ],
+      order: [['id', 'ASC']],
+    } as any);
+  }
+
+  listByInstructor(instructorId: number) {
+    return this.findAll({
+      where: { instructorId } as any,
+      order: [['id', 'ASC']],
+    } as any);
+  }
+}

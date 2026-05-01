@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '../../../../shared-kernel/repository/base.repository';
+import { BaseRepository } from '@shared/repository/base.repository';
 import { CITraining } from '../persistence/ci-training.model';
 
 @Injectable()
@@ -16,7 +16,6 @@ export class CITrainingRepository extends BaseRepository<CITraining, number> {
     return CITraining.bulkCreate(rows as any, { transaction: t });
   }
 
-  /** Clears isActive for all trainings of an instructor; optionally activates one row. */
   async setActiveTrainingForInstructor(
     instructorId: number,
     activeTrainingId: number | null,
@@ -34,3 +33,4 @@ export class CITrainingRepository extends BaseRepository<CITraining, number> {
     }
   }
 }
+

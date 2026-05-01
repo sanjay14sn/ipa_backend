@@ -16,6 +16,7 @@ import {
   Default,
 } from '@sequelize/core/decorators-legacy';
 import {
+  PaymentPayerType,
   PaymentType,
   PaymentRecordStatus,
 } from '@shared/enums/domain.enums';
@@ -24,7 +25,8 @@ import { Franchise } from '@franchise-network/infrastructure/persistence/franchi
 import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
 import { ReceivableItem } from '@receivables/infrastructure/persistence/receivable-item.model';
-import { CITrainingFee } from '../../../../contexts/course-instructor/infrastructure/persistence/ci-training-fee.model';
+import { CITrainingFee } from '@ci-training/infrastructure/persistence/ci-training-fee.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 
 @Table({ tableName: 'franchisee_payments', timestamps: true })
 export class FranchiseePayment extends Model<
@@ -37,11 +39,21 @@ export class FranchiseePayment extends Model<
   declare id: number;
 
   @Attribute(DataTypes.INTEGER)
+  declare franchiseeId: number | null;
+
+  @Attribute(DataTypes.STRING)
+  @Default(PaymentPayerType.FRANCHISEE)
   @NotNull
-  declare franchiseeId: number;
+  declare payerType: PaymentPayerType;
 
   @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
   declare franchisee?: NonAttribute<Franchisee | null>;
+
+  @Attribute(DataTypes.INTEGER)
+  declare courseInstructorId: number | null;
+
+  @BelongsTo(() => CourseInstructor, { foreignKey: 'courseInstructorId' })
+  declare courseInstructor?: NonAttribute<CourseInstructor | null>;
 
   @Attribute(DataTypes.STRING)
   declare franchiseId: string | null;

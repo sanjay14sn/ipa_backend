@@ -18,7 +18,7 @@ import {
 import { OrderRecord } from './order.model';
 import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
 import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
-import { CourseInstructor } from '../../../../contexts/course-instructor/infrastructure/persistence/course-instructor.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
 
 @Table({ tableName: 'order_items', timestamps: true })

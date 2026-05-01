@@ -1,9 +1,15 @@
-import { PaymentRecordStatus, PaymentType } from '@shared/enums/domain.enums';
+import {
+  PaymentPayerType,
+  PaymentRecordStatus,
+  PaymentType,
+} from '@shared/enums/domain.enums';
 import { PaymentAlreadySettledError } from '../../billing.errors';
 
 export interface FranchiseePaymentProps {
   id: number;
-  franchiseeId: number;
+  payerType: PaymentPayerType;
+  franchiseeId: number | null;
+  courseInstructorId: number | null;
   franchiseId: string | null;
   type: PaymentType;
   orderId: number | null;
@@ -26,7 +32,9 @@ export class FranchiseePaymentEntity {
   }
 
   get id() { return this.props.id; }
+  get payerType() { return this.props.payerType; }
   get franchiseeId() { return this.props.franchiseeId; }
+  get courseInstructorId() { return this.props.courseInstructorId; }
   get franchiseId() { return this.props.franchiseId; }
   get type() { return this.props.type; }
   get orderId() { return this.props.orderId; }

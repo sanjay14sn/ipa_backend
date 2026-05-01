@@ -6,6 +6,7 @@ import { FranchiseOperationalAccessGuard } from './franchise-operational-access.
 import { AdminJwtGuard } from './admin-jwt.guard';
 import { SuperAdminGuard } from './super-admin.guard';
 import { AdminOrFranchiseeJwtGuard } from './admin-or-franchisee-jwt.guard';
+import { CourseInstructorJwtGuard } from './course-instructor-jwt.guard';
 import { PlatformAdminModule } from '../../modules/platform-admin/platform-admin.module';
 import { PartnerIdentityModule } from '../../modules/partner-identity/partner-identity.module';
 
@@ -29,6 +30,7 @@ import { PartnerIdentityModule } from '../../modules/partner-identity/partner-id
     AdminJwtGuard,
     SuperAdminGuard,
     AdminOrFranchiseeJwtGuard,
+    CourseInstructorJwtGuard,
   ],
   exports: [
     JwtModule,
@@ -37,6 +39,7 @@ import { PartnerIdentityModule } from '../../modules/partner-identity/partner-id
     AdminJwtGuard,
     SuperAdminGuard,
     AdminOrFranchiseeJwtGuard,
+    CourseInstructorJwtGuard,
     forwardRef(() => PlatformAdminModule),
     forwardRef(() => PartnerIdentityModule),
   ],

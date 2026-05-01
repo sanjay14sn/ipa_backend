@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { FranchiseRepository } from './infrastructure/repositories/franchise.repository';
 import { ProgramReadRepository } from './infrastructure/repositories/program-read.repository';
 import { FranchiseNetworkService } from './application/services/franchise-network.service';
+import { FranchiseNetworkReadFacade } from './application/services/franchise-network-read.facade';
 import { FranchiseNetworkEventEmitter } from './events/franchise-network.emitter';
 import { FranchisePaymentListener } from './application/listeners/franchise-payment.listener';
 import { ContractingModule } from '../contracting/contracting.module';
@@ -22,7 +23,12 @@ import { FranchiseNetworkFranchiseeAuthController } from './controllers/franchis
     FranchiseNetworkEventEmitter,
     FranchisePaymentListener,
     FranchiseNetworkService,
+    FranchiseNetworkReadFacade,
   ],
-  exports: [FranchiseNetworkService, FranchiseRepository],
+  exports: [
+    FranchiseNetworkService,
+    FranchiseNetworkReadFacade,
+    FranchiseRepository,
+  ],
 })
 export class FranchiseNetworkModule {}

@@ -27,6 +27,9 @@ import { UpdateStreamTransitionDto } from '../application/dto/update-stream-tran
 import { CITrainingLevelService } from '../application/services/ci-training-level.service';
 import { CreateCiTrainingLevelDto } from '../application/dto/create-ci-training-level.dto';
 import { UpdateCiTrainingLevelDto } from '../application/dto/update-ci-training-level.dto';
+import { CITrainingPackageService } from '../application/services/ci-training-package.service';
+import { CreateCiTrainingPackageDto } from '../application/dto/create-ci-training-package.dto';
+import { UpdateCiTrainingPackageDto } from '../application/dto/update-ci-training-package.dto';
 
 @Controller('catalog')
 @UseGuards(AdminJwtGuard)
@@ -36,6 +39,7 @@ export class AcademicCatalogAdminAuthController {
     private readonly levels: LevelService,
     private readonly streams: StreamService,
     private readonly ciTrainingLevels: CITrainingLevelService,
+    private readonly ciTrainingPackages: CITrainingPackageService,
   ) {}
 
   @Post('program')
@@ -111,6 +115,25 @@ export class AcademicCatalogAdminAuthController {
   @UseGuards(SuperAdminGuard)
   deleteCiTrainingLevel(@Param('id', ParseIntPipe) id: number) {
     return this.ciTrainingLevels.deleteTrainingLevel(id);
+  }
+
+  @Post('ci-training-package')
+  @UseGuards(SuperAdminGuard)
+  createCiTrainingPackage(
+    @Body() dto: CreateCiTrainingPackageDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciTrainingPackages.create(dto, admin.sub);
+  }
+
+  @Patch('ci-training-package/:id')
+  @UseGuards(SuperAdminGuard)
+  updateCiTrainingPackage(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateCiTrainingPackageDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciTrainingPackages.update(id, dto, admin.sub);
   }
 
   @Post('stream')

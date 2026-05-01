@@ -9,21 +9,27 @@ import { OperationsModule } from '../operations/operations.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
 import { ContractingAdminAuthController } from './controllers/admin-auth.controller';
 import { ContractingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
+import { ContractingFranchiseeCiAgreementController } from './controllers/franchisee-ci-agreement.controller';
+import { ContractingCiAuthController } from './controllers/ci-auth.controller';
 import { AgreementDetailViewService } from './application/services/agreement-detail-view.service';
 import { AgreementScheduleBDataService } from './application/services/agreement-schedule-b-data.service';
 import { AgreementScheduleBPdfService } from './application/services/agreement-schedule-b-pdf.service';
+import { ContractingReadFacade } from './application/services/contracting-read.facade';
+import { IssueCiAgreementListener } from './application/listeners/issue-ci-agreement.listener';
 
 @Module({
   imports: [
     forwardRef(() => BillingModule),
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => FranchiseOnboardingModule),
-    OperationsModule,
+    forwardRef(() => OperationsModule),
     forwardRef(() => ReceivablesModule),
   ],
   controllers: [
     ContractingAdminAuthController,
     ContractingFranchiseeAuthController,
+    ContractingFranchiseeCiAgreementController,
+    ContractingCiAuthController,
   ],
   providers: [
     AgreementRepository,
@@ -32,6 +38,8 @@ import { AgreementScheduleBPdfService } from './application/services/agreement-s
     AgreementDetailViewService,
     AgreementScheduleBDataService,
     AgreementScheduleBPdfService,
+    ContractingReadFacade,
+    IssueCiAgreementListener,
   ],
   exports: [
     AgreementsService,
@@ -39,6 +47,7 @@ import { AgreementScheduleBPdfService } from './application/services/agreement-s
     AgreementDetailViewService,
     AgreementScheduleBDataService,
     AgreementScheduleBPdfService,
+    ContractingReadFacade,
   ],
 })
 export class ContractingModule {}

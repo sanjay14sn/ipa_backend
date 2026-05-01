@@ -18,7 +18,6 @@ import {
 import { Program } from './program.model';
 import { Stream } from './stream.model';
 import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
-import { CITrainingLevelLevel } from '../../../../contexts/ci-training-curriculum/infrastructure/persistence/ci-training-level-level.model';
 import { Certificate } from '../../../../contexts/certification/infrastructure/persistence/certificate.model';
 import { InventoryLevelTemplate } from '@inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { LevelInventoryItemSourceRecord } from '@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model';
@@ -68,11 +67,11 @@ export class Level extends Model<
   declare displayOrder: number;
 
   @Attribute(DataTypes.INTEGER)
-  @Default(3)
-  declare durationInMonths: number;
+  declare ciTrainingLevelId: number | null;
 
   @Attribute(DataTypes.INTEGER)
-  declare ciTrainingLevelId: number;
+  @Default(3)
+  declare durationInMonths: number;
 
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
@@ -90,6 +89,9 @@ export class Level extends Model<
   @BelongsTo(() => Program, { foreignKey: 'programId' })
   declare program?: NonAttribute<Program | null>;
 
+  @BelongsTo(() => CITrainingLevel, { foreignKey: 'ciTrainingLevelId' })
+  declare ciTrainingLevel?: NonAttribute<CITrainingLevel | null>;
+
   @HasMany(() => Student, { foreignKey: 'levelId' })
   declare students?: NonAttribute<Student[]>;
 
@@ -105,12 +107,6 @@ export class Level extends Model<
   })
   declare sourceItems?: NonAttribute<LevelInventoryItemSourceRecord[]>;
 
-  @HasMany(() => CITrainingLevelLevel, { foreignKey: 'levelId' })
-  declare ciTrainingMappings?: NonAttribute<CITrainingLevelLevel[]>;
-
   @HasMany(() => Certificate, { foreignKey: 'levelId' })
   declare certificates?: NonAttribute<Certificate[]>;
-
-  @BelongsTo(() => CITrainingLevel, { foreignKey: 'ciTrainingLevelId' })
-  declare ciTrainingLevel?: NonAttribute<CITrainingLevel | null>;
 }

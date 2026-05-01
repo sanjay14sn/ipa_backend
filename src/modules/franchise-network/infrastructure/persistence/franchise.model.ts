@@ -22,7 +22,7 @@ import { OrderRecord } from "@order-management/infrastructure/persistence/order.
 import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
 import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
 import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
-import { CourseInstructor } from "../../../../contexts/course-instructor/infrastructure/persistence/course-instructor.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import { Student } from "../../../../contexts/students/infrastructure/persistence/student.model";
 
 @Table({ tableName: "franchise", timestamps: true })

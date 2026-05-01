@@ -4,22 +4,23 @@ import {
   InferCreationAttributes,
   DataTypes,
   NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
 import {
   Attribute,
-  PrimaryKey,
   AutoIncrement,
   BelongsTo,
+  Default,
   HasMany,
   NotNull,
+  PrimaryKey,
   Table,
-  Default,
-} from '@sequelize/core/decorators-legacy';
-import { CourseInstructor } from './course-instructor.model';
-import { TrainingLevel } from '../../../ci-training-curriculum/infrastructure/persistence/training-level.model';
-import { CITrainingFee } from './ci-training-fee.model';
+} from "@sequelize/core/decorators-legacy";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
+import { CITrainingFee } from "./ci-training-fee.model";
+import { CITrainingAssignment } from "./ci-training-assignment.model";
 
-@Table({ tableName: 'ci_training', timestamps: true })
+@Table({ tableName: "ci_training", timestamps: true })
 export class CITraining extends Model<
   InferAttributes<CITraining>,
   InferCreationAttributes<CITraining>
@@ -66,12 +67,15 @@ export class CITraining extends Model<
   @Attribute(DataTypes.TEXT)
   declare additionalDetails: string | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 
-  @BelongsTo(() => TrainingLevel, { foreignKey: 'trainingLevelId' })
-  declare trainingLevel?: NonAttribute<TrainingLevel | null>;
+  @BelongsTo(() => CITrainingLevel, { foreignKey: "trainingLevelId" })
+  declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
 
-  @HasMany(() => CITrainingFee, { foreignKey: 'ciTrainingId' })
+  @HasMany(() => CITrainingFee, { foreignKey: "ciTrainingId" })
   declare fees?: NonAttribute<CITrainingFee[]>;
+
+  @HasMany(() => CITrainingAssignment, { foreignKey: "trainingId" })
+  declare assignments?: NonAttribute<CITrainingAssignment[]>;
 }

@@ -18,10 +18,9 @@ import {
 import { CiStatus } from '../../../../shared-kernel/enums/domain.enums';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { CITraining } from './ci-training.model';
-import { CILevelGraduation } from './ci-level-graduation.model';
+import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
+import { CILevelGraduation } from '@ci-training/infrastructure/persistence/ci-level-graduation.model';
 import { OrderLineRecord } from '@order-management/infrastructure/persistence/order-line.model';
-import { Certificate } from '../../../certification/infrastructure/persistence/certificate.model';
 
 @Table({ tableName: 'course_instructor', timestamps: true })
 export class CourseInstructor extends Model<
@@ -112,6 +111,4 @@ export class CourseInstructor extends Model<
   @HasMany(() => OrderLineRecord, { foreignKey: 'instructorId' })
   declare orderLines?: NonAttribute<OrderLineRecord[]>;
 
-  @HasMany(() => Certificate, { foreignKey: 'instructorId' })
-  declare certificates?: NonAttribute<Certificate[]>;
 }

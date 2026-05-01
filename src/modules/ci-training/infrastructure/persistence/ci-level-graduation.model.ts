@@ -7,14 +7,14 @@ import {
 } from '@sequelize/core';
 import {
   Attribute,
-  PrimaryKey,
   AutoIncrement,
   BelongsTo,
   NotNull,
+  PrimaryKey,
   Table,
 } from '@sequelize/core/decorators-legacy';
-import { CourseInstructor } from './course-instructor.model';
-import { TrainingLevel } from '../../../ci-training-curriculum/infrastructure/persistence/training-level.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+import { CITrainingLevel } from '@academic-catalog/infrastructure/persistence/ci-training-level.model';
 
 @Table({ tableName: 'ci_level_graduation', timestamps: true })
 export class CILevelGraduation extends Model<
@@ -53,6 +53,7 @@ export class CILevelGraduation extends Model<
   @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 
-  @BelongsTo(() => TrainingLevel, { foreignKey: 'trainingLevelId' })
-  declare trainingLevel?: NonAttribute<TrainingLevel | null>;
+  @BelongsTo(() => CITrainingLevel, { foreignKey: 'trainingLevelId' })
+  declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
 }
+

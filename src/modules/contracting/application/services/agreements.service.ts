@@ -333,6 +333,123 @@ export class AgreementsService {
     return this.toPlain(entity.toProps());
   }
 
+  async listCiAgreementsForFranchisee(
+    franchiseeId: number,
+    query: ListQueryDto = {},
+  ) {
+    return this.agreementRepo.findCiAgreementsForFranchiseePaginated(
+      franchiseeId,
+      query,
+    );
+  }
+
+  async getLatestCiAgreementForInstructor(instructorId: number) {
+    return this.agreementRepo.findLatestCiAgreementByInstructor(instructorId);
+  }
+
+  async isCourseInstructorCurrentlyValid(
+    instructorId: number,
+    asOf: Date = new Date(),
+  ): Promise<boolean> {
+    const agreement =
+      await this.agreementRepo.findLatestSignedCiAgreementByInstructor(
+        instructorId,
+      );
+    if (!agreement) return false;
+    const day = asOf.toISOString().slice(0, 10);
+    if (!agreement.validFrom || !agreement.validUntil) return false;
+    return agreement.validFrom <= day && day <= agreement.validUntil;
+  }
+
+  async issueCiAgreementFromApproval(input: {
+    instructorId: number;
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    validFrom: string;
+    validUntil: string;
+    title?: string;
+  }) {
+    const existing = await this.agreementRepo.findLatestCiAgreementByInstructor(
+      input.instructorId,
+    );
+    if (existing) return existing;
+    return this.agreementRepo.createCiAgreement({
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      instructorId: input.instructorId,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      title: input.title ?? `Course Instructor Agreement ${input.instructorId}`,
+    });
+  }
+
+  async signCiAgreementAsInstructor(input: {
+    agreementId: number;
+    instructorId: number;
+    signaturePath: string;
+  }) {
+    assertSignaturePath(input.signaturePath);
+    const entity = await this.agreementRepo.findCiAgreementByIdForInstructor(
+      input.agreementId,
+      input.instructorId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    const next = entity.ciSign(
+      input.signaturePath,
+      input.instructorId,
+      input.instructorId,
+    );
+    const saved = await this.agreementRepo.save(next);
+    return this.toPlain(saved.toProps());
+  }
+
+  async signCiAgreementAsFranchisee(input: {
+    agreementId: number;
+    franchiseeId: number;
+    signaturePath: string;
+  }) {
+    assertSignaturePath(input.signaturePath);
+    const entity = await this.agreementRepo.findCiAgreementByIdForFranchisee(
+      input.agreementId,
+      input.franchiseeId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    const p = entity.toProps();
+    if (!p.ciSignedAt) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Course instructor must sign first',
+      );
+    }
+
+    const next = entity.sign(
+      input.signaturePath,
+      input.franchiseeId,
+      p.paymentId ?? null,
+      input.franchiseeId,
+    );
+    const saved = await this.agreementRepo.save(next);
+    const out = saved.toProps();
+    if (out.programId == null) {
+      throw new ErrorException('INVALID_STATE', 'Agreement missing programId');
+    }
+    await this.agreementsEmitter.emitAgreementSigned(
+      new AgreementSignedEvent(
+        out.id,
+        out.franchiseId,
+        out.franchiseeId,
+        out.type,
+        out.programId,
+        out.paymentId,
+        out.expiresAt,
+        out.tenure,
+      ),
+    );
+    return this.toPlain(out);
+  }
+
   /** Billing: load agreement for payment initiation (franchisee-scoped). */
   async getAgreementForPayment(
     agreementId: number,

@@ -72,6 +72,7 @@ export class LevelService {
       totalMarks: dto.totalMarks,
       passMark: dto.passMark,
       durationInMonths: dto.durationInMonths,
+      ciTrainingLevelId: dto.ciTrainingLevelId,
       isActive: dto.isActive,
       createdBy: adminId,
       updatedBy: adminId,
@@ -142,6 +143,8 @@ export class LevelService {
     if (dto.passMark !== undefined) patch.passMark = dto.passMark;
     if (dto.durationInMonths !== undefined)
       patch.durationInMonths = dto.durationInMonths;
+    if (dto.ciTrainingLevelId !== undefined)
+      patch.ciTrainingLevelId = dto.ciTrainingLevelId;
     if (dto.isActive !== undefined) patch.isActive = dto.isActive;
 
     const entity = LevelMapper.toDomain(row).update(patch, adminId);

@@ -5,6 +5,7 @@ import { ReceivablesModule } from '../receivables/receivables.module';
 import { BillingReadFacade } from './application/services/billing-read.facade';
 import { BillingAdminAuthController } from './controllers/admin-auth.controller';
 import { BillingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
+import { BillingCiAuthController } from './controllers/ci-auth.controller';
 import { FranchiseePaymentRepository } from './infrastructure/repositories/franchisee-payment.repository';
 import { RazorpayGateway } from './infrastructure/gateways/razorpay.gateway';
 import { BillingEventEmitter } from './events/billing.emitter';
@@ -16,7 +17,11 @@ import { PaymentService } from './application/services/payment.service';
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => ReceivablesModule),
   ],
-  controllers: [BillingAdminAuthController, BillingFranchiseeAuthController],
+  controllers: [
+    BillingAdminAuthController,
+    BillingFranchiseeAuthController,
+    BillingCiAuthController,
+  ],
   providers: [
     BillingReadFacade,
     FranchiseePaymentRepository,

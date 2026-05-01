@@ -134,6 +134,7 @@ export class AgreementRepository
       status: p.status,
       franchiseId: p.franchiseId,
       franchiseeId: p.franchiseeId,
+      courseInstructorId: p.courseInstructorId,
       programId: p.programId,
       title: p.title,
       notes: p.notes,
@@ -152,6 +153,10 @@ export class AgreementRepository
       gstMaterialCost: p.gstMaterialCost,
       installment: p.installment,
       totalAmount: p.totalAmount,
+      validFrom: p.validFrom,
+      validUntil: p.validUntil,
+      ciSignature: p.ciSignature,
+      ciSignedAt: p.ciSignedAt,
       paymentId: p.paymentId,
       franchiseeSignature: p.franchiseeSignature,
       franchiseeSignedAt: p.franchiseeSignedAt,
@@ -160,6 +165,32 @@ export class AgreementRepository
       updatedBy: p.updatedBy,
     } as any);
     return AgreementMapper.toDomain(row as Agreement);
+  }
+
+  async createCiAgreement(input: {
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    instructorId: number;
+    validFrom: string;
+    validUntil: string;
+    title: string;
+  }): Promise<AgreementProps> {
+    const row = await Agreement.create(
+      {
+        type: AgreementType.CI_AGREEMENT,
+        status: AgreementStatus.PendingSignature,
+        franchiseId: input.franchiseId,
+        franchiseeId: input.franchiseeId,
+        programId: input.programId,
+        courseInstructorId: input.instructorId,
+        title: input.title,
+        validFrom: input.validFrom,
+        validUntil: input.validUntil,
+        expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
+      } as any,
+    );
+    return this.rowToProps(row as Agreement);
   }
 
   async findPaginatedForFranchisee(
@@ -384,5 +415,80 @@ export class AgreementRepository
     if (!row) return null;
     if (row.programId == null) return null;
     return AgreementMapper.toDomain(row as Agreement);
+  }
+
+  async findLatestCiAgreementByInstructor(
+    instructorId: number,
+  ): Promise<AgreementProps | null> {
+    const row = await Agreement.findOne({
+      where: {
+        type: AgreementType.CI_AGREEMENT,
+        courseInstructorId: instructorId,
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  async findLatestSignedCiAgreementByInstructor(
+    instructorId: number,
+  ): Promise<AgreementProps | null> {
+    const row = await Agreement.findOne({
+      where: {
+        type: AgreementType.CI_AGREEMENT,
+        courseInstructorId: instructorId,
+        status: AgreementStatus.Signed,
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  async findCiAgreementByIdForInstructor(
+    id: number,
+    instructorId: number,
+  ): Promise<AgreementEntity | null> {
+    const row = await Agreement.findOne({
+      where: {
+        id,
+        type: AgreementType.CI_AGREEMENT,
+        courseInstructorId: instructorId,
+      } as any,
+    } as any);
+    return row ? AgreementMapper.toDomain(row as Agreement) : null;
+  }
+
+  async findCiAgreementByIdForFranchisee(
+    id: number,
+    franchiseeId: number,
+  ): Promise<AgreementEntity | null> {
+    const row = await Agreement.findOne({
+      where: {
+        id,
+        type: AgreementType.CI_AGREEMENT,
+        franchiseeId,
+      } as any,
+    } as any);
+    return row ? AgreementMapper.toDomain(row as Agreement) : null;
+  }
+
+  async findCiAgreementsForFranchiseePaginated(
+    franchiseeId: number,
+    query: ListQueryDto,
+  ): Promise<{ rows: AgreementProps[]; total: number; page: number; limit: number }> {
+    const page = await this.pagination.paginateWithQuery<Agreement>(Agreement, query, {
+      staticWhere: {
+        franchiseeId,
+        type: AgreementType.CI_AGREEMENT,
+      },
+      searchFields: ['title'],
+      defaultSortField: 'id',
+    });
+    return {
+      rows: (page.rows as Agreement[]).map((row) => this.rowToProps(row)),
+      total: page.total,
+      page: page.page,
+      limit: page.limit,
+    };
   }
 }

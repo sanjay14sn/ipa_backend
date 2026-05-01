@@ -3,7 +3,7 @@ import { CiStatus, FranchiseStatus } from '@shared/enums/domain.enums';
 import { FranchiseNetworkService } from '../../../franchise-network/application/services/franchise-network.service';
 import { OrderQueryService } from '../../../order-management/application/services/order-query.service';
 import { CertificationService } from '../../../../contexts/certification/application/services/certification.service';
-import { CIService } from '../../../../contexts/course-instructor/application/services/ci.service';
+import { CIService } from '../../../course-instructor/application/services/ci.service';
 import { StudentService } from '../../../../contexts/students/application/services/student.service';
 import {
   AdminDashboardOverviewDto,

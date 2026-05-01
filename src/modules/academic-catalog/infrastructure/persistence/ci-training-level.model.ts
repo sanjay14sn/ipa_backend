@@ -17,7 +17,9 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { Program } from './program.model';
 import { InventoryCITrainingLevelTemplate } from '@inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
-import { Level } from './level.model'
+import { Level } from './level.model';
+import { CITrainingPackageLevel } from './ci-training-package-level.model';
+
 
 @Table({
   tableName: 'ci_training_levels',
@@ -111,4 +113,9 @@ export class CITrainingLevel extends Model<
     foreignKey: 'ciTrainingLevelId',
   })
   declare levels?: NonAttribute<Level[]>;
+
+  @HasMany(() => CITrainingPackageLevel, {
+    foreignKey: 'trainingLevelId',
+  })
+  declare packageLevels?: NonAttribute<CITrainingPackageLevel[]>;
 }

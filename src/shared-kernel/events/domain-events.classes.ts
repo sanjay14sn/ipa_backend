@@ -1,6 +1,10 @@
 /** Immutable domain event payloads (context listeners subscribe by name). */
 
-import { AgreementType, PaymentType } from '../enums/domain.enums';
+import {
+  AgreementType,
+  PaymentPayerType,
+  PaymentType,
+} from '../enums/domain.enums';
 
 /** Line items for inventory adjustments (order-management supplies these on paid/cancelled). */
 export type OrderInventoryLine = { inventoryId: number; qty: number };
@@ -102,10 +106,34 @@ export class AgreementSignedEvent {
   ) {}
 }
 
+export class CourseInstructorApprovedEvent {
+  constructor(
+    readonly instructorId: number,
+    readonly instructorCode: string,
+    readonly name: string,
+    readonly email: string | null,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly programId: number,
+    readonly validFrom: string,
+    readonly validUntil: string,
+  ) {}
+}
+
+export class CourseInstructorCredentialsIssuedEvent {
+  constructor(
+    readonly instructorId: number,
+    readonly instructorCode: string,
+    readonly email: string | null,
+    readonly plainPassword: string,
+    readonly mustChangePassword: boolean,
+  ) {}
+}
+
 export class PaymentVerifiedEvent {
   constructor(
     readonly paymentId: number,
-    readonly franchiseeId: number,
+    readonly franchiseeId: number | null,
     readonly paymentType: PaymentType,
     readonly orderId?: number | null,
     readonly franchiseId?: string | null,
@@ -115,6 +143,9 @@ export class PaymentVerifiedEvent {
     readonly agreementId?: number | null,
     readonly receivableItemId?: number | null,
     readonly paidAt?: Date | null,
+    readonly payerType?: PaymentPayerType | null,
+    readonly courseInstructorId?: number | null,
+    readonly ciTrainingPurchaseId?: number | null,
   ) {}
 }
 

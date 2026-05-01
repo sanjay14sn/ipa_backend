@@ -1,24 +1,30 @@
-import { Module } from '@nestjs/common';
-import { CiTrainingCurriculumModule } from '../ci-training-curriculum/ci-training-curriculum.module';
+import { Module, forwardRef } from '@nestjs/common';
 import { CourseInstructorRepository } from './infrastructure/repositories/course-instructor.repository';
-import { CITrainingRepository } from './infrastructure/repositories/ci-training.repository';
-import { CITrainingFeeRepository } from './infrastructure/repositories/ci-training-fee.repository';
-import { CILevelGraduationRepository } from './infrastructure/repositories/ci-level-graduation.repository';
 import { CIService } from './application/services/ci.service';
-import { CourseInstructorEventListener } from './events/course-instructor.listener';
-import { AcademicCatalogModule } from '@/modules/academic-catalog/academic-catalog.module';
+import { CourseInstructorReadFacade } from './application/services/course-instructor-read.facade';
+import { CourseInstructorFranchiseeAuthController } from './controllers/franchisee-auth.controller';
+import { CourseInstructorAdminAuthController } from './controllers/admin-auth.controller';
+import { FranchiseNetworkModule } from '@franchise-network/franchise-network.module';
+import { PartnerIdentityModule } from '@partner-identity/partner-identity.module';
+import { ContractingModule } from '@contracting/contracting.module';
+import { CITrainingModule } from '@ci-training/ci-training.module';
 
 @Module({
-  imports: [CiTrainingCurriculumModule, AcademicCatalogModule],
-  controllers: [],
+  imports: [
+    forwardRef(() => FranchiseNetworkModule),
+    forwardRef(() => PartnerIdentityModule),
+    forwardRef(() => ContractingModule),
+    forwardRef(() => CITrainingModule),
+  ],
+  controllers: [
+    CourseInstructorFranchiseeAuthController,
+    CourseInstructorAdminAuthController,
+  ],
   providers: [
     CourseInstructorRepository,
-    CITrainingRepository,
-    CITrainingFeeRepository,
-    CILevelGraduationRepository,
     CIService,
-    CourseInstructorEventListener,
+    CourseInstructorReadFacade,
   ],
-  exports: [CIService],
+  exports: [CIService, CourseInstructorReadFacade],
 })
 export class CourseInstructorModule {}

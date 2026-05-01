@@ -138,6 +138,12 @@ export enum AgreementType {
   NEW_FRANCHISE = 'NEW_FRANCHISE',
   NEW_PROGRAM = 'NEW_PROGRAM',
   RENEWAL = 'RENEWAL',
+  CI_AGREEMENT = 'CI_AGREEMENT',
+}
+
+export enum PaymentPayerType {
+  FRANCHISEE = 'FRANCHISEE',
+  COURSE_INSTRUCTOR = 'COURSE_INSTRUCTOR',
 }
 
 export enum NotificationRecipientType {

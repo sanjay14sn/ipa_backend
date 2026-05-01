@@ -4,6 +4,7 @@ import { RazorpayGateway } from "../../infrastructure/gateways/razorpay.gateway"
 import {
   AgreementStatus,
   AgreementType,
+  PaymentPayerType,
   PaymentRecordStatus,
   PaymentType,
 } from "@shared/enums/domain.enums";
@@ -44,14 +45,37 @@ export class PaymentService {
       );
     }
     const currency = input.currency ?? "INR";
+    if (input.payerType === PaymentPayerType.FRANCHISEE) {
+      if (!input.franchiseeId) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "franchiseeId is required for franchisee payments",
+        );
+      }
+    }
+    if (input.payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
+      if (!input.courseInstructorId) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "courseInstructorId is required for course instructor payments",
+        );
+      }
+    }
     const receipt = `fp_${Date.now()}`;
     const amountPaise = Math.round(Number(input.amount) * 100);
     const rz = await this.gateway.createOrder(amountPaise, currency, receipt, {
       type: input.type,
-      franchiseeId: String(input.franchiseeId),
+      payerType: input.payerType,
+      franchiseeId: input.franchiseeId != null ? String(input.franchiseeId) : undefined,
+      courseInstructorId:
+        input.courseInstructorId != null
+          ? String(input.courseInstructorId)
+          : undefined,
     });
     const row = await this.payments.create({
-      franchiseeId: input.franchiseeId,
+      payerType: input.payerType,
+      franchiseeId: input.franchiseeId ?? null,
+      courseInstructorId: input.courseInstructorId ?? null,
       franchiseId: input.franchiseId,
       type: input.type,
       orderId: input.orderId ?? null,
@@ -130,6 +154,7 @@ export class PaymentService {
         );
     }
     return this.initiatePayment({
+      payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: input.franchiseeId,
       franchiseId: row.franchiseId,
       type: paymentType,
@@ -172,6 +197,7 @@ export class PaymentService {
     }
 
     return this.initiatePayment({
+      payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: input.franchiseeId,
       franchiseId: item.franchiseId,
       type: PaymentType.FRANCHISE_FEE,
@@ -193,8 +219,18 @@ export class PaymentService {
       input.razorpayOrderId,
     );
     if (!row) throw new ErrorException("NOT_FOUND", "Payment record not found");
-    if (row.franchiseeId !== input.franchiseeId) {
-      throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+    const payerType = row.payerType ?? PaymentPayerType.FRANCHISEE;
+    if (payerType === PaymentPayerType.FRANCHISEE) {
+      if (row.franchiseeId == null || row.franchiseeId !== input.franchiseeId) {
+        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+      }
+    } else if (payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
+      if (
+        row.courseInstructorId == null ||
+        row.courseInstructorId !== input.courseInstructorId
+      ) {
+        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+      }
     }
     const ok = this.gateway.verifySignature(
       input.razorpayOrderId,
@@ -217,6 +253,7 @@ export class PaymentService {
       const acquirer = entity.acquirerData as {
         payrollId?: number;
         ciTrainingIds?: number[];
+        ciTrainingPurchaseId?: number;
         agreementId?: number;
         receivableItemId?: number;
       } | null;
@@ -226,11 +263,15 @@ export class PaymentService {
         type === PaymentType.CI_TRAINING_FEE
           ? (acquirer?.ciTrainingIds ?? [])
           : null;
+      const ciTrainingPurchaseId =
+        type === PaymentType.CI_TRAINING_FEE
+          ? (acquirer?.ciTrainingPurchaseId ?? null)
+          : null;
       const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
       const receivableItemId = entity.receivableItemId ?? null;
       const event = new PaymentVerifiedEvent(
         entity.id,
-        input.franchiseeId,
+        entity.franchiseeId ?? null,
         type,
         entity.orderId ?? null,
         entity.franchiseId ?? null,
@@ -239,6 +280,9 @@ export class PaymentService {
         agreementId,
         receivableItemId,
         entity.paidAt,
+        entity.payerType,
+        entity.courseInstructorId ?? null,
+        ciTrainingPurchaseId,
       );
       await this.billingEmitter.emitPaymentCaptured(event);
       await this.billingEmitter.emitPaymentVerified(event);
@@ -265,8 +309,15 @@ export class PaymentService {
           );
     if (!row) throw new ErrorException("NOT_FOUND", "Payment record not found");
     const entity = FranchiseePaymentMapper.toDomain(row);
-    if (entity.franchiseeId !== input.franchiseeId) {
-      throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+    const payerType = entity.payerType ?? PaymentPayerType.FRANCHISEE;
+    if (payerType === PaymentPayerType.FRANCHISEE) {
+      if (entity.franchiseeId !== input.franchiseeId) {
+        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+      }
+    } else if (payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
+      if (entity.courseInstructorId !== input.courseInstructorId) {
+        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+      }
     }
     const note =
       input.note?.trim() ||
@@ -283,5 +334,44 @@ export class PaymentService {
       `Payment ${entity.id} marked Failed — client abandon: ${note}`,
     );
     return { ok: true, updated: true };
+  }
+
+  async initiateCourseInstructorTrainingPayment(input: {
+    courseInstructorId: number;
+    franchiseId: string;
+    amount: number;
+    packagePurchaseId: number;
+    packageIds: number[];
+    currency?: string;
+  }) {
+    return this.initiatePayment({
+      payerType: PaymentPayerType.COURSE_INSTRUCTOR,
+      franchiseeId: null,
+      courseInstructorId: input.courseInstructorId,
+      franchiseId: input.franchiseId,
+      type: PaymentType.CI_TRAINING_FEE,
+      amount: input.amount,
+      orderId: null,
+      acquirerData: {
+        ciTrainingPurchaseId: input.packagePurchaseId,
+        ciTrainingPackageIds: input.packageIds,
+      },
+      currency: input.currency ?? 'INR',
+    });
+  }
+
+  verifyCourseInstructorPayment(input: {
+    courseInstructorId: number;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    signature: string;
+  }) {
+    return this.verifyOrderPayment({
+      razorpayOrderId: input.razorpayOrderId,
+      razorpayPaymentId: input.razorpayPaymentId,
+      signature: input.signature,
+      courseInstructorId: input.courseInstructorId,
+      franchiseeId: null,
+    });
   }
 }

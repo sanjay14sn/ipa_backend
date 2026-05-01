@@ -22,6 +22,7 @@ import { Franchisee } from '@partner-identity/infrastructure/persistence/franchi
 import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
 import { ReceivablePlan } from '@receivables/infrastructure/persistence/receivable-plan.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 
 /** DB table per migrations/scripts (e.g. `001_agreements_payroll_drop_legacy.sql`). */
 @Table({ tableName: 'agreements', timestamps: true })
@@ -126,14 +127,32 @@ export class Agreement extends Model<
   @Unique
   declare referenceCode: string | null;
 
+  @Attribute(DataTypes.INTEGER)
+  declare courseInstructorId: number | null;
+
+  @BelongsTo(() => CourseInstructor, { foreignKey: 'courseInstructorId' })
+  declare courseInstructor?: NonAttribute<CourseInstructor | null>;
+
   @Attribute(DataTypes.STRING)
   declare franchiseeSignature: string | null;
 
   @Attribute(DataTypes.DATE)
   declare franchiseeSignedAt: Date | null;
 
+  @Attribute(DataTypes.STRING)
+  declare ciSignature: string | null;
+
+  @Attribute(DataTypes.DATE)
+  declare ciSignedAt: Date | null;
+
   @Attribute(DataTypes.DATE)
   declare dateOfSigning: Date | null;
+
+  @Attribute(DataTypes.DATEONLY)
+  declare validFrom: string | null;
+
+  @Attribute(DataTypes.DATEONLY)
+  declare validUntil: string | null;
 
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;

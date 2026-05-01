@@ -12,6 +12,7 @@ export interface AgreementProps {
   status: AgreementStatus;
   franchiseId: string;
   franchiseeId: number;
+  courseInstructorId: number | null;
   programId: number | null;
   title: string;
   notes: string | null;
@@ -30,6 +31,10 @@ export interface AgreementProps {
   gstMaterialCost: boolean | null;
   installment: boolean | null;
   totalAmount: number | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  ciSignature: string | null;
+  ciSignedAt: Date | null;
   franchiseeSignature: string | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
@@ -99,6 +104,7 @@ export class AgreementEntity {
       status: AgreementStatus.Draft,
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
+      courseInstructorId: null,
       programId: input.programId,
       title: input.title,
       notes: input.notes ?? null,
@@ -117,6 +123,10 @@ export class AgreementEntity {
       gstMaterialCost: input.gstMaterialCost ?? null,
       installment: input.installment ?? null,
       totalAmount: input.totalAmount ?? null,
+      validFrom: null,
+      validUntil: null,
+      ciSignature: null,
+      ciSignedAt: null,
       franchiseeSignature: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
@@ -186,6 +196,12 @@ export class AgreementEntity {
     if (this.props.status !== AgreementStatus.PendingSignature) {
       throw new AgreementInvalidTransitionError('sign', this.props.status);
     }
+    if (
+      this.props.type === AgreementType.CI_AGREEMENT &&
+      this.props.ciSignedAt == null
+    ) {
+      throw new AgreementInvalidTransitionError('sign-before-ci-signature', this.props.status);
+    }
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
     }
@@ -197,6 +213,29 @@ export class AgreementEntity {
       franchiseeSignedAt: signedAt,
       dateOfSigning: signedAt,
       paymentId,
+      updatedBy,
+    });
+  }
+
+  ciSign(
+    signaturePath: string,
+    instructorId: number,
+    updatedBy: number,
+  ): AgreementEntity {
+    if (this.props.type !== AgreementType.CI_AGREEMENT) {
+      throw new AgreementInvalidTransitionError('ciSign', this.props.status);
+    }
+    if (this.props.status !== AgreementStatus.PendingSignature) {
+      throw new AgreementInvalidTransitionError('ciSign', this.props.status);
+    }
+    if (this.props.courseInstructorId !== instructorId) {
+      throw new AgreementForbiddenError();
+    }
+    const signedAt = new Date();
+    return new AgreementEntity({
+      ...this.props,
+      ciSignature: signaturePath,
+      ciSignedAt: signedAt,
       updatedBy,
     });
   }

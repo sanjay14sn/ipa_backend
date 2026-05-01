@@ -2,6 +2,7 @@ import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
+import { PaymentPayerType } from '@shared/enums/domain.enums';
 import { AbandonPaymentDto } from '../application/dto/abandon-payment.dto';
 import { InitiateAgreementPaymentDto } from '../application/dto/initiate-agreement-payment.dto';
 import { InitiatePaymentDto } from '../application/dto/initiate-payment.dto';
@@ -20,6 +21,7 @@ export class BillingFranchiseeAuthController {
     @Body() dto: InitiatePaymentDto,
   ) {
     return this.payments.initiatePayment({
+      payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: user.sub,
       franchiseId: dto.franchiseId ?? user.franchiseId,
       type: dto.type,

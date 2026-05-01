@@ -1,7 +1,9 @@
-import { PaymentType } from '@shared/enums/domain.enums';
+import { PaymentPayerType, PaymentType } from '@shared/enums/domain.enums';
 
 export interface InitiatePaymentInput {
-  franchiseeId: number;
+  payerType: PaymentPayerType;
+  franchiseeId?: number | null;
+  courseInstructorId?: number | null;
   franchiseId: string | null;
   type: PaymentType;
   amount: number;
@@ -26,11 +28,13 @@ export interface VerifyOrderPaymentInput {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   signature: string;
-  franchiseeId: number;
+  franchiseeId?: number | null;
+  courseInstructorId?: number | null;
 }
 
 export interface ReportPaymentAbandonedInput {
-  franchiseeId: number;
+  franchiseeId?: number | null;
+  courseInstructorId?: number | null;
   paymentId?: number;
   razorpayOrderId?: string;
   note?: string;

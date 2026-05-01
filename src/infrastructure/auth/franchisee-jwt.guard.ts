@@ -11,7 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { Request, Response } from 'express';
 import { COOKIE_FRANCHISEE_ACCESS } from './auth.types';
 import { FranchiseeJwtPayload } from './auth.types';
-import { FranchiseeAuthService } from '../../modules/partner-identity/application/services/franchisee-auth.service';
+import { FranchiseeAuthService } from '@partner-identity/application/services/franchisee-auth.service';
 
 function getToken(req: Request): string | undefined {
   const c = req.cookies?.[COOKIE_FRANCHISEE_ACCESS];

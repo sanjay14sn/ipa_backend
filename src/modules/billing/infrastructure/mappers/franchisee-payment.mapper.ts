@@ -1,4 +1,5 @@
 import { FranchiseePayment } from '../persistence/franchisee-payment.model';
+import { PaymentPayerType } from '@shared/enums/domain.enums';
 import {
   FranchiseePaymentEntity,
   FranchiseePaymentProps,
@@ -8,7 +9,9 @@ export class FranchiseePaymentMapper {
   static toDomain(model: FranchiseePayment): FranchiseePaymentEntity {
     const props: FranchiseePaymentProps = {
       id: model.id,
+      payerType: model.payerType ?? PaymentPayerType.FRANCHISEE,
       franchiseeId: model.franchiseeId,
+      courseInstructorId: model.courseInstructorId ?? null,
       franchiseId: model.franchiseId ?? null,
       type: model.type,
       orderId: model.orderId ?? null,
