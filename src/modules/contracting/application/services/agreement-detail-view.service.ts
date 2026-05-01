@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { AgreementsService } from '@contracting/application/services/agreements.service';
 import type { AgreementProps } from '@contracting/domain/entities/agreement.entity';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { BillingReadFacade } from '../../../billing/application/services/billing-read.facade';
 import { FranchiseReadFacade } from '../../../franchise-onboarding/application/services/franchise-read.facade';
 import { FranchiseeReadFacade } from '../../../franchise-onboarding/application/services/franchisee-read.facade';
@@ -20,8 +21,8 @@ export class AgreementDetailViewService {
     private readonly receivables: ReceivablesReadFacade,
   ) {}
 
-  async getForAdmin(id: number) {
-    const agreement = await this.agreements.getAgreementForAdmin(id);
+  async getForAdmin(id: number, admin?: AdminJwtPayload) {
+    const agreement = await this.agreements.getAgreementForAdmin(id, admin);
     return this.buildView(agreement, 'admin');
   }
 
@@ -33,8 +34,11 @@ export class AgreementDetailViewService {
     return this.buildView(agreement, 'franchisee');
   }
 
-  async listForAdmin(query: Parameters<AgreementsService['listForAdmin']>[0]) {
-    const page = await this.agreements.listForAdmin(query);
+  async listForAdmin(
+    query: Parameters<AgreementsService['listForAdmin']>[0],
+    admin?: AdminJwtPayload,
+  ) {
+    const page = await this.agreements.listForAdmin(query, admin);
     return this.attachCompactReceivables(page);
   }
 

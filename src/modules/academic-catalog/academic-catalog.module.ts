@@ -9,9 +9,11 @@ import { StreamService } from './application/services/stream.service';
 import { LevelService } from './application/services/level.service';
 import { GetLevelSummaryService } from './application/services/get-level-summary.service';
 import { GetProgramSummaryService } from './application/services/get-program-summary.service';
+import { CITrainingLevelService } from './application/services/ci-training-level.service';
 import { AcademicCatalogPublicController } from './controllers/public.controller';
 import { AcademicCatalogAdminAuthController } from './controllers/admin-auth.controller';
 import { AcademicCatalogBothAuthController } from './controllers/both-auth.controller';
+import { CITrainingLevelRepository } from './infrastructure/repositories/ci-training-level.repository';
 
 @Module({
   imports: [StudentsModule],
@@ -25,9 +27,11 @@ import { AcademicCatalogBothAuthController } from './controllers/both-auth.contr
     StreamRepository,
     LevelRepository,
     StreamTransitionRepository,
+    CITrainingLevelRepository,
     ProgramService,
     StreamService,
     LevelService,
+    CITrainingLevelService,
     GetLevelSummaryService,
     GetProgramSummaryService,
   ],
@@ -35,12 +39,14 @@ import { AcademicCatalogBothAuthController } from './controllers/both-auth.contr
     ProgramService,
     StreamService,
     LevelService,
+    CITrainingLevelService,
     GetLevelSummaryService,
     GetProgramSummaryService,
     ProgramRepository,
     StreamRepository,
     LevelRepository,
     StreamTransitionRepository,
+    CITrainingLevelRepository,
   ],
 })
 export class AcademicCatalogModule {}

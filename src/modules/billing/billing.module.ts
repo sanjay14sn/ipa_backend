@@ -1,5 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { ContractingModule } from '../contracting/contracting.module';
+import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
 import { BillingReadFacade } from './application/services/billing-read.facade';
 import { BillingAdminAuthController } from './controllers/admin-auth.controller';
@@ -12,6 +13,7 @@ import { PaymentService } from './application/services/payment.service';
 @Module({
   imports: [
     forwardRef(() => ContractingModule),
+    forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => ReceivablesModule),
   ],
   controllers: [BillingAdminAuthController, BillingFranchiseeAuthController],

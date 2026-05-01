@@ -8,11 +8,13 @@ import { Op, UniqueConstraintError } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
+import { CITrainingLevelService } from '@academic-catalog/application/services/ci-training-level.service';
 import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
 import { InventoryItem } from '../../infrastructure/persistence/inventory-item.model';
 import { InventoryBalance } from '../../infrastructure/persistence/inventory-balance.model';
 import { InventoryCategoryRecord } from '../../infrastructure/persistence/inventory-category.model';
 import { InventoryLevelTemplate } from '../../infrastructure/persistence/inventory-level-template.model';
+import { InventoryCITrainingLevelTemplate } from '../../infrastructure/persistence/inventory-ci-training-level-template.model';
 import { ProgramKit } from '../../infrastructure/persistence/program-kit.model';
 import { FranchiseProgramKit } from '../../infrastructure/persistence/franchise-program-kit.model';
 import { AssignProgramKitDto } from '../dto/assign-program-kit.dto';
@@ -33,6 +35,7 @@ export class InventoryQueryService {
   constructor(
     private readonly transactionService: TransactionService,
     private readonly programRepo: ProgramRepository,
+    private readonly ciTrainingLevels: CITrainingLevelService,
     private readonly franchiseRepo: FranchiseRepository,
   ) {}
 
@@ -116,6 +119,29 @@ export class InventoryQueryService {
   async listForLevel(levelId: number) {
     const templates = await InventoryLevelTemplate.findAll({
       where: { levelId } as any,
+      order: [['inventoryItemId', 'ASC']],
+    } as any);
+    const items = await InventoryItem.findAll({
+      where: {
+        id: { [Op.in]: templates.map((template) => template.inventoryItemId) },
+      } as any,
+      order: [['name', 'ASC']],
+    } as any);
+    const summaries = await this.toSummaryList(items);
+    const byItemId = new Map(
+      templates.map((template) => [template.inventoryItemId, template]),
+    );
+
+    return summaries.map((item) => ({
+      ...item,
+      defaultQuantity: byItemId.get(item.id)?.defaultQuantity ?? null,
+    }));
+  }
+
+  async listForTrainingLevel(trainingLevelId: number) {
+    await this.requireTrainingLevel(trainingLevelId);
+    const templates = await InventoryCITrainingLevelTemplate.findAll({
+      where: { ciTrainingLevelId: trainingLevelId } as any,
       order: [['inventoryItemId', 'ASC']],
     } as any);
     const items = await InventoryItem.findAll({
@@ -344,6 +370,32 @@ export class InventoryQueryService {
     } as any);
   }
 
+  async replaceTrainingLevelTemplate(
+    trainingLevelId: number,
+    inventoryItemId: number,
+    defaultQuantity = 1,
+  ) {
+    await this.requireTrainingLevel(trainingLevelId);
+    const existing = await InventoryCITrainingLevelTemplate.findOne({
+      where: { ciTrainingLevelId: trainingLevelId, inventoryItemId } as any,
+    } as any);
+    if (existing) return existing;
+    return InventoryCITrainingLevelTemplate.create({
+      ciTrainingLevelId: trainingLevelId,
+      inventoryItemId,
+      defaultQuantity: Math.max(1, defaultQuantity),
+    } as any);
+  }
+
+  async removeTrainingLevelTemplate(
+    trainingLevelId: number,
+    inventoryItemId: number,
+  ) {
+    await InventoryCITrainingLevelTemplate.destroy({
+      where: { ciTrainingLevelId: trainingLevelId, inventoryItemId } as any,
+    } as any);
+  }
+
   async deleteItem(id: number) {
     const programKitRows = await ProgramKit.findAll({
       where: { inventoryItemId: id } as any,
@@ -359,6 +411,9 @@ export class InventoryQueryService {
       } as any);
     }
     await InventoryLevelTemplate.destroy({ where: { inventoryItemId: id } as any } as any);
+    await InventoryCITrainingLevelTemplate.destroy({
+      where: { inventoryItemId: id } as any,
+    } as any);
     await InventoryBalance.destroy({ where: { inventoryItemId: id } as any } as any);
     await InventoryItem.destroy({ where: { id } as any } as any);
     return { message: 'Inventory item deleted' };
@@ -427,6 +482,14 @@ export class InventoryQueryService {
   private async requireProgram(programId: number): Promise<void> {
     if (!(await this.programRepo.exists(programId))) {
       throw new NotFoundException(`Program with ID ${programId} not found`);
+    }
+  }
+
+  private async requireTrainingLevel(trainingLevelId: number): Promise<void> {
+    if (!(await this.ciTrainingLevels.findById(trainingLevelId))) {
+      throw new NotFoundException(
+        `CI training level with ID ${trainingLevelId} not found`,
+      );
     }
   }
 

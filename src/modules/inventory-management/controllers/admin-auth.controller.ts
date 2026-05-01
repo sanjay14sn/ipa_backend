@@ -16,6 +16,7 @@ import { CreateInventoryItemDto } from '../application/dto/create-inventory-item
 import { UpdateInventoryItemDto } from '../application/dto/update-inventory-item.dto';
 import { CreateInventoryCategoryDto } from '../application/dto/create-inventory-category.dto';
 import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
+import { AssignCiTrainingLevelItemDto } from '../application/dto/assign-ci-training-level-item.dto';
 import { UpdateProgramKitDto } from '../application/dto/update-program-kit.dto';
 import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franchise-program-kit-selection.dto';
 import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
@@ -76,6 +77,14 @@ export class InventoryManagementAdminAuthController {
     return this.queries.listForLevel(levelId);
   }
 
+  @Get('inventory/training-level/:trainingLevelId/items')
+  @UseGuards(AdminJwtGuard)
+  listForTrainingLevel(
+    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+  ) {
+    return this.queries.listForTrainingLevel(trainingLevelId);
+  }
+
   @Post('inventory/level/:levelId/items/assign')
   @UseGuards(AdminJwtGuard)
   async assignLevelItem(
@@ -98,6 +107,33 @@ export class InventoryManagementAdminAuthController {
   ) {
     await this.queries.removeLevelTemplate(levelId, inventoryId);
     return { message: 'Item removed from level' };
+  }
+
+  @Post('inventory/training-level/:trainingLevelId/items/assign')
+  @UseGuards(AdminJwtGuard)
+  async assignTrainingLevelItem(
+    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+    @Body() dto: AssignCiTrainingLevelItemDto,
+  ) {
+    await this.queries.replaceTrainingLevelTemplate(
+      trainingLevelId,
+      dto.inventoryId,
+      dto.defaultQuantity ?? 1,
+    );
+    return { message: 'Item assigned to training level' };
+  }
+
+  @Delete('inventory/training-level/:trainingLevelId/items/:inventoryId')
+  @UseGuards(AdminJwtGuard)
+  async unassignTrainingLevelItem(
+    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+    @Param('inventoryId', ParseIntPipe) inventoryId: number,
+  ) {
+    await this.queries.removeTrainingLevelTemplate(
+      trainingLevelId,
+      inventoryId,
+    );
+    return { message: 'Item removed from training level' };
   }
 
   @Get('inventory/kit-items')

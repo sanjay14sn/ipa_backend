@@ -11,6 +11,8 @@ export interface FranchiseeJwtPayload {
 export interface AdminJwtPayload {
   sub: number;
   role: 'admin';
+  adminRole: 'super' | 'staff';
+  state: string | null;
   /** Present on refresh tokens only (used for Redis denylist on logout). */
   jti?: string;
 }

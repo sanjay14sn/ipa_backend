@@ -8,6 +8,7 @@ import {
 import { AdminOrFranchiseeJwtGuard } from '@infra/auth/admin-or-franchisee-jwt.guard';
 import { StreamService } from '../application/services/stream.service';
 import { LevelService } from '../application/services/level.service';
+import { CITrainingLevelService } from '../application/services/ci-training-level.service';
 
 @Controller('catalog')
 @UseGuards(AdminOrFranchiseeJwtGuard)
@@ -15,6 +16,7 @@ export class AcademicCatalogBothAuthController {
   constructor(
     private readonly streamService: StreamService,
     private readonly levelService: LevelService,
+    private readonly ciTrainingLevelService: CITrainingLevelService,
   ) {}
 
   @Get('level/by-program/:programId')
@@ -35,5 +37,12 @@ export class AcademicCatalogBothAuthController {
   @Get('level/stream/:streamId')
   levelsByStream(@Param('streamId', ParseIntPipe) streamId: number) {
     return this.levelService.levelFindByStream(streamId);
+  }
+
+  @Get('ci-training-level/by-program/:programId')
+  ciTrainingLevelsByProgram(
+    @Param('programId', ParseIntPipe) programId: number,
+  ) {
+    return this.ciTrainingLevelService.findByProgram(programId);
   }
 }

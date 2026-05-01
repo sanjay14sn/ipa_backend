@@ -25,6 +25,7 @@ export class OrderManagementAdminAuthController {
 
   @Get()
   list(
+    @CurrentUser() admin: AdminJwtPayload,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
     @Query('search') search?: string,
@@ -39,11 +40,12 @@ export class OrderManagementAdminAuthController {
       status,
       phase,
       franchiseId,
-    });
+    }, admin);
   }
 
   @Get('by-franchise')
   async byFranchise(
+    @CurrentUser() admin: AdminJwtPayload,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
     @Query('search') search?: string,
@@ -58,7 +60,7 @@ export class OrderManagementAdminAuthController {
       status,
       phase,
       franchiseId,
-    });
+    }, admin);
     const data = result.rows.reduce(
       (acc, row) => {
         const key = row.franchise?.name ?? row.franchiseId;
@@ -83,13 +85,19 @@ export class OrderManagementAdminAuthController {
   }
 
   @Get(':id')
-  detail(@Param('id', ParseIntPipe) id: number) {
-    return this.queries.findForAdmin(id);
+  detail(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.findForAdmin(id, admin);
   }
 
   @Post(':id/pay')
-  markPaid(@Param('id', ParseIntPipe) id: number) {
-    return this.markOrderPaid.execute(id);
+  markPaid(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.markOrderPaid.execute(id, admin);
   }
 
   @Post(':id/cancel')
@@ -97,6 +105,6 @@ export class OrderManagementAdminAuthController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.cancelOrder.execute(id, admin.sub);
+    return this.cancelOrder.execute(id, admin.sub, admin);
   }
 }

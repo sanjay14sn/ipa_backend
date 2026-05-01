@@ -12,6 +12,12 @@ export class LevelNotFoundError extends ErrorException {
   }
 }
 
+export class CiTrainingLevelNotFoundError extends ErrorException {
+  constructor() {
+    super('NOT_FOUND', 'CI training level not found');
+  }
+}
+
 export class StreamNotFoundError extends ErrorException {
   constructor() {
     super('NOT_FOUND', 'Stream not found');

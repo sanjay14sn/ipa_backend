@@ -193,15 +193,27 @@ export class AgreementRepository
     };
   }
 
-  async findPaginatedForAdmin(query: ListQueryDto): Promise<{
+  async findPaginatedForAdmin(
+    query: ListQueryDto,
+    franchiseIds?: string[],
+  ): Promise<{
     rows: AgreementProps[];
     total: number;
     page: number;
     limit: number;
   }> {
     const staticWhere: Record<string, unknown> = {};
+    if (franchiseIds) {
+      if (franchiseIds.length === 0) {
+        return { rows: [], total: 0, page: query.page ?? 1, limit: query.limit ?? 20 };
+      }
+      staticWhere.franchiseId = { [Op.in]: franchiseIds };
+    }
     const franchiseId = query.franchiseId;
     if (franchiseId != null && franchiseId !== '') {
+      if (franchiseIds && !franchiseIds.includes(franchiseId)) {
+        return { rows: [], total: 0, page: query.page ?? 1, limit: query.limit ?? 20 };
+      }
       staticWhere.franchiseId = franchiseId;
     }
     const extraWhere: Record<string, unknown> = {};

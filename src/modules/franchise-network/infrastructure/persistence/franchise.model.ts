@@ -95,6 +95,15 @@ export class Franchise extends Model<
   @Attribute(DataTypes.STRING)
   declare rejectionReason: string | null;
 
+  @Attribute(DataTypes.INTEGER)
+  declare assignedAdminId: number | null;
+
+  @Attribute(DataTypes.DATE)
+  declare assignedAt: Date | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare assignedByAdminId: number | null;
+
   @HasMany(() => Agreement, { foreignKey: "franchiseId" })
   declare agreements?: NonAttribute<Agreement[]>;
 

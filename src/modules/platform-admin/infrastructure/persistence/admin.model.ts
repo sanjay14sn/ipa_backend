@@ -48,6 +48,12 @@ export class Admin extends Model<
   @Default('staff')
   declare role: 'super' | 'staff';
 
+  @Attribute(DataTypes.STRING)
+  declare state: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare createdByAdminId: number | null;
+
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
   declare isActive: boolean;

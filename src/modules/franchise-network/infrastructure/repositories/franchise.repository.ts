@@ -123,9 +123,11 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
   private buildAdminScopedOptions(
     query: ListQueryDto,
     allowedStatuses: readonly FranchiseStatus[],
+    extraWhere: Record<string, unknown> = {},
   ): Omit<FindOptions<Franchise>, 'limit' | 'offset'> {
     const staticWhere: Record<string, unknown> = {
       status: this.buildScopedStatusFilter(query.status, allowedStatuses),
+      ...extraWhere,
     };
 
     if (query.type != null && query.type !== '') {
@@ -147,19 +149,21 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
 
   async findApplicationsPaginatedWithProgram(
     query: ListQueryDto,
+    extraWhere: Record<string, unknown> = {},
   ): Promise<PaginatedResult<Franchise>> {
     return this.findPaginated(
       query,
-      this.buildAdminScopedOptions(query, APPLICATION_STATUSES),
+      this.buildAdminScopedOptions(query, APPLICATION_STATUSES, extraWhere),
     );
   }
 
   async findAdminVisiblePaginatedWithProgram(
     query: ListQueryDto,
+    extraWhere: Record<string, unknown> = {},
   ): Promise<PaginatedResult<Franchise>> {
     return this.findPaginated(
       query,
-      this.buildAdminScopedOptions(query, ADMIN_VISIBLE_STATUSES),
+      this.buildAdminScopedOptions(query, ADMIN_VISIBLE_STATUSES, extraWhere),
     );
   }
 

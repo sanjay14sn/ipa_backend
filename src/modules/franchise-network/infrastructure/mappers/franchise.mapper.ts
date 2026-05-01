@@ -27,6 +27,9 @@ export interface FranchiseReadDto {
   rejectedBy: number | null;
   rejectedAt: Date | null;
   rejectionReason: string | null;
+  assignedAdminId: number | null;
+  assignedAt: Date | null;
+  assignedByAdminId: number | null;
   createdAt: Date | undefined;
   updatedAt: Date | undefined;
 }
@@ -83,6 +86,9 @@ export class FranchiseMapper {
       rejectedBy: model.rejectedBy ?? null,
       rejectedAt: model.rejectedAt ?? null,
       rejectionReason: model.rejectionReason ?? null,
+      assignedAdminId: model.assignedAdminId ?? null,
+      assignedAt: model.assignedAt ?? null,
+      assignedByAdminId: model.assignedByAdminId ?? null,
       createdAt: (model as any).createdAt,
       updatedAt: (model as any).updatedAt,
     };

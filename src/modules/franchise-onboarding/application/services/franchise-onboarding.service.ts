@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
 import { FranchiseeRepository } from '../../infrastructure/repositories/franchisee.repository';
+import { AdminRepository } from '../../../platform-admin/infrastructure/repositories/admin.repository';
 import { FranchiseStatus } from '@shared/enums/domain.enums';
 import { ErrorException } from '@shared/errors/error-exception';
 import { TransactionService } from '@infra/database/transaction.service';
@@ -14,6 +15,7 @@ import {
 } from '@shared/events/domain-events.classes';
 import { PublicFranchiseApplicationDto } from '../dto/public-franchise-application.dto';
 import type { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 
 function toFranchiseePublic(fe: Franchisee) {
   return {
@@ -37,7 +39,24 @@ export class FranchiseOnboardingService {
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly transactionService: TransactionService,
     private readonly events: EventPublisher,
+    private readonly adminRepo: AdminRepository,
   ) {}
+
+  private async resolveAssignedAdminId(state: string): Promise<number | null> {
+    const regionalAdmin = await this.adminRepo.findActiveStaffByState(state);
+    if (regionalAdmin) return regionalAdmin.id;
+    const superAdmin = await this.adminRepo.findActiveSuperAdmin();
+    return superAdmin?.id ?? null;
+  }
+
+  private assertAdminCanAccessFranchise(
+    franchise: { assignedAdminId: number | null },
+    admin?: AdminJwtPayload,
+  ) {
+    if (!admin || admin.adminRole === 'super') return;
+    if (franchise.assignedAdminId === admin.sub) return;
+    throw new ErrorException('FORBIDDEN');
+  }
 
   async submitPublicApplication(dto: PublicFranchiseApplicationDto) {
     const { franchisee: fe, franchise: f } = dto;
@@ -77,6 +96,7 @@ export class FranchiseOnboardingService {
     const plainPassword = randomBytes(16).toString('hex');
     const password = await bcrypt.hash(plainPassword, 10);
     const franchiseId = randomUUID();
+    const assignedAdminId = await this.resolveAssignedAdminId(f.state);
 
     const result = await this.transactionService.run(async (t) => {
       const createdFe = await this.franchiseeRepo.create(
@@ -111,6 +131,9 @@ export class FranchiseOnboardingService {
             pincode: f.pincode?.trim() || null,
             franchiseeId: createdFe.id,
             programId,
+            assignedAdminId,
+            assignedAt: assignedAdminId ? new Date() : null,
+            assignedByAdminId: null,
           } as any,
           { transaction: t },
         );
@@ -144,9 +167,15 @@ export class FranchiseOnboardingService {
     };
   }
 
-  async rejectFranchise(franchiseId: string, adminId: number, reason: string) {
+  async rejectFranchise(
+    franchiseId: string,
+    adminId: number,
+    reason: string,
+    adminScope?: AdminJwtPayload,
+  ) {
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    this.assertAdminCanAccessFranchise(f, adminScope);
     if (f.status !== FranchiseStatus.Pending) {
       throw new ErrorException(
         'INVALID_STATE',

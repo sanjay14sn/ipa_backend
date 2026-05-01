@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ProgramService } from '../application/services/program.service';
@@ -23,6 +24,9 @@ import { CreateLevelDto } from '../application/dto/create-level.dto';
 import { UpdateLevelDto } from '../application/dto/update-level.dto';
 import { CreateStreamTransitionDto } from '../application/dto/create-stream-transition.dto';
 import { UpdateStreamTransitionDto } from '../application/dto/update-stream-transition.dto';
+import { CITrainingLevelService } from '../application/services/ci-training-level.service';
+import { CreateCiTrainingLevelDto } from '../application/dto/create-ci-training-level.dto';
+import { UpdateCiTrainingLevelDto } from '../application/dto/update-ci-training-level.dto';
 
 @Controller('catalog')
 @UseGuards(AdminJwtGuard)
@@ -31,9 +35,11 @@ export class AcademicCatalogAdminAuthController {
     private readonly programs: ProgramService,
     private readonly levels: LevelService,
     private readonly streams: StreamService,
+    private readonly ciTrainingLevels: CITrainingLevelService,
   ) {}
 
   @Post('program')
+  @UseGuards(SuperAdminGuard)
   createProgram(
     @Body() dto: CreateProgramDto,
     @CurrentUser() admin: AdminJwtPayload,
@@ -42,6 +48,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Patch('program/update/:id')
+  @UseGuards(SuperAdminGuard)
   updateProgram(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateProgramDto,
@@ -51,11 +58,13 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Delete('program/delete/:id')
+  @UseGuards(SuperAdminGuard)
   deleteProgram(@Param('id', ParseIntPipe) id: number) {
     return this.programs.deleteProgram(id);
   }
 
   @Post('level')
+  @UseGuards(SuperAdminGuard)
   createLevel(
     @Body() dto: CreateLevelDto,
     @CurrentUser() admin: AdminJwtPayload,
@@ -64,6 +73,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Patch('level/:id')
+  @UseGuards(SuperAdminGuard)
   updateLevel(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateLevelDto,
@@ -73,11 +83,38 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Delete('level/:id')
+  @UseGuards(SuperAdminGuard)
   deleteLevel(@Param('id', ParseIntPipe) id: number) {
     return this.levels.deleteLevel(id);
   }
 
+  @Post('ci-training-level')
+  @UseGuards(SuperAdminGuard)
+  createCiTrainingLevel(
+    @Body() dto: CreateCiTrainingLevelDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciTrainingLevels.createTrainingLevel(dto, admin.sub);
+  }
+
+  @Patch('ci-training-level/:id')
+  @UseGuards(SuperAdminGuard)
+  updateCiTrainingLevel(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateCiTrainingLevelDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciTrainingLevels.updateTrainingLevel(id, dto, admin.sub);
+  }
+
+  @Delete('ci-training-level/:id')
+  @UseGuards(SuperAdminGuard)
+  deleteCiTrainingLevel(@Param('id', ParseIntPipe) id: number) {
+    return this.ciTrainingLevels.deleteTrainingLevel(id);
+  }
+
   @Post('stream')
+  @UseGuards(SuperAdminGuard)
   createStream(
     @Body() dto: CreateStreamDto,
     @CurrentUser() admin: AdminJwtPayload,
@@ -86,6 +123,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Patch('stream/:id')
+  @UseGuards(SuperAdminGuard)
   updateStream(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateStreamDto,
@@ -95,6 +133,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Delete('stream/:id')
+  @UseGuards(SuperAdminGuard)
   deleteStream(@Param('id', ParseIntPipe) id: number) {
     return this.streams.deleteStream(id);
   }
@@ -105,6 +144,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Post('stream-transition')
+  @UseGuards(SuperAdminGuard)
   createStreamTransition(
     @Body() dto: CreateStreamTransitionDto,
     @CurrentUser() admin: AdminJwtPayload,
@@ -113,6 +153,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Patch('stream-transition/:id')
+  @UseGuards(SuperAdminGuard)
   updateStreamTransition(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateStreamTransitionDto,
@@ -122,6 +163,7 @@ export class AcademicCatalogAdminAuthController {
   }
 
   @Delete('stream-transition/:id')
+  @UseGuards(SuperAdminGuard)
   deleteStreamTransition(@Param('id', ParseIntPipe) id: number) {
     return this.streams.deleteStreamTransition(id);
   }

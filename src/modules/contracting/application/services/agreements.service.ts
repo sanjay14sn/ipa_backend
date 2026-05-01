@@ -16,6 +16,7 @@ import {
 import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
 import { FranchiseePaymentRepository } from '../../../billing/infrastructure/repositories/franchisee-payment.repository';
 import { ErrorException } from '@shared/errors/error-exception';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { AgreementNotFoundError } from '../../contracting.errors';
 import {
   AgreementIssuedEvent,
@@ -42,6 +43,34 @@ export class AgreementsService {
     private readonly franchiseePaymentRepo: FranchiseePaymentRepository,
     private readonly agreementsEmitter: AgreementsEventEmitter,
   ) {}
+
+  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
+    return admin?.adminRole === 'super';
+  }
+
+  private async getVisibleFranchiseIdsForAdmin(
+    admin?: AdminJwtPayload,
+  ): Promise<string[] | null> {
+    if (!admin || this.isSuperAdmin(admin)) return null;
+
+    const page = await this.franchiseRepo.findAllPaginated(
+      { page: 1, limit: 10_000 },
+      { assignedAdminId: admin.sub },
+    );
+    return page.rows.map((franchise) => franchise.id);
+  }
+
+  private async assertAdminCanAccessFranchise(
+    franchiseId: string,
+    admin?: AdminJwtPayload,
+  ): Promise<void> {
+    if (!admin || this.isSuperAdmin(admin)) return;
+
+    const franchise = await this.franchiseRepo.findById(franchiseId);
+    if (!franchise || franchise.assignedAdminId !== admin.sub) {
+      throw new ErrorException('FORBIDDEN');
+    }
+  }
 
   private feePaymentTypes(): PaymentType[] {
     return [
@@ -160,10 +189,12 @@ export class AgreementsService {
     agreementId: number,
     adminId: number,
     dto: AdminSetDraftAgreementTermsInput,
+    adminScope?: AdminJwtPayload,
   ) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
     const p = entity.toProps();
+    await this.assertAdminCanAccessFranchise(p.franchiseId, adminScope);
     if (p.status !== AgreementStatus.Draft) {
       throw new ErrorException(
         'INVALID_STATE',
@@ -216,7 +247,11 @@ export class AgreementsService {
     return this.getExistingDraftForApprovedFranchise(franchiseId, programId);
   }
 
-  async createDraft(input: CreateDraftAgreementInput) {
+  async createDraft(
+    input: CreateDraftAgreementInput,
+    adminScope?: AdminJwtPayload,
+  ) {
+    await this.assertAdminCanAccessFranchise(input.franchiseId, adminScope);
     const entity = AgreementEntity.create({
       type: input.type,
       franchiseId: input.franchiseId,
@@ -233,9 +268,17 @@ export class AgreementsService {
     return this.toPlain(saved.toProps());
   }
 
-  async sendForSignature(agreementId: number, adminId: number) {
+  async sendForSignature(
+    agreementId: number,
+    adminId: number,
+    adminScope?: AdminJwtPayload,
+  ) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(
+      entity.toProps().franchiseId,
+      adminScope,
+    );
     const next = entity.sendForSignature(adminId);
     const saved = await this.agreementRepo.save(next);
     const props = saved.toProps();
@@ -260,8 +303,12 @@ export class AgreementsService {
     };
   }
 
-  async listForAdmin(query: ListQueryDto = {}) {
-    const page = await this.agreementRepo.findPaginatedForAdmin(query);
+  async listForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
+    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
+    const page = await this.agreementRepo.findPaginatedForAdmin(
+      query,
+      visibleFranchiseIds ?? undefined,
+    );
     return {
       rows: page.rows.map((p) => this.toPlain(p)),
       total: page.total,
@@ -270,9 +317,10 @@ export class AgreementsService {
     };
   }
 
-  async getAgreementForAdmin(agreementId: number) {
+  async getAgreementForAdmin(agreementId: number, admin?: AdminJwtPayload) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
     return this.toPlain(entity.toProps());
   }
 
@@ -384,7 +432,9 @@ export class AgreementsService {
     franchiseId: string,
     adminId: number,
     tenureOverride?: number,
+    adminScope?: AdminJwtPayload,
   ) {
+    await this.assertAdminCanAccessFranchise(franchiseId, adminScope);
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
     if (f.status !== FranchiseStatus.Active) {

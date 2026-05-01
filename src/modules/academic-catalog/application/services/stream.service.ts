@@ -38,13 +38,28 @@ export class StreamService {
 
   async streamsForProgram(programId: number): Promise<StreamProps[]> {
     const direct = await this.streamRepo.findAllForProgram(programId);
-    if (direct.length > 0) {
-      return direct.map((r) => StreamMapper.toDomain(r).toProps());
-    }
-    const streamIds = await this.levelRepo.findStreamIdsForProgram(programId);
-    if (streamIds.length === 0) return [];
-    const streams = await this.streamRepo.findByIds(streamIds);
-    return streams.map((r) => StreamMapper.toDomain(r).toProps());
+    const baseStreams =
+      direct.length > 0
+        ? direct.map((r) => StreamMapper.toDomain(r).toProps())
+        : await (async () => {
+            const streamIds = await this.levelRepo.findStreamIdsForProgram(programId);
+            if (streamIds.length === 0) return [];
+            const streams = await this.streamRepo.findByIds(streamIds);
+            return streams.map((r) => StreamMapper.toDomain(r).toProps());
+          })();
+
+    const counts = await Promise.all(
+      baseStreams.map(async (stream) => [
+        stream.id,
+        await this.levelRepo.countByStreamId(stream.id),
+      ] as const),
+    );
+
+    const countMap = new Map(counts);
+    return baseStreams.map((stream) => ({
+      ...stream,
+      levelCount: countMap.get(stream.id) ?? 0,
+    })) as StreamProps[];
   }
 
   async createStream(

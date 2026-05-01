@@ -19,4 +19,8 @@ export class CreateAdminDto {
   @IsOptional()
   @IsString()
   role?: 'super' | 'staff';
+
+  @IsString()
+  @IsNotEmpty()
+  state: string;
 }

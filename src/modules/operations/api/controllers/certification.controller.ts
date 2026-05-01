@@ -44,6 +44,16 @@ class RequestCertDto {
   @Type(() => Number)
   @IsNumber()
   totalMarks?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  courseInstructorId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  courseInstructerId?: number;
 }
 
 @Controller('admin/certification')
@@ -96,6 +106,7 @@ export class CertificationFranchiseeController {
       createdBy: user.sub,
       marksObtained: dto.marksObtained,
       totalMarks: dto.totalMarks,
+      courseInstructorId: dto.courseInstructorId ?? dto.courseInstructerId,
     });
   }
 

@@ -1,4 +1,5 @@
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Op } from '@sequelize/core';
 import { randomUUID } from 'crypto';
 import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
 import {
@@ -28,6 +29,8 @@ import { DomainEvent } from '@shared/events/domain-events.enum';
 import { AgreementsEventEmitter } from '../../../contracting/events/agreements.emitter';
 import { ReceivableTemplateService } from '../../../receivables/application/services/receivable-template.service';
 import { ReceivablesReadFacade } from '../../../receivables/application/services/receivables-read.facade';
+import { Admin } from '../../../platform-admin/infrastructure/persistence/admin.model';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 
 /** Strip sensitive fields and return a plain object for API responses. */
 function toFranchiseePublic(fe: {
@@ -74,6 +77,42 @@ export class FranchiseNetworkService {
 
   findById(id: string) {
     return this.franchiseRepo.findById(id);
+  }
+
+  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
+    return admin?.adminRole === 'super';
+  }
+
+  private adminAssignmentWhere(admin?: AdminJwtPayload): Record<string, unknown> {
+    if (!admin || this.isSuperAdmin(admin)) return {};
+    return { assignedAdminId: admin.sub };
+  }
+
+  private assertAdminCanAccessFranchise(
+    franchise: { assignedAdminId: number | null; state: string },
+    admin: AdminJwtPayload,
+  ) {
+    if (this.isSuperAdmin(admin)) return;
+    if (franchise.assignedAdminId === admin.sub) return;
+    throw new ErrorException('FORBIDDEN');
+  }
+
+  private async resolveAssignedAdminId(state: string): Promise<number | null> {
+    const regionalAdmin = await Admin.findOne({
+      where: {
+        role: 'staff',
+        isActive: true,
+        state: { [Op.iLike]: state.trim() },
+      } as any,
+      order: [['id', 'ASC']],
+    } as any);
+    if (regionalAdmin) return regionalAdmin.id;
+
+    const superAdmin = await Admin.findOne({
+      where: { role: 'super', isActive: true } as any,
+      order: [['id', 'ASC']],
+    } as any);
+    return superAdmin?.id ?? null;
   }
 
   /**
@@ -155,6 +194,7 @@ export class FranchiseNetworkService {
    */
   async applyForFranchise(dto: ApplyForFranchiseDto, franchiseeId: number) {
     const id = randomUUID();
+    const assignedAdminId = await this.resolveAssignedAdminId(dto.state);
     return this.transactionService.run(async (t) => {
       try {
         await this.franchiseRepo.create(
@@ -169,6 +209,9 @@ export class FranchiseNetworkService {
             pincode: dto.pincode ?? null,
             franchiseeId,
             programId: dto.programId,
+            assignedAdminId,
+            assignedAt: assignedAdminId ? new Date() : null,
+            assignedByAdminId: null,
           } as any,
           { transaction: t },
         );
@@ -197,9 +240,11 @@ export class FranchiseNetworkService {
     franchiseId: string,
     dto: SetFranchiseTermsDto,
     adminId: number,
+    adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
     if (f.status !== FranchiseStatus.Pending) {
       throw new ErrorException(
         'INVALID_STATE',
@@ -247,16 +292,25 @@ export class FranchiseNetworkService {
     return draft;
   }
 
-  async listApplicationsForAdmin(query: ListQueryDto = {}) {
+  async listApplicationsForAdmin(
+    query: ListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
     const page =
-      await this.franchiseRepo.findApplicationsPaginatedWithProgram(query);
+      await this.franchiseRepo.findApplicationsPaginatedWithProgram(
+        query,
+        this.adminAssignmentWhere(admin),
+      );
     const rows = await this.buildAdminFranchiseListRows(page.rows);
     return { rows, total: page.total, page: page.page, limit: page.limit };
   }
 
-  async listAllForAdmin(query: ListQueryDto = {}) {
+  async listAllForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
     const page =
-      await this.franchiseRepo.findAdminVisiblePaginatedWithProgram(query);
+      await this.franchiseRepo.findAdminVisiblePaginatedWithProgram(
+        query,
+        this.adminAssignmentWhere(admin),
+      );
     const rows = await this.buildAdminFranchiseListRows(page.rows);
     return { rows, total: page.total, page: page.page, limit: page.limit };
   }
@@ -265,8 +319,11 @@ export class FranchiseNetworkService {
    * Admin franchise table: one row per franchise (same filters/search as {@link listAllForAdmin}).
    * Owner (`franchisee`) is a sibling for an expandable panel; agreements stay on `franchise`.
    */
-  async listFranchiseesWithFranchises(query: ListQueryDto = {}) {
-    return this.listAllForAdmin(query);
+  async listFranchiseesWithFranchises(
+    query: ListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
+    return this.listAllForAdmin(query, admin);
   }
 
   /**
@@ -339,9 +396,15 @@ export class FranchiseNetworkService {
     return out;
   }
 
-  async rejectFranchise(franchiseId: string, adminId: number, reason?: string) {
+  async rejectFranchise(
+    franchiseId: string,
+    adminId: number,
+    reason?: string,
+    adminScope?: AdminJwtPayload,
+  ) {
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
     if (f.status !== FranchiseStatus.Pending) {
       throw new ErrorException('INVALID_STATE', 'Only pending franchises can be rejected');
     }
@@ -357,9 +420,14 @@ export class FranchiseNetworkService {
   /**
    * Suspend an approved or active franchise (admin).
    */
-  async suspendFranchise(franchiseId: string, _adminId: number) {
+  async suspendFranchise(
+    franchiseId: string,
+    _adminId: number,
+    adminScope?: AdminJwtPayload,
+  ) {
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
     if (f.status === FranchiseStatus.Suspended) {
       throw new ErrorException('INVALID_STATE', 'Franchise is already suspended');
     }
@@ -378,9 +446,45 @@ export class FranchiseNetworkService {
     return this.franchiseRepo.findById(franchiseId);
   }
 
-  async getApplicationDetailForAdmin(franchiseId: string) {
+  async assignFranchiseToAdmin(
+    franchiseId: string,
+    targetAdminId: number,
+    assignedByAdminId: number,
+  ) {
+    const f = await this.franchiseRepo.findById(franchiseId);
+    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+
+    const target = await Admin.findByPk(targetAdminId);
+    if (!target || !target.isActive) {
+      throw new ErrorException('BAD_REQUEST', 'Target admin is not active');
+    }
+
+    if (target.role !== 'super') {
+      const adminState = target.state?.trim().toLowerCase();
+      const franchiseState = f.state.trim().toLowerCase();
+      if (!adminState || adminState !== franchiseState) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Admin state must match franchise state',
+        );
+      }
+    }
+
+    await this.franchiseRepo.update({ id: franchiseId } as any, {
+      assignedAdminId: targetAdminId,
+      assignedAt: new Date(),
+      assignedByAdminId,
+    } as any);
+    return this.franchiseRepo.findById(franchiseId);
+  }
+
+  async getApplicationDetailForAdmin(
+    franchiseId: string,
+    admin?: AdminJwtPayload,
+  ) {
     const f = await this.franchiseRepo.findByIdWithProgram(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (admin) this.assertAdminCanAccessFranchise(f, admin);
 
     const franchisee = f.franchiseeId
       ? await this.franchiseeRepo.findById(f.franchiseeId)
@@ -440,9 +544,11 @@ export class FranchiseNetworkService {
     franchiseId: string,
     adminId: number,
     programId?: number,
+    adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
     if (f.status !== FranchiseStatus.Pending) {
       throw new ErrorException('INVALID_STATE');
     }

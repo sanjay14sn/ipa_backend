@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
 import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
+import { AdminRepository } from '../platform-admin/infrastructure/repositories/admin.repository';
 import { FranchiseRepository } from './infrastructure/repositories/franchise.repository';
 import { FranchiseeRepository } from './infrastructure/repositories/franchisee.repository';
 import { FranchiseOnboardingService } from './application/services/franchise-onboarding.service';
@@ -23,6 +24,7 @@ import { FranchiseOnboardingAdminAuthController } from './controllers/admin-auth
   providers: [
     FranchiseRepository,
     FranchiseeRepository,
+    AdminRepository,
     FranchiseOnboardingService,
     FranchiseReadFacade,
     FranchiseeReadFacade,

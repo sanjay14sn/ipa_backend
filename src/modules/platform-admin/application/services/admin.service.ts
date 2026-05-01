@@ -3,6 +3,7 @@ import * as bcrypt from 'bcrypt';
 import { AdminRepository } from '../../infrastructure/repositories/admin.repository';
 import { ErrorException } from '@shared/errors/error-exception';
 import { CreateAdminDto } from '../dto/create-admin.dto';
+import { UpdateAdminDto } from '../dto/update-admin.dto';
 import { PaginationService } from '@shared/pagination/pagination.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { Admin } from '../../infrastructure/persistence/admin.model';
@@ -14,6 +15,21 @@ export class AdminService {
     private readonly pagination: PaginationService,
   ) {}
 
+  private toAdminSummary(admin: Admin) {
+    return {
+      id: admin.id,
+      name: admin.name,
+      emailId: admin.emailId,
+      phone: admin.phone,
+      role: admin.role,
+      state: admin.state ?? null,
+      isActive: admin.isActive,
+      createdByAdminId: admin.createdByAdminId ?? null,
+      createdAt: (admin as any).createdAt,
+      updatedAt: (admin as any).updatedAt,
+    };
+  }
+
   async findById(id: number) {
     return this.adminRepo.findById(id);
   }
@@ -23,22 +39,73 @@ export class AdminService {
       ...query,
       sortOrder: query.sortOrder ?? 'ASC',
     };
-    return this.pagination.paginateWithQuery<Admin>(Admin, q, {
+    const page = await this.pagination.paginateWithQuery<Admin>(Admin, q, {
       searchFields: ['name', 'emailId'],
       defaultSortField: 'id',
     });
+    return {
+      ...page,
+      rows: page.rows.map((row) => this.toAdminSummary(row)),
+    };
   }
 
-  async create(dto: CreateAdminDto) {
+  async create(dto: CreateAdminDto, createdByAdminId: number) {
     const exists = await this.adminRepo.findOne({ emailId: dto.emailId } as any);
     if (exists) throw new ErrorException('BAD_REQUEST', 'Email exists');
+    const state = dto.state.trim();
+    if (!state) throw new ErrorException('BAD_REQUEST', 'State is required');
     const hash = await bcrypt.hash(dto.password, 10);
-    return this.adminRepo.create({
+    const created = await this.adminRepo.create({
       name: dto.name,
       emailId: dto.emailId,
       phone: dto.phone,
       password: hash,
-      role: dto.role ?? 'staff',
+      role: 'staff',
+      state,
+      createdByAdminId,
     } as any);
+    return this.toAdminSummary(created);
+  }
+
+  async update(id: number, dto: UpdateAdminDto) {
+    const admin = await this.adminRepo.findById(id);
+    if (!admin) throw new ErrorException('ADMIN_NOT_FOUND');
+
+    if (admin.role === 'super') {
+      if (dto.state !== undefined || dto.isActive !== undefined) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Superadmin region and status cannot be changed',
+        );
+      }
+    }
+
+    if (dto.emailId && dto.emailId !== admin.emailId) {
+      const exists = await this.adminRepo.findOne({ emailId: dto.emailId } as any);
+      if (exists && exists.id !== id) {
+        throw new ErrorException('BAD_REQUEST', 'Email exists');
+      }
+    }
+
+    const patch: Record<string, unknown> = {};
+    if (dto.name !== undefined) patch.name = dto.name.trim();
+    if (dto.emailId !== undefined) patch.emailId = dto.emailId.trim();
+    if (dto.phone !== undefined) patch.phone = dto.phone.trim();
+    if (dto.isActive !== undefined) patch.isActive = dto.isActive;
+    if (dto.state !== undefined) {
+      const state = dto.state.trim();
+      if (!state && admin.role !== 'super') {
+        throw new ErrorException('BAD_REQUEST', 'State is required');
+      }
+      patch.state = state || null;
+    }
+    if (dto.password !== undefined && dto.password.trim()) {
+      patch.password = await bcrypt.hash(dto.password.trim(), 10);
+    }
+
+    await this.adminRepo.update({ id } as any, patch as any);
+    const updated = await this.adminRepo.findById(id);
+    if (!updated) throw new ErrorException('ADMIN_NOT_FOUND');
+    return this.toAdminSummary(updated);
   }
 }

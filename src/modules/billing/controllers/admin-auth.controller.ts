@@ -1,5 +1,7 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { CurrentUser } from '@infra/auth/current-user.decorator';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { BillingReadFacade } from '../application/services/billing-read.facade';
 
@@ -9,7 +11,7 @@ export class BillingAdminAuthController {
   constructor(private readonly billing: BillingReadFacade) {}
 
   @Get('payment')
-  listPayments(@Query() query: ListQueryDto) {
-    return this.billing.listAdminPayments(query);
+  listPayments(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
+    return this.billing.listAdminPayments(query, admin);
   }
 }

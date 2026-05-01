@@ -1,5 +1,5 @@
-import { Level } from '../persistence/level.model';
-import { LevelEntity, LevelProps } from '../../domain/entities/level.entity';
+import { Level } from "../persistence/level.model";
+import { LevelEntity, LevelProps } from "../../domain/entities/level.entity";
 
 export class LevelMapper {
   static toDomain(model: Level): LevelEntity {
@@ -13,6 +13,7 @@ export class LevelMapper {
       totalMarks: model.totalMarks,
       passMark: model.passMark,
       durationInMonths: model.durationInMonths,
+      ciTrainingLevelId: model.ciTrainingLevelId,
       isActive: model.isActive,
       createdBy: model.createdBy,
       updatedBy: model.updatedBy,
@@ -31,6 +32,7 @@ export class LevelMapper {
       totalMarks: p.totalMarks,
       passMark: p.passMark,
       durationInMonths: p.durationInMonths,
+      ciTrainingLevelId: p.ciTrainingLevelId,
       isActive: p.isActive,
       createdBy: p.createdBy,
       updatedBy: p.updatedBy,
@@ -48,6 +50,7 @@ export class LevelMapper {
       totalMarks: p.totalMarks,
       passMark: p.passMark,
       durationInMonths: p.durationInMonths,
+      ciTrainingLevelId: p.ciTrainingLevelId,
       isActive: p.isActive,
       updatedBy: p.updatedBy,
     };

@@ -1,4 +1,4 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export interface LevelProps {
   id: number;
@@ -10,6 +10,7 @@ export interface LevelProps {
   totalMarks: number;
   passMark: number;
   durationInMonths: number;
+  ciTrainingLevelId: number | null;
   isActive: boolean;
   createdBy: number;
   updatedBy: number;
@@ -18,15 +19,16 @@ export interface LevelProps {
 export type LevelUpdatePatch = Partial<
   Pick<
     LevelProps,
-    | 'name'
-    | 'code'
-    | 'streamId'
-    | 'programId'
-    | 'displayOrder'
-    | 'totalMarks'
-    | 'passMark'
-    | 'durationInMonths'
-    | 'isActive'
+    | "name"
+    | "code"
+    | "streamId"
+    | "programId"
+    | "displayOrder"
+    | "totalMarks"
+    | "passMark"
+    | "durationInMonths"
+    | "ciTrainingLevelId"
+    | "isActive"
   >
 >;
 
@@ -42,12 +44,16 @@ export class LevelEntity {
     totalMarks: number;
     passMark: number;
     durationInMonths?: number;
+    ciTrainingLevelId?: number | null;
     isActive?: boolean;
     createdBy: number;
     updatedBy: number;
   }): LevelEntity {
     if (input.passMark > input.totalMarks) {
-      throw new ErrorException('BAD_REQUEST', 'passMark cannot exceed totalMarks');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "passMark cannot exceed totalMarks",
+      );
     }
     return new LevelEntity({
       id: 0,
@@ -59,6 +65,7 @@ export class LevelEntity {
       totalMarks: input.totalMarks,
       passMark: input.passMark,
       durationInMonths: input.durationInMonths ?? 3,
+      ciTrainingLevelId: input.ciTrainingLevelId ?? null,
       isActive: input.isActive ?? true,
       createdBy: input.createdBy,
       updatedBy: input.updatedBy,
@@ -75,8 +82,8 @@ export class LevelEntity {
       resolvedStreamProgramId !== this.props.programId
     ) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Stream does not belong to this program',
+        "BAD_REQUEST",
+        "Stream does not belong to this program",
       );
     }
   }
@@ -88,9 +95,16 @@ export class LevelEntity {
       updatedBy,
     };
     if (next.passMark > next.totalMarks) {
-      throw new ErrorException('BAD_REQUEST', 'passMark cannot exceed totalMarks');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "passMark cannot exceed totalMarks",
+      );
     }
     return new LevelEntity(next);
+  }
+
+  assignCiTrainingLevel(ciTrainingLevelId: number): LevelEntity {
+    return new LevelEntity({ ...this.props, ciTrainingLevelId });
   }
 
   toProps(): LevelProps {

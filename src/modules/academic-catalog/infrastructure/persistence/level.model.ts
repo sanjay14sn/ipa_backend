@@ -22,6 +22,8 @@ import { CITrainingLevelLevel } from '../../../../contexts/ci-training-curriculu
 import { Certificate } from '../../../../contexts/certification/infrastructure/persistence/certificate.model';
 import { InventoryLevelTemplate } from '@inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { LevelInventoryItemSourceRecord } from '@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model';
+import { CITrainingLevel } from './ci-training-level.model';
+
 
 @Table({
   tableName: 'levels',
@@ -69,6 +71,9 @@ export class Level extends Model<
   @Default(3)
   declare durationInMonths: number;
 
+  @Attribute(DataTypes.INTEGER)
+  declare ciTrainingLevelId: number;
+
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
   declare isActive: boolean;
@@ -105,4 +110,7 @@ export class Level extends Model<
 
   @HasMany(() => Certificate, { foreignKey: 'levelId' })
   declare certificates?: NonAttribute<Certificate[]>;
+
+  @BelongsTo(() => CITrainingLevel, { foreignKey: 'ciTrainingLevelId' })
+  declare ciTrainingLevel?: NonAttribute<CITrainingLevel | null>;
 }

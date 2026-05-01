@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Op } from '@sequelize/core';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
+import { ErrorException } from '@shared/errors/error-exception';
 import {
   OrderAllocationStatus,
   OrderFulfillmentStatus,
@@ -24,6 +26,24 @@ type OrderListParams = {
 
 @Injectable()
 export class OrderQueryService {
+  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
+    return admin?.adminRole === 'super';
+  }
+
+  private async getVisibleFranchiseIdsForAdmin(
+    admin?: AdminJwtPayload,
+  ): Promise<string[] | null> {
+    if (!admin || this.isSuperAdmin(admin)) return null;
+
+    const rows = (await Franchise.findAll({
+      where: { assignedAdminId: admin.sub } as any,
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+    } as any)) as Array<{ id: string }>;
+
+    return rows.map((row) => row.id);
+  }
+
   async listForFranchise(franchiseId: string, params: OrderListParams = {}) {
     const all = await this.listInternal({
       ...params,
@@ -33,11 +53,13 @@ export class OrderQueryService {
     return this.paginate(all, params.page, params.limit ?? 10_000);
   }
 
-  async listForAdmin(params: OrderListParams = {}) {
+  async listForAdmin(params: OrderListParams = {}, admin?: AdminJwtPayload) {
+    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
     const all = await this.listInternal({
       ...params,
       audience: 'admin',
       franchiseId: params.franchiseId,
+      franchiseIds: visibleFranchiseIds ?? undefined,
     });
     return this.paginate(all, params.page, params.limit ?? 20);
   }
@@ -51,23 +73,50 @@ export class OrderQueryService {
     return row ?? null;
   }
 
-  async findForAdmin(orderId: number) {
+  async findForAdmin(orderId: number, admin?: AdminJwtPayload) {
+    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
     const [row] = await this.listInternal({
       audience: 'admin',
       orderId,
+      franchiseIds: visibleFranchiseIds ?? undefined,
     });
     return row ?? null;
+  }
+
+  async assertAdminCanAccessOrder(
+    orderId: number,
+    admin?: AdminJwtPayload,
+  ): Promise<void> {
+    if (!admin || this.isSuperAdmin(admin)) return;
+    const order = await OrderRecord.findByPk(orderId);
+    if (!order) return;
+
+    const allowed = await Franchise.findOne({
+      where: {
+        id: order.franchiseId,
+        assignedAdminId: admin.sub,
+      } as any,
+    } as any);
+
+    if (!allowed) {
+      throw new ErrorException('FORBIDDEN');
+    }
   }
 
   private async listInternal(params: {
     audience: 'admin' | 'franchisee';
     franchiseId?: string;
+    franchiseIds?: string[];
     orderId?: number;
     search?: string;
     status?: string;
     phase?: 'orders' | 'shipping';
   }) {
     const where: Record<string, unknown> = {};
+    if (params.franchiseIds) {
+      if (params.franchiseIds.length === 0) return [];
+      where.franchiseId = { [Op.in]: params.franchiseIds };
+    }
     if (params.franchiseId) where.franchiseId = params.franchiseId;
     if (params.orderId) where.id = params.orderId;
 

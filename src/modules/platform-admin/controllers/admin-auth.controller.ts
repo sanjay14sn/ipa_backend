@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -10,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import {
   AdminJwtPayload,
@@ -20,6 +23,7 @@ import { AdminAuthService } from '../application/services/admin-auth.service';
 import { AdminService } from '../application/services/admin.service';
 import { AdminDashboardQueryService } from '../application/services/admin-dashboard-query.service';
 import { CreateAdminDto } from '../application/dto/create-admin.dto';
+import { UpdateAdminDto } from '../application/dto/update-admin.dto';
 
 @Controller('admin/auth')
 @UseGuards(AdminJwtGuard)
@@ -53,17 +57,25 @@ export class PlatformAdminManagementAdminAuthController {
   ) {}
 
   @Get()
+  @UseGuards(SuperAdminGuard)
   list(@Query() query: ListQueryDto) {
     return this.adminService.list(query);
   }
 
   @Post()
-  create(@Body() dto: CreateAdminDto) {
-    return this.adminService.create(dto);
+  @UseGuards(SuperAdminGuard)
+  create(@CurrentUser() admin: AdminJwtPayload, @Body() dto: CreateAdminDto) {
+    return this.adminService.create(dto, admin.sub);
+  }
+
+  @Patch(':id')
+  @UseGuards(SuperAdminGuard)
+  update(@Param('id') id: string, @Body() dto: UpdateAdminDto) {
+    return this.adminService.update(Number(id), dto);
   }
 
   @Get('dashboard')
-  dashboard() {
-    return this.dashboardQuery.getOverview();
+  dashboard(@CurrentUser() admin: AdminJwtPayload) {
+    return this.dashboardQuery.getOverview(admin);
   }
 }

@@ -54,13 +54,23 @@ export class FranchiseePaymentRepository extends BaseRepository<
 
   async findAdminPaymentsPaginated(
     query: ListQueryDto,
+    franchiseIds?: string[],
   ): Promise<PaginatedResult<FranchiseePayment>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const offset = (page - 1) * limit;
 
     const where: Record<string | symbol, unknown> = {};
+    if (franchiseIds) {
+      if (franchiseIds.length === 0) {
+        return { rows: [], total: 0, page, limit };
+      }
+      where.franchiseId = { [Op.in]: franchiseIds };
+    }
     if (query.franchiseId?.trim()) {
+      if (franchiseIds && !franchiseIds.includes(query.franchiseId.trim())) {
+        return { rows: [], total: 0, page, limit };
+      }
       where.franchiseId = query.franchiseId.trim();
     }
 

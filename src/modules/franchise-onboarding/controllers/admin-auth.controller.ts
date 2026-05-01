@@ -3,11 +3,13 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
@@ -26,23 +28,35 @@ export class FranchiseOnboardingAdminAuthController {
   ) {}
 
   @Get('applications')
-  listApplications(@Query() query: ListQueryDto) {
-    return this.franchiseNetwork.listApplicationsForAdmin(query);
+  listApplications(
+    @Query() query: ListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.franchiseNetwork.listApplicationsForAdmin(query, admin);
   }
 
   @Get('all')
-  listAll(@Query() query: ListQueryDto) {
-    return this.franchiseNetwork.listAllForAdmin(query);
+  listAll(
+    @Query() query: ListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.franchiseNetwork.listAllForAdmin(query, admin);
   }
 
   @Get('by-franchisee')
-  listFranchiseTable(@Query() query: ListQueryDto) {
-    return this.franchiseNetwork.listFranchiseesWithFranchises(query);
+  listFranchiseTable(
+    @Query() query: ListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.franchiseNetwork.listFranchiseesWithFranchises(query, admin);
   }
 
   @Get(':id')
-  getApplication(@Param('id') id: string) {
-    return this.franchiseNetwork.getApplicationDetailForAdmin(id);
+  getApplication(
+    @Param('id') id: string,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.franchiseNetwork.getApplicationDetailForAdmin(id, admin);
   }
 
   @Post(':id/set-terms')
@@ -51,7 +65,7 @@ export class FranchiseOnboardingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: SetFranchiseTermsDto,
   ) {
-    return this.franchiseNetwork.setPayrollTerms(id, dto, admin.sub);
+    return this.franchiseNetwork.setPayrollTerms(id, dto, admin.sub, admin);
   }
 
   @Post(':id/approve')
@@ -60,7 +74,12 @@ export class FranchiseOnboardingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: ApproveFranchiseDto,
   ) {
-    return this.franchiseNetwork.approveFranchise(id, admin.sub, dto.programId);
+    return this.franchiseNetwork.approveFranchise(
+      id,
+      admin.sub,
+      dto.programId,
+      admin,
+    );
   }
 
   @Post(':id/reject')
@@ -69,11 +88,25 @@ export class FranchiseOnboardingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: RejectFranchiseDto,
   ) {
-    return this.onboarding.rejectFranchise(id, admin.sub, dto.reason);
+    return this.onboarding.rejectFranchise(id, admin.sub, dto.reason, admin);
   }
 
   @Post(':id/suspend')
   suspend(@Param('id') id: string, @CurrentUser() admin: AdminJwtPayload) {
-    return this.franchiseNetwork.suspendFranchise(id, admin.sub);
+    return this.franchiseNetwork.suspendFranchise(id, admin.sub, admin);
+  }
+
+  @Patch(':id/assign-admin')
+  @UseGuards(SuperAdminGuard)
+  assignAdmin(
+    @Param('id') id: string,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body('adminId') adminId: number,
+  ) {
+    return this.franchiseNetwork.assignFranchiseToAdmin(
+      id,
+      Number(adminId),
+      admin.sub,
+    );
   }
 }

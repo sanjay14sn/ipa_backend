@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Min } from "class-validator";
 
 export class UpdateLevelDto {
   @IsOptional()
@@ -38,6 +38,11 @@ export class UpdateLevelDto {
   @IsInt()
   @Min(1)
   durationInMonths?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  ciTrainingLevelId?: number;
 
   @IsOptional()
   @IsBoolean()

@@ -9,10 +9,17 @@ import {
   AdminDashboardOverviewDto,
   AdminDashboardStatBucketDto,
 } from '../dto/admin-dashboard-overview.dto';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 
 type PaginatedReadResult = {
   rows?: unknown[];
   total?: number;
+};
+
+type FranchiseListRow = {
+  franchise?: {
+    id?: string;
+  };
 };
 
 const ACTIVE_ORDER_STATUSES = new Set([
@@ -43,7 +50,8 @@ export class AdminDashboardQueryService {
     private readonly orders: OrderQueryService,
   ) {}
 
-  async getOverview(): Promise<AdminDashboardOverviewDto> {
+  async getOverview(admin?: AdminJwtPayload): Promise<AdminDashboardOverviewDto> {
+    const franchiseIds = await this.getVisibleFranchiseIds(admin);
     const [
       franchises,
       students,
@@ -51,11 +59,11 @@ export class AdminDashboardQueryService {
       orders,
       certificates,
     ] = await Promise.all([
-      this.buildFranchiseBucket(),
-      this.buildStudentBucket(),
-      this.buildCourseInstructorBucket(),
-      this.buildOrderBucket(),
-      this.buildCertificateBucket(),
+      this.buildFranchiseBucket(admin),
+      this.buildStudentBucket(franchiseIds),
+      this.buildCourseInstructorBucket(franchiseIds),
+      this.buildOrderBucket(franchiseIds),
+      this.buildCertificateBucket(franchiseIds),
     ]);
 
     return {
@@ -67,54 +75,85 @@ export class AdminDashboardQueryService {
     };
   }
 
-  private async buildFranchiseBucket(): Promise<AdminDashboardStatBucketDto> {
+  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
+    return admin?.adminRole === 'super';
+  }
+
+  private async getVisibleFranchiseIds(
+    admin?: AdminJwtPayload,
+  ): Promise<string[]> {
+    if (!admin || this.isSuperAdmin(admin)) return [];
+
+    const page = await this.franchiseNetwork.listAllForAdmin(
+      { page: 1, limit: 10_000 },
+      admin,
+    );
+
+    return (page.rows ?? [])
+      .map((row) => (row as FranchiseListRow).franchise?.id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+  }
+
+  private async buildFranchiseBucket(
+    admin?: AdminJwtPayload,
+  ): Promise<AdminDashboardStatBucketDto> {
     const [total, pending, active] = await Promise.all([
       this.totalFrom(
-        this.franchiseNetwork.listAllForAdmin({ page: 1, limit: 1 }),
+        this.franchiseNetwork.listAllForAdmin({ page: 1, limit: 1 }, admin),
       ),
       this.totalFrom(
         this.franchiseNetwork.listApplicationsForAdmin({
           page: 1,
           limit: 1,
           status: FranchiseStatus.Pending,
-        }),
+        }, admin),
       ),
       this.totalFrom(
         this.franchiseNetwork.listAllForAdmin({
           page: 1,
           limit: 1,
           status: FranchiseStatus.Active,
-        }),
+        }, admin),
       ),
     ]);
 
     return { total, pending, active };
   }
 
-  private async buildStudentBucket(): Promise<AdminDashboardStatBucketDto> {
-    const total = await this.totalFrom(
-      this.students.listForAdmin({ page: 1, limit: 1 }),
+  private async buildStudentBucket(
+    franchiseIds: string[],
+  ): Promise<AdminDashboardStatBucketDto> {
+    const total = await this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
+      this.students.listForAdmin({ page: 1, limit: 1, franchiseId }),
     );
     return { total, pending: 0, active: total };
   }
 
-  private async buildCourseInstructorBucket(): Promise<AdminDashboardStatBucketDto> {
+  private async buildCourseInstructorBucket(
+    franchiseIds: string[],
+  ): Promise<AdminDashboardStatBucketDto> {
     const [total, pending, active] = await Promise.all([
-      this.totalFrom(
-        this.courseInstructors.listAllForAdmin({ page: 1, limit: 1 }),
+      this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
+        this.courseInstructors.listAllForAdmin({
+          page: 1,
+          limit: 1,
+          franchiseId,
+        }),
       ),
-      this.totalFrom(
+      this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
         this.courseInstructors.listAllForAdmin({
           page: 1,
           limit: 1,
           status: CiStatus.Pending,
+          franchiseId,
         }),
       ),
-      this.totalFrom(
+      this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
         this.courseInstructors.listAllForAdmin({
           page: 1,
           limit: 1,
           status: CiStatus.Active,
+          franchiseId,
         }),
       ),
     ]);
@@ -122,32 +161,28 @@ export class AdminDashboardQueryService {
     return { total, pending, active };
   }
 
-  private async buildOrderBucket(): Promise<AdminDashboardStatBucketDto> {
-    const result = await this.orders.listForAdmin({ page: 1, limit: 10_000 });
-    const rows = result.rows ?? [];
-    const total = this.totalOf(result);
+  private async buildOrderBucket(
+    franchiseIds: string[],
+  ): Promise<AdminDashboardStatBucketDto> {
+    const results = await this.listOrdersAcrossFranchises(franchiseIds);
+    const rows = results.flatMap((result) => result.rows ?? []);
+    const total = rows.length;
     const pending = rows.filter((row) =>
-      PENDING_ORDER_STATUSES.has(String(row.adminStatus ?? row.status ?? '')),
+      PENDING_ORDER_STATUSES.has(String((row as any).adminStatus ?? (row as any).status ?? '')),
     ).length;
     const active = rows.filter((row) =>
-      ACTIVE_ORDER_STATUSES.has(String(row.adminStatus ?? row.status ?? '')),
+      ACTIVE_ORDER_STATUSES.has(String((row as any).adminStatus ?? (row as any).status ?? '')),
     ).length;
 
     return { total, pending, active };
   }
 
-  private async buildCertificateBucket(): Promise<AdminDashboardStatBucketDto> {
+  private async buildCertificateBucket(
+    franchiseIds: string[],
+  ): Promise<AdminDashboardStatBucketDto> {
     const [total, pending] = await Promise.all([
-      this.totalFrom(
-        this.certifications.listAllCertificatesAdmin({ page: 1, limit: 1 }),
-      ),
-      this.totalFrom(
-        this.certifications.listAllCertificatesAdmin({
-          page: 1,
-          limit: 1,
-          status: 'Pending',
-        }),
-      ),
+      this.totalCertificatesAcrossFranchises(franchiseIds),
+      this.totalCertificatesAcrossFranchises(franchiseIds, 'Pending'),
     ]);
 
     return {
@@ -161,6 +196,60 @@ export class AdminDashboardQueryService {
     promise: Promise<PaginatedReadResult>,
   ): Promise<number> {
     return this.totalOf(await promise);
+  }
+
+  private async totalAcrossFranchises(
+    franchiseIds: string[],
+    fetcher: (franchiseId?: string) => Promise<PaginatedReadResult>,
+  ): Promise<number> {
+    if (franchiseIds.length === 0) {
+      return this.totalFrom(fetcher(undefined));
+    }
+
+    const totals = await Promise.all(
+      franchiseIds.map((franchiseId) => this.totalFrom(fetcher(franchiseId))),
+    );
+    return totals.reduce((sum, value) => sum + value, 0);
+  }
+
+  private async totalCertificatesAcrossFranchises(
+    franchiseIds: string[],
+    status?: string,
+  ): Promise<number> {
+    if (franchiseIds.length === 0) {
+      return this.totalFrom(
+        this.certifications.listAllCertificatesAdmin({
+          page: 1,
+          limit: 1,
+          status,
+        }),
+      );
+    }
+
+    const totals = await Promise.all(
+      franchiseIds.map((franchiseId) =>
+        this.totalFrom(
+          this.certifications.listCertificatesForFranchise(franchiseId, {
+            page: 1,
+            limit: 1,
+            status,
+          }),
+        ),
+      ),
+    );
+    return totals.reduce((sum, value) => sum + value, 0);
+  }
+
+  private async listOrdersAcrossFranchises(franchiseIds: string[]) {
+    if (franchiseIds.length === 0) {
+      return [await this.orders.listForAdmin({ page: 1, limit: 10_000 })];
+    }
+
+    return Promise.all(
+      franchiseIds.map((franchiseId) =>
+        this.orders.listForAdmin({ page: 1, limit: 10_000, franchiseId }),
+      ),
+    );
   }
 
   private totalOf(result: PaginatedReadResult | null | undefined): number {

@@ -32,21 +32,22 @@ export class ContractingAdminAuthController {
   ) {}
 
   @Get()
-  list(@Query() query: ListQueryDto) {
-    return this.detailView.listForAdmin(query);
+  list(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
+    return this.detailView.listForAdmin(query, admin);
   }
 
   @Get(':id')
-  one(@Param('id', ParseIntPipe) id: number) {
-    return this.detailView.getForAdmin(id);
+  one(@Param('id', ParseIntPipe) id: number, @CurrentUser() admin: AdminJwtPayload) {
+    return this.detailView.getForAdmin(id, admin);
   }
 
   @Get(':id/schedule-b-pdf')
   async scheduleBAdmin(
     @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
     @Res() res: Response,
   ) {
-    const agreement = await this.agreements.getAgreementForAdmin(id);
+    const agreement = await this.agreements.getAgreementForAdmin(id, admin);
     const pdf = await this.scheduleB.buildBuffer(agreement);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
@@ -61,10 +62,13 @@ export class ContractingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: CreateAgreementDto,
   ) {
-    return this.agreements.createDraft({
-      ...dto,
-      createdBy: admin.sub,
-    });
+    return this.agreements.createDraft(
+      {
+        ...dto,
+        createdBy: admin.sub,
+      },
+      admin,
+    );
   }
 
   @Post(':id/set-terms')
@@ -77,6 +81,7 @@ export class ContractingAdminAuthController {
       agreementId,
       admin.sub,
       dto,
+      admin,
     );
   }
 
@@ -85,7 +90,7 @@ export class ContractingAdminAuthController {
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.agreements.sendForSignature(id, admin.sub);
+    return this.agreements.sendForSignature(id, admin.sub, admin);
   }
 
   @Post('franchise/:franchiseId/renew')
@@ -98,6 +103,7 @@ export class ContractingAdminAuthController {
       franchiseId,
       admin.sub,
       body?.tenure,
+      admin,
     );
   }
 }

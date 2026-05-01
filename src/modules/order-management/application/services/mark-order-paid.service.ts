@@ -1,19 +1,23 @@
 import { Injectable } from '@nestjs/common';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import { OrderManagementOrderPaidEvent } from '@shared/events/domain-events.classes';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
 import { OrderPaymentStatus } from '@shared/enums/domain.enums';
 import { OrderNotFoundError } from '../../order-management.errors';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
+import { OrderQueryService } from './order-query.service';
 
 @Injectable()
 export class MarkOrderPaidService {
   constructor(
     private readonly orders: OrderRepository,
     private readonly outbox: OutboxPublisherService,
+    private readonly orderQueries: OrderQueryService,
   ) {}
 
-  async execute(orderId: number) {
+  async execute(orderId: number, admin?: AdminJwtPayload) {
+    await this.orderQueries.assertAdminCanAccessOrder(orderId, admin);
     const order = await this.orders.findAggregateById(orderId);
     if (!order) throw new OrderNotFoundError();
     if (order.toProps().paymentStatus === OrderPaymentStatus.FREE) {

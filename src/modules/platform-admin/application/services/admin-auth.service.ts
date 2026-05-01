@@ -44,6 +44,21 @@ export class AdminAuthService {
     } as any);
   }
 
+  private payloadFor(admin: {
+    id: number;
+    role: 'super' | 'staff';
+    state: string | null;
+    isActive: boolean;
+  }): AdminJwtPayload {
+    if (!admin.isActive) throw new ErrorException('UNAUTHORIZED');
+    return {
+      sub: admin.id,
+      role: 'admin',
+      adminRole: admin.role,
+      state: admin.role === 'super' ? null : admin.state,
+    };
+  }
+
   /** Refresh tokens carry a unique `jti` for Redis denylist on logout. */
   private signRefresh(payload: AdminJwtPayload): { token: string } {
     const jti = randomUUID();
@@ -142,8 +157,9 @@ export class AdminAuthService {
       const denied = await this.redis.get(refreshJtiDenyKey(decoded.jti));
       if (denied) throw new ErrorException('UNAUTHORIZED');
     }
-    const payload: AdminJwtPayload = { sub: decoded.sub, role: 'admin' };
-    const admin = await this.adminRepo.findById(payload.sub);
+    const admin = await this.adminRepo.findById(decoded.sub);
+    if (!admin) throw new ErrorException('UNAUTHORIZED');
+    const payload = this.payloadFor(admin);
     if (!admin?.refreshToken) throw new ErrorException('UNAUTHORIZED');
     const valid = await bcrypt.compare(refreshToken, admin.refreshToken);
     if (!valid) throw new ErrorException('UNAUTHORIZED');
@@ -160,7 +176,7 @@ export class AdminAuthService {
     if (!admin) throw new ErrorException('ADMIN_NOT_FOUND');
     const ok = await bcrypt.compare(dto.password, admin.password);
     if (!ok) throw new ErrorException('INVALID_PASSWORD');
-    const payload: AdminJwtPayload = { sub: admin.id, role: 'admin' };
+    const payload = this.payloadFor(admin);
     const access = this.signAccess(payload);
     const { token: refresh } = this.signRefresh(payload);
     const refreshHash = await bcrypt.hash(refresh, 10);
@@ -170,6 +186,8 @@ export class AdminAuthService {
     this.replaceAuthCookies(res, access, refresh);
     return {
       userId: admin.id,
+      role: admin.role,
+      state: admin.state ?? null,
       accessToken: access,
       refreshToken: refresh,
     };
@@ -214,6 +232,7 @@ export class AdminAuthService {
       name: admin.name,
       emailId: admin.emailId,
       role: admin.role,
+      state: admin.state ?? null,
     };
   }
 }
