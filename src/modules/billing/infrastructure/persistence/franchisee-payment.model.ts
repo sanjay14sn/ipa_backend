@@ -25,7 +25,6 @@ import { Franchise } from '@franchise-network/infrastructure/persistence/franchi
 import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
 import { ReceivableItem } from '@receivables/infrastructure/persistence/receivable-item.model';
-import { CITrainingFee } from '@ci-training/infrastructure/persistence/ci-training-fee.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 
 @Table({ tableName: 'franchisee_payments', timestamps: true })
@@ -132,6 +131,4 @@ export class FranchiseePayment extends Model<
   @Attribute(DataTypes.DATE)
   declare paidAt: Date | null;
 
-  @HasMany(() => CITrainingFee, { foreignKey: 'franchiseePaymentId' })
-  declare ciTrainingFees?: NonAttribute<CITrainingFee[]>;
 }

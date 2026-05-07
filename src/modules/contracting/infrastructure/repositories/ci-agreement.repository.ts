@@ -1,0 +1,179 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { Sequelize } from '@sequelize/core';
+import { BaseRepository } from '@shared/repository/base.repository';
+import { PaginationService } from '@shared/pagination/pagination.service';
+import { ListQueryDto } from '@shared/pagination/pagination.dto';
+import { CIAgreementModel } from '../persistence/ci-agreement.model';
+import { CIAgreementEntity, CIAgreementProps } from '../../domain/entities/ci-agreement.entity';
+import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+
+function rowToProps(row: CIAgreementModel): CIAgreementProps {
+  return {
+    id: row.id,
+    franchiseId: row.franchiseId,
+    franchiseeId: row.franchiseeId,
+    courseInstructorId: row.courseInstructorId,
+    programId: row.programId,
+    title: row.title,
+    validFrom: row.validFrom,
+    validUntil: row.validUntil,
+    tenure: row.tenure,
+    ciShare: row.ciShare != null ? Number(row.ciShare) : null,
+    ciSignature: row.ciSignature,
+    ciSignedAt: row.ciSignedAt,
+    franchiseeSignature: row.franchiseeSignature,
+    franchiseeSignedAt: row.franchiseeSignedAt,
+    dateOfSigning: row.dateOfSigning,
+    status: row.status,
+    expiresAt: row.expiresAt,
+    createdAt: (row as any).createdAt,
+    updatedAt: (row as any).updatedAt,
+  };
+}
+
+/** Shape returned by the enriched view query (includes joins). */
+export interface CIAgreementView extends CIAgreementProps {
+  franchiseeName: string;
+  centreName: string;
+  centreAddress: string;
+  instructorName: string;
+  instructorAddress: string | null;
+  instructorPhone: string | null;
+  /** Standard level durations for ciShare display (matching franchise agreement). */
+  levelDurations: { l1: number; l2: number };
+}
+
+const INCLUDE_OPTS = [
+  { model: Franchise, attributes: ['name', 'address', 'city', 'state'], required: false },
+  { model: Franchisee, attributes: ['name', 'communicationAddress'], required: false },
+  { model: CourseInstructor, attributes: ['name', 'address', 'phone'], required: false },
+];
+
+function rowToView(row: CIAgreementModel): CIAgreementView {
+  const franchise = row.franchise as any;
+  const franchisee = row.franchisee as any;
+  const ci = row.courseInstructor as any;
+
+  const centreName = franchise?.name?.trim() || '-';
+  const centreAddress = [franchise?.address, franchise?.city, franchise?.state]
+    .filter((v) => v != null && String(v).trim() !== '')
+    .join(', ') || '-';
+
+  return {
+    ...rowToProps(row),
+    franchiseeName: franchisee?.name?.trim() || '-',
+    centreName,
+    centreAddress,
+    instructorName: ci?.name?.trim() || '-',
+    instructorAddress: ci?.address ?? null,
+    instructorPhone: ci?.phone ?? null,
+    levelDurations: { l1: 4, l2: 3 },
+  };
+}
+
+@Injectable()
+export class CIAgreementRepository extends BaseRepository<CIAgreementModel, number> {
+  constructor(
+    @Inject('SEQUELIZE') s: Sequelize,
+    private readonly pagination: PaginationService,
+  ) {
+    super(CIAgreementModel, s);
+  }
+
+  async createCiAgreement(input: {
+    franchiseId: string;
+    franchiseeId: number;
+    courseInstructorId: number;
+    programId: number | null;
+    title: string;
+    validFrom: string;
+    validUntil: string;
+    tenure?: number | null;
+    ciShare?: number | null;
+  }): Promise<CIAgreementProps> {
+    const row = await CIAgreementModel.create({
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      courseInstructorId: input.courseInstructorId,
+      programId: input.programId,
+      title: input.title,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      tenure: input.tenure ?? null,
+      ciShare: input.ciShare ?? null,
+      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
+    } as any);
+    return rowToProps(row as CIAgreementModel);
+  }
+
+  async findLatestByInstructor(instructorId: number): Promise<CIAgreementProps | null> {
+    const row = await CIAgreementModel.findOne({
+      where: { courseInstructorId: instructorId } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? rowToProps(row as CIAgreementModel) : null;
+  }
+
+  async findViewForInstructor(instructorId: number): Promise<CIAgreementView | null> {
+    const row = await CIAgreementModel.findOne({
+      where: { courseInstructorId: instructorId } as any,
+      order: [['id', 'DESC']],
+      include: INCLUDE_OPTS as any,
+    } as any);
+    return row ? rowToView(row as CIAgreementModel) : null;
+  }
+
+  async findEntityByIdForInstructor(
+    id: number,
+    instructorId: number,
+  ): Promise<CIAgreementEntity | null> {
+    const row = await CIAgreementModel.findOne({
+      where: { id, courseInstructorId: instructorId } as any,
+    } as any);
+    return row ? CIAgreementEntity.reconstitute(rowToProps(row as CIAgreementModel)) : null;
+  }
+
+  async findEntityByIdForFranchisee(
+    id: number,
+    franchiseeId: number,
+  ): Promise<CIAgreementEntity | null> {
+    const row = await CIAgreementModel.findOne({
+      where: { id, franchiseeId } as any,
+    } as any);
+    return row ? CIAgreementEntity.reconstitute(rowToProps(row as CIAgreementModel)) : null;
+  }
+
+  async listForFranchisee(
+    franchiseeId: number,
+    query: ListQueryDto,
+  ) {
+    return this.pagination.paginateWithQuery<CIAgreementModel>(
+      CIAgreementModel,
+      query,
+      {
+        staticWhere: { franchiseeId },
+        searchFields: ['title'],
+        defaultSortField: 'createdAt',
+      },
+    );
+  }
+
+  async saveEntity(entity: CIAgreementEntity): Promise<CIAgreementProps> {
+    const p = entity.toProps();
+    await CIAgreementModel.update(
+      {
+        ciSignature: p.ciSignature,
+        ciSignedAt: p.ciSignedAt,
+        franchiseeSignature: p.franchiseeSignature,
+        franchiseeSignedAt: p.franchiseeSignedAt,
+        dateOfSigning: p.dateOfSigning,
+        status: p.status,
+      } as any,
+      { where: { id: p.id } as any },
+    );
+    const updated = await CIAgreementModel.findByPk(p.id);
+    return rowToProps(updated as CIAgreementModel);
+  }
+}

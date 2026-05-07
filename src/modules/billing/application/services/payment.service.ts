@@ -244,6 +244,7 @@ export class PaymentService {
     }
     const completed = FranchiseePaymentMapper.toDomain(row).complete(
       input.razorpayPaymentId,
+      remote,
     );
     await this.payments.updateById(row.id, completed.toCompletionPatch());
     const fresh = await this.payments.findById(row.id);
@@ -338,6 +339,7 @@ export class PaymentService {
 
   async initiateCourseInstructorTrainingPayment(input: {
     courseInstructorId: number;
+    franchiseeId: number;
     franchiseId: string;
     amount: number;
     packagePurchaseId: number;
@@ -346,7 +348,7 @@ export class PaymentService {
   }) {
     return this.initiatePayment({
       payerType: PaymentPayerType.COURSE_INSTRUCTOR,
-      franchiseeId: null,
+      franchiseeId: input.franchiseeId,
       courseInstructorId: input.courseInstructorId,
       franchiseId: input.franchiseId,
       type: PaymentType.CI_TRAINING_FEE,

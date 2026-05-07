@@ -67,4 +67,7 @@ export default () => ({
   /** Franchisee SPA login link (used in approval emails). */
   franchiseeLoginUrl:
     process.env.FRANCHISEE_LOGIN_URL?.trim() || 'http://localhost:3000/login',
+  /** Course-instructor SPA login link (used in CI credential emails). */
+  courseInstructorLoginUrl:
+    process.env.CI_LOGIN_URL?.trim() || 'http://localhost:3000/ci/login',
 });

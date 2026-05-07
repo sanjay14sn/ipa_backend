@@ -2,7 +2,8 @@ import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { PaymentPayerType } from '@shared/enums/domain.enums';
+import { PaymentPayerType, PaymentType } from '@shared/enums/domain.enums';
+import { ErrorException } from '@shared/errors/error-exception';
 import { AbandonPaymentDto } from '../application/dto/abandon-payment.dto';
 import { InitiateAgreementPaymentDto } from '../application/dto/initiate-agreement-payment.dto';
 import { InitiatePaymentDto } from '../application/dto/initiate-payment.dto';
@@ -20,6 +21,9 @@ export class BillingFranchiseeAuthController {
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: InitiatePaymentDto,
   ) {
+    if (dto.type === PaymentType.CI_TRAINING_FEE) {
+      throw new ErrorException('FORBIDDEN', 'CI training fee must be paid through the CI portal');
+    }
     return this.payments.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: user.sub,

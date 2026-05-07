@@ -1,20 +1,26 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsInt,
   IsNumber,
   IsOptional,
   IsString,
+  Min,
+  ValidateNested,
 } from 'class-validator';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
@@ -59,11 +65,37 @@ class UpdateSessionDto {
 class ReassignSessionDto {
   @Type(() => Number)
   @IsInt()
-  assignmentId: number;
+  targetSessionId: number;
+}
 
+class ListSessionsQuery {
+  @IsOptional()
+  @IsString()
+  region?: string;
+
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
-  targetSessionId: number;
+  trainingLevelId?: number;
+
+  @IsOptional()
+  @IsDateString()
+  fromDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  toDate?: string;
+}
+
+class WaitingQuery {
+  @IsOptional()
+  @IsString()
+  region?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  trainingLevelId?: number;
 }
 
 class CompleteAssignmentDto {
@@ -81,10 +113,112 @@ class CompleteAssignmentDto {
   notes?: string;
 }
 
+class AdminCiTrainingPackageDto {
+  @IsString()
+  name: string;
+
+  @IsString()
+  code: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  packageOrder: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  fee: number;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @Type(() => Number)
+  @IsInt({ each: true })
+  trainingLevelIds: number[];
+}
+
+class UpsertInstructorPackagesDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => AdminCiTrainingPackageDto)
+  trainingPackages: AdminCiTrainingPackageDto[];
+}
+
 @Controller('admin/ci-training')
 @UseGuards(AdminJwtGuard)
 export class CITrainingAdminAuthController {
   constructor(private readonly training: CITrainingService) {}
+
+  @Get('sessions')
+  listSessions(
+    @Query() query: ListSessionsQuery,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.listSessions({
+      region: query.region,
+      trainingLevelId: query.trainingLevelId,
+      fromDate: query.fromDate,
+      toDate: query.toDate,
+      admin,
+    });
+  }
+
+  @Get('sessions/:id/assignments')
+  listSessionAssignments(
+    @Param('id', ParseIntPipe) sessionId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.listAssignmentsBySession(sessionId, admin);
+  }
+
+  @Get('waiting')
+  listWaiting(
+    @Query() query: WaitingQuery,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.listWaitingByRegionAndLevel(
+      query.region,
+      query.trainingLevelId,
+      admin,
+    );
+  }
+
+  @Get('instructors/:id/progress')
+  getInstructorProgress(
+    @Param('id', ParseIntPipe) instructorId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.getInstructorProgressForAdmin(instructorId, admin);
+  }
+
+  @Get('instructors/:id/packages')
+  listInstructorPackages(
+    @Param('id', ParseIntPipe) instructorId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.listTrainingPackagesForInstructorByAdmin(
+      instructorId,
+      admin,
+    );
+  }
+
+  @Patch('instructors/:id/packages')
+  upsertInstructorPackages(
+    @Param('id', ParseIntPipe) instructorId: number,
+    @Body() dto: UpsertInstructorPackagesDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.upsertPackagesForInstructorByAdmin({
+      instructorId,
+      admin,
+      packages: dto.trainingPackages,
+    });
+  }
 
   @Post('session')
   createSession(
@@ -118,14 +252,14 @@ export class CITrainingAdminAuthController {
     );
   }
 
-  @Post('session/:id/reassign')
+  @Post('assignment/:id/reassign')
   reassign(
-    @Param('id', ParseIntPipe) _id: number,
-    @Body() dto: ReassignSessionDto,
+    @Param('id', ParseIntPipe) assignmentId: number,
+    @Body() dto: Pick<ReassignSessionDto, 'targetSessionId'>,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.training.reassignAssignment({
-      assignmentId: dto.assignmentId,
+      assignmentId,
       targetSessionId: dto.targetSessionId,
       admin,
     });
@@ -146,4 +280,3 @@ export class CITrainingAdminAuthController {
     });
   }
 }
-

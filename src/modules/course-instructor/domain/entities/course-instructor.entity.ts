@@ -14,15 +14,13 @@ export class CourseInstructorEntity {
     return new CourseInstructorEntity(props);
   }
 
-  /** When curriculum is empty, go straight to Active; otherwise Approved. */
-  finalizePendingApproval(adminId: number, skipToActive: boolean): CourseInstructorEntity {
+  approve(adminId: number): CourseInstructorEntity {
     if (this.props.status !== CiStatus.Pending) {
-      throw new CiInvalidTransitionError('finalizePendingApproval', this.props.status);
+      throw new CiInvalidTransitionError('approve', this.props.status);
     }
-    const status = skipToActive ? CiStatus.Active : CiStatus.Approved;
     return new CourseInstructorEntity({
       ...this.props,
-      status,
+      status: CiStatus.Approved,
       updatedBy: adminId,
     });
   }
@@ -36,34 +34,6 @@ export class CourseInstructorEntity {
       status: CiStatus.Rejected,
       updatedBy: adminId,
     });
-  }
-
-  /** After training rows created: move to payment collection phase. */
-  scheduleTrainingPayment(adminId: number): CourseInstructorEntity {
-    if (this.props.status !== CiStatus.Approved) {
-      throw new CiInvalidTransitionError('scheduleTrainingPayment', this.props.status);
-    }
-    return new CourseInstructorEntity({
-      ...this.props,
-      status: CiStatus.Payment,
-      updatedBy: adminId,
-    });
-  }
-
-  /** First training payment settled — enter training execution. */
-  enterTraining(): CourseInstructorEntity {
-    if (this.props.status !== CiStatus.Payment) {
-      throw new CiInvalidTransitionError('enterTraining', this.props.status);
-    }
-    return new CourseInstructorEntity({ ...this.props, status: CiStatus.Training });
-  }
-
-  /** All training levels completed. */
-  activate(): CourseInstructorEntity {
-    if (this.props.status !== CiStatus.Training) {
-      throw new CiInvalidTransitionError('activate', this.props.status);
-    }
-    return new CourseInstructorEntity({ ...this.props, status: CiStatus.Active });
   }
 
   toStatusPatch(): { status: CiStatus; updatedBy: number | null } {

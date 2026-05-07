@@ -68,14 +68,14 @@ export class ShipmentRecord extends Model<
   @Attribute(DataTypes.TEXT)
   declare notes: string | null;
 
-  @Attribute(DataTypes.INTEGER)
-  declare verifiedBy: number | null;
+  @Attribute(DataTypes.STRING)
+  declare verifiedBy: string | null;
 
   @Attribute(DataTypes.DATE)
   declare verifiedAt: Date | null;
 
-  @Attribute(DataTypes.INTEGER)
-  declare shippedBy: number | null;
+  @Attribute(DataTypes.STRING)
+  declare shippedBy: string | null;
 
   @Attribute(DataTypes.DATE)
   declare shippedAt: Date | null;

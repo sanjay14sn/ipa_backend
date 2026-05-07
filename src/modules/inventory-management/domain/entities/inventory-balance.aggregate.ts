@@ -55,6 +55,15 @@ export class InventoryBalanceAggregate {
     });
   }
 
+  fulfill(quantity: number) {
+    InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
+    return new InventoryBalanceAggregate({
+      ...this.props,
+      onHandQty: Math.max(this.props.onHandQty - quantity, 0),
+      reservedQty: Math.max(this.props.reservedQty - quantity, 0),
+    });
+  }
+
   receive(quantity: number, unitCost: number) {
     InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
     const currentInventoryCost = this.props.onHandQty * this.props.weightedAverageCost;

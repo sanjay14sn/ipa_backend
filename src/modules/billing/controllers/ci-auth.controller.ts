@@ -2,6 +2,7 @@ import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { CourseInstructorJwtGuard } from '@infra/auth/course-instructor-jwt.guard';
 import { CourseInstructorJwtPayload } from '@infra/auth/auth.types';
+import { AbandonPaymentDto } from '../application/dto/abandon-payment.dto';
 import { VerifyPaymentDto } from '../application/dto/verify-payment.dto';
 import { PaymentService } from '../application/services/payment.service';
 
@@ -20,6 +21,20 @@ export class BillingCiAuthController {
       razorpayOrderId: dto.razorpayOrderId,
       razorpayPaymentId: dto.razorpayPaymentId,
       signature: dto.signature,
+    });
+  }
+
+  @Post('payment/abandon')
+  abandon(
+    @CurrentUser() user: CourseInstructorJwtPayload,
+    @Body() dto: AbandonPaymentDto,
+  ) {
+    return this.payments.reportPaymentAbandoned({
+      courseInstructorId: user.instructorId,
+      franchiseeId: null,
+      paymentId: dto.paymentId,
+      razorpayOrderId: dto.razorpayOrderId,
+      note: dto.note,
     });
   }
 }

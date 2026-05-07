@@ -5,6 +5,26 @@ import {
 } from '@shared/enums/domain.enums';
 import { PaymentAlreadySettledError } from '../../billing.errors';
 
+export interface CapturedPaymentDetails {
+  method?: string;
+  email?: string;
+  contact?: string;
+  fee?: number;
+  tax?: number;
+  bank?: string;
+  wallet?: string;
+  vpa?: string;
+  card?: {
+    last4?: string;
+    network?: string;
+    type?: string;
+    issuer?: string;
+    international?: boolean;
+    emi?: boolean;
+  };
+  acquirer_data?: Record<string, string>;
+}
+
 export interface FranchiseePaymentProps {
   id: number;
   payerType: PaymentPayerType;
@@ -22,6 +42,14 @@ export interface FranchiseePaymentProps {
   status: PaymentRecordStatus;
   paidAt: Date | null;
   acquirerData: Record<string, unknown> | null;
+  method?: string | null;
+  bank?: string | null;
+  wallet?: string | null;
+  vpa?: string | null;
+  email?: string | null;
+  contact?: string | null;
+  fee?: number | null;
+  tax?: number | null;
 }
 
 export class FranchiseePaymentEntity {
@@ -43,16 +71,38 @@ export class FranchiseePaymentEntity {
   get status() { return this.props.status; }
   get paidAt() { return this.props.paidAt; }
   get acquirerData() { return this.props.acquirerData; }
+  get method() { return this.props.method ?? null; }
+  get bank() { return this.props.bank ?? null; }
+  get wallet() { return this.props.wallet ?? null; }
+  get vpa() { return this.props.vpa ?? null; }
+  get email() { return this.props.email ?? null; }
+  get contact() { return this.props.contact ?? null; }
+  get fee() { return this.props.fee ?? null; }
+  get tax() { return this.props.tax ?? null; }
 
-  complete(razorpayPaymentId: string): FranchiseePaymentEntity {
+  complete(razorpayPaymentId: string, details?: CapturedPaymentDetails): FranchiseePaymentEntity {
     if (this.props.status !== PaymentRecordStatus.Pending) {
       throw new PaymentAlreadySettledError();
     }
+    const mergedAcquirerData: Record<string, unknown> = {
+      ...(this.props.acquirerData ?? {}),
+      ...(details?.acquirer_data ? { razorpayAcquirerData: details.acquirer_data } : {}),
+      ...(details?.card ? { card: details.card } : {}),
+    };
     return new FranchiseePaymentEntity({
       ...this.props,
       status: PaymentRecordStatus.Completed,
       razorpayPaymentId,
       paidAt: new Date(),
+      method: details?.method ?? null,
+      bank: details?.bank ?? null,
+      wallet: details?.wallet ?? null,
+      vpa: details?.vpa ?? null,
+      email: details?.email ?? null,
+      contact: details?.contact ?? null,
+      fee: details?.fee != null ? details.fee / 100 : null,
+      tax: details?.tax != null ? details.tax / 100 : null,
+      acquirerData: mergedAcquirerData,
     });
   }
 
@@ -77,6 +127,15 @@ export class FranchiseePaymentEntity {
       status: this.props.status,
       razorpayPaymentId: this.props.razorpayPaymentId,
       paidAt: this.props.paidAt,
+      method: this.props.method ?? null,
+      bank: this.props.bank ?? null,
+      wallet: this.props.wallet ?? null,
+      vpa: this.props.vpa ?? null,
+      email: this.props.email ?? null,
+      contact: this.props.contact ?? null,
+      fee: this.props.fee ?? null,
+      tax: this.props.tax ?? null,
+      acquirerData: this.props.acquirerData,
     };
   }
 

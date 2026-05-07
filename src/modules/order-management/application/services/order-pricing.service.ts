@@ -3,6 +3,9 @@ import { ErrorException } from '@shared/errors/error-exception';
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
 import { LevelService } from '@academic-catalog/application/services/level.service';
 import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
+import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
 
 @Injectable()
 export class OrderPricingService {
@@ -90,6 +93,91 @@ export class OrderPricingService {
       isFirstLevel,
       lines,
       totalAmount: lines.reduce((sum, line) => sum + Number(line.totalPrice), 0),
+    };
+  }
+
+  async previewForInstructors(instructorIds: number[], franchiseId: string) {
+    if (!instructorIds?.length) {
+      throw new ErrorException('BAD_REQUEST', 'instructorIds required');
+    }
+
+    const uniqueIds = [...new Set(instructorIds)];
+    const instructors = (await CourseInstructor.findAll({
+      where: { id: uniqueIds } as any,
+      order: [['id', 'ASC']],
+    } as any)) as CourseInstructor[];
+
+    if (instructors.length !== uniqueIds.length) {
+      throw new ErrorException('NOT_FOUND', 'One or more instructors not found');
+    }
+    if (instructors.some((ci) => ci.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Instructor not in franchise');
+    }
+
+    // Find active training for each instructor
+    const activeTrainings = (await CITraining.findAll({
+      where: {
+        instructorId: uniqueIds,
+        isActive: true,
+        isCompleted: false,
+      } as any,
+      order: [['instructorId', 'ASC']],
+    } as any)) as CITraining[];
+
+    const activeByInstructor = new Map<number, CITraining>();
+    for (const training of activeTrainings) {
+      activeByInstructor.set(training.instructorId, training);
+    }
+
+    const activeLevelIds = [...new Set(activeTrainings.map((t) => t.trainingLevelId))];
+
+    const templates =
+      activeLevelIds.length > 0
+        ? ((await InventoryCITrainingLevelTemplate.findAll({
+            where: { ciTrainingLevelId: activeLevelIds } as any,
+            include: [{ association: 'inventoryItem' }],
+            order: [['ciTrainingLevelId', 'ASC'], ['inventoryItemId', 'ASC']],
+          } as any)) as InventoryCITrainingLevelTemplate[])
+        : [];
+
+    const templatesByLevelId = new Map<number, InventoryCITrainingLevelTemplate[]>();
+    for (const template of templates) {
+      const bucket = templatesByLevelId.get(template.ciTrainingLevelId) ?? [];
+      bucket.push(template);
+      templatesByLevelId.set(template.ciTrainingLevelId, bucket);
+    }
+
+    const lines: Array<{
+      code: string;
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+    }> = [];
+
+    const instructorById = new Map(instructors.map((ci) => [ci.id, ci]));
+    for (const id of uniqueIds) {
+      const ci = instructorById.get(id)!;
+      const activeTraining = activeByInstructor.get(id);
+      if (!activeTraining) continue;
+
+      const levelTemplates = templatesByLevelId.get(activeTraining.trainingLevelId) ?? [];
+      for (const template of levelTemplates) {
+        lines.push({
+          code: 'CI_MATERIALS',
+          description: template.inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
+          quantity: template.defaultQuantity,
+          unitPrice: 0,
+          totalPrice: 0,
+        });
+      }
+    }
+
+    return {
+      franchiseId,
+      instructorIds: uniqueIds,
+      lines,
+      totalAmount: 0,
     };
   }
 }

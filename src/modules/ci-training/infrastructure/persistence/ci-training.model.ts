@@ -17,7 +17,6 @@ import {
 } from "@sequelize/core/decorators-legacy";
 import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
-import { CITrainingFee } from "./ci-training-fee.model";
 import { CITrainingAssignment } from "./ci-training-assignment.model";
 
 @Table({ tableName: "ci_training", timestamps: true })
@@ -72,9 +71,6 @@ export class CITraining extends Model<
 
   @BelongsTo(() => CITrainingLevel, { foreignKey: "trainingLevelId" })
   declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
-
-  @HasMany(() => CITrainingFee, { foreignKey: "ciTrainingId" })
-  declare fees?: NonAttribute<CITrainingFee[]>;
 
   @HasMany(() => CITrainingAssignment, { foreignKey: "trainingId" })
   declare assignments?: NonAttribute<CITrainingAssignment[]>;

@@ -11,9 +11,9 @@ export type ShipmentProps = {
   trackingNumber?: string | null;
   carrier?: string | null;
   notes?: string | null;
-  verifiedBy?: number | null;
+  verifiedBy?: string | null;
   verifiedAt?: Date | null;
-  shippedBy?: number | null;
+  shippedBy?: string | null;
   shippedAt?: Date | null;
   deliveredAt?: Date | null;
   cancelledAt?: Date | null;
@@ -33,7 +33,7 @@ export class ShipmentAggregate {
     return new ShipmentAggregate({ ...this.props, id });
   }
 
-  verify(verifiedBy: number) {
+  verify(verifiedBy: string) {
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.VERIFIED,
@@ -42,7 +42,7 @@ export class ShipmentAggregate {
     });
   }
 
-  ship(shippedBy: number, trackingNumber?: string, carrier?: string) {
+  ship(shippedBy: string, trackingNumber?: string, carrier?: string) {
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.SHIPPED,

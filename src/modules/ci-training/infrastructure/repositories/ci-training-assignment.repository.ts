@@ -42,7 +42,7 @@ export class CITrainingAssignmentRepository extends BaseRepository<
   findWaitingByRegionAndLevel(region: string, trainingLevelId: number) {
     return this.findAll({
       where: {
-        region,
+        region: { [Op.iLike]: region },
         trainingLevelId,
         status: 'WAITING',
       } as any,
@@ -72,6 +72,27 @@ export class CITrainingAssignmentRepository extends BaseRepository<
   listByInstructor(instructorId: number) {
     return this.findAll({
       where: { instructorId } as any,
+      order: [['id', 'ASC']],
+    } as any);
+  }
+
+  listBySession(sessionId: number) {
+    return this.findAll({
+      where: { sessionId } as any,
+      order: [['id', 'ASC']],
+    } as any);
+  }
+
+  listWaitingByRegionAndLevel(filter: {
+    region?: string;
+    trainingLevelId?: number;
+  }) {
+    const where: Record<string, unknown> = { status: 'WAITING' };
+    if (filter.region) where.region = { [Op.iLike]: filter.region };
+    if (filter.trainingLevelId) where.trainingLevelId = filter.trainingLevelId;
+
+    return this.findAll({
+      where: where as any,
       order: [['id', 'ASC']],
     } as any);
   }

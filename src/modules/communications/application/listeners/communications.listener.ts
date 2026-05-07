@@ -5,6 +5,7 @@ import { MailService } from '@infra/mail/mail.service';
 import { FranchiseeRepository } from '@partner-identity/infrastructure/repositories/franchisee.repository';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import {
+  CourseInstructorCredentialsIssuedEvent,
   FranchiseActivatedEvent,
   FranchiseApplicationSubmittedEvent,
   FranchiseeCredentialsIssuedEvent,
@@ -30,6 +31,13 @@ export class CommunicationsEventListener {
     return (
       this.config.get<string>('franchiseeLoginUrl') ??
       'http://localhost:3000/login'
+    );
+  }
+
+  private ciLoginUrl(): string {
+    return (
+      this.config.get<string>('courseInstructorLoginUrl') ??
+      'http://localhost:3000/ci/login'
     );
   }
 
@@ -81,6 +89,31 @@ export class CommunicationsEventListener {
       await this.mail.sendMail(to, subject, html);
     } catch (e) {
       this.log.warn(`credential email failed: ${e}`);
+    }
+  }
+
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true })
+  async onCourseInstructorCredentialsIssued(
+    event: CourseInstructorCredentialsIssuedEvent,
+  ) {
+    const to = event.email?.trim();
+    if (!to) return;
+    const year = new Date().getFullYear();
+    const subject = 'Your Ideal Play Abacus CI portal credentials';
+    const html = `
+<p>Dear Course Instructor,</p>
+<p>Your CI portal access has been enabled.</p>
+<p><strong>Instructor code:</strong> ${event.instructorCode}<br/>
+<strong>Email:</strong> ${to}<br/>
+<strong>Temporary password:</strong> ${event.plainPassword}</p>
+<p><a href="${this.ciLoginUrl()}">Log in to the CI portal</a></p>
+<p>Please change your password after first login.</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+    try {
+      await this.mail.sendMail(to, subject, html);
+    } catch (e) {
+      this.log.warn(`course instructor credential email failed: ${e}`);
     }
   }
 

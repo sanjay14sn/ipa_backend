@@ -16,6 +16,9 @@ import { OrderAggregate } from '../../domain/entities/order.aggregate';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
 import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
 import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
+import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
+import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
 
 @Injectable()
 export class CreateOrderService {
@@ -94,6 +97,124 @@ export class CreateOrderService {
     );
 
     if (paymentStatus === OrderPaymentStatus.FREE && created) {
+      const props = created.toProps();
+      await this.outbox.publish({
+        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+        aggregateName: 'order',
+        aggregateId: props.id!,
+        payload: new OrderManagementOrderPaidEvent(
+          props.id!,
+          props.franchiseId,
+          props.franchiseeId,
+          props.lines.map((line) => ({
+            orderItemId: line.id!,
+            inventoryItemId: line.inventoryItemId,
+            orderedQty: line.quantity,
+            reservedQty: 0,
+            backorderedQty: 0,
+          })),
+        ) as any,
+      });
+    }
+
+    return created;
+  }
+
+  async executeForInstructors(
+    dto: { instructorIds: number[]; notes?: string },
+    franchiseId: string,
+    franchiseeId: number,
+  ) {
+    const uniqueIds = [...new Set(dto.instructorIds)];
+    const instructors = (await CourseInstructor.findAll({
+      where: { id: uniqueIds } as any,
+      order: [['id', 'ASC']],
+    } as any)) as CourseInstructor[];
+
+    if (instructors.length !== uniqueIds.length) {
+      throw new ErrorException('NOT_FOUND', 'One or more instructors not found');
+    }
+    if (instructors.some((ci) => ci.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Instructor not in franchise');
+    }
+
+    const activeTrainings = (await CITraining.findAll({
+      where: {
+        instructorId: uniqueIds,
+        isActive: true,
+        isCompleted: false,
+      } as any,
+      order: [['instructorId', 'ASC']],
+    } as any)) as CITraining[];
+
+    if (activeTrainings.length === 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'None of the selected instructors have an active training level',
+      );
+    }
+
+    const activeLevelIds = [...new Set(activeTrainings.map((t) => t.trainingLevelId))];
+    const templates = (await InventoryCITrainingLevelTemplate.findAll({
+      where: { ciTrainingLevelId: activeLevelIds } as any,
+      order: [['ciTrainingLevelId', 'ASC'], ['inventoryItemId', 'ASC']],
+    } as any)) as InventoryCITrainingLevelTemplate[];
+
+    if (templates.length === 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'No inventory templates configured for the selected instructors',
+      );
+    }
+
+    const templatesByLevelId = new Map<number, InventoryCITrainingLevelTemplate[]>();
+    for (const template of templates) {
+      const bucket = templatesByLevelId.get(template.ciTrainingLevelId) ?? [];
+      bucket.push(template);
+      templatesByLevelId.set(template.ciTrainingLevelId, bucket);
+    }
+
+    const activeByInstructor = new Map<number, CITraining>();
+    for (const training of activeTrainings) {
+      activeByInstructor.set(training.instructorId, training);
+    }
+
+    const lines = uniqueIds.flatMap((id) => {
+      const activeTraining = activeByInstructor.get(id);
+      if (!activeTraining) return [];
+      return (templatesByLevelId.get(activeTraining.trainingLevelId) ?? []).map(
+        (template) => ({
+          inventoryItemId: template.inventoryItemId,
+          quantity: template.defaultQuantity,
+          unitPrice: 0,
+          totalPrice: 0,
+          studentId: null,
+          instructorId: id,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        }),
+      );
+    });
+
+    const created = await this.orders.createAggregate(
+      OrderAggregate.create({
+        referenceId: `ORD-${Date.now()}`,
+        franchiseId,
+        franchiseeId,
+        orderType: OrderType.CI_TRAINING,
+        paymentStatus: OrderPaymentStatus.FREE,
+        status: OrderLifecycleStatus.ACTIVE,
+        allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+        fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+        totalAmount: 0,
+        notes: dto.notes?.trim() || null,
+        createdBy: franchiseeId,
+        lines,
+      }),
+    );
+
+    if (created) {
       const props = created.toProps();
       await this.outbox.publish({
         eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,

@@ -21,6 +21,7 @@ import { AgreementNotFoundError } from '../../contracting.errors';
 import {
   AgreementIssuedEvent,
   AgreementSignedEvent,
+  CIAgreementIssuedEvent,
 } from '@shared/events/domain-events.classes';
 import { AgreementsEventEmitter } from '../../events/agreements.emitter';
 import { assertSignaturePath } from '../../domain/validators/agreement.validator';
@@ -356,13 +357,17 @@ export class AgreementsService {
         instructorId,
       );
     if (!agreement) return false;
-    const day = asOf.toISOString().slice(0, 10);
+    const year = asOf.getFullYear();
+    const month = String(asOf.getMonth() + 1).padStart(2, '0');
+    const date = String(asOf.getDate()).padStart(2, '0');
+    const day = `${year}-${month}-${date}`;
     if (!agreement.validFrom || !agreement.validUntil) return false;
     return agreement.validFrom <= day && day <= agreement.validUntil;
   }
 
   async issueCiAgreementFromApproval(input: {
     instructorId: number;
+    instructorCode: string;
     franchiseId: string;
     franchiseeId: number;
     programId: number;
@@ -374,7 +379,7 @@ export class AgreementsService {
       input.instructorId,
     );
     if (existing) return existing;
-    return this.agreementRepo.createCiAgreement({
+    const created = await this.agreementRepo.createCiAgreement({
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       programId: input.programId,
@@ -383,6 +388,17 @@ export class AgreementsService {
       validUntil: input.validUntil,
       title: input.title ?? `Course Instructor Agreement ${input.instructorId}`,
     });
+    await this.agreementsEmitter.emitCiAgreementIssued(
+      new CIAgreementIssuedEvent(
+        created.id,
+        input.instructorId,
+        input.instructorCode,
+        input.franchiseId,
+        input.franchiseeId,
+        input.programId,
+      ),
+    );
+    return created;
   }
 
   async signCiAgreementAsInstructor(input: {
@@ -681,4 +697,3 @@ export class AgreementsService {
     return this.toPlain(p);
   }
 }
-

@@ -1,17 +1,15 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsInt } from 'class-validator';
+import { IsInt } from 'class-validator';
 import { CourseInstructorJwtGuard } from '@infra/auth/course-instructor-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { CourseInstructorJwtPayload } from '@infra/auth/auth.types';
 import { CITrainingService } from '../application/services/ci-training.service';
 
 class PurchasePackageDto {
-  @IsArray()
-  @ArrayMinSize(1)
   @Type(() => Number)
-  @IsInt({ each: true })
-  packageIds: number[];
+  @IsInt()
+  packageId: number;
 }
 
 @Controller('ci/training')
@@ -31,7 +29,7 @@ export class CITrainingCiAuthController {
   ) {
     return this.training.initiatePackagePurchase({
       instructorId: user.instructorId,
-      packageIds: dto.packageIds,
+      packageId: dto.packageId,
     });
   }
 
@@ -45,4 +43,3 @@ export class CITrainingCiAuthController {
     return this.training.getUpcomingTraining(user.instructorId);
   }
 }
-

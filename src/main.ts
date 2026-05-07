@@ -20,15 +20,6 @@ async function bootstrap() {
     next();
   });
 
-  const rootDir = resolveProjectRoot();
-  const uploadsPath = path.join(rootDir, 'uploads');
-  fs.mkdirSync(uploadsPath, { recursive: true });
-  app.useStaticAssets(uploadsPath, {
-    prefix: '/uploads/',
-    index: false,
-    fallthrough: true,
-  });
-
   app.enableCors({
     origin: true,
     credentials: true,
@@ -39,6 +30,15 @@ async function bootstrap() {
       'X-Requested-With',
     ],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  });
+
+  const rootDir = resolveProjectRoot();
+  const uploadsPath = path.join(rootDir, 'uploads');
+  fs.mkdirSync(uploadsPath, { recursive: true });
+  app.useStaticAssets(uploadsPath, {
+    prefix: '/uploads/',
+    index: false,
+    fallthrough: true,
   });
 
   app.useGlobalPipes(

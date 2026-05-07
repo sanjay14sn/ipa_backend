@@ -75,6 +75,25 @@ export class CITrainingPackageService {
     }
   }
 
+  private async assertNoOverlap(
+    programId: number,
+    levelIds: number[],
+    excludeId?: number,
+  ) {
+    const activePackages = await this.packages.findActiveByProgram(programId, excludeId);
+    if (!activePackages.length) return;
+    const activePkgIds = activePackages.map((row) => row.id);
+    const existingMappings = await this.packageLevels.findByPackages(activePkgIds);
+    const usedLevelIds = new Set(existingMappings.map((row) => row.trainingLevelId));
+    const overlap = levelIds.filter((id) => usedLevelIds.has(id));
+    if (overlap.length) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Training levels ${overlap.join(', ')} are already used in another active package for this program`,
+      );
+    }
+  }
+
   private async toResponse(packageId: number) {
     const pkg = await this.packages.findById(packageId);
     if (!pkg) throw new ErrorException('NOT_FOUND', 'Package not found');
@@ -110,6 +129,7 @@ export class CITrainingPackageService {
       dto.programId,
       dto.trainingLevelIds,
     );
+    await this.assertNoOverlap(dto.programId, levels.map((l) => l.id));
 
     const pkg = await this.packages.create({
       programId: dto.programId,
@@ -161,6 +181,7 @@ export class CITrainingPackageService {
         existing.programId,
         dto.trainingLevelIds,
       );
+      await this.assertNoOverlap(existing.programId, levels.map((l) => l.id), id);
       await this.packageLevels.replacePackageLevels(
         id,
         levels.map((level, index) => ({
@@ -171,5 +192,54 @@ export class CITrainingPackageService {
     }
 
     return this.toResponse(id);
+  }
+
+  async generateDefaultAbacusPackages(programId: number, adminId: number) {
+    if (!(await this.programs.exists(programId))) {
+      throw new ErrorException('NOT_FOUND', 'Program not found');
+    }
+    const allLevels = await this.trainingLevels.findAll({
+      where: { programId } as any,
+      order: [['displayOrder', 'ASC']],
+    } as any);
+    if (allLevels.length < 13) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'Program must have at least 13 CI Training Levels to generate default Abacus packages',
+      );
+    }
+
+    const defaultRanges = [
+      { name: 'Package 1', code: 'PKG-1', order: 1, levels: allLevels.slice(0, 3) },
+      { name: 'Package 2', code: 'PKG-2', order: 2, levels: allLevels.slice(3, 6) },
+      { name: 'Package 3', code: 'PKG-3', order: 3, levels: allLevels.slice(6, 9) },
+      { name: 'Package 4', code: 'PKG-4', order: 4, levels: allLevels.slice(9, 13) },
+    ];
+
+    const results = [];
+    for (const range of defaultRanges) {
+      const existing = await this.packages.findDuplicateOrder(programId, range.order);
+      if (existing) continue;
+      const pkg = await this.packages.create({
+        programId,
+        name: range.name,
+        code: range.code,
+        description: null,
+        packageOrder: range.order,
+        fee: 0,
+        isActive: true,
+        createdBy: adminId,
+        updatedBy: adminId,
+      } as any);
+      await this.packageLevels.replacePackageLevels(
+        pkg.id,
+        range.levels.map((level, index) => ({
+          trainingLevelId: level.id,
+          displayOrder: index + 1,
+        })),
+      );
+      results.push(await this.toResponse(pkg.id));
+    }
+    return results;
   }
 }

@@ -6,6 +6,7 @@ import {
   AgreementIssuedEvent,
   AgreementDraftReadyEvent,
   AgreementSignedEvent,
+  CIAgreementIssuedEvent,
 } from '@shared/events/domain-events.classes';
 
 @Injectable()
@@ -31,5 +32,9 @@ export class AgreementsEventEmitter {
 
   emitAgreementDraftReady(event: AgreementDraftReadyEvent) {
     return this.emitter.emitAsync(DomainEvent.AGREEMENT_DRAFT_READY, event);
+  }
+
+  emitCiAgreementIssued(event: CIAgreementIssuedEvent) {
+    return this.emitter.emitAsync(DomainEvent.CI_AGREEMENT_ISSUED, event);
   }
 }

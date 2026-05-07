@@ -7,8 +7,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { VerifyShipmentDto } from '../application/dto/verify-shipment.dto';
 import { ShipShipmentDto } from '../application/dto/ship-shipment.dto';
 import { VerifyShipmentService } from '../application/services/verify-shipment.service';
@@ -32,28 +30,26 @@ export class FulfillmentAdminAuthController {
   @Post('order/:orderId/verify')
   async verify(
     @Param('orderId', ParseIntPipe) orderId: number,
-    @CurrentUser() admin: AdminJwtPayload,
     @Body() dto?: VerifyShipmentDto,
   ) {
-    const shipment = await this.shipments.findAggregateByOrderId(orderId);
-    if (!shipment) throw new ShipmentNotFoundError();
     return this.verifyShipment.execute(
-      shipment.toProps().id!,
-      dto?.verifiedBy ?? admin.sub,
+      orderId,
+      dto?.verifiedBy ?? 'Admin',
+      dto?.carrier,
+      dto?.notes,
     );
   }
 
   @Post('order/:orderId/ship')
   async ship(
     @Param('orderId', ParseIntPipe) orderId: number,
-    @CurrentUser() admin: AdminJwtPayload,
     @Body() dto?: ShipShipmentDto,
   ) {
     const shipment = await this.shipments.findAggregateByOrderId(orderId);
     if (!shipment) throw new ShipmentNotFoundError();
     return this.shipShipment.execute(
       shipment.toProps().id!,
-      dto?.shippedBy ?? admin.sub,
+      dto?.shippedBy ?? 'Admin',
       dto?.trackingNumber,
       dto?.carrier,
     );

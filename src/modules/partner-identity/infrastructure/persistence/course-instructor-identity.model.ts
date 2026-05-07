@@ -4,7 +4,7 @@ import {
   InferCreationAttributes,
   DataTypes,
   NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,10 +14,10 @@ import {
   PrimaryKey,
   Table,
   Unique,
-} from '@sequelize/core/decorators-legacy';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+} from "@sequelize/core/decorators-legacy";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 
-@Table({ tableName: 'course_instructor_identity', timestamps: true })
+@Table({ tableName: "course_instructor_identity", timestamps: true })
 export class CourseInstructorIdentity extends Model<
   InferAttributes<CourseInstructorIdentity>,
   InferCreationAttributes<CourseInstructorIdentity>
@@ -70,6 +70,6 @@ export class CourseInstructorIdentity extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }

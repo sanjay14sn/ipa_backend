@@ -130,6 +130,17 @@ export class CourseInstructorCredentialsIssuedEvent {
   ) {}
 }
 
+export class CIAgreementIssuedEvent {
+  constructor(
+    readonly agreementId: number,
+    readonly instructorId: number,
+    readonly instructorCode: string,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly programId: number,
+  ) {}
+}
+
 export class PaymentVerifiedEvent {
   constructor(
     readonly paymentId: number,

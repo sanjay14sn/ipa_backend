@@ -1,6 +1,15 @@
-import { IsInt } from 'class-validator';
+import { IsOptional, IsString } from 'class-validator';
 
 export class VerifyShipmentDto {
-  @IsInt()
-  verifiedBy: number;
+  @IsOptional()
+  @IsString()
+  verifiedBy?: string;
+
+  @IsOptional()
+  @IsString()
+  carrier?: string;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
 }

@@ -16,7 +16,7 @@ export class CITrainingSessionRepository extends BaseRepository<
     return this.findOne(
       {
         trainingLevelId: levelId,
-        region,
+        region: { [Op.iLike]: region },
         sessionDate: { [Op.gte]: day },
         isActive: true,
       } as any,
@@ -33,10 +33,30 @@ export class CITrainingSessionRepository extends BaseRepository<
     return this.findOne({
       id,
       trainingLevelId: levelId,
-      region,
+      region: { [Op.iLike]: region },
       sessionDate: { [Op.gte]: day },
       isActive: true,
     } as any);
   }
-}
 
+  listSessions(filter: {
+    region?: string;
+    trainingLevelId?: number;
+    fromDate?: string;
+    toDate?: string;
+  }) {
+    const where: Record<string, unknown> = {};
+    if (filter.region) where.region = { [Op.iLike]: filter.region };
+    if (filter.trainingLevelId) where.trainingLevelId = filter.trainingLevelId;
+    if (filter.fromDate || filter.toDate) {
+      const range: Record<string, string> = {};
+      if (filter.fromDate) range[Op.gte as unknown as string] = filter.fromDate;
+      if (filter.toDate) range[Op.lte as unknown as string] = filter.toDate;
+      where.sessionDate = range;
+    }
+    return this.findAll({
+      where,
+      order: [['sessionDate', 'DESC'], ['id', 'DESC']],
+    } as any);
+  }
+}

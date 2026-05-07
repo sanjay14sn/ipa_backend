@@ -15,15 +15,16 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { CITrainingPurchase } from './ci-training-purchase.model';
 import { CITrainingPackage } from '@academic-catalog/infrastructure/persistence/ci-training-package.model';
+import { CITrainingPackageAssignment } from './ci-training-package-assignment.model';
 
 @Table({
   tableName: 'ci_training_purchase_packages',
   timestamps: true,
   indexes: [
     {
-      name: 'uq_ci_training_purchase_packages_purchase_package',
+      name: 'uq_ci_training_purchase_packages_purchase_assignment',
       unique: true,
-      fields: ['purchaseId', 'packageId'],
+      fields: ['purchaseId', 'packageAssignmentId'],
     },
   ],
 })
@@ -41,8 +42,10 @@ export class CITrainingPurchasePackage extends Model<
   declare purchaseId: number;
 
   @Attribute(DataTypes.INTEGER)
-  @NotNull
-  declare packageId: number;
+  declare packageId: number | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare packageAssignmentId: number | null;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
@@ -69,5 +72,7 @@ export class CITrainingPurchasePackage extends Model<
 
   @BelongsTo(() => CITrainingPackage, { foreignKey: 'packageId' })
   declare package?: NonAttribute<CITrainingPackage | null>;
-}
 
+  @BelongsTo(() => CITrainingPackageAssignment, { foreignKey: 'packageAssignmentId' })
+  declare packageAssignment?: NonAttribute<CITrainingPackageAssignment | null>;
+}

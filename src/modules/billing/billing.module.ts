@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { ContractingModule } from '../contracting/contracting.module';
 import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
+import { BillingCommandFacade } from './application/facades/billing-command.facade';
 import { BillingReadFacade } from './application/services/billing-read.facade';
 import { BillingAdminAuthController } from './controllers/admin-auth.controller';
 import { BillingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
@@ -23,6 +24,7 @@ import { PaymentService } from './application/services/payment.service';
     BillingCiAuthController,
   ],
   providers: [
+    BillingCommandFacade,
     BillingReadFacade,
     FranchiseePaymentRepository,
     RazorpayGateway,
@@ -30,6 +32,7 @@ import { PaymentService } from './application/services/payment.service';
     PaymentService,
   ],
   exports: [
+    BillingCommandFacade,
     BillingReadFacade,
     FranchiseePaymentRepository,
     BillingEventEmitter,

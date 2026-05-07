@@ -1,12 +1,15 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { AgreementRepository } from './infrastructure/repositories/agreement.repository';
+import { CIAgreementRepository } from './infrastructure/repositories/ci-agreement.repository';
 import { AgreementsService } from './application/services/agreements.service';
+import { CIAgreementsService } from './application/services/ci-agreements.service';
 import { AgreementsEventEmitter } from './events/agreements.emitter';
 import { BillingModule } from '../billing/billing.module';
 import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
 import { FranchiseOnboardingModule } from '../franchise-onboarding/franchise-onboarding.module';
 import { OperationsModule } from '../operations/operations.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
+import { CITrainingModule } from '@ci-training/ci-training.module';
 import { ContractingAdminAuthController } from './controllers/admin-auth.controller';
 import { ContractingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
 import { ContractingFranchiseeCiAgreementController } from './controllers/franchisee-ci-agreement.controller';
@@ -24,6 +27,7 @@ import { IssueCiAgreementListener } from './application/listeners/issue-ci-agree
     forwardRef(() => FranchiseOnboardingModule),
     forwardRef(() => OperationsModule),
     forwardRef(() => ReceivablesModule),
+    forwardRef(() => CITrainingModule),
   ],
   controllers: [
     ContractingAdminAuthController,
@@ -33,8 +37,10 @@ import { IssueCiAgreementListener } from './application/listeners/issue-ci-agree
   ],
   providers: [
     AgreementRepository,
+    CIAgreementRepository,
     AgreementsEventEmitter,
     AgreementsService,
+    CIAgreementsService,
     AgreementDetailViewService,
     AgreementScheduleBDataService,
     AgreementScheduleBPdfService,
@@ -43,6 +49,7 @@ import { IssueCiAgreementListener } from './application/listeners/issue-ci-agree
   ],
   exports: [
     AgreementsService,
+    CIAgreementsService,
     AgreementsEventEmitter,
     AgreementDetailViewService,
     AgreementScheduleBDataService,

@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { Op } from '@sequelize/core';
 import { ErrorException } from '@shared/errors/error-exception';
 import { ProgramRepository } from '../../infrastructure/repositories/program.repository';
 import { CITrainingLevelRepository } from '../../infrastructure/repositories/ci-training-level.repository';
+import { LevelRepository } from '../../infrastructure/repositories/level.repository';
 import { CITrainingLevelMapper } from '../../infrastructure/mappers/ci-training-level.mapper';
 import { CITrainingLevelEntity } from '../../domain/entities/ci-training-level.entity';
 import type {
@@ -20,6 +22,7 @@ export class CITrainingLevelService {
   constructor(
     private readonly programRepo: ProgramRepository,
     private readonly trainingLevelRepo: CITrainingLevelRepository,
+    private readonly levelRepo: LevelRepository,
   ) {}
 
   async findById(id: number): Promise<CITrainingLevelProps | null> {
@@ -99,6 +102,43 @@ export class CITrainingLevelService {
     const updated = await this.trainingLevelRepo.findById(id);
     if (!updated) throw new CiTrainingLevelNotFoundError();
     return CITrainingLevelMapper.toDomain(updated).toProps();
+  }
+
+  async getStudentLevelMappings(ciTrainingLevelId: number) {
+    const row = await this.trainingLevelRepo.findById(ciTrainingLevelId);
+    if (!row) throw new CiTrainingLevelNotFoundError();
+    return this.levelRepo.findByCiTrainingLevelId(ciTrainingLevelId);
+  }
+
+  async setStudentLevelMappings(
+    ciTrainingLevelId: number,
+    levelIds: number[],
+    programId: number,
+  ) {
+    const ciLevel = await this.trainingLevelRepo.findById(ciTrainingLevelId);
+    if (!ciLevel) throw new CiTrainingLevelNotFoundError();
+
+    const uniqueIds = [...new Set(levelIds.filter((id) => Number.isInteger(id) && id > 0))];
+    if (uniqueIds.length) {
+      const levels = await this.levelRepo.findByIds(uniqueIds);
+      if (levels.length !== uniqueIds.length) {
+        throw new ErrorException('BAD_REQUEST', 'One or more student level IDs not found');
+      }
+      const wrongProgram = levels.filter((l) => (l as any).programId !== programId);
+      if (wrongProgram.length) {
+        throw new ErrorException('BAD_REQUEST', 'All student levels must belong to the same program');
+      }
+    }
+
+    const currentMapped = await this.levelRepo.findByCiTrainingLevelId(ciTrainingLevelId);
+    const toUnmap = currentMapped.filter((l) => !uniqueIds.includes(l.id));
+    if (toUnmap.length) {
+      await this.levelRepo.updateCiTrainingLevelMapping(toUnmap.map((l) => l.id), null);
+    }
+    if (uniqueIds.length) {
+      await this.levelRepo.updateCiTrainingLevelMapping(uniqueIds, ciTrainingLevelId);
+    }
+    return this.levelRepo.findByCiTrainingLevelId(ciTrainingLevelId);
   }
 
   async deleteTrainingLevel(id: number): Promise<number> {

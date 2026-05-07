@@ -20,7 +20,7 @@ import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { SignAgreementDto } from '../application/dto/sign-agreement.dto';
-import { AgreementsService } from '../application/services/agreements.service';
+import { CIAgreementsService } from '../application/services/ci-agreements.service';
 
 type UploadedSignatureFile = {
   buffer?: Buffer;
@@ -30,14 +30,14 @@ type UploadedSignatureFile = {
 @Controller('contracting/ci-agreements')
 @UseGuards(FranchiseeJwtGuard)
 export class ContractingFranchiseeCiAgreementController {
-  constructor(private readonly agreements: AgreementsService) {}
+  constructor(private readonly ciAgreements: CIAgreementsService) {}
 
   @Get()
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: ListQueryDto,
   ) {
-    return this.agreements.listCiAgreementsForFranchisee(user.sub, query);
+    return this.ciAgreements.listForFranchisee(user.sub, query);
   }
 
   @Post(':id/sign-franchisee')
@@ -67,12 +67,10 @@ export class ContractingFranchiseeCiAgreementController {
         'signature file or signaturePath is required',
       );
     }
-
-    return this.agreements.signCiAgreementAsFranchisee({
+    return this.ciAgreements.signAsFranchisee({
       agreementId: id,
       franchiseeId: user.sub,
       signaturePath,
     });
   }
 }
-

@@ -8,6 +8,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Type } from 'class-transformer';
+import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString } from 'class-validator';
 import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
 import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
@@ -17,6 +19,26 @@ import { PreviewInvoiceDto } from '../application/dto/preview-invoice.dto';
 import { CreateOrderService } from '../application/services/create-order.service';
 import { OrderPricingService } from '../application/services/order-pricing.service';
 import { OrderQueryService } from '../application/services/order-query.service';
+
+class PreviewCIInvoiceDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  instructorIds: number[];
+}
+
+class CreateCIOrderDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  instructorIds: number[];
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
 
 @Controller('order')
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
@@ -65,5 +87,21 @@ export class OrderManagementFranchiseeAuthController {
     @Body() dto: CreateOrderDto,
   ) {
     return this.createOrder.execute(dto, user.franchiseId, user.sub);
+  }
+
+  @Post('ci/preview-invoice')
+  previewCIInvoice(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: PreviewCIInvoiceDto,
+  ) {
+    return this.pricing.previewForInstructors(dto.instructorIds, user.franchiseId);
+  }
+
+  @Post('ci')
+  createCIOrder(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: CreateCIOrderDto,
+  ) {
+    return this.createOrder.executeForInstructors(dto, user.franchiseId, user.sub);
   }
 }

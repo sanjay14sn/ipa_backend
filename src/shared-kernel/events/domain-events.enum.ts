@@ -31,6 +31,7 @@ export enum DomainEvent {
   AGREEMENT_DRAFT_READY = 'agreement.draft-ready',
   COURSE_INSTRUCTOR_APPROVED = 'course-instructor.approved',
   COURSE_INSTRUCTOR_CREDENTIALS_ISSUED = 'partner-identity.course-instructor-credentials-issued',
+  CI_AGREEMENT_ISSUED = 'contracting.ci-agreement-issued',
   RECEIVABLES_INITIAL_PAYABLE_COLLECTED = 'receivables.initial-payable-collected',
   RECEIVABLES_INSTALLMENT_PAID = 'receivables.installment-paid',
   RECEIVABLES_INSTALLMENT_OVERDUE = 'receivables.installment-overdue',

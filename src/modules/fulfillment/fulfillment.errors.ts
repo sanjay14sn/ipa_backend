@@ -11,3 +11,9 @@ export class ShipmentAlreadyExistsForOrderError extends ErrorException {
     super('BAD_REQUEST', 'Shipment already exists for this order');
   }
 }
+
+export class OrderNotFoundError extends ErrorException {
+  constructor() {
+    super('NOT_FOUND', 'Order not found');
+  }
+}

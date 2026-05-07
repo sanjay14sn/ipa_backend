@@ -41,6 +41,16 @@ export class CITrainingFranchiseeAuthController {
     return this.training.getActiveTrainingLevel(id);
   }
 
+  @Get(':id/training-progress')
+  trainingProgress(@Param('id', ParseIntPipe) id: number) {
+    return this.training.getTrainingProgress(id);
+  }
+
+  @Get(':id/training-packages')
+  trainingPackages(@Param('id', ParseIntPipe) id: number) {
+    return this.training.listTrainingPackagesForInstructor(id);
+  }
+
   @Get('eligible-for-certificate')
   eligibleForCertificate(
     @CurrentUser() user: FranchiseeJwtPayload,

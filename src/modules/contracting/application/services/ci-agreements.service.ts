@@ -1,0 +1,172 @@
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { CIAgreementRepository, CIAgreementView } from '../../infrastructure/repositories/ci-agreement.repository';
+import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
+import { AgreementNotFoundError, AgreementForbiddenError } from '../../contracting.errors';
+import { assertSignaturePath } from '../../domain/validators/agreement.validator';
+import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
+import { ListQueryDto } from '@shared/pagination/pagination.dto';
+import { CIAgreementPhase } from '../../domain/entities/ci-agreement.entity';
+import { CITrainingService } from '@ci-training/application/services/ci-training.service';
+
+type CIAgreementTrainingPackageView = {
+  id: number;
+  programId: number;
+  name: string;
+  code: string;
+  description?: string | null;
+  packageOrder: number;
+  trainingLevelIds: number[];
+  fee: number;
+  currency?: string;
+  isActive: boolean;
+  purchaseStatus: 'UNPAID' | 'PENDING' | 'PAID';
+  isPurchased: boolean;
+};
+
+export interface CIAgreementDetailView {
+  id: number;
+  title: string;
+  phase: CIAgreementPhase;
+  validFrom: string | null;
+  validUntil: string | null;
+  dateOfSigning: Date | null;
+  ciShare: number | null;
+  franchisee: { name: string; centreName: string; centreAddress: string } | null;
+  instructor: { name: string; address: string | null; phone: string | null } | null;
+  levelDurations: { l1: number; l2: number };
+  trainingPackages: CIAgreementTrainingPackageView[];
+}
+
+function toDetailView(
+  view: CIAgreementView,
+  trainingPackages: CIAgreementTrainingPackageView[],
+): CIAgreementDetailView {
+  return {
+    id: view.id,
+    title: view.title,
+    phase: (() => {
+      switch (view.status) {
+        case 'PendingCISignature': return 'PENDING_CI_SIGNATURE';
+        case 'PendingFranchiseeSignature': return 'PENDING_FRANCHISEE_SIGNATURE';
+        case 'Signed': return 'SIGNED';
+        case 'Expired': return 'EXPIRED';
+        default: return 'PENDING_CI_SIGNATURE';
+      }
+    })() as CIAgreementPhase,
+    validFrom: view.validFrom,
+    validUntil: view.validUntil,
+    dateOfSigning: view.dateOfSigning,
+    ciShare: view.ciShare,
+    franchisee: {
+      name: view.franchiseeName,
+      centreName: view.centreName,
+      centreAddress: view.centreAddress,
+    },
+    instructor: {
+      name: view.instructorName,
+      address: view.instructorAddress,
+      phone: view.instructorPhone,
+    },
+    levelDurations: view.levelDurations,
+    trainingPackages,
+  };
+}
+
+@Injectable()
+export class CIAgreementsService {
+  constructor(
+    private readonly ciAgreements: CIAgreementRepository,
+    private readonly agreements: AgreementRepository,
+    @Inject(forwardRef(() => CITrainingService))
+    private readonly ciTraining: CITrainingService,
+  ) {}
+
+  /**
+   * Called by IssueCiAgreementListener when a CI is approved.
+   * Copies ciShare from the latest signed franchise agreement for that franchise.
+   */
+  async issueCiAgreement(input: {
+    instructorId: number;
+    instructorCode: string;
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    validFrom: string;
+    validUntil: string;
+    title?: string;
+  }) {
+    const existing = await this.ciAgreements.findLatestByInstructor(input.instructorId);
+    if (existing) return existing;
+
+    const franchiseAgreement = await this.agreements.findLatestSignedForFranchiseProgram(
+      input.franchiseId,
+      input.programId,
+    );
+    const ciShare = franchiseAgreement?.ciShare ?? null;
+
+    return this.ciAgreements.createCiAgreement({
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      courseInstructorId: input.instructorId,
+      programId: input.programId,
+      title: input.title ?? `Course Instructor Agreement ${input.instructorCode}`,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      ciShare,
+    });
+  }
+
+  async getForInstructor(instructorId: number): Promise<CIAgreementDetailView | null> {
+    const view = await this.ciAgreements.findViewForInstructor(instructorId);
+    if (!view) return null;
+
+    const trainingPackages = (await this.ciTraining.listTrainingPackagesForInstructor(
+      instructorId,
+    )) as CIAgreementTrainingPackageView[];
+
+    return toDetailView(view, trainingPackages);
+  }
+
+  async signAsInstructor(input: {
+    agreementId: number;
+    instructorId: number;
+    signaturePath: string;
+  }) {
+    assertSignaturePath(input.signaturePath);
+    const entity = await this.ciAgreements.findEntityByIdForInstructor(
+      input.agreementId,
+      input.instructorId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    const signed = entity.ciSign(input.signaturePath, input.instructorId);
+    return this.ciAgreements.saveEntity(signed);
+  }
+
+  async signAsFranchisee(input: {
+    agreementId: number;
+    franchiseeId: number;
+    signaturePath: string;
+  }) {
+    assertSignaturePath(input.signaturePath);
+    const entity = await this.ciAgreements.findEntityByIdForFranchisee(
+      input.agreementId,
+      input.franchiseeId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    const signed = entity.franchiseeSign(input.signaturePath, input.franchiseeId);
+    return this.ciAgreements.saveEntity(signed);
+  }
+
+  async listForFranchisee(franchiseeId: number, query: ListQueryDto = {}) {
+    return this.ciAgreements.listForFranchisee(franchiseeId, query);
+  }
+
+  async adminSetCiShare(agreementId: number, ciShare: number) {
+    const [affected] = await this.ciAgreements.update(
+      { id: agreementId } as any,
+      { ciShare } as any,
+    );
+    if (affected === 0) throw new AgreementNotFoundError();
+    return { ok: true };
+  }
+}

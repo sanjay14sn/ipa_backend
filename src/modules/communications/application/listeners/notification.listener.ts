@@ -8,6 +8,8 @@ import {
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import {
   AgreementDraftReadyEvent,
+  CIAgreementIssuedEvent,
+  CourseInstructorCredentialsIssuedEvent,
   FranchiseApprovedEvent,
   FulfillmentShipmentCreatedEvent,
   InventoryManagementCycleCountVarianceDetectedEvent,
@@ -24,6 +26,7 @@ import {
   ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
 } from '@shared/events/domain-events.classes';
+import { PaymentPayerType } from '@shared/enums/domain.enums';
 
 @Injectable()
 export class NotificationEventListener {
@@ -61,6 +64,9 @@ export class NotificationEventListener {
   async handlePaymentVerified(event: PaymentVerifiedEvent) {
     if (event.paymentType === PaymentType.ORDER_PAYMENT) return;
     if (event.receivableItemId != null) return;
+    // CI payments have no franchiseeId — skip franchisee notification
+    if (event.payerType === PaymentPayerType.COURSE_INSTRUCTOR) return;
+    if (event.franchiseeId == null) return;
     await this.notifications.send({
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
@@ -274,6 +280,38 @@ export class NotificationEventListener {
         supplierId: event.supplierId,
       },
     });
+  }
+
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true })
+  async handleCICredentialsIssued(event: CourseInstructorCredentialsIssuedEvent) {
+    await this.notifications
+      .send({
+        recipientId: 1,
+        recipientType: NotificationRecipientType.admin,
+        type: 'CI_CREDENTIALS_ISSUED',
+        title: 'Course instructor credentials issued',
+        body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? 'no email'})`,
+        metadata: { instructorId: event.instructorId, instructorCode: event.instructorCode },
+      })
+      .catch(() => undefined);
+  }
+
+  @OnEvent(DomainEvent.CI_AGREEMENT_ISSUED, { async: true })
+  async handleCIAgreementIssued(event: CIAgreementIssuedEvent) {
+    await this.notifications
+      .send({
+        recipientId: 1,
+        recipientType: NotificationRecipientType.admin,
+        type: 'CI_AGREEMENT_ISSUED',
+        title: 'CI agreement pending signature',
+        body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
+        metadata: {
+          agreementId: event.agreementId,
+          instructorId: event.instructorId,
+          franchiseId: event.franchiseId,
+        },
+      })
+      .catch(() => undefined);
   }
 
   @OnEvent(DomainEvent.FULFILLMENT_SHIPMENT_CREATED, { async: true })

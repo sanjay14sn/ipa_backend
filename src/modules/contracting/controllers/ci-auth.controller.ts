@@ -18,7 +18,7 @@ import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { CourseInstructorJwtPayload } from '@infra/auth/auth.types';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import { SignAgreementDto } from '../application/dto/sign-agreement.dto';
-import { AgreementsService } from '../application/services/agreements.service';
+import { CIAgreementsService } from '../application/services/ci-agreements.service';
 
 type UploadedSignatureFile = {
   buffer?: Buffer;
@@ -28,11 +28,11 @@ type UploadedSignatureFile = {
 @Controller('ci/agreement')
 @UseGuards(CourseInstructorJwtGuard)
 export class ContractingCiAuthController {
-  constructor(private readonly agreements: AgreementsService) {}
+  constructor(private readonly ciAgreements: CIAgreementsService) {}
 
   @Get()
   me(@CurrentUser() user: CourseInstructorJwtPayload) {
-    return this.agreements.getLatestCiAgreementForInstructor(user.instructorId);
+    return this.ciAgreements.getForInstructor(user.instructorId);
   }
 
   @Post(':id/sign')
@@ -62,11 +62,10 @@ export class ContractingCiAuthController {
         'signature file or signaturePath is required',
       );
     }
-    return this.agreements.signCiAgreementAsInstructor({
+    return this.ciAgreements.signAsInstructor({
       agreementId: id,
       instructorId: user.instructorId,
       signaturePath,
     });
   }
 }
-

@@ -8,7 +8,7 @@ export class ShipShipmentService {
 
   async execute(
     shipmentId: number,
-    shippedBy: number,
+    shippedBy: string,
     trackingNumber?: string,
     carrier?: string,
   ) {

@@ -212,6 +212,28 @@ export class CourseInstructorAuthService {
     return { ok: true };
   }
 
+  async changePassword(
+    instructorId: number,
+    currentPassword: string,
+    newPassword: string,
+  ) {
+    const identity = await this.identities.findByInstructorId(instructorId);
+    if (!identity || !identity.isActive) {
+      throw new ErrorException('UNAUTHORIZED');
+    }
+    const ok = await bcrypt.compare(currentPassword, identity.password);
+    if (!ok) throw new ErrorException('INVALID_PASSWORD', 'Current password is incorrect');
+    if (newPassword.length < 8) {
+      throw new ErrorException('BAD_REQUEST', 'New password must be at least 8 characters');
+    }
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await this.identities.update(
+      { id: identity.id } as any,
+      { password: hashed, mustChangePassword: false } as any,
+    );
+    return { ok: true };
+  }
+
   async me(payload: CourseInstructorJwtPayload) {
     const ci = await this.instructors.findById(payload.instructorId);
     if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');

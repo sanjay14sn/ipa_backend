@@ -8,13 +8,12 @@ import {
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
-import { PaymentService } from '@billing/application/services/payment.service';
+import { BillingCommandFacade } from '@billing/application/facades/billing-command.facade';
 import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
 import { CourseInstructorReadFacade } from '@course-instructor/application/services/course-instructor-read.facade';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
-import { CILevelGraduationRepository } from '../../infrastructure/repositories/ci-level-graduation.repository';
 import { CITrainingAssignmentRepository } from '../../infrastructure/repositories/ci-training-assignment.repository';
-import { CITrainingFeeRepository } from '../../infrastructure/repositories/ci-training-fee.repository';
+import { CITrainingPackageAssignmentRepository } from '../../infrastructure/repositories/ci-training-package-assignment.repository';
 import { CITrainingPurchasePackageRepository } from '../../infrastructure/repositories/ci-training-purchase-package.repository';
 import { CITrainingPurchaseRepository } from '../../infrastructure/repositories/ci-training-purchase.repository';
 import { CITrainingRepository } from '../../infrastructure/repositories/ci-training.repository';
@@ -30,21 +29,29 @@ type CIModel = {
 
 type PurchaseStatus = 'PENDING' | 'PAID';
 
+type ApprovalPackageInput = {
+  name: string;
+  code: string;
+  description?: string;
+  packageOrder: number;
+  fee: number;
+  trainingLevelIds: number[];
+};
+
 @Injectable()
 export class CITrainingService {
   constructor(
     private readonly trainings: CITrainingRepository,
-    private readonly fees: CITrainingFeeRepository,
-    private readonly graduations: CILevelGraduationRepository,
     private readonly assignments: CITrainingAssignmentRepository,
     private readonly sessions: CITrainingSessionRepository,
     private readonly purchases: CITrainingPurchaseRepository,
     private readonly purchasePackages: CITrainingPurchasePackageRepository,
+    private readonly packageAssignments: CITrainingPackageAssignmentRepository,
     private readonly instructors: CourseInstructorReadFacade,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly contracting: ContractingReadFacade,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
-    private readonly billing: PaymentService,
+    private readonly billing: BillingCommandFacade,
   ) {}
 
   private day(date: Date = new Date()) {
@@ -53,6 +60,18 @@ export class CITrainingService {
 
   private normalizeRegion(region: string) {
     return region.trim().toLowerCase();
+  }
+
+  private canonicalizeRegion(region: string, admin: AdminJwtPayload) {
+    const trimmed = region.trim();
+    const adminRegion = admin.state?.trim();
+    if (
+      adminRegion &&
+      this.normalizeRegion(adminRegion) === this.normalizeRegion(trimmed)
+    ) {
+      return adminRegion;
+    }
+    return trimmed;
   }
 
   private assertStaffAdminRegion(admin: AdminJwtPayload, region: string) {
@@ -88,6 +107,270 @@ export class CITrainingService {
         'CI Agreement must be signed and valid for this action',
       );
     }
+  }
+
+  private normalizeLevelIds(levelIds: number[]) {
+    return [
+      ...new Set(
+        levelIds
+          .map((id) => Number(id))
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    ];
+  }
+
+  private async validateApprovalPackages(
+    ci: CIModel,
+    packages: ApprovalPackageInput[],
+  ) {
+    if (!packages.length) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'At least one CI training package is required',
+      );
+    }
+
+    const validLevels = await this.catalog.findTrainingLevelsByProgram(ci.programId);
+    if (!validLevels.length) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'This program has no CI training levels to package',
+      );
+    }
+    const validById = new Map(validLevels.map((level) => [level.id, level]));
+
+    const orderSet = new Set<number>();
+    const codeSet = new Set<string>();
+    const usedLevels = new Set<number>();
+    const normalized: ApprovalPackageInput[] = [];
+
+    for (const pkg of packages) {
+      const name = pkg.name?.trim();
+      const code = pkg.code?.trim();
+      const packageOrder = Number(pkg.packageOrder);
+      const fee = Number(pkg.fee);
+
+      if (!name || !code) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Each package requires a valid name and code',
+        );
+      }
+      if (!Number.isInteger(packageOrder) || packageOrder <= 0) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Package order must be a positive integer',
+        );
+      }
+      if (!Number.isFinite(fee) || fee < 0) {
+        throw new ErrorException('BAD_REQUEST', 'Each package needs a valid fee');
+      }
+      if (orderSet.has(packageOrder)) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Package order must be unique for this instructor',
+        );
+      }
+      orderSet.add(packageOrder);
+
+      const normalizedCode = code.toLowerCase();
+      if (codeSet.has(normalizedCode)) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Package code must be unique for this instructor',
+        );
+      }
+      codeSet.add(normalizedCode);
+
+      const levelIds = this.normalizeLevelIds(pkg.trainingLevelIds ?? []);
+      if (!levelIds.length) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Each package must include at least one training level',
+        );
+      }
+
+      const levels = levelIds
+        .map((id) => validById.get(id))
+        .filter((level) => !!level)
+        .sort((a, b) =>
+          a.displayOrder === b.displayOrder
+            ? a.id - b.id
+            : a.displayOrder - b.displayOrder,
+        );
+
+      if (levels.length !== levelIds.length) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Package levels must belong to the instructor program',
+        );
+      }
+
+      for (let i = 1; i < levels.length; i += 1) {
+        if (levels[i].displayOrder !== levels[i - 1].displayOrder + 1) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            'Package levels must be contiguous',
+          );
+        }
+      }
+
+      const sortedLevelIds = levels.map((level) => level.id);
+      for (const levelId of sortedLevelIds) {
+        if (usedLevels.has(levelId)) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            'Training levels cannot overlap across packages for one instructor',
+          );
+        }
+        usedLevels.add(levelId);
+      }
+
+      normalized.push({
+        name,
+        code,
+        description: pkg.description?.trim() || undefined,
+        packageOrder,
+        fee,
+        trainingLevelIds: sortedLevelIds,
+      });
+    }
+
+    const requiredLevelIds = new Set(validLevels.map((level) => level.id));
+    const missingLevelIds = [...requiredLevelIds].filter((id) => !usedLevels.has(id));
+    if (missingLevelIds.length) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `All CI training levels must be included in packages. Missing level IDs: ${missingLevelIds.join(', ')}`,
+      );
+    }
+
+    return normalized.sort((a, b) => a.packageOrder - b.packageOrder);
+  }
+
+  async assignPackagesForApprovedInstructor(input: {
+    instructorId: number;
+    adminId: number;
+    packages: ApprovalPackageInput[];
+  }) {
+    const ci = await this.ensureInstructor(input.instructorId);
+    const normalized = await this.validateApprovalPackages(ci, input.packages);
+
+    const existing = await this.packageAssignments.findActiveByInstructor(ci.id);
+    if (existing.length) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Training packages are already assigned to this instructor',
+      );
+    }
+
+    await Promise.all(
+      normalized.map((pkg) =>
+        this.packageAssignments.create({
+          instructorId: ci.id,
+          franchiseId: ci.franchiseId,
+          programId: ci.programId,
+          name: pkg.name,
+          code: pkg.code,
+          description: pkg.description ?? null,
+          packageOrder: pkg.packageOrder,
+          fee: pkg.fee,
+          currency: 'INR',
+          trainingLevelIds: pkg.trainingLevelIds,
+          isActive: true,
+          assignedBy: input.adminId,
+        } as any),
+      ),
+    );
+
+    return this.bootstrapTrainingsForApprovedInstructor(ci.id);
+  }
+
+  async listTrainingPackagesForInstructorByAdmin(
+    instructorId: number,
+    admin: AdminJwtPayload,
+  ) {
+    const ci = await this.ensureInstructor(instructorId);
+    await this.assertStaffAdminRegion(admin, await this.getInstructorRegion(ci));
+    return this.listTrainingPackagesForInstructor(instructorId);
+  }
+
+  async upsertPackagesForInstructorByAdmin(input: {
+    instructorId: number;
+    admin: AdminJwtPayload;
+    packages: ApprovalPackageInput[];
+  }) {
+    const ci = await this.ensureInstructor(input.instructorId);
+    await this.assertStaffAdminRegion(input.admin, await this.getInstructorRegion(ci));
+    const normalized = await this.validateApprovalPackages(ci, input.packages);
+
+    const existing = await this.packageAssignments.findAllByInstructor(ci.id);
+    const desiredOrders = new Set(normalized.map((pkg) => pkg.packageOrder));
+    const stamp = Date.now();
+
+    for (const row of existing) {
+      if (desiredOrders.has(row.packageOrder)) continue;
+      await this.packageAssignments.update(
+        { id: row.id } as any,
+        {
+          isActive: false,
+          packageOrder: -Math.abs(row.id),
+          code: `ARCHIVED-${row.id}-${stamp}`,
+        } as any,
+      );
+    }
+
+    const rowsByOrder = new Map(
+      existing
+        .filter((row) => desiredOrders.has(row.packageOrder))
+        .map((row) => [row.packageOrder, row]),
+    );
+
+    for (const row of rowsByOrder.values()) {
+      await this.packageAssignments.update(
+        { id: row.id } as any,
+        {
+          code: `TMP-${row.id}-${stamp}`,
+        } as any,
+      );
+    }
+
+    for (const pkg of normalized) {
+      const existingRow = rowsByOrder.get(pkg.packageOrder);
+      if (existingRow) {
+        await this.packageAssignments.update(
+          { id: existingRow.id } as any,
+          {
+            name: pkg.name,
+            code: pkg.code,
+            description: pkg.description ?? null,
+            fee: pkg.fee,
+            trainingLevelIds: pkg.trainingLevelIds,
+            isActive: true,
+            assignedBy: input.admin.sub,
+          } as any,
+        );
+        continue;
+      }
+
+      await this.packageAssignments.create({
+        instructorId: ci.id,
+        franchiseId: ci.franchiseId,
+        programId: ci.programId,
+        name: pkg.name,
+        code: pkg.code,
+        description: pkg.description ?? null,
+        packageOrder: pkg.packageOrder,
+        fee: pkg.fee,
+        currency: 'INR',
+        trainingLevelIds: pkg.trainingLevelIds,
+        isActive: true,
+        assignedBy: input.admin.sub,
+      } as any);
+    }
+
+    await this.bootstrapTrainingsForApprovedInstructor(ci.id);
+    return this.listTrainingPackagesForInstructor(ci.id);
   }
 
   private hasCompletedPrerequisites(trainings: CITraining[], index: number): boolean {
@@ -251,10 +534,37 @@ export class CITrainingService {
     } as any);
     if (existing.length) return existing;
 
-    const levels = await this.catalog.findTrainingLevelsByProgram(ci.programId);
+    const assignments = await this.packageAssignments.findActiveByInstructor(
+      instructorId,
+    );
+    const assignedLevelIds = [
+      ...new Set(assignments.flatMap((pkg) => pkg.trainingLevelIds ?? [])),
+    ];
+    if (!assignedLevelIds.length) return [];
+
+    const levels = (await this.catalog.findTrainingLevelsByProgram(
+      ci.programId,
+    )).sort((a, b) =>
+      a.displayOrder === b.displayOrder
+        ? a.id - b.id
+        : a.displayOrder - b.displayOrder,
+    );
     if (!levels.length) return [];
+
+    const requiredLevelIds = new Set(levels.map((level) => level.id));
+    const missingLevelIds = [...requiredLevelIds].filter(
+      (id) => !assignedLevelIds.includes(id),
+    );
+    if (missingLevelIds.length) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        `Instructor package assignments do not cover all CI training levels. Missing level IDs: ${missingLevelIds.join(', ')}`,
+      );
+    }
+
+    const bootLevels = levels.filter((level) => assignedLevelIds.includes(level.id));
     await this.trainings.bulkCreateRows(
-      levels.map((level, index) => ({
+      bootLevels.map((level, index) => ({
         instructorId,
         trainingLevelId: level.id,
         displayOrder: index + 1,
@@ -273,8 +583,10 @@ export class CITrainingService {
   }
 
   async listTrainingPackagesForInstructor(instructorId: number) {
-    const ci = await this.ensureInstructor(instructorId);
-    const packages = await this.catalog.listTrainingPackagesByProgram(ci.programId);
+    await this.ensureInstructor(instructorId);
+    const packages = await this.packageAssignments.findActiveByInstructor(
+      instructorId,
+    );
     const purchases = await this.purchases.findPendingOrPaidByInstructor(instructorId);
     const purchaseMap = new Map<number, PurchaseStatus>();
     for (const row of purchases) {
@@ -284,44 +596,64 @@ export class CITrainingService {
     const links = await this.purchasePackages.findByPurchaseIds([...purchaseMap.keys()]);
     const packageStatus = new Map<number, PurchaseStatus>();
     for (const row of links) {
+      if (row.packageAssignmentId == null) continue;
       const state = purchaseMap.get(row.purchaseId);
       if (!state) continue;
-      const existing = packageStatus.get(row.packageId);
+      const existing = packageStatus.get(row.packageAssignmentId);
       if (existing === 'PAID') continue;
-      if (!existing || state === 'PAID') packageStatus.set(row.packageId, state);
+      if (!existing || state === 'PAID') {
+        packageStatus.set(row.packageAssignmentId, state);
+      }
     }
 
-    return packages.map((row) => ({
-      ...row,
-      purchaseStatus: packageStatus.get(row.id) ?? 'UNPAID',
-    }));
+    return packages.map((row) => {
+      const purchaseStatus = packageStatus.get(row.id) ?? 'UNPAID';
+      return {
+        id: row.id,
+        programId: row.programId,
+        name: row.name,
+        code: row.code,
+        description: row.description,
+        packageOrder: row.packageOrder,
+        fee: Number(row.fee ?? 0),
+        currency: row.currency,
+        isActive: row.isActive,
+        trainingLevelIds: row.trainingLevelIds ?? [],
+        purchaseStatus,
+        isPurchased: purchaseStatus === 'PAID',
+      };
+    });
   }
 
   async initiatePackagePurchase(input: {
     instructorId: number;
-    packageIds: number[];
+    packageId: number;
   }) {
     const ci = await this.ensureInstructor(input.instructorId);
     await this.ensureInstructorValid(ci);
     await this.bootstrapTrainingsForApprovedInstructor(ci.id);
+    const franchise = await this.franchiseReads.findById(ci.franchiseId);
+    if (!franchise?.franchiseeId) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Instructor franchise owner not found for payment',
+      );
+    }
 
-    const uniquePackageIds = [...new Set(input.packageIds.filter((id) => Number.isInteger(id) && id > 0))];
+    const packageId = Number(input.packageId);
+    const uniquePackageIds = Number.isInteger(packageId) && packageId > 0
+      ? [packageId]
+      : [];
     if (!uniquePackageIds.length) {
       throw new ErrorException('BAD_REQUEST', 'Select at least one package');
     }
 
-    const packages = await this.catalog.getTrainingPackagesByIds(uniquePackageIds);
+    const packages = await this.packageAssignments.findByInstructorAndIds(
+      ci.id,
+      uniquePackageIds,
+    );
     if (packages.length !== uniquePackageIds.length) {
       throw new ErrorException('BAD_REQUEST', 'Invalid training package selection');
-    }
-    if (packages.some((row) => row.programId !== ci.programId)) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        'Selected packages must belong to the instructor program',
-      );
-    }
-    if (packages.some((row) => !row.isActive)) {
-      throw new ErrorException('BAD_REQUEST', 'Selected packages are not active');
     }
 
     const sorted = [...packages].sort((a, b) => a.packageOrder - b.packageOrder);
@@ -404,6 +736,7 @@ export class CITrainingService {
       sorted.map((row) => ({
         purchaseId: purchase.id,
         packageId: row.id,
+        packageAssignmentId: row.id,
         packageOrder: row.packageOrder,
         packageCode: row.code,
         packageName: row.name,
@@ -414,6 +747,7 @@ export class CITrainingService {
 
     const payment = await this.billing.initiateCourseInstructorTrainingPayment({
       courseInstructorId: ci.id,
+      franchiseeId: franchise.franchiseeId,
       franchiseId: ci.franchiseId,
       amount: totalAmount,
       packagePurchaseId: purchase.id,
@@ -430,7 +764,7 @@ export class CITrainingService {
 
     return {
       purchaseId: purchase.id,
-      packageIds: sorted.map((row) => row.id),
+      packageId: sorted[0].id,
       totalAmount,
       payment,
     };
@@ -463,15 +797,6 @@ export class CITrainingService {
         { paid: true } as any,
       );
 
-      await this.fees.bulkCreateFees(
-        trainings.map((row) => ({
-          ciTrainingId: row.id,
-          franchiseePaymentId: event.paymentId,
-          amount: row.amount,
-          paidAt: event.paidAt ?? new Date(),
-        })) as any,
-      );
-
       await this.purchases.update(
         { id: purchase.id } as any,
         {
@@ -485,16 +810,6 @@ export class CITrainingService {
       await this.evaluateProgressAndAssign(purchase.instructorId);
       return;
     }
-
-    const trainingIds = event.ciTrainingIds ?? [];
-    if (!trainingIds.length) return;
-    await this.trainings.update(
-      { id: { [Op.in]: trainingIds } } as any,
-      { paid: true } as any,
-    );
-    const first = await this.trainings.findById(trainingIds[0]);
-    if (!first) return;
-    await this.evaluateProgressAndAssign(first.instructorId);
   }
 
   async createSession(input: {
@@ -506,7 +821,10 @@ export class CITrainingService {
   }) {
     const level = await this.catalog.findTrainingLevelById(input.trainingLevelId);
     if (!level) throw new ErrorException('NOT_FOUND', 'Training level not found');
-    const region = (input.region ?? input.admin.state ?? '').trim();
+    const region = this.canonicalizeRegion(
+      input.region ?? input.admin.state ?? '',
+      input.admin,
+    );
     if (!region) {
       throw new ErrorException(
         'BAD_REQUEST',
@@ -541,7 +859,9 @@ export class CITrainingService {
   ) {
     const row = await this.sessions.findById(sessionId);
     if (!row) throw new ErrorException('NOT_FOUND', 'Training session not found');
-    const nextRegion = (patch.region ?? row.region).trim();
+    const nextRegion = patch.region
+      ? this.canonicalizeRegion(patch.region, admin)
+      : row.region.trim();
     this.assertStaffAdminRegion(admin, row.region);
     this.assertStaffAdminRegion(admin, nextRegion);
 
@@ -570,10 +890,10 @@ export class CITrainingService {
   }) {
     const assignment = await this.assignments.findById(input.assignmentId);
     if (!assignment) throw new ErrorException('NOT_FOUND', 'Assignment not found');
-    if (assignment.status === 'COMPLETED') {
+    if (assignment.status !== 'WAITING' && assignment.status !== 'ASSIGNED') {
       throw new ErrorException(
         'INVALID_STATE',
-        'Completed assignment cannot be reassigned',
+        'Only waiting or assigned attempts can be reassigned; create a new retake for failed attempts',
       );
     }
     this.assertStaffAdminRegion(input.admin, assignment.region);
@@ -627,6 +947,24 @@ export class CITrainingService {
       throw new ErrorException('INVALID_STATE', 'Training already completed');
     }
 
+    const session = await this.sessions.findById(assignment.sessionId!);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+    if (session.sessionDate > this.day()) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Cannot record marks for a session that has not occurred yet',
+      );
+    }
+
+    const ci = await this.ensureInstructor(training.instructorId);
+    const valid = await this.contracting.isCourseInstructorCurrentlyValid(ci.id);
+    if (!valid) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'CI Agreement must be signed and valid to complete a training level',
+      );
+    }
+
     const level = await this.catalog.findTrainingLevelById(training.trainingLevelId);
     if (!level) throw new ErrorException('NOT_FOUND', 'Training level not found');
     const practicalRequired = !!level.practicalMarksRequired;
@@ -634,6 +972,25 @@ export class CITrainingService {
       throw new ErrorException(
         'BAD_REQUEST',
         'Practical marks are required for this training level',
+      );
+    }
+
+    const theoryTotal = Number(level.theoryTotalMarks ?? 0);
+    const practicalTotal = Number(level.practicalTotalMarks ?? 0);
+    if (Number(input.theoryMarks) < 0 || Number(input.theoryMarks) > theoryTotal) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Theory marks must be between 0 and ${theoryTotal}`,
+      );
+    }
+    if (
+      practicalRequired &&
+      input.practicalMarks != null &&
+      (Number(input.practicalMarks) < 0 || Number(input.practicalMarks) > practicalTotal)
+    ) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Practical marks must be between 0 and ${practicalTotal}`,
       );
     }
 
@@ -667,31 +1024,6 @@ export class CITrainingService {
           additionalDetails: 'COMPLETED',
         } as any,
       );
-
-      const graduation = await this.graduations.findOne({
-        instructorId: training.instructorId,
-        trainingLevelId: training.trainingLevelId,
-      } as any);
-      if (graduation) {
-        await this.graduations.update(
-          { id: graduation.id } as any,
-          {
-            marks: input.theoryMarks,
-            graduationDate: this.day(),
-            approvedBy: input.admin.sub,
-            notes: input.notes ?? null,
-          } as any,
-        );
-      } else {
-        await this.graduations.create({
-          instructorId: training.instructorId,
-          trainingLevelId: training.trainingLevelId,
-          marks: input.theoryMarks,
-          graduationDate: this.day(),
-          notes: input.notes ?? null,
-          approvedBy: input.admin.sub,
-        } as any);
-      }
 
       await this.evaluateProgressAndAssign(training.instructorId);
     } else {
@@ -776,6 +1108,74 @@ export class CITrainingService {
       waitingAssignments: waiting.length,
       upcomingAssignments: upcoming.length,
     };
+  }
+
+  async listSessions(filter: {
+    region?: string;
+    trainingLevelId?: number;
+    fromDate?: string;
+    toDate?: string;
+    admin: AdminJwtPayload;
+  }) {
+    const region = filter.region?.trim().toLowerCase();
+    if (region) this.assertStaffAdminRegion(filter.admin, region);
+    return this.sessions.listSessions({ ...filter, region });
+  }
+
+  async listAssignmentsBySession(sessionId: number, admin: AdminJwtPayload) {
+    const session = await this.sessions.findById(sessionId);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+    this.assertStaffAdminRegion(admin, session.region);
+    const assignments = await this.assignments.listBySession(sessionId);
+    return Promise.all(
+      assignments.map(async (assignment) => {
+        const row =
+          typeof (assignment as any).get === 'function'
+            ? (assignment as any).get({ plain: true })
+            : assignment;
+        const instructor = await this.instructors.findById(row.instructorId);
+        const franchise = instructor?.franchiseId
+          ? await this.franchiseReads.findById(instructor.franchiseId)
+          : null;
+        return {
+          ...row,
+          instructorName: instructor?.name ?? null,
+          instructorCode: instructor?.instructorCode ?? null,
+          franchiseName: franchise?.name ?? null,
+        };
+      }),
+    );
+  }
+
+  async listWaitingByRegionAndLevel(
+    region: string | undefined,
+    trainingLevelId: number | undefined,
+    admin: AdminJwtPayload,
+  ) {
+    let normalizedRegion = region?.trim()
+      ? this.normalizeRegion(region)
+      : undefined;
+
+    if (normalizedRegion) {
+      this.assertStaffAdminRegion(admin, normalizedRegion);
+    } else if (admin.adminRole !== 'super') {
+      const adminRegion = admin.state?.trim().toLowerCase();
+      if (!adminRegion) {
+        throw new ErrorException('FORBIDDEN');
+      }
+      normalizedRegion = adminRegion;
+    }
+
+    return this.assignments.listWaitingByRegionAndLevel({
+      region: normalizedRegion,
+      trainingLevelId,
+    });
+  }
+
+  async getInstructorProgressForAdmin(instructorId: number, admin: AdminJwtPayload) {
+    const ci = await this.ensureInstructor(instructorId);
+    await this.assertStaffAdminRegion(admin, await this.getInstructorRegion(ci as CIModel));
+    return this.getTrainingProgress(instructorId);
   }
 
   async getActiveTrainingLevel(ciId: number) {

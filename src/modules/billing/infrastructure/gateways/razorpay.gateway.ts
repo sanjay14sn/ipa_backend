@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import Razorpay from 'razorpay';
 import { ErrorException } from '@shared/errors/error-exception';
+import { CapturedPaymentDetails } from '../../domain/entities/franchisee-payment.entity';
 
 function razorpayErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -25,7 +26,7 @@ function razorpayErrorMessage(err: unknown): string {
 
 export interface IPaymentGateway {
   verifySignature(orderId: string, paymentId: string, signature: string): boolean;
-  fetchPayment(paymentId: string): Promise<{ status: string }>;
+  fetchPayment(paymentId: string): Promise<CapturedPaymentDetails & { status: string }>;
   createOrder(
     amountPaise: number,
     currency: string,
@@ -61,10 +62,22 @@ export class RazorpayGateway implements IPaymentGateway {
     return expected === signature;
   }
 
-  async fetchPayment(paymentId: string): Promise<{ status: string }> {
+  async fetchPayment(paymentId: string): Promise<CapturedPaymentDetails & { status: string }> {
     if (!this.client) return { status: 'failed' };
-    const p = await this.client.payments.fetch(paymentId);
-    return { status: p.status };
+    const p = await this.client.payments.fetch(paymentId) as any;
+    return {
+      status: p.status,
+      method: p.method,
+      email: p.email,
+      contact: p.contact,
+      fee: p.fee,
+      tax: p.tax,
+      bank: p.bank ?? undefined,
+      wallet: p.wallet ?? undefined,
+      vpa: p.vpa ?? undefined,
+      card: p.card ?? undefined,
+      acquirer_data: p.acquirer_data ?? undefined,
+    };
   }
 
   async createOrder(

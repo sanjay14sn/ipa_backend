@@ -64,6 +64,26 @@ export class LevelRepository extends BaseRepository<Level, number> {
     const n = await Level.count({ where: { streamId } } as any);
     return n as unknown as number;
   }
+
+  findByCiTrainingLevelId(ciTrainingLevelId: number) {
+    return this.findAll({ where: { ciTrainingLevelId } } as any);
+  }
+
+  async updateCiTrainingLevelMapping(
+    levelIds: number[],
+    ciTrainingLevelId: number | null,
+  ) {
+    if (!levelIds.length) return;
+    await this.update(
+      { id: { [Op.in]: levelIds } } as any,
+      { ciTrainingLevelId } as any,
+    );
+  }
+
+  findByIds(ids: number[]) {
+    if (!ids.length) return Promise.resolve([]);
+    return this.findAll({ where: { id: { [Op.in]: ids } } } as any);
+  }
 }
 
 

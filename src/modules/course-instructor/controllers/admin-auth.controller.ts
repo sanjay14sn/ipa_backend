@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Patch,
   Query,
   UseGuards,
@@ -30,16 +31,30 @@ export class CourseInstructorAdminAuthController {
     return this.ci.getForAdmin(id, admin);
   }
 
+  @Get(':id/agreement')
+  getAgreement(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ci.getAgreementForAdmin(id, admin);
+  }
+
   @Patch(':id/approve')
   approve(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: ApproveCiApplicationDto,
   ) {
-    return this.ci.adminApprove(id, admin.sub, {
-      validFrom: dto.validFrom,
-      validUntil: dto.validUntil,
-    }, admin);
+    return this.ci.adminApprove(
+      id,
+      admin.sub,
+      {
+        validFrom: dto.validFrom,
+        validUntil: dto.validUntil,
+      },
+      admin,
+      dto.trainingPackages,
+    );
   }
 
   @Patch(':id/reject')
@@ -48,5 +63,13 @@ export class CourseInstructorAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ci.adminReject(id, admin.sub, admin);
+  }
+
+  @Post(':id/resend-credentials-email')
+  resendCredentialsEmail(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ci.adminResendCredentialsEmailInDev(id, admin);
   }
 }

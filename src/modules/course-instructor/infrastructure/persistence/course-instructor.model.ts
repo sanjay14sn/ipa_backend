@@ -19,8 +19,6 @@ import { CiStatus } from '../../../../shared-kernel/enums/domain.enums';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
-import { CILevelGraduation } from '@ci-training/infrastructure/persistence/ci-level-graduation.model';
-import { OrderLineRecord } from '@order-management/infrastructure/persistence/order-line.model';
 
 @Table({ tableName: 'course_instructor', timestamps: true })
 export class CourseInstructor extends Model<
@@ -77,14 +75,13 @@ export class CourseInstructor extends Model<
   @Attribute(DataTypes.STRING)
   declare reference: string | null;
 
+  /** Approval snapshot only — agreement validity in contracting.Agreement is the behavior truth */
   @Attribute(DataTypes.DATEONLY)
   declare validFrom: string | null;
 
+  /** Approval snapshot only — agreement validity in contracting.Agreement is the behavior truth */
   @Attribute(DataTypes.DATEONLY)
   declare expiryDate: string | null;
-
-  @Attribute(DataTypes.STRING)
-  declare trainingProof: string | null;
 
   @Attribute(DataTypes.STRING)
   @NotNull
@@ -104,11 +101,4 @@ export class CourseInstructor extends Model<
 
   @HasMany(() => CITraining, { foreignKey: 'instructorId' })
   declare trainings?: NonAttribute<CITraining[]>;
-
-  @HasMany(() => CILevelGraduation, { foreignKey: 'instructorId' })
-  declare graduations?: NonAttribute<CILevelGraduation[]>;
-
-  @HasMany(() => OrderLineRecord, { foreignKey: 'instructorId' })
-  declare orderLines?: NonAttribute<OrderLineRecord[]>;
-
 }

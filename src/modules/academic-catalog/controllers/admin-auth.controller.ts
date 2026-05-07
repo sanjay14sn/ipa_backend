@@ -7,8 +7,11 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
+import { Type } from 'class-transformer';
+import { IsArray, IsInt, IsOptional } from 'class-validator';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
 import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
@@ -117,6 +120,20 @@ export class AcademicCatalogAdminAuthController {
     return this.ciTrainingLevels.deleteTrainingLevel(id);
   }
 
+  @Get('ci-training-level/:id/student-levels')
+  getCiTrainingLevelStudentLevels(@Param('id', ParseIntPipe) id: number) {
+    return this.ciTrainingLevels.getStudentLevelMappings(id);
+  }
+
+  @Patch('ci-training-level/:id/student-levels')
+  @UseGuards(SuperAdminGuard)
+  setCiTrainingLevelStudentLevels(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: { levelIds: number[]; programId: number },
+  ) {
+    return this.ciTrainingLevels.setStudentLevelMappings(id, dto.levelIds, dto.programId);
+  }
+
   @Post('ci-training-package')
   @UseGuards(SuperAdminGuard)
   createCiTrainingPackage(
@@ -134,6 +151,15 @@ export class AcademicCatalogAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ciTrainingPackages.update(id, dto, admin.sub);
+  }
+
+  @Post('ci-training-package/generate-default')
+  @UseGuards(SuperAdminGuard)
+  generateDefaultPackages(
+    @Query('programId', ParseIntPipe) programId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciTrainingPackages.generateDefaultAbacusPackages(programId, admin.sub);
   }
 
   @Post('stream')

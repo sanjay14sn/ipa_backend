@@ -34,5 +34,14 @@ export class CITrainingPackageRepository extends BaseRepository<
     if (excludeId != null) where.id = { [Op.ne]: excludeId };
     return this.findOne(where as any);
   }
+
+  findActiveByProgram(programId: number, excludeId?: number) {
+    const where: Record<string, unknown> = { programId, isActive: true };
+    if (excludeId != null) where.id = { [Op.ne]: excludeId };
+    return this.findAll({
+      where,
+      order: [['packageOrder', 'ASC']],
+    } as any);
+  }
 }
 
