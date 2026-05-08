@@ -1174,7 +1174,8 @@ export class CITrainingService {
       trainingLevelId,
     });
 
-    // Enrich with instructor name, code, and franchise name (same pattern as listAssignmentsBySession)
+    // Enrich with instructor name, code, and franchise name (same pattern as listAssignmentsBySession).
+    // N+1 trade-off: 1-2 queries per row, acceptable because the waiting list is typically small (<50 rows).
     const enriched = await Promise.all(
       raw.map(async (assignment) => {
         const row =
