@@ -70,6 +70,15 @@ export class ListQueryDto extends PaginationQueryDto {
   })
   @IsBoolean()
   unreadOnly?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  levelId?: number;
+
+  @IsOptional()
+  @IsString()
+  idStatus?: string;
 }
 
 export interface PaginatedResult<T> {
