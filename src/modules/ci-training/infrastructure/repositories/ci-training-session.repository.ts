@@ -63,7 +63,10 @@ export class CITrainingSessionRepository extends BaseRepository<
       const searchOr = {
         [Op.or]: [
           { region: { [Op.iLike]: `%${search}%` } },
-          { sessionDate: { [Op.iLike]: `%${search}%` } },
+          Sequelize.where(
+            Sequelize.cast(Sequelize.col('sessionDate'), 'TEXT'),
+            { [Op.iLike]: `%${search}%` },
+          ),
           Sequelize.where(
             Sequelize.cast(Sequelize.col('id'), 'TEXT'),
             { [Op.iLike]: `%${search}%` },
