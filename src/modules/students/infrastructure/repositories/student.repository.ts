@@ -74,7 +74,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
   listByIdStatus(status: IdCardStatus, query: ListQueryDto) {
     return this.pagination.paginateWithQuery<Student>(Student, query, {
       staticWhere: { idIssued: status },
-      searchFields: ['name', 'rollNo'],
+      searchFields: ['name', 'rollNo', '$franchise.name$'],
       defaultSortField: 'id',
       include: [{ model: Franchise, attributes: ['id', 'name', 'address'] }],
     });
