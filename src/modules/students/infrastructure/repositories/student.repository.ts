@@ -72,9 +72,24 @@ export class StudentRepository extends BaseRepository<Student, number> {
   }
 
   listByIdStatus(status: IdCardStatus, query: ListQueryDto) {
-    return this.pagination.paginateWithQuery<Student>(Student, query, {
+    const search = query.search?.trim();
+    const extraWhere: Record<string, unknown> = {};
+
+    if (search) {
+      (extraWhere as any)[Op.or as unknown as string] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { rollNo: { [Op.iLike]: `%${search}%` } },
+        Sequelize.where(
+          Sequelize.col('franchise.name'),
+          { [Op.iLike]: `%${search}%` },
+        ),
+      ];
+    }
+
+    return this.pagination.paginateWithQuery<Student>(Student, { ...query, search: undefined } as ListQueryDto, {
       staticWhere: { idIssued: status },
-      searchFields: ['name', 'rollNo', '$franchise.name$'],
+      extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
+      searchFields: [],
       defaultSortField: 'id',
       include: [{ model: Franchise, attributes: ['id', 'name', 'address'] }],
     });
