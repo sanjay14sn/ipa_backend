@@ -85,6 +85,10 @@ class ListSessionsQuery {
   @IsOptional()
   @IsDateString()
   toDate?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
 }
 
 class WaitingQuery {
@@ -164,6 +168,7 @@ export class CITrainingAdminAuthController {
       trainingLevelId: query.trainingLevelId,
       fromDate: query.fromDate,
       toDate: query.toDate,
+      search: query.search,
       admin,
     });
   }

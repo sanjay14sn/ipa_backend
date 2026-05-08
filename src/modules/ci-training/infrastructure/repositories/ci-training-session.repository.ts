@@ -44,18 +44,39 @@ export class CITrainingSessionRepository extends BaseRepository<
     trainingLevelId?: number;
     fromDate?: string;
     toDate?: string;
+    search?: string;
   }) {
-    const where: Record<string, unknown> = {};
-    if (filter.region) where.region = { [Op.iLike]: filter.region };
-    if (filter.trainingLevelId) where.trainingLevelId = filter.trainingLevelId;
+    const baseConditions: Record<string, unknown> = {};
+    if (filter.region) baseConditions.region = { [Op.iLike]: filter.region };
+    if (filter.trainingLevelId) baseConditions.trainingLevelId = filter.trainingLevelId;
     if (filter.fromDate || filter.toDate) {
       const range: Record<string, string> = {};
       if (filter.fromDate) range[Op.gte as unknown as string] = filter.fromDate;
       if (filter.toDate) range[Op.lte as unknown as string] = filter.toDate;
-      where.sessionDate = range;
+      baseConditions.sessionDate = range;
     }
+
+    const search = filter.search?.trim();
+    let finalWhere: Record<string, unknown> = baseConditions;
+
+    if (search) {
+      const searchOr = {
+        [Op.or]: [
+          { region: { [Op.iLike]: `%${search}%` } },
+          { sessionDate: { [Op.iLike]: `%${search}%` } },
+          Sequelize.where(
+            Sequelize.cast(Sequelize.col('id'), 'TEXT'),
+            { [Op.iLike]: `%${search}%` },
+          ),
+        ],
+      };
+      finalWhere = Object.keys(baseConditions).length
+        ? { [Op.and]: [baseConditions, searchOr] }
+        : searchOr;
+    }
+
     return this.findAll({
-      where,
+      where: finalWhere as any,
       order: [['sessionDate', 'DESC'], ['id', 'DESC']],
     } as any);
   }

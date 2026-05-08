@@ -1116,6 +1116,7 @@ export class CITrainingService {
     trainingLevelId?: number;
     fromDate?: string;
     toDate?: string;
+    search?: string;
     admin: AdminJwtPayload;
   }) {
     const region = filter.region?.trim().toLowerCase();
