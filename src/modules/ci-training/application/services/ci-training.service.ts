@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { PaymentType } from '@shared/enums/domain.enums';
+import { OrderType, PaymentType } from '@shared/enums/domain.enums';
 import {
   CourseInstructorApprovedEvent,
+  OrderManagementOrderCancelledEvent,
   PaymentVerifiedEvent,
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
@@ -1185,7 +1186,24 @@ export class CITrainingService {
       isCompleted: false,
     } as any);
     if (!row) return null;
-    return this.catalog.findTrainingLevelById(row.trainingLevelId);
+    const level = await this.catalog.findTrainingLevelById(row.trainingLevelId);
+    if (!level) return null;
+    return { ...(level as any).toJSON?.() ?? level, materialsOrdered: row.materialsOrdered };
+  }
+
+  async onCIOrderCancelled(event: OrderManagementOrderCancelledEvent) {
+    if (event.orderType !== OrderType.CI_TRAINING) return;
+    if (!event.instructorIds?.length) return;
+    await CITraining.update(
+      { materialsOrdered: false } as any,
+      {
+        where: {
+          instructorId: event.instructorIds,
+          isActive: true,
+          isCompleted: false,
+        } as any,
+      },
+    );
   }
 
   async findNextCompletableTrainingId(instructorId: number) {

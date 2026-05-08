@@ -32,6 +32,15 @@ export class BillingReadFacade {
     );
   }
 
+  async listFranchisePaymentSummaries(query: ListQueryDto, admin?: AdminJwtPayload) {
+    if (!admin || this.isSuperAdmin(admin)) {
+      return this.payments.findFranchisePaymentSummaries(query);
+    }
+
+    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
+    return this.payments.findFranchisePaymentSummaries(query, visible ?? undefined);
+  }
+
   async findCompletedPaymentForAgreement(
     franchiseId: string,
     agreementId: number,

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CommunicationsEventListener } from './application/listeners/communications.listener';
 import { NotificationEventListener } from './application/listeners/notification.listener';
+import { CertificateIssuedListener } from './application/listeners/certificate-issued.listener';
 import { NotificationStreamService } from './application/services/notification-stream.service';
 import { CommunicationsFranchiseeAuthController } from './controllers/franchisee-auth.controller';
 import { CommunicationsAdminAuthController } from './controllers/admin-auth.controller';
@@ -17,6 +18,7 @@ import { PartnerIdentityModule } from '@partner-identity/partner-identity.module
   providers: [
     CommunicationsEventListener,
     NotificationEventListener,
+    CertificateIssuedListener,
     NotificationRepository,
     NotificationStreamService,
     NotificationService,

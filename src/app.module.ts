@@ -21,6 +21,8 @@ import { ProcurementModule } from './modules/procurement/procurement.module';
 import { OrderManagementModule } from './modules/order-management/order-management.module';
 import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { ReceivablesModule } from './modules/receivables/receivables.module';
+import { StudentsModule } from './modules/students/students.module';
+import { CertificationModule } from './modules/certification/certification.module';
 
 @Module({
   imports: [
@@ -45,6 +47,8 @@ import { ReceivablesModule } from './modules/receivables/receivables.module';
     OrderManagementModule,
     FulfillmentModule,
     ReceivablesModule,
+    StudentsModule,
+    CertificationModule,
   ],
 })
 export class AppModule {}

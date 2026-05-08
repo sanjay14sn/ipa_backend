@@ -14,7 +14,7 @@ import { CreateOrderDto } from '../dto/create-order.dto';
 import { OrderPricingService } from './order-pricing.service';
 import { OrderAggregate } from '../../domain/entities/order.aggregate';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
+import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
@@ -154,7 +154,15 @@ export class CreateOrderService {
       );
     }
 
-    const activeLevelIds = [...new Set(activeTrainings.map((t) => t.trainingLevelId))];
+    const eligibleTrainings = activeTrainings.filter((t) => !t.materialsOrdered);
+    if (eligibleTrainings.length === 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'Materials have already been ordered for all selected instructors at their current training level',
+      );
+    }
+
+    const activeLevelIds = [...new Set(eligibleTrainings.map((t) => t.trainingLevelId))];
     const templates = (await InventoryCITrainingLevelTemplate.findAll({
       where: { ciTrainingLevelId: activeLevelIds } as any,
       order: [['ciTrainingLevelId', 'ASC'], ['inventoryItemId', 'ASC']],
@@ -175,7 +183,7 @@ export class CreateOrderService {
     }
 
     const activeByInstructor = new Map<number, CITraining>();
-    for (const training of activeTrainings) {
+    for (const training of eligibleTrainings) {
       activeByInstructor.set(training.instructorId, training);
     }
 
@@ -233,6 +241,11 @@ export class CreateOrderService {
           })),
         ) as any,
       });
+
+      await CITraining.update(
+        { materialsOrdered: true } as any,
+        { where: { id: eligibleTrainings.map((t) => t.id) } as any },
+      );
     }
 
     return created;

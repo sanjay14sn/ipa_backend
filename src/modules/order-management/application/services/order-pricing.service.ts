@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ErrorException } from '@shared/errors/error-exception';
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
 import { LevelService } from '@academic-catalog/application/services/level.service';
-import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
+import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
 import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
@@ -124,12 +124,14 @@ export class OrderPricingService {
       order: [['instructorId', 'ASC']],
     } as any)) as CITraining[];
 
+    const eligibleTrainings = activeTrainings.filter((t) => !t.materialsOrdered);
+
     const activeByInstructor = new Map<number, CITraining>();
-    for (const training of activeTrainings) {
+    for (const training of eligibleTrainings) {
       activeByInstructor.set(training.instructorId, training);
     }
 
-    const activeLevelIds = [...new Set(activeTrainings.map((t) => t.trainingLevelId))];
+    const activeLevelIds = [...new Set(eligibleTrainings.map((t) => t.trainingLevelId))];
 
     const templates =
       activeLevelIds.length > 0

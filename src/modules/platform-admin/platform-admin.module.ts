@@ -9,9 +9,9 @@ import { AdminAuthService } from './application/services/admin-auth.service';
 import { AdminService } from './application/services/admin.service';
 import { AdminReadFacade } from './application/services/admin-read.facade';
 import { AdminDashboardQueryService } from './application/services/admin-dashboard-query.service';
-import { CertificationModule } from '../../contexts/certification/certification.module';
+import { CertificationModule } from '../certification/certification.module';
 import { CourseInstructorModule } from '../course-instructor/course-instructor.module';
-import { StudentsModule } from '../../contexts/students/students.module';
+import { StudentsModule } from '../students/students.module';
 import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
 import { OrderManagementModule } from '../order-management/order-management.module';
 

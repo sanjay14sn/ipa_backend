@@ -302,6 +302,8 @@ export class OrderManagementOrderCancelledEvent {
     readonly franchiseeId: number,
     readonly adminId: number | null,
     readonly items: OrderAllocationLine[],
+    readonly orderType?: string,
+    readonly instructorIds?: number[],
   ) {}
 }
 
@@ -375,6 +377,21 @@ export class InventoryManagementCycleCountVarianceDetectedEvent {
     readonly itemName: string,
     readonly expectedQty: number,
     readonly countedQty: number,
+  ) {}
+}
+
+export class CertificateIssuedEvent {
+  constructor(
+    readonly certificateId: number,
+    readonly studentId: number,
+    readonly studentName: string,
+    readonly studentEmail: string | null,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly programId: number,
+    readonly levelId: number,
+    readonly issueDate: string,
+    readonly pdfBuffer: Buffer | null,
   ) {}
 }
 

@@ -60,6 +60,10 @@ export class CITraining extends Model<
   @Default(false)
   declare isCompleted: boolean;
 
+  @Attribute(DataTypes.BOOLEAN)
+  @Default(false)
+  declare materialsOrdered: boolean;
+
   @Attribute(DataTypes.DECIMAL(5, 2))
   declare marks: number | null;
 

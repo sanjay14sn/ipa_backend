@@ -1,0 +1,62 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { FranchiseeJwtGuard } from '../../../infrastructure/auth/franchisee-jwt.guard';
+import { FranchiseOperationalAccessGuard } from '../../../infrastructure/auth/franchise-operational-access.guard';
+import { CurrentUser } from '../../../infrastructure/auth/current-user.decorator';
+import { FranchiseeJwtPayload } from '../../../infrastructure/auth/auth.types';
+import { ListQueryDto } from '../../../shared-kernel/pagination/pagination.dto';
+import { StudentEnrollmentService } from '../application/services/student-enrollment.service';
+import { StudentIdCardService } from '../application/services/student-id-card.service';
+import { EnrollStudentDto } from '../application/dto/enroll-student.dto';
+import { RequestIdCardDto } from '../application/dto/request-id-card.dto';
+
+@Controller('student')
+@UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
+export class StudentFranchiseeController {
+  constructor(
+    private readonly enrollment: StudentEnrollmentService,
+    private readonly idCard: StudentIdCardService,
+  ) {}
+
+  @Post()
+  enroll(@CurrentUser() user: FranchiseeJwtPayload, @Body() dto: EnrollStudentDto) {
+    return this.enrollment.enroll(user.sub, user.franchiseId, dto);
+  }
+
+  @Get()
+  list(@CurrentUser() user: FranchiseeJwtPayload, @Query() query: ListQueryDto) {
+    return this.enrollment.listByFranchise(user.franchiseId, query);
+  }
+
+  @Get('eligible')
+  eligible(@CurrentUser() user: FranchiseeJwtPayload) {
+    return this.enrollment.listEligible(user.franchiseId);
+  }
+
+  @Get(':id')
+  one(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.enrollment.findByIdForFranchise(id, user.franchiseId);
+  }
+}
+
+@Controller('id-card')
+@UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
+export class IdCardFranchiseeController {
+  constructor(private readonly idCard: StudentIdCardService) {}
+
+  @Post('request')
+  request(@CurrentUser() user: FranchiseeJwtPayload, @Body() dto: RequestIdCardDto) {
+    return this.idCard.requestIdCard(dto.studentId, user.franchiseId);
+  }
+}

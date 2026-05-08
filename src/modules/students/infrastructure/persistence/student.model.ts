@@ -1,0 +1,128 @@
+import {
+  Model,
+  InferAttributes,
+  InferCreationAttributes,
+  DataTypes,
+  NonAttribute,
+} from '@sequelize/core';
+import {
+  Attribute,
+  PrimaryKey,
+  AutoIncrement,
+  BelongsTo,
+  NotNull,
+  Table,
+  Default,
+} from '@sequelize/core/decorators-legacy';
+import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
+import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
+
+@Table({ tableName: 'students', timestamps: true })
+export class Student extends Model<
+  InferAttributes<Student>,
+  InferCreationAttributes<Student>
+> {
+  @Attribute(DataTypes.INTEGER)
+  @PrimaryKey
+  @AutoIncrement
+  declare id: number;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare franchiseId: string;
+
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  declare programId: number;
+
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  declare levelId: number;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare name: string;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare rollNo: string;
+
+  @Attribute(DataTypes.STRING)
+  @NotNull
+  declare sex: string;
+
+  @Attribute(DataTypes.DATEONLY)
+  @NotNull
+  declare dateOfBirth: string;
+
+  @Attribute(DataTypes.BOOLEAN)
+  @Default(false)
+  declare existing: boolean;
+
+  @Attribute(DataTypes.STRING)
+  declare fatherName: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare fatherOccupation: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare fatherQualification: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare motherName: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare motherOccupation: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare motherQualification: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare residentialAddress: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare fatherContactNo: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare motherContactNo: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare email: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare standard: string | null;
+
+  @Attribute(DataTypes.BOOLEAN)
+  @Default(true)
+  declare isActive: boolean;
+
+  @Attribute(DataTypes.STRING)
+  @Default('Not Requested')
+  declare idIssued: string;
+
+  @Attribute(DataTypes.DATEONLY)
+  declare idIssueDate: string | null;
+
+  @Attribute(DataTypes.DATEONLY)
+  declare dateOfJoining: string;
+
+  @Attribute(DataTypes.DATEONLY)
+  declare deactivateDate: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  declare createdBy: number;
+
+  @Attribute(DataTypes.INTEGER)
+  declare updatedBy: number | null;
+
+  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  declare franchise?: NonAttribute<Franchise | null>;
+
+  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  declare program?: NonAttribute<Program | null>;
+
+  @BelongsTo(() => Level, { foreignKey: 'levelId' })
+  declare level?: NonAttribute<Level | null>;
+}

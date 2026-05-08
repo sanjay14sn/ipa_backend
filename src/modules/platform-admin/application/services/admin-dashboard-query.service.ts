@@ -2,9 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { CiStatus, FranchiseStatus } from '@shared/enums/domain.enums';
 import { FranchiseNetworkService } from '../../../franchise-network/application/services/franchise-network.service';
 import { OrderQueryService } from '../../../order-management/application/services/order-query.service';
-import { CertificationService } from '../../../../contexts/certification/application/services/certification.service';
+import { CertificateIssuanceService } from '../../../certification/application/services/certificate-issuance.service';
 import { CIService } from '../../../course-instructor/application/services/ci.service';
-import { StudentService } from '../../../../contexts/students/application/services/student.service';
+import { StudentEnrollmentService } from '../../../students/application/services/student-enrollment.service';
 import {
   AdminDashboardOverviewDto,
   AdminDashboardStatBucketDto,
@@ -44,9 +44,9 @@ const PENDING_ORDER_STATUSES = new Set([
 export class AdminDashboardQueryService {
   constructor(
     private readonly franchiseNetwork: FranchiseNetworkService,
-    private readonly students: StudentService,
+    private readonly students: StudentEnrollmentService,
     private readonly courseInstructors: CIService,
-    private readonly certifications: CertificationService,
+    private readonly certifications: CertificateIssuanceService,
     private readonly orders: OrderQueryService,
   ) {}
 
@@ -218,7 +218,7 @@ export class AdminDashboardQueryService {
   ): Promise<number> {
     if (franchiseIds.length === 0) {
       return this.totalFrom(
-        this.certifications.listAllCertificatesAdmin({
+        this.certifications.listForAdmin({
           page: 1,
           limit: 1,
           status,
@@ -229,7 +229,7 @@ export class AdminDashboardQueryService {
     const totals = await Promise.all(
       franchiseIds.map((franchiseId) =>
         this.totalFrom(
-          this.certifications.listCertificatesForFranchise(franchiseId, {
+          this.certifications.listForFranchise(franchiseId, {
             page: 1,
             limit: 1,
             status,

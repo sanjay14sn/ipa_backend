@@ -26,6 +26,10 @@ export class CancelOrderService {
     const cancelled = order.markCancelled();
     const saved = await this.orders.updateAggregate(cancelled);
     const props = saved!.toProps();
+    const instructorIds = props.lines
+      .map((l) => l.instructorId)
+      .filter((id): id is number => id != null);
+
     const event = new OrderManagementOrderCancelledEvent(
       props.id!,
       props.franchiseId,
@@ -38,6 +42,8 @@ export class CancelOrderService {
         reservedQty: line.reservedQty,
         backorderedQty: line.backorderedQty,
       })),
+      props.orderType,
+      instructorIds,
     );
 
     await this.outbox.publish({

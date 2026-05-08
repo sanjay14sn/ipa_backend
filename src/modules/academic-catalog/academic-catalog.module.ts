@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { StudentsModule } from '../../contexts/students/students.module';
+import { StudentsModule } from '../students/students.module';
 import { ProgramRepository } from './infrastructure/repositories/program.repository';
 import { StreamRepository } from './infrastructure/repositories/stream.repository';
 import { LevelRepository } from './infrastructure/repositories/level.repository';

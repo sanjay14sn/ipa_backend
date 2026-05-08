@@ -23,7 +23,7 @@ import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment
 import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
 import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
 import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
-import { Student } from "../../../../contexts/students/infrastructure/persistence/student.model";
+import { Student } from "../../../students/infrastructure/persistence/student.model";
 
 @Table({ tableName: "franchise", timestamps: true })
 export class Franchise extends Model<

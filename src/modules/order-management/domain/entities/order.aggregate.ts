@@ -4,8 +4,8 @@ import {
   OrderLifecycleStatus,
   OrderPaymentStatus,
   OrderType,
-} from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
+} from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
 
 export type OrderLineProps = {
   id?: number;
@@ -43,12 +43,15 @@ export type OrderProps = {
 export class OrderAggregate {
   constructor(private readonly props: OrderProps) {}
 
-  static create(props: Omit<OrderProps, 'id'>) {
+  static create(props: Omit<OrderProps, "id">) {
     if (!props.referenceId?.trim()) {
-      throw new ErrorException('BAD_REQUEST', 'Order referenceId is required');
+      throw new ErrorException("BAD_REQUEST", "Order referenceId is required");
     }
     if (!props.lines.length) {
-      throw new ErrorException('BAD_REQUEST', 'Order must have at least one line');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Order must have at least one line",
+      );
     }
     return new OrderAggregate(props);
   }
@@ -59,7 +62,7 @@ export class OrderAggregate {
 
   markPaid() {
     if (this.props.paymentStatus === OrderPaymentStatus.PAID) {
-      throw new ErrorException('BAD_REQUEST', 'Order is already paid');
+      throw new ErrorException("BAD_REQUEST", "Order is already paid");
     }
     return new OrderAggregate({
       ...this.props,
@@ -72,7 +75,7 @@ export class OrderAggregate {
 
   markCancelled() {
     if (this.props.status === OrderLifecycleStatus.CANCELLED) {
-      throw new ErrorException('BAD_REQUEST', 'Order is already cancelled');
+      throw new ErrorException("BAD_REQUEST", "Order is already cancelled");
     }
     return new OrderAggregate({
       ...this.props,
@@ -84,10 +87,16 @@ export class OrderAggregate {
   }
 
   applyAllocation(
-    lines: { orderItemId: number; reservedQty: number; backorderedQty: number }[],
+    lines: {
+      orderItemId: number;
+      reservedQty: number;
+      backorderedQty: number;
+    }[],
   ) {
     const nextLines = this.props.lines.map((line) => {
-      const update = lines.find((candidate) => candidate.orderItemId === line.id);
+      const update = lines.find(
+        (candidate) => candidate.orderItemId === line.id,
+      );
       if (!update) return line;
       return {
         ...line,
@@ -112,10 +121,16 @@ export class OrderAggregate {
   }
 
   applyCancellationRelease(
-    lines: { orderItemId: number; reservedQty: number; backorderedQty: number }[],
+    lines: {
+      orderItemId: number;
+      reservedQty: number;
+      backorderedQty: number;
+    }[],
   ) {
     const nextLines = this.props.lines.map((line) => {
-      const update = lines.find((candidate) => candidate.orderItemId === line.id);
+      const update = lines.find(
+        (candidate) => candidate.orderItemId === line.id,
+      );
       if (!update) return line;
       return {
         ...line,

@@ -3,6 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import {
   CourseInstructorApprovedEvent,
+  OrderManagementOrderCancelledEvent,
   PaymentVerifiedEvent,
 } from '@shared/events/domain-events.classes';
 import { CITrainingService } from '../application/services/ci-training.service';
@@ -19,5 +20,10 @@ export class CITrainingEventListener {
   @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true })
   handleCourseInstructorApproved(event: CourseInstructorApprovedEvent) {
     return this.training.onCourseInstructorApproved(event);
+  }
+
+  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true })
+  handleOrderCancelled(event: OrderManagementOrderCancelledEvent) {
+    return this.training.onCIOrderCancelled(event);
   }
 }

@@ -1,0 +1,77 @@
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { IsInt, IsNumber, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
+import { FranchiseeJwtGuard } from '../../../infrastructure/auth/franchisee-jwt.guard';
+import { FranchiseOperationalAccessGuard } from '../../../infrastructure/auth/franchise-operational-access.guard';
+import { CurrentUser } from '../../../infrastructure/auth/current-user.decorator';
+import { FranchiseeJwtPayload } from '../../../infrastructure/auth/auth.types';
+import { ListQueryDto } from '@shared/pagination/pagination.dto';
+import { CertificateIssuanceService } from '../application/services/certificate-issuance.service';
+import { BulkCertificateRequestDto } from '../application/dto/bulk-certificate-request.dto';
+
+class SingleCertificateRequestDto {
+  @Type(() => Number) @IsInt() studentId: number;
+  @Type(() => Number) @IsInt() programId: number;
+  @Type(() => Number) @IsInt() levelId: number;
+  @Type(() => Number) @IsInt() courseInstructorId: number;
+  @IsOptional() @Type(() => Number) @IsNumber() marksObtained?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() totalMarks?: number;
+}
+
+@Controller('certification')
+@UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
+export class CertificationFranchiseeController {
+  constructor(private readonly issuance: CertificateIssuanceService) {}
+
+  @Post('request')
+  singleRequest(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: SingleCertificateRequestDto,
+  ) {
+    return this.issuance.bulkRequestCertificate(user.sub, user.franchiseId, {
+      programId: dto.programId,
+      levelId: dto.levelId,
+      courseInstructorId: dto.courseInstructorId,
+      students: [{ studentId: dto.studentId, marksObtained: dto.marksObtained, totalMarks: dto.totalMarks }],
+    });
+  }
+
+  @Post('bulk-request')
+  bulkRequest(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: BulkCertificateRequestDto,
+  ) {
+    return this.issuance.bulkRequestCertificate(user.sub, user.franchiseId, dto);
+  }
+
+  @Get()
+  list(@CurrentUser() user: FranchiseeJwtPayload, @Query() query: ListQueryDto) {
+    return this.issuance.listForFranchise(user.franchiseId, query);
+  }
+
+  @Get(':id/pdf')
+  async getCertificatePdf(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Res() res: Response,
+  ) {
+    const pdfBytes = await this.issuance.buildCertificatePdfBuffer(id, user.franchiseId);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="certificate-${id}.pdf"`);
+    res.send(Buffer.from(pdfBytes));
+  }
+
+  @Get('student/:studentId')
+  listForStudent(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param('studentId', ParseIntPipe) studentId: number,
+    @Query() query: ListQueryDto,
+  ) {
+    return this.issuance.listForStudentInFranchise(
+      studentId,
+      user.franchiseId,
+      query,
+    );
+  }
+}

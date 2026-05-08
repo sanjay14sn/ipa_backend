@@ -10,6 +10,11 @@ import { BillingReadFacade } from '../application/services/billing-read.facade';
 export class BillingAdminAuthController {
   constructor(private readonly billing: BillingReadFacade) {}
 
+  @Get('payment/summary')
+  listPaymentSummaries(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
+    return this.billing.listFranchisePaymentSummaries(query, admin);
+  }
+
   @Get('payment')
   listPayments(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
     return this.billing.listAdminPayments(query, admin);

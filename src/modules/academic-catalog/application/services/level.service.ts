@@ -14,7 +14,7 @@ import {
 import { ErrorException } from '@shared/errors/error-exception';
 import { CreateLevelDto } from '../dto/create-level.dto';
 import { UpdateLevelDto } from '../dto/update-level.dto';
-import { StudentRepository } from '../../../../contexts/students/infrastructure/repositories/student.repository';
+import { StudentRepository } from '../../../students/infrastructure/repositories/student.repository';
 
 @Injectable()
 export class LevelService {

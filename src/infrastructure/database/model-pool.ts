@@ -14,11 +14,10 @@ export * from '@platform-admin/infrastructure/persistence';
 export * from '@procurement/infrastructure/persistence';
 export * from '@procurement/infrastructure/source-persistence';
 export * from '@receivables/infrastructure/persistence';
-export { Student } from '../../contexts/students/infrastructure/persistence/student.model';
+export * from '../../modules/students/infrastructure/persistence';
+export * from '../../modules/certification/infrastructure/persistence';
 export { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 export { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
-export { Certificate } from '../../contexts/certification/infrastructure/persistence/certificate.model';
-export { CertificateTemplate } from '../../contexts/certification/infrastructure/persistence/certificate-template.model';
 
 import { academicCatalogModels } from '@academic-catalog/infrastructure/persistence';
 import { billingModels } from '@billing/infrastructure/persistence';
@@ -40,11 +39,8 @@ import { platformAdminModels } from '@platform-admin/infrastructure/persistence'
 import { procurementPersistenceModels } from '@procurement/infrastructure/persistence';
 import { procurementSourceModels } from '@procurement/infrastructure/source-persistence';
 import { receivablesModels } from '@receivables/infrastructure/persistence';
-import { Student } from '../../contexts/students/infrastructure/persistence/student.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
-import { Certificate } from '../../contexts/certification/infrastructure/persistence/certificate.model';
-import { CertificateTemplate } from '../../contexts/certification/infrastructure/persistence/certificate-template.model';
+import { studentsModels } from '../../modules/students/infrastructure/persistence';
+import { certificationModels } from '../../modules/certification/infrastructure/persistence';
 import { OutboxEvent } from '../../shared-kernel/events/outbox-event.model';
 
 export const moduleModelPool = [
@@ -64,18 +60,13 @@ export const moduleModelPool = [
   ...procurementPersistenceModels,
   ...procurementSourceModels,
   ...receivablesModels,
-];
-
-export const contextModelPool = [
-  Student,
-  Certificate,
-  CertificateTemplate,
+  ...studentsModels,
+  ...certificationModels,
 ];
 
 export const infrastructureModelPool = [OutboxEvent];
 
 export const allModels = [
   ...moduleModelPool,
-  ...contextModelPool,
   ...infrastructureModelPool,
 ];

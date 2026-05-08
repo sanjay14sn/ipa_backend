@@ -28,6 +28,8 @@
       "@platform-admin/*": ["./src/modules/platform-admin/*"],
       "@procurement/*": ["./src/modules/procurement/*"],
       "@receivables/*": ["./src/modules/receivables/*"],
+      "@students/*": ["./src/modules/students/*"],
+      "@certification/*": ["./src/modules/certification/*"],
     },
     "declaration": true,
     "removeComments": true,

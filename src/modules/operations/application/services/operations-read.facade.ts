@@ -3,7 +3,7 @@ import { ProgramService } from '@academic-catalog/application/services/program.s
 import { StreamService } from '@academic-catalog/application/services/stream.service';
 import { LevelService } from '@academic-catalog/application/services/level.service';
 import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
-import { StudentService } from '../../../../contexts/students/application/services/student.service';
+import { StudentEnrollmentService } from '../../../students/application/services/student-enrollment.service';
 
 @Injectable()
 export class OperationsReadFacade {
@@ -12,7 +12,7 @@ export class OperationsReadFacade {
     private readonly streams: StreamService,
     private readonly levels: LevelService,
     private readonly programs: ProgramRepository,
-    private readonly students: StudentService,
+    private readonly students: StudentEnrollmentService,
   ) {}
 
   programExists(id: number) {

@@ -8,6 +8,8 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Type, Transform } from 'class-transformer';
+import { IsArray, IsInt, IsOptional } from 'class-validator';
 import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
 import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
@@ -15,11 +17,74 @@ import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { CIService } from '../application/services/ci.service';
 import { CreateCiApplicationDto } from '../application/dto/create-ci-application.dto';
+import { CITrainingReadFacade } from '../../ci-training/application/services/ci-training-read.facade';
+
+function toQueryArray(value: unknown): unknown[] | undefined {
+  if (value === undefined || value === null || value === '') return undefined;
+  return Array.isArray(value) ? value : [value];
+}
+
+function normalizedIds(value: unknown): number[] {
+  const values = toQueryArray(value);
+  if (!values) return [];
+  return values
+    .map((id) => Number(id))
+    .filter((id) => Number.isInteger(id) && id > 0);
+}
+
+class EligibleCiQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  programId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  levelId?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => toQueryArray(value))
+  @Type(() => Number)
+  @IsArray()
+  @IsInt({ each: true })
+  levelIds?: number[];
+
+  @IsOptional()
+  @Transform(({ value }) => toQueryArray(value))
+  @Type(() => Number)
+  @IsArray()
+  @IsInt({ each: true })
+  ['levelIds[]']?: number[];
+}
+
+function eligibleLevelIds(query: EligibleCiQueryDto): number[] {
+  const levelIds = normalizedIds(query.levelIds);
+  if (levelIds.length) return levelIds;
+
+  const bracketLevelIds = normalizedIds(query['levelIds[]']);
+  if (bracketLevelIds.length) return bracketLevelIds;
+
+  if (query.levelId != null) {
+    const levelId = Number(query.levelId);
+    return Number.isInteger(levelId) && levelId > 0 ? [levelId] : [];
+  }
+  return [];
+}
+
+function eligibleProgramId(query: EligibleCiQueryDto): number | undefined {
+  if (query.programId == null) return undefined;
+  const programId = Number(query.programId);
+  return Number.isInteger(programId) && programId > 0 ? programId : undefined;
+}
 
 @Controller('course-instructor')
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class CourseInstructorFranchiseeAuthController {
-  constructor(private readonly ci: CIService) {}
+  constructor(
+    private readonly ci: CIService,
+    private readonly trainingReads: CITrainingReadFacade,
+  ) {}
 
   @Get()
   list(@CurrentUser() user: FranchiseeJwtPayload, @Query() query: ListQueryDto) {
@@ -46,6 +111,18 @@ export class CourseInstructorFranchiseeAuthController {
       occupation: dto.occupation,
       reference: dto.reference,
     });
+  }
+
+  @Get('eligible-for-certificate')
+  eligibleForCertificate(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Query() query: EligibleCiQueryDto,
+  ) {
+    return this.trainingReads.listEligibleForCertificate(
+      user.franchiseId,
+      eligibleLevelIds(query),
+      eligibleProgramId(query),
+    );
   }
 
   @Get(':id')

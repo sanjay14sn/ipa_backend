@@ -17,7 +17,7 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { OrderRecord } from './order.model';
 import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
-import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
+import { Student } from '@students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
 

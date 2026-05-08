@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
 
+type SendMailOptions = {
+  attachments?: nodemailer.SendMailOptions['attachments'];
+};
+
 @Injectable()
 export class MailService {
   private transporter: nodemailer.Transporter | null = null;
@@ -20,7 +24,12 @@ export class MailService {
     }
   }
 
-  async sendMail(to: string, subject: string, html: string): Promise<void> {
+  async sendMail(
+    to: string,
+    subject: string,
+    html: string,
+    options?: SendMailOptions,
+  ): Promise<void> {
     if (!this.transporter) {
       console.warn('[MailService] not configured, skip send');
       return;
@@ -30,6 +39,7 @@ export class MailService {
       to,
       subject,
       html,
+      attachments: options?.attachments,
     });
   }
 }

@@ -19,10 +19,10 @@ import { Stream } from './stream.model';
 import { Level } from './level.model';
 import { StreamTransition } from './stream-transition.model';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Student } from '../../../../contexts/students/infrastructure/persistence/student.model';
+import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { Certificate } from '../../../../contexts/certification/infrastructure/persistence/certificate.model';
-import { CertificateTemplate } from '../../../../contexts/certification/infrastructure/persistence/certificate-template.model';
+import { Certificate } from '../../../certification/infrastructure/persistence/certificate.model';
+import { CertificateTemplate } from '../../../certification/infrastructure/persistence/certificate-template.model';
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
 import { ProgramKit } from '@inventory-management/infrastructure/persistence/program-kit.model';
 

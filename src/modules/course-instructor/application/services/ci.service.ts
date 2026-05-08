@@ -14,6 +14,7 @@ import {
   CourseInstructorCredentialsIssuedEvent,
 } from '@shared/events/domain-events.classes';
 import { CourseInstructor } from '../../infrastructure/persistence/course-instructor.model';
+import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
 import { CourseInstructorRepository } from '../../infrastructure/repositories/course-instructor.repository';
 import { CourseInstructorMapper } from '../../infrastructure/mappers/course-instructor.mapper';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
@@ -261,17 +262,31 @@ export class CIService {
     return { ok: true };
   }
 
-  listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
+  async listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
     const extraWhere: Record<string, unknown> = {};
     if (query.status != null && query.status !== '') {
       extraWhere.status = query.status;
     }
-    return this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
+    const result = await this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
       staticWhere: { franchiseId },
       extraWhere,
       searchFields: ['name', 'email', 'phone', 'instructorCode'],
       defaultSortField: 'id',
+      include: [
+        {
+          model: CITraining,
+          required: false,
+          where: { isActive: true, isCompleted: false },
+        } as any,
+      ],
     });
+    const rows = result.rows.map((ci) => {
+      const activeTraining = (ci as any).trainings?.[0] as CITraining | undefined;
+      const json = (ci as any).toJSON();
+      delete json.trainings;
+      return { ...json, materialsOrdered: activeTraining?.materialsOrdered ?? false };
+    });
+    return { ...result, rows };
   }
 
   listAllForAdmin(query: ListQueryDto = {}, _admin?: AdminJwtPayload) {

@@ -32,6 +32,8 @@ module.exports = {
       '<rootDir>/src/modules/partner-identity/$1',
     '^@platform-admin/(.*)$': '<rootDir>/src/modules/platform-admin/$1',
     '^@procurement/(.*)$': '<rootDir>/src/modules/procurement/$1',
+    '^@students/(.*)$': '<rootDir>/src/modules/students/$1',
+    '^@certification/(.*)$': '<rootDir>/src/modules/certification/$1',
     '^uuid$': '<rootDir>/test/mocks/uuid.ts',
   },
   testRegex: String.raw`.*\.e2e-spec\.ts$`,
