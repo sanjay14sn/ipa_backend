@@ -73,10 +73,10 @@ export class StudentRepository extends BaseRepository<Student, number> {
 
   listByIdStatus(status: IdCardStatus, query: ListQueryDto) {
     const search = query.search?.trim();
-    const extraWhere: Record<string, unknown> = {};
+    const extraWhere: any = {};
 
     if (search) {
-      (extraWhere as any)[Op.or as unknown as string] = [
+      (extraWhere as any)[Op.or] = [
         { name: { [Op.iLike]: `%${search}%` } },
         { rollNo: { [Op.iLike]: `%${search}%` } },
         Sequelize.where(
