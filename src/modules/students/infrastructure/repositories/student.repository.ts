@@ -18,8 +18,26 @@ export class StudentRepository extends BaseRepository<Student, number> {
   }
 
   listByFranchise(franchiseId: string, query: ListQueryDto) {
+    const extraWhere: Record<string, unknown> = {};
+
+    const statusVal = (query as any).status?.trim().toLowerCase();
+    if (statusVal === 'active')   extraWhere.isActive = true;
+    if (statusVal === 'inactive') extraWhere.isActive = false;
+
+    const levelIdVal = (query as any).levelId;
+    if (levelIdVal && Number.isInteger(Number(levelIdVal))) {
+      extraWhere.levelId = Number(levelIdVal);
+    }
+
+    const idStatusVal = (query as any).idStatus?.trim();
+    if (idStatusVal) {
+      // Frontend uses "Not Issued"; DB stores "Not Requested"
+      extraWhere.idIssued = idStatusVal === 'Not Issued' ? 'Not Requested' : idStatusVal;
+    }
+
     return this.pagination.paginateWithQuery<Student>(Student, query, {
       staticWhere: { franchiseId },
+      extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ['name', 'rollNo', 'email'],
       defaultSortField: 'id',
     });
@@ -29,8 +47,25 @@ export class StudentRepository extends BaseRepository<Student, number> {
     const staticWhere: Record<string, unknown> = {};
     const fid = (query as any).franchiseId?.trim();
     if (fid) staticWhere.franchiseId = fid;
+
+    const extraWhere: Record<string, unknown> = {};
+    const statusVal = (query as any).status?.trim().toLowerCase();
+    if (statusVal === 'active')   extraWhere.isActive = true;
+    if (statusVal === 'inactive') extraWhere.isActive = false;
+
+    const levelIdVal = (query as any).levelId;
+    if (levelIdVal && Number.isInteger(Number(levelIdVal))) {
+      extraWhere.levelId = Number(levelIdVal);
+    }
+
+    const idStatusVal = (query as any).idStatus?.trim();
+    if (idStatusVal) {
+      extraWhere.idIssued = idStatusVal === 'Not Issued' ? 'Not Requested' : idStatusVal;
+    }
+
     return this.pagination.paginateWithQuery<Student>(Student, query, {
       staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
+      extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ['name', 'rollNo', 'email'],
       defaultSortField: 'id',
     });
