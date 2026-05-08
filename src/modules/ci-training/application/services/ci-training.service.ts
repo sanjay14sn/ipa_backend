@@ -1153,6 +1153,7 @@ export class CITrainingService {
     region: string | undefined,
     trainingLevelId: number | undefined,
     admin: AdminJwtPayload,
+    search?: string,
   ) {
     let normalizedRegion = region?.trim()
       ? this.normalizeRegion(region)
@@ -1168,10 +1169,41 @@ export class CITrainingService {
       normalizedRegion = adminRegion;
     }
 
-    return this.assignments.listWaitingByRegionAndLevel({
+    const raw = await this.assignments.listWaitingByRegionAndLevel({
       region: normalizedRegion,
       trainingLevelId,
     });
+
+    // Enrich with instructor name, code, and franchise name (same pattern as listAssignmentsBySession)
+    const enriched = await Promise.all(
+      raw.map(async (assignment) => {
+        const row =
+          typeof (assignment as any).get === 'function'
+            ? (assignment as any).get({ plain: true })
+            : assignment;
+        const instructor = await this.instructors.findById(row.instructorId);
+        const franchise = instructor?.franchiseId
+          ? await this.franchiseReads.findById(instructor.franchiseId)
+          : null;
+        return {
+          ...row,
+          instructorName: instructor?.name ?? null,
+          instructorCode: instructor?.instructorCode ?? null,
+          franchiseName: franchise?.name ?? null,
+        };
+      }),
+    );
+
+    // In-memory search on enriched fields
+    // Search columns: instructorName, instructorCode, franchiseName
+    // (region is a dropdown filter, not in search scope)
+    const term = search?.trim().toLowerCase();
+    if (!term) return enriched;
+
+    return enriched.filter((w) =>
+      [w.instructorName, w.instructorCode, w.franchiseName]
+        .some((field) => String(field ?? '').toLowerCase().includes(term)),
+    );
   }
 
   async getInstructorProgressForAdmin(instructorId: number, admin: AdminJwtPayload) {

@@ -100,6 +100,10 @@ class WaitingQuery {
   @Type(() => Number)
   @IsInt()
   trainingLevelId?: number;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
 }
 
 class CompleteAssignmentDto {
@@ -190,6 +194,7 @@ export class CITrainingAdminAuthController {
       query.region,
       query.trainingLevelId,
       admin,
+      query.search,
     );
   }
 
