@@ -162,7 +162,7 @@ export class OrderQueryService {
     ];
     const studentsInLines = studentIdsInLines.length
       ? ((await Student.findAll({
-          where: { id: studentIdsInLines } as any,
+          where: { id: { [Op.in]: studentIdsInLines } } as any,
           attributes: ['id', 'name', 'rollNo'],
         } as any)) as any[])
       : [];
