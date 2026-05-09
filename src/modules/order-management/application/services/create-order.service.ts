@@ -67,6 +67,13 @@ export class CreateOrderService {
         ? OrderPaymentStatus.FREE
         : OrderPaymentStatus.PENDING;
 
+    // Build a map of studentId -> per-student total price
+    const priceMap = new Map<number, number>(
+      preview.students.map((s) => [s.studentId, s.totalPrice]),
+    );
+    // Track which students have already had their first line priced
+    const priced = new Set<number>();
+
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
@@ -81,17 +88,26 @@ export class CreateOrderService {
         notes: dto.notes?.trim() || null,
         createdBy: franchiseeId,
         lines: students.flatMap((student) =>
-          (templatesByLevelId.get(student.levelId) ?? []).map((template) => ({
-            inventoryItemId: template.inventoryItemId,
-            quantity: template.defaultQuantity,
-            unitPrice: 0,
-            totalPrice: 0,
-            studentId: student.id,
-            instructorId: null,
-            reservedQty: 0,
-            backorderedQty: 0,
-            fulfilledQty: 0,
-          })),
+          (templatesByLevelId.get(student.levelId) ?? []).map((template) => {
+            let unitPrice = 0;
+            let totalPrice = 0;
+            if (!priced.has(student.id)) {
+              unitPrice = priceMap.get(student.id) ?? 0;
+              totalPrice = unitPrice;
+              priced.add(student.id);
+            }
+            return {
+              inventoryItemId: template.inventoryItemId,
+              quantity: template.defaultQuantity,
+              unitPrice,
+              totalPrice,
+              studentId: student.id,
+              instructorId: null,
+              reservedQty: 0,
+              backorderedQty: 0,
+              fulfilledQty: 0,
+            };
+          }),
         ),
       }),
     );

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ErrorException } from '@shared/errors/error-exception';
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
 import { LevelService } from '@academic-catalog/application/services/level.service';
+import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
@@ -38,61 +39,94 @@ export class OrderPricingService {
       return student;
     });
 
-    const first = students[0];
-    const agreementRow =
-      await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
+    // Batch-fetch all levels needed across all students
+    const uniqueLevelIds = [...new Set(students.map((s) => s.levelId))];
+    const levelRows = (await Level.findAll({
+      where: { id: uniqueLevelIds } as any,
+    } as any)) as Level[];
+    const levelById = new Map<number, Level>(levelRows.map((l) => [l.id, l]));
+
+    // Cache agreement terms per programId to avoid repeated DB calls
+    const termsCache = new Map<number, Awaited<ReturnType<typeof this.franchiseNetwork.getInvoiceTermsForFranchiseProgram>>>();
+    const uniqueProgramIds = [...new Set(students.map((s) => s.programId))];
+    for (const programId of uniqueProgramIds) {
+      const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
         franchiseId,
-        first.programId,
+        programId,
       );
-    if (!agreementRow) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        'No signed agreement terms for franchise/program',
-      );
+      if (!terms) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'No signed agreement terms for franchise/program',
+        );
+      }
+      termsCache.set(programId, terms);
     }
 
-    const levelRow = await this.levels.levelFindById(first.levelId);
-    if (!levelRow) {
-      throw new ErrorException('NOT_FOUND', 'Level not found');
-    }
-
-    const isFirstLevel = levelRow.displayOrder === 1;
-    const lines = [];
-    const months = Math.max(1, Number(levelRow.durationInMonths ?? 1));
-    const royaltyTotal = Number(agreementRow.royalty) * months;
-    const perStudentFee =
-      Number(agreementRow.franchiseFee) +
-      Number(agreementRow.monthlyFee) +
-      Number(agreementRow.materialCost) +
-      royaltyTotal;
+    // Compute per-student pricing
+    const studentBreakdown: Array<{
+      studentId: number;
+      studentName: string;
+      programId: number;
+      levelId: number;
+      levelName: string;
+      isFirstLevel: boolean;
+      durationInMonths: number;
+      royalty: number;
+      materialCost: number;
+      kitCost: number;
+      totalPrice: number;
+    }> = [];
 
     for (const student of students) {
-      lines.push({
-        code: 'PROGRAM_FEES',
-        description: `Program fees (${student.name})`,
-        quantity: 1,
-        unitPrice: perStudentFee,
-        totalPrice: perStudentFee,
+      const level = levelById.get(student.levelId);
+      if (!level) {
+        throw new ErrorException('NOT_FOUND', 'Level not found');
+      }
+      const terms = termsCache.get(student.programId)!;
+
+      const isFirstLevel = level.displayOrder === 1;
+      const durationInMonths = Math.max(1, Number(level.durationInMonths ?? 1));
+
+      let royalty = Number(terms.royalty ?? 0) * durationInMonths;
+      if (!terms.gstRoyalty) {
+        royalty *= 1.18;
+      }
+
+      let materialCost = Number(terms.materialCost ?? 0);
+      let kitCost = isFirstLevel ? Number(terms.kitCost ?? 0) : 0;
+
+      if (!terms.gstMaterialCost) {
+        if (isFirstLevel) {
+          kitCost *= 1.18;
+        } else {
+          materialCost *= 1.18;
+        }
+      }
+
+      const totalPrice = royalty + materialCost + kitCost;
+
+      studentBreakdown.push({
+        studentId: student.id,
+        studentName: student.name,
+        programId: student.programId,
+        levelId: student.levelId,
+        levelName: level.name,
+        isFirstLevel,
+        durationInMonths,
+        royalty,
+        materialCost,
+        kitCost,
+        totalPrice,
       });
     }
 
-    if (isFirstLevel && Number(agreementRow.kitCost) > 0) {
-      lines.push({
-        code: 'KIT',
-        description: 'Starting kit (first level only)',
-        quantity: 1,
-        unitPrice: Number(agreementRow.kitCost),
-        totalPrice: Number(agreementRow.kitCost),
-      });
-    }
+    const totalAmount = studentBreakdown.reduce((sum, s) => sum + s.totalPrice, 0);
 
     return {
       franchiseId,
-      programId: first.programId,
-      levelId: first.levelId,
-      isFirstLevel,
-      lines,
-      totalAmount: lines.reduce((sum, line) => sum + Number(line.totalPrice), 0),
+      students: studentBreakdown,
+      totalAmount,
     };
   }
 
