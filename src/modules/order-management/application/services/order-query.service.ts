@@ -13,6 +13,8 @@ import {
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { InventoryItem } from '../../../inventory-management/infrastructure/persistence/inventory-item.model';
 import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
+import { InventoryBalance } from '../../../inventory-management/infrastructure/persistence/inventory-balance.model';
+import { ProgramKit } from '../../../inventory-management/infrastructure/persistence/program-kit.model';
 import { ShipmentRecord } from '../../../fulfillment/infrastructure/persistence/shipment.model';
 import { OrderLineRecord } from '../../infrastructure/persistence/order-line.model';
 import { OrderRecord } from '../../infrastructure/persistence/order.model';
@@ -421,5 +423,98 @@ export class OrderQueryService {
       orders: mapped,
       hasActiveOrderForCurrentLevel,
     };
+  }
+
+  async listAvailableItemsForStudents(studentIds: number[], franchiseId: string) {
+    if (!studentIds?.length) {
+      throw new ErrorException('BAD_REQUEST', 'studentIds required');
+    }
+
+    const students = (await Student.findAll({
+      where: { id: studentIds } as any,
+      order: [['id', 'ASC']],
+    } as any)) as Student[];
+
+    if (students.some(s => s.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+    }
+
+    const levelIds = [...new Set(students.map(s => s.levelId))];
+    const programIds = [...new Set(students.map(s => s.programId))];
+
+    const [levelTemplates, programKits] = await Promise.all([
+      InventoryLevelTemplate.findAll({
+        where: { levelId: { [Op.in]: levelIds } } as any,
+      } as any) as Promise<InventoryLevelTemplate[]>,
+      ProgramKit.findAll({
+        where: { programId: { [Op.in]: programIds }, isActive: true } as any,
+      } as any) as Promise<ProgramKit[]>,
+    ]);
+
+    const allInventoryItemIds = [
+      ...new Set([
+        ...levelTemplates.map(t => t.inventoryItemId),
+        ...programKits.map(k => k.inventoryItemId),
+      ]),
+    ];
+
+    const inventoryItems = allInventoryItemIds.length
+      ? ((await InventoryItem.findAll({
+          where: { id: { [Op.in]: allInventoryItemIds }, isActive: true } as any,
+          order: [['name', 'ASC']],
+        } as any)) as InventoryItem[])
+      : [];
+
+    // Fetch stock balances
+    const balances = allInventoryItemIds.length
+      ? ((await InventoryBalance.findAll({
+          where: { inventoryItemId: { [Op.in]: allInventoryItemIds } } as any,
+        } as any)) as InventoryBalance[])
+      : [];
+
+    const stockByItemId = new Map<number, number>();
+    for (const balance of balances) {
+      const current = stockByItemId.get(balance.inventoryItemId) ?? 0;
+      stockByItemId.set(balance.inventoryItemId, current + balance.onHandQty - balance.reservedQty);
+    }
+
+    // Build per-student result
+    const templatesByLevelId = new Map<number, InventoryLevelTemplate[]>();
+    for (const t of levelTemplates) {
+      const bucket = templatesByLevelId.get(t.levelId) ?? [];
+      bucket.push(t);
+      templatesByLevelId.set(t.levelId, bucket);
+    }
+
+    const kitInventoryItemIds = new Set(programKits.map(k => k.inventoryItemId));
+    const inventoryById = new Map(inventoryItems.map(item => [item.id, item]));
+
+    return students.map(student => {
+      const studentTemplates = templatesByLevelId.get(student.levelId) ?? [];
+      const levelItemIds = new Set(studentTemplates.map(t => t.inventoryItemId));
+      const studentInventoryItemIds = [
+        ...new Set([...levelItemIds, ...kitInventoryItemIds]),
+      ];
+
+      const items = studentInventoryItemIds
+        .map(id => inventoryById.get(id))
+        .filter((item): item is InventoryItem => item != null)
+        .map(item => ({
+          inventoryItemId: item.id,
+          name: item.name,
+          sku: item.sku,
+          unitPrice: Number(item.unitPrice ?? 0),
+          availableStock: stockByItemId.get(item.id) ?? 0,
+          isKitItem: kitInventoryItemIds.has(item.id),
+          isLevelItem: levelItemIds.has(item.id),
+        }));
+
+      return {
+        studentId: student.id,
+        studentName: student.name,
+        levelId: student.levelId,
+        items,
+      };
+    });
   }
 }

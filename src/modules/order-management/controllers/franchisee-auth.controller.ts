@@ -9,13 +9,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
 import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { CreateOrderDto } from '../application/dto/create-order.dto';
 import { PreviewInvoiceDto } from '../application/dto/preview-invoice.dto';
+import { CreateCustomOrderDto } from '../application/dto/create-custom-order.dto';
 import { CreateOrderService } from '../application/services/create-order.service';
 import { OrderPricingService } from '../application/services/order-pricing.service';
 import { OrderQueryService } from '../application/services/order-query.service';
@@ -38,6 +39,14 @@ class CreateCIOrderDto {
   @IsOptional()
   @IsString()
   notes?: string;
+}
+
+class AvailableItemsDto {
+  @IsArray()
+  @ArrayNotEmpty()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  studentIds: number[];
 }
 
 @Controller('order')
@@ -87,6 +96,33 @@ export class OrderManagementFranchiseeAuthController {
     @Body() dto: PreviewInvoiceDto,
   ) {
     return this.pricing.previewForStudents(dto.studentIds, user.franchiseId);
+  }
+
+  @Post('available-items')
+  availableItems(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: AvailableItemsDto,
+  ) {
+    return this.queries.listAvailableItemsForStudents(dto.studentIds, user.franchiseId);
+  }
+
+  @Post('custom/preview-invoice')
+  previewCustomInvoice(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: CreateCustomOrderDto,
+  ) {
+    return this.pricing.previewCustomOrder(
+      { studentIds: dto.studentIds, customItems: dto.customItems },
+      user.franchiseId,
+    );
+  }
+
+  @Post('custom')
+  createCustomOrder(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: CreateCustomOrderDto,
+  ) {
+    return this.createOrder.executeCustom(dto, user.franchiseId, user.sub);
   }
 
   @Post()

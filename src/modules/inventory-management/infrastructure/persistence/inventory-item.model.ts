@@ -89,6 +89,10 @@ export class InventoryItem extends Model<
   @Default(true)
   declare isActive: boolean;
 
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @Default(0)
+  declare unitPrice: number;
+
   @BelongsTo(() => InventoryCategoryRecord, { foreignKey: 'categoryId' })
   declare category?: NonAttribute<InventoryCategoryRecord | null>;
 

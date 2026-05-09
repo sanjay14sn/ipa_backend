@@ -310,4 +310,83 @@ export class CreateOrderService {
 
     return created;
   }
+
+  async executeCustom(
+    dto: { studentIds: number[]; customItems: Array<{ studentId: number; inventoryItemId: number; quantity: number }>; notes?: string },
+    franchiseId: string,
+    franchiseeId: number,
+  ) {
+    const uniqueStudentIds = [...new Set(dto.studentIds)];
+    const students = (await Student.findAll({
+      where: { id: uniqueStudentIds } as any,
+      order: [['id', 'ASC']],
+    } as any)) as Student[];
+
+    if (students.length !== uniqueStudentIds.length) {
+      throw new ErrorException('STUDENT_NOT_FOUND');
+    }
+    if (students.some(s => s.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+    }
+
+    const preview = await this.pricing.previewCustomOrder(
+      { studentIds: uniqueStudentIds, customItems: dto.customItems },
+      franchiseId,
+    );
+
+    const paymentStatus =
+      Number(preview.totalAmount) <= 0
+        ? OrderPaymentStatus.FREE
+        : OrderPaymentStatus.PENDING;
+
+    const created = await this.orders.createAggregate(
+      OrderAggregate.create({
+        referenceId: `ORD-${Date.now()}`,
+        franchiseId,
+        franchiseeId,
+        orderType: OrderType.STUDENT_CUSTOM_ORDER,
+        paymentStatus,
+        status: OrderLifecycleStatus.ACTIVE,
+        allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+        fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+        totalAmount: Number(preview.totalAmount ?? 0),
+        notes: dto.notes?.trim() || null,
+        createdBy: franchiseeId,
+        lines: preview.lines.map(line => ({
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          totalPrice: line.totalPrice,
+          studentId: line.studentId,
+          instructorId: null,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        })),
+      }),
+    );
+
+    if (paymentStatus === OrderPaymentStatus.FREE && created) {
+      const props = created.toProps();
+      await this.outbox.publish({
+        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+        aggregateName: 'order',
+        aggregateId: props.id!,
+        payload: new OrderManagementOrderPaidEvent(
+          props.id!,
+          props.franchiseId,
+          props.franchiseeId,
+          props.lines.map(line => ({
+            orderItemId: line.id!,
+            inventoryItemId: line.inventoryItemId,
+            orderedQty: line.quantity,
+            reservedQty: 0,
+            backorderedQty: 0,
+          })),
+        ) as any,
+      });
+    }
+
+    return created;
+  }
 }

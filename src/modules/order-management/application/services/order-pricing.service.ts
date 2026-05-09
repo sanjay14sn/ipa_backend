@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Op } from '@sequelize/core';
 import { ErrorException } from '@shared/errors/error-exception';
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
@@ -6,6 +7,9 @@ import { Student } from '../../../students/infrastructure/persistence/student.mo
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
 import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
+import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
+import { ProgramKit } from '../../../inventory-management/infrastructure/persistence/program-kit.model';
+import { InventoryItem } from '../../../inventory-management/infrastructure/persistence/inventory-item.model';
 
 @Injectable()
 export class OrderPricingService {
@@ -207,6 +211,83 @@ export class OrderPricingService {
       instructorIds: uniqueIds,
       lines,
       totalAmount: 0,
+    };
+  }
+
+  async previewCustomOrder(
+    dto: { studentIds: number[]; customItems: Array<{ studentId: number; inventoryItemId: number; quantity: number }> },
+    franchiseId: string,
+  ) {
+    if (!dto.studentIds?.length) {
+      throw new ErrorException('BAD_REQUEST', 'studentIds required');
+    }
+
+    const uniqueStudentIds = [...new Set(dto.studentIds)];
+    const students = (await Student.findAll({
+      where: { id: uniqueStudentIds } as any,
+      order: [['id', 'ASC']],
+    } as any)) as Student[];
+
+    if (students.length !== uniqueStudentIds.length) {
+      throw new ErrorException('STUDENT_NOT_FOUND');
+    }
+    if (students.some(s => s.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+    }
+
+    // Validate all customItems reference students in this order
+    const studentIdSet = new Set(uniqueStudentIds);
+    if (dto.customItems.some(item => !studentIdSet.has(item.studentId))) {
+      throw new ErrorException('BAD_REQUEST', 'customItems contain studentId not in studentIds');
+    }
+
+    // Fetch the allowed inventory item IDs (level templates + program kits for the students)
+    const levelIds = [...new Set(students.map(s => s.levelId))];
+    const programIds = [...new Set(students.map(s => s.programId))];
+
+    const [levelTemplates, programKits] = await Promise.all([
+      InventoryLevelTemplate.findAll({
+        where: { levelId: { [Op.in]: levelIds } } as any,
+      } as any) as Promise<InventoryLevelTemplate[]>,
+      ProgramKit.findAll({
+        where: { programId: { [Op.in]: programIds }, isActive: true } as any,
+      } as any) as Promise<ProgramKit[]>,
+    ]);
+
+    const allowedInventoryItemIds = new Set([
+      ...levelTemplates.map(t => t.inventoryItemId),
+      ...programKits.map(k => k.inventoryItemId),
+    ]);
+
+    // Validate custom items are in allowed set
+    const invalidItems = dto.customItems.filter(item => !allowedInventoryItemIds.has(item.inventoryItemId));
+    if (invalidItems.length > 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Items not available for order: ${[...new Set(invalidItems.map(i => i.inventoryItemId))].join(', ')}`,
+      );
+    }
+
+    // Fetch prices
+    const inventoryItemIds = [...new Set(dto.customItems.map(item => item.inventoryItemId))];
+    const inventoryItems = (await InventoryItem.findAll({
+      where: { id: { [Op.in]: inventoryItemIds } } as any,
+    } as any)) as InventoryItem[];
+
+    const priceById = new Map(inventoryItems.map(item => [item.id, Number(item.unitPrice ?? 0)]));
+
+    const lines = dto.customItems.map(item => ({
+      studentId: item.studentId,
+      inventoryItemId: item.inventoryItemId,
+      quantity: item.quantity,
+      unitPrice: priceById.get(item.inventoryItemId) ?? 0,
+      totalPrice: (priceById.get(item.inventoryItemId) ?? 0) * item.quantity,
+    }));
+
+    return {
+      franchiseId,
+      lines,
+      totalAmount: lines.reduce((sum, line) => sum + line.totalPrice, 0),
     };
   }
 }
