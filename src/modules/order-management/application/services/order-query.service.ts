@@ -153,6 +153,23 @@ export class OrderQueryService {
         } as any)) as any[])
       : [];
 
+    const studentIdsInLines = [
+      ...new Set(
+        lines
+          .map((line: any) => line.studentId)
+          .filter((id: any): id is number => id != null),
+      ),
+    ];
+    const studentsInLines = studentIdsInLines.length
+      ? ((await Student.findAll({
+          where: { id: studentIdsInLines } as any,
+          attributes: ['id', 'name', 'rollNo'],
+        } as any)) as any[])
+      : [];
+    const studentById = new Map<number, any>(
+      studentsInLines.map((s: any) => [s.id, s]),
+    );
+
     const linesByOrderId = new Map<number, any[]>();
     for (const line of lines) {
       const bucket = linesByOrderId.get(line.orderId) ?? [];
@@ -220,25 +237,31 @@ export class OrderQueryService {
             .map((line) => line.instructorId)
             .filter((value): value is number => !!value),
         ).size,
-        orderItems: orderLines.map((line) => ({
-          id: line.id,
-          inventoryItemId: line.inventoryItemId,
-          quantity: line.quantity,
-          unitPrice: Number(line.unitPrice ?? 0),
-          totalPrice: Number(line.totalPrice ?? 0),
-          reservedQty: line.reservedQty,
-          backorderedQty: line.backorderedQty,
-          fulfilledQty: line.fulfilledQty,
-          studentId: line.studentId ?? null,
-          instructorId: line.instructorId ?? null,
-          inventory: inventoryById.get(line.inventoryItemId)
-            ? {
-                id: inventoryById.get(line.inventoryItemId)!.id,
-                name: inventoryById.get(line.inventoryItemId)!.name,
-                sku: inventoryById.get(line.inventoryItemId)!.sku,
-              }
-            : null,
-        })),
+        orderItems: orderLines.map((line) => {
+          const student = line.studentId != null ? studentById.get(line.studentId) : null;
+          return {
+            id: line.id,
+            inventoryItemId: line.inventoryItemId,
+            quantity: line.quantity,
+            unitPrice: Number(line.unitPrice ?? 0),
+            totalPrice: Number(line.totalPrice ?? 0),
+            reservedQty: line.reservedQty,
+            backorderedQty: line.backorderedQty,
+            fulfilledQty: line.fulfilledQty,
+            studentId: line.studentId ?? null,
+            instructorId: line.instructorId ?? null,
+            inventory: inventoryById.get(line.inventoryItemId)
+              ? {
+                  id: inventoryById.get(line.inventoryItemId)!.id,
+                  name: inventoryById.get(line.inventoryItemId)!.name,
+                  sku: inventoryById.get(line.inventoryItemId)!.sku,
+                }
+              : null,
+            student: student
+              ? { id: student.id, name: student.name, rollNo: student.rollNo ?? null }
+              : null,
+          };
+        }),
       };
     });
 
