@@ -236,7 +236,15 @@ export class CreateOrderService {
         throw new ErrorException('NOT_FOUND', 'Payment record not found');
       }
       if (payment.status !== PaymentRecordStatus.Completed) {
-        throw new ErrorException('BAD_REQUEST', 'Payment has not been captured yet');
+        throw new ErrorException('BAD_REQUEST', 'Payment is not in a completed state');
+      }
+      const capturedAmount = Number(payment.amount ?? 0);
+      const orderAmount = Number(preview.totalAmount ?? 0);
+      if (capturedAmount < orderAmount) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'Payment amount does not match the order total',
+        );
       }
     }
 
@@ -324,10 +332,13 @@ export class CreateOrderService {
 
       // Link payment record to this order
       if (dto.paymentRecordId != null) {
-        await FranchiseePayment.update(
+        const [updatedRows] = await FranchiseePayment.update(
           { orderId: props.id } as any,
-          { where: { id: dto.paymentRecordId } as any },
+          { where: { id: dto.paymentRecordId, orderId: null, franchiseeId } as any },
         );
+        if (updatedRows === 0) {
+          throw new ErrorException('CONFLICT', 'Payment record has already been used for another order');
+        }
       }
 
       await this.outbox.publish({
