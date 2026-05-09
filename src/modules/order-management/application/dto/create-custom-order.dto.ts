@@ -5,20 +5,24 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Min,
   ValidateNested,
 } from 'class-validator';
 
 class CustomOrderItem {
   @Type(() => Number)
   @IsInt()
+  @Min(1)
   studentId: number;
 
   @Type(() => Number)
   @IsInt()
+  @Min(1)
   inventoryItemId: number;
 
   @Type(() => Number)
   @IsInt()
+  @Min(1)
   quantity: number;
 }
 

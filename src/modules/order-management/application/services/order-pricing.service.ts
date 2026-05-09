@@ -271,7 +271,7 @@ export class OrderPricingService {
     // Fetch prices
     const inventoryItemIds = [...new Set(dto.customItems.map(item => item.inventoryItemId))];
     const inventoryItems = (await InventoryItem.findAll({
-      where: { id: { [Op.in]: inventoryItemIds } } as any,
+      where: { id: { [Op.in]: inventoryItemIds }, isActive: true } as any,
     } as any)) as InventoryItem[];
 
     const priceById = new Map(inventoryItems.map(item => [item.id, Number(item.unitPrice ?? 0)]));

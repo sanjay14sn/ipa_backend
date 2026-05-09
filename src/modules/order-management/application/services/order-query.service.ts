@@ -435,6 +435,10 @@ export class OrderQueryService {
       order: [['id', 'ASC']],
     } as any)) as Student[];
 
+    if (students.length !== [...new Set(studentIds)].length) {
+      throw new ErrorException('STUDENT_NOT_FOUND');
+    }
+
     if (students.some(s => s.franchiseId !== franchiseId)) {
       throw new ErrorException('FORBIDDEN', 'Student not in franchise');
     }
