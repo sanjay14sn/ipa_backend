@@ -10,6 +10,7 @@ import { Level } from '@academic-catalog/infrastructure/persistence/level.model'
 import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
 import { CITrainingLevelService } from '@academic-catalog/application/services/ci-training-level.service';
+import { AgreementsService } from '@contracting/application/services/agreements.service';
 import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
 import { InventoryItem } from '../../infrastructure/persistence/inventory-item.model';
 import { InventoryBalance } from '../../infrastructure/persistence/inventory-balance.model';
@@ -38,6 +39,7 @@ export class InventoryQueryService {
     private readonly programRepo: ProgramRepository,
     private readonly ciTrainingLevels: CITrainingLevelService,
     private readonly franchiseRepo: FranchiseRepository,
+    private readonly agreements: AgreementsService,
   ) {}
 
   async listAll() {
@@ -277,6 +279,28 @@ export class InventoryQueryService {
     return this.toProgramKitResponse(programKits, selectedIds, quantityByProgramKitId);
   }
 
+  async listAgreementKitItems(agreementId: number) {
+    const ctx = await this.resolveAgreementKitContext(agreementId);
+    const [programKits, selections] = await Promise.all([
+      ProgramKit.findAll({
+        where: { programId: ctx.programId, isActive: true } as any,
+        order: [['id', 'ASC']],
+      } as any) as Promise<ProgramKit[]>,
+      this.findAgreementSelections(ctx.franchiseId, agreementId),
+    ]);
+
+    const selectedIds = new Set(selections.map((row) => row.programKitId));
+    const quantityByProgramKitId = new Map(
+      selections.map((row) => [row.programKitId, row.quantity]),
+    );
+
+    return this.toProgramKitResponse(
+      programKits,
+      selectedIds,
+      quantityByProgramKitId,
+    );
+  }
+
   async listAllFranchiseKitItems(franchiseId: string) {
     const franchiseKits = await FranchiseProgramKit.findAll({
       where: { franchiseId } as any,
@@ -314,6 +338,7 @@ export class InventoryQueryService {
         if (!item) return null;
         return {
           id: fk.id,
+          agreementId: fk.agreementId ?? null,
           programId: programKit.programId,
           programName: program?.name ?? null,
           inventoryId: programKit.inventoryItemId,
@@ -374,6 +399,7 @@ export class InventoryQueryService {
         await FranchiseProgramKit.bulkCreate(
           programKitIds.map((programKitId) => ({
             franchiseId,
+            agreementId: null,
             programKitId,
             quantity: quantityByProgramKitId.get(programKitId) ?? 1,
             assignedAt: new Date(),
@@ -386,6 +412,72 @@ export class InventoryQueryService {
     });
 
     return this.listFranchiseProgramKitItems(franchiseId, programId);
+  }
+
+  async setAgreementKitItems(
+    agreementId: number,
+    dto: SetFranchiseProgramKitSelectionDto,
+  ) {
+    const ctx = await this.resolveAgreementKitContext(agreementId);
+    const programKitIds = dto.items.map((item) => item.programKitId);
+    const uniqueProgramKitIds = new Set(programKitIds);
+    if (uniqueProgramKitIds.size !== programKitIds.length) {
+      throw new UnprocessableEntityException(
+        'Duplicate programKitId entries are not allowed',
+      );
+    }
+
+    const selectedProgramKits =
+      programKitIds.length === 0
+        ? []
+        : await ProgramKit.findAll({
+            where: {
+              id: { [Op.in]: programKitIds },
+              programId: ctx.programId,
+              isActive: true,
+            } as any,
+          } as any);
+
+    if (selectedProgramKits.length !== programKitIds.length) {
+      throw new UnprocessableEntityException(
+        'Each selected program kit must belong to this program and be active',
+      );
+    }
+
+    const quantityByProgramKitId = new Map(
+      dto.items.map((item) => [item.programKitId, item.quantity]),
+    );
+
+    await this.transactionService.run(async (t) => {
+      const existing = await this.findAgreementSelections(
+        ctx.franchiseId,
+        agreementId,
+        t,
+      );
+      if (existing.length > 0) {
+        await FranchiseProgramKit.destroy({
+          where: { id: { [Op.in]: existing.map((row) => row.id) } } as any,
+          transaction: t,
+        } as any);
+      }
+
+      if (programKitIds.length > 0) {
+        await FranchiseProgramKit.bulkCreate(
+          programKitIds.map((programKitId) => ({
+            franchiseId: ctx.franchiseId,
+            agreementId,
+            programKitId,
+            quantity: quantityByProgramKitId.get(programKitId) ?? 1,
+            assignedAt: new Date(),
+            status: 'Assigned',
+            dispatchedAt: null,
+          })) as any,
+          { transaction: t },
+        );
+      }
+    });
+
+    return this.listAgreementKitItems(agreementId);
   }
 
   async seedFranchiseProgramKitItems(franchiseId: string, programId: number) {
@@ -404,6 +496,7 @@ export class InventoryQueryService {
       await FranchiseProgramKit.bulkCreate(
         kits.map((kit) => ({
           franchiseId,
+          agreementId: null,
           programKitId: kit.id,
           quantity: kit.defaultQuantity ?? 1,
           assignedAt: new Date(),
@@ -573,15 +666,42 @@ export class InventoryQueryService {
     franchiseId: string,
     programId: number,
   ): Promise<void> {
-    const franchise = await this.franchiseRepo.findById(franchiseId);
-    if (!franchise) {
-      throw new NotFoundException(`Franchise with ID ${franchiseId} not found`);
-    }
+    const franchise = await this.requireFranchise(franchiseId);
     if (franchise.programId !== programId) {
       throw new UnprocessableEntityException(
         `Franchise ${franchiseId} is not assigned to program ${programId}`,
       );
     }
+  }
+
+  private async requireFranchise(franchiseId: string) {
+    const franchise = await this.franchiseRepo.findById(franchiseId);
+    if (!franchise) {
+      throw new NotFoundException(`Franchise with ID ${franchiseId} not found`);
+    }
+    return franchise;
+  }
+
+  private async resolveAgreementKitContext(agreementId: number) {
+    const agreement = await this.agreements.getAgreementForAdmin(agreementId);
+    if (!agreement) {
+      throw new NotFoundException(`Agreement with ID ${agreementId} not found`);
+    }
+    if (!agreement.franchiseId) {
+      throw new UnprocessableEntityException(
+        `Agreement ${agreementId} is missing franchiseId`,
+      );
+    }
+    if (agreement.programId == null) {
+      throw new UnprocessableEntityException(
+        `Agreement ${agreementId} is missing programId`,
+      );
+    }
+    await this.requireFranchise(agreement.franchiseId);
+    return {
+      franchiseId: agreement.franchiseId,
+      programId: agreement.programId,
+    };
   }
 
   private async requireProgramKit(
@@ -603,6 +723,7 @@ export class InventoryQueryService {
     franchiseId: string,
     programId: number,
     transaction?: any,
+    agreementId: number | null = null,
   ): Promise<FranchiseProgramKit[]> {
     const programKitRows = await ProgramKit.findAll({
       where: { programId } as any,
@@ -615,8 +736,20 @@ export class InventoryQueryService {
     return FranchiseProgramKit.findAll({
       where: {
         franchiseId,
+        agreementId,
         programKitId: { [Op.in]: programKitIds },
       } as any,
+      ...(transaction ? { transaction } : {}),
+    } as any);
+  }
+
+  private async findAgreementSelections(
+    franchiseId: string,
+    agreementId: number,
+    transaction?: any,
+  ): Promise<FranchiseProgramKit[]> {
+    return FranchiseProgramKit.findAll({
+      where: { franchiseId, agreementId } as any,
       ...(transaction ? { transaction } : {}),
     } as any);
   }

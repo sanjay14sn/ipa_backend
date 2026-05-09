@@ -15,6 +15,7 @@ import {
   PrimaryKey,
   Table,
 } from '@sequelize/core/decorators-legacy';
+import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { ProgramKit } from './program-kit.model';
 
@@ -24,12 +25,16 @@ import { ProgramKit } from './program-kit.model';
   indexes: [
     {
       unique: true,
-      fields: ['franchiseId', 'programKitId'],
-      name: 'franchise_program_kit_franchise_id_program_kit_id_unique',
+      fields: ['agreementId', 'programKitId'],
+      name: 'franchise_program_kit_agreement_id_program_kit_id_unique',
     },
     {
       fields: ['franchiseId'],
       name: 'franchise_program_kit_franchise_id',
+    },
+    {
+      fields: ['agreementId'],
+      name: 'franchise_program_kit_agreement_id',
     },
     {
       fields: ['programKitId'],
@@ -52,6 +57,13 @@ export class FranchiseProgramKit extends Model<
 
   @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
   declare franchise?: NonAttribute<Franchise | null>;
+
+  @Attribute(DataTypes.INTEGER)
+  @AllowNull(true)
+  declare agreementId: number | null;
+
+  @BelongsTo(() => Agreement, { foreignKey: 'agreementId' })
+  declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull

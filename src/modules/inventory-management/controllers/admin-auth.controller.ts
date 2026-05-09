@@ -206,6 +206,23 @@ export class InventoryManagementAdminAuthController {
     );
   }
 
+  @Get('inventory/agreement/:agreementId/kit-items')
+  @UseGuards(AdminJwtGuard)
+  listAgreementKitItems(
+    @Param('agreementId', ParseIntPipe) agreementId: number,
+  ) {
+    return this.queries.listAgreementKitItems(agreementId);
+  }
+
+  @Put('inventory/agreement/:agreementId/kit-items')
+  @UseGuards(AdminJwtGuard)
+  setAgreementKitItems(
+    @Param('agreementId', ParseIntPipe) agreementId: number,
+    @Body() dto: SetFranchiseProgramKitSelectionDto,
+  ) {
+    return this.queries.setAgreementKitItems(agreementId, dto);
+  }
+
   @Get('inventory/monitoring')
   @UseGuards(AdminJwtGuard)
   monitoring() {

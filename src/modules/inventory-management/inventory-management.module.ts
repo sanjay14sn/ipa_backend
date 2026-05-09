@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AcademicCatalogModule } from '@academic-catalog/academic-catalog.module';
+import { ContractingModule } from '@contracting/contracting.module';
 import { FranchiseNetworkModule } from '@franchise-network/franchise-network.module';
 import { InventoryManagementAdminAuthController } from './controllers/admin-auth.controller';
 import { InventoryItemRepository } from './infrastructure/repositories/inventory-item.repository';
@@ -19,7 +20,7 @@ import { PurchaseReceiptPostedListener } from './application/listeners/purchase-
 import { FranchiseApprovedListener } from './application/listeners/franchise-approved.listener';
 
 @Module({
-  imports: [AcademicCatalogModule, FranchiseNetworkModule],
+  imports: [AcademicCatalogModule, FranchiseNetworkModule, ContractingModule],
   controllers: [InventoryManagementAdminAuthController],
   providers: [
     InventoryItemRepository,
