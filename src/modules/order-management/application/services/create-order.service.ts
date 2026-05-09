@@ -19,9 +19,13 @@ import { OrderRecord } from '../../infrastructure/persistence/order.model';
 import { OrderLineRecord } from '../../infrastructure/persistence/order-line.model';
 import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
+import { ProgramKit } from '../../../inventory-management/infrastructure/persistence/program-kit.model';
+import { FranchiseProgramKit } from '../../../inventory-management/infrastructure/persistence/franchise-program-kit.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
 import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
+import { FranchiseePayment } from '../../../billing/infrastructure/persistence/franchisee-payment.model';
+import { PaymentRecordStatus } from '@shared/enums/domain.enums';
 
 @Injectable()
 export class CreateOrderService {
@@ -30,6 +34,66 @@ export class CreateOrderService {
     private readonly pricing: OrderPricingService,
     private readonly outbox: OutboxPublisherService,
   ) {}
+
+  private async getSelectedProgramKits(
+    franchiseId: string,
+    programIds: number[],
+    agreementIdByProgramId: Map<number, number | null>,
+  ) {
+    const selectedByProgramId = new Map<
+      number,
+      Array<{
+        inventoryItemId: number;
+        quantity: number;
+      }>
+    >();
+
+    if (programIds.length === 0) return selectedByProgramId;
+
+    const programKits = (await ProgramKit.findAll({
+      where: { programId: { [Op.in]: programIds }, isActive: true } as any,
+      order: [['programId', 'ASC'], ['id', 'ASC']],
+    } as any)) as ProgramKit[];
+    if (programKits.length === 0) return selectedByProgramId;
+
+    const programKitIds = programKits.map((kit) => kit.id);
+    const selectionRows = (await FranchiseProgramKit.findAll({
+      where: {
+        franchiseId,
+        programKitId: { [Op.in]: programKitIds },
+      } as any,
+      order: [['id', 'ASC']],
+    } as any)) as FranchiseProgramKit[];
+
+    const selectionsByProgramKitId = new Map<number, FranchiseProgramKit[]>();
+    for (const row of selectionRows) {
+      const bucket = selectionsByProgramKitId.get(row.programKitId) ?? [];
+      bucket.push(row);
+      selectionsByProgramKitId.set(row.programKitId, bucket);
+    }
+
+    for (const kit of programKits) {
+      const candidates = selectionsByProgramKitId.get(kit.id) ?? [];
+      const agreementId = agreementIdByProgramId.get(kit.programId) ?? null;
+      const selected =
+        candidates.find((row) => row.agreementId === agreementId) ??
+        candidates.find((row) => row.agreementId == null);
+      if (!selected) continue;
+
+      const quantity = Math.max(
+        1,
+        Number(selected.quantity ?? kit.defaultQuantity ?? 1),
+      );
+      const bucket = selectedByProgramId.get(kit.programId) ?? [];
+      bucket.push({
+        inventoryItemId: kit.inventoryItemId,
+        quantity,
+      });
+      selectedByProgramId.set(kit.programId, bucket);
+    }
+
+    return selectedByProgramId;
+  }
 
   async execute(dto: CreateOrderDto, franchiseId: string, franchiseeId: number) {
     const uniqueIds = [...new Set(dto.studentIds)];
@@ -46,7 +110,9 @@ export class CreateOrderService {
 
     const templates = (await InventoryLevelTemplate.findAll({
       where: {
-        levelId: [...new Set(students.map((student) => student.levelId))],
+        levelId: {
+          [Op.in]: [...new Set(students.map((student) => student.levelId))],
+        },
       } as any,
       order: [['levelId', 'ASC'], ['inventoryItemId', 'ASC']],
     } as any)) as InventoryLevelTemplate[];
@@ -63,6 +129,48 @@ export class CreateOrderService {
       bucket.push(template);
       templatesByLevelId.set(template.levelId, bucket);
     }
+    const missingTemplateStudentIds = students
+      .filter((student) => (templatesByLevelId.get(student.levelId) ?? []).length === 0)
+      .map((student) => student.id);
+    if (missingTemplateStudentIds.length > 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `No inventory templates configured for student(s): ${missingTemplateStudentIds.join(', ')}`,
+      );
+    }
+
+    const preview = await this.pricing.previewForStudents(uniqueIds, franchiseId);
+    const previewByStudentId = new Map(
+      preview.students.map((row) => [row.studentId, row]),
+    );
+    const firstLevelProgramIds = [
+      ...new Set(
+        preview.students
+          .filter((row) => row.isFirstLevel)
+          .map((row) => row.programId),
+      ),
+    ];
+    const agreementIdByProgramId = new Map<number, number | null>();
+    for (const row of preview.students) {
+      if (!agreementIdByProgramId.has(row.programId)) {
+        agreementIdByProgramId.set(
+          row.programId,
+          Number.isInteger(row.agreementId) ? row.agreementId : null,
+        );
+      }
+    }
+    const selectedKitsByProgramId = await this.getSelectedProgramKits(
+      franchiseId,
+      firstLevelProgramIds,
+      agreementIdByProgramId,
+    );
+    const selectedKitItemIdsByProgramId = new Map<number, Set<number>>();
+    for (const [programId, rows] of selectedKitsByProgramId.entries()) {
+      selectedKitItemIdsByProgramId.set(
+        programId,
+        new Set(rows.map((row) => row.inventoryItemId)),
+      );
+    }
 
     // Duplicate-order guard: prevent a student from having two active material orders for the same level
     const activeOrders = (await OrderRecord.findAll({
@@ -77,12 +185,19 @@ export class CreateOrderService {
 
     if (activeOrders.length > 0) {
       const activeOrderIds = activeOrders.map(o => o.id);
-      const allInventoryItemIds = templates.map(t => t.inventoryItemId);
+      const allInventoryItemIds = [
+        ...new Set([
+          ...templates.map((t) => t.inventoryItemId),
+          ...[...selectedKitsByProgramId.values()].flat().map((k) => k.inventoryItemId),
+        ]),
+      ];
       const existingLines = (await OrderLineRecord.findAll({
         where: {
           orderId: { [Op.in]: activeOrderIds },
           studentId: { [Op.in]: uniqueIds },
-          inventoryItemId: { [Op.in]: allInventoryItemIds },
+          ...(allInventoryItemIds.length > 0
+            ? { inventoryItemId: { [Op.in]: allInventoryItemIds } }
+            : {}),
         } as any,
       } as any)) as OrderLineRecord[];
 
@@ -91,8 +206,16 @@ export class CreateOrderService {
         if (line.studentId == null) continue;
         const student = students.find(s => s.id === line.studentId);
         if (!student) continue;
+        const previewStudent = previewByStudentId.get(line.studentId);
+        const selectedKitItemIds =
+          previewStudent?.isFirstLevel
+            ? selectedKitItemIdsByProgramId.get(previewStudent.programId) ?? new Set<number>()
+            : new Set<number>();
         const levelTemplates = templatesByLevelId.get(student.levelId) ?? [];
-        if (levelTemplates.some(t => t.inventoryItemId === line.inventoryItemId)) {
+        if (
+          levelTemplates.some(t => t.inventoryItemId === line.inventoryItemId) ||
+          selectedKitItemIds.has(line.inventoryItemId)
+        ) {
           conflictingStudentIds.add(line.studentId);
         }
       }
@@ -104,10 +227,23 @@ export class CreateOrderService {
         );
       }
     }
+    // Verify captured payment record when caller supplies one
+    if (dto.paymentRecordId != null) {
+      const payment = (await FranchiseePayment.findOne({
+        where: { id: dto.paymentRecordId, franchiseeId } as any,
+      } as any)) as FranchiseePayment | null;
+      if (!payment) {
+        throw new ErrorException('NOT_FOUND', 'Payment record not found');
+      }
+      if (payment.status !== PaymentRecordStatus.Completed) {
+        throw new ErrorException('BAD_REQUEST', 'Payment has not been captured yet');
+      }
+    }
 
-    const preview = await this.pricing.previewForStudents(uniqueIds, franchiseId);
     const paymentStatus =
-      Number(preview.totalAmount) <= 0
+      dto.paymentRecordId != null
+        ? OrderPaymentStatus.PAID
+        : Number(preview.totalAmount) <= 0
         ? OrderPaymentStatus.FREE
         : OrderPaymentStatus.PENDING;
 
@@ -115,8 +251,6 @@ export class CreateOrderService {
     const priceMap = new Map<number, number>(
       preview.students.map((s) => [s.studentId, s.totalPrice]),
     );
-    // Track which students have already had their first line priced
-    const priced = new Set<number>();
 
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
@@ -131,18 +265,43 @@ export class CreateOrderService {
         totalAmount: Number(preview.totalAmount ?? 0),
         notes: dto.notes?.trim() || null,
         createdBy: franchiseeId,
-        lines: students.flatMap((student) =>
-          (templatesByLevelId.get(student.levelId) ?? []).map((template) => {
-            let unitPrice = 0;
-            let totalPrice = 0;
-            if (!priced.has(student.id)) {
-              unitPrice = priceMap.get(student.id) ?? 0;
-              totalPrice = unitPrice;
-              priced.add(student.id);
+        lines: students.flatMap((student) => {
+          const previewStudent = previewByStudentId.get(student.id);
+          const quantityByInventoryItemId = new Map<number, number>();
+
+          for (const template of templatesByLevelId.get(student.levelId) ?? []) {
+            const current = quantityByInventoryItemId.get(template.inventoryItemId) ?? 0;
+            quantityByInventoryItemId.set(
+              template.inventoryItemId,
+              current + Math.max(1, Number(template.defaultQuantity ?? 1)),
+            );
+          }
+
+          if (previewStudent?.isFirstLevel) {
+            for (const kit of selectedKitsByProgramId.get(previewStudent.programId) ?? []) {
+              const current = quantityByInventoryItemId.get(kit.inventoryItemId) ?? 0;
+              quantityByInventoryItemId.set(
+                kit.inventoryItemId,
+                current + Math.max(1, Number(kit.quantity ?? 1)),
+              );
             }
+          }
+
+          const inventoryLines = [...quantityByInventoryItemId.entries()].map(
+            ([inventoryItemId, quantity]) => ({
+              inventoryItemId,
+              quantity,
+            }),
+          );
+          let priced = false;
+          return inventoryLines.map((line) => {
+            const studentPrice = Number(priceMap.get(student.id) ?? 0);
+            const unitPrice = priced ? 0 : studentPrice;
+            const totalPrice = priced ? 0 : studentPrice;
+            priced = true;
             return {
-              inventoryItemId: template.inventoryItemId,
-              quantity: template.defaultQuantity,
+              inventoryItemId: line.inventoryItemId,
+              quantity: line.quantity,
               unitPrice,
               totalPrice,
               studentId: student.id,
@@ -151,13 +310,26 @@ export class CreateOrderService {
               backorderedQty: 0,
               fulfilledQty: 0,
             };
-          }),
-        ),
+          });
+        }),
       }),
     );
 
-    if (paymentStatus === OrderPaymentStatus.FREE && created) {
+    if (
+      (paymentStatus === OrderPaymentStatus.FREE ||
+        paymentStatus === OrderPaymentStatus.PAID) &&
+      created
+    ) {
       const props = created.toProps();
+
+      // Link payment record to this order
+      if (dto.paymentRecordId != null) {
+        await FranchiseePayment.update(
+          { orderId: props.id } as any,
+          { where: { id: dto.paymentRecordId } as any },
+        );
+      }
+
       await this.outbox.publish({
         eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
         aggregateName: 'order',

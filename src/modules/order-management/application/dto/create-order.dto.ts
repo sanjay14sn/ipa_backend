@@ -11,4 +11,9 @@ export class CreateOrderDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  paymentRecordId?: number;
 }
