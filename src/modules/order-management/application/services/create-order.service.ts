@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Op } from '@sequelize/core';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import { ErrorException } from '@shared/errors/error-exception';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
@@ -14,6 +15,8 @@ import { CreateOrderDto } from '../dto/create-order.dto';
 import { OrderPricingService } from './order-pricing.service';
 import { OrderAggregate } from '../../domain/entities/order.aggregate';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
+import { OrderRecord } from '../../infrastructure/persistence/order.model';
+import { OrderLineRecord } from '../../infrastructure/persistence/order-line.model';
 import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
@@ -59,6 +62,47 @@ export class CreateOrderService {
       const bucket = templatesByLevelId.get(template.levelId) ?? [];
       bucket.push(template);
       templatesByLevelId.set(template.levelId, bucket);
+    }
+
+    // Duplicate-order guard: prevent a student from having two active material orders for the same level
+    const activeOrders = (await OrderRecord.findAll({
+      where: {
+        franchiseId,
+        orderType: OrderType.STUDENT_LEVEL_REQUEST,
+        status: OrderLifecycleStatus.ACTIVE,
+      } as any,
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+    } as any)) as OrderRecord[];
+
+    if (activeOrders.length > 0) {
+      const activeOrderIds = activeOrders.map(o => o.id);
+      const allInventoryItemIds = templates.map(t => t.inventoryItemId);
+      const existingLines = (await OrderLineRecord.findAll({
+        where: {
+          orderId: { [Op.in]: activeOrderIds },
+          studentId: { [Op.in]: uniqueIds },
+          inventoryItemId: { [Op.in]: allInventoryItemIds },
+        } as any,
+      } as any)) as OrderLineRecord[];
+
+      const conflictingStudentIds = new Set<number>();
+      for (const line of existingLines) {
+        if (line.studentId == null) continue;
+        const student = students.find(s => s.id === line.studentId);
+        if (!student) continue;
+        const levelTemplates = templatesByLevelId.get(student.levelId) ?? [];
+        if (levelTemplates.some(t => t.inventoryItemId === line.inventoryItemId)) {
+          conflictingStudentIds.add(line.studentId);
+        }
+      }
+
+      if (conflictingStudentIds.size > 0) {
+        throw new ErrorException(
+          'CONFLICT',
+          `Material order already exists for student(s): ${[...conflictingStudentIds].join(', ')}`,
+        );
+      }
     }
 
     const preview = await this.pricing.previewForStudents(uniqueIds, franchiseId);

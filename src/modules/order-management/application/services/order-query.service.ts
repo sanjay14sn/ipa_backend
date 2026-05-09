@@ -7,13 +7,16 @@ import {
   OrderFulfillmentStatus,
   OrderLifecycleStatus,
   OrderPaymentStatus,
+  OrderType,
   ShipmentStatus,
 } from '@shared/enums/domain.enums';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { InventoryItem } from '../../../inventory-management/infrastructure/persistence/inventory-item.model';
+import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { ShipmentRecord } from '../../../fulfillment/infrastructure/persistence/shipment.model';
 import { OrderLineRecord } from '../../infrastructure/persistence/order-line.model';
 import { OrderRecord } from '../../infrastructure/persistence/order.model';
+import { Student } from '@students/infrastructure/persistence/student.model';
 
 type OrderListParams = {
   page?: number;
@@ -337,5 +340,86 @@ export class OrderQueryService {
     if (shipment?.status === ShipmentStatus.SHIPPED) return 'Shipped';
     if (order.paymentStatus === OrderPaymentStatus.PENDING) return 'Pending';
     return 'Processing';
+  }
+
+  async findStudentOrderHistory(studentId: number, franchiseId: string) {
+    // Get student's current level
+    const student = (await Student.findByPk(studentId) as any) as (Student | null);
+    if (!student || student.franchiseId !== franchiseId) {
+      throw new ErrorException('NOT_FOUND', 'Student not found');
+    }
+
+    // Find all order lines for this student
+    const lines = (await OrderLineRecord.findAll({
+      where: { studentId } as any,
+      order: [['orderId', 'ASC']],
+    } as any)) as OrderLineRecord[];
+
+    if (lines.length === 0) {
+      return { studentId, currentLevelId: student.levelId, orders: [], hasActiveOrderForCurrentLevel: false };
+    }
+
+    const orderIds = [...new Set(lines.map(l => l.orderId))];
+
+    // Fetch orders scoped to this franchise
+    const orders = (await OrderRecord.findAll({
+      where: {
+        id: { [Op.in]: orderIds },
+        franchiseId,
+        orderType: OrderType.STUDENT_LEVEL_REQUEST,
+      } as any,
+      order: [['createdAt', 'DESC']],
+    } as any)) as OrderRecord[];
+
+    // For each order, get its inventory items and resolve levelIds via InventoryLevelTemplate
+    const orderInventoryItemIds = lines.map(l => l.inventoryItemId);
+    const levelTemplates = (await InventoryLevelTemplate.findAll({
+      where: { inventoryItemId: { [Op.in]: orderInventoryItemIds } } as any,
+    } as any)) as InventoryLevelTemplate[];
+
+    const levelIdByInventoryItemId = new Map<number, number>();
+    for (const template of levelTemplates) {
+      levelIdByInventoryItemId.set(template.inventoryItemId, template.levelId);
+    }
+
+    // Group lines by orderId
+    const linesByOrderId = new Map<number, OrderLineRecord[]>();
+    for (const line of lines) {
+      const bucket = linesByOrderId.get(line.orderId) ?? [];
+      bucket.push(line);
+      linesByOrderId.set(line.orderId, bucket);
+    }
+
+    const mapped = orders.map(order => {
+      const orderLines = linesByOrderId.get(order.id) ?? [];
+      const levelIds = [...new Set(
+        orderLines
+          .map(l => levelIdByInventoryItemId.get(l.inventoryItemId))
+          .filter((id): id is number => id != null)
+      )];
+      return {
+        orderId: order.id,
+        referenceId: order.referenceId,
+        orderType: order.orderType,
+        paymentStatus: order.paymentStatus,
+        lifecycleStatus: order.status,
+        totalAmount: Number(order.totalAmount ?? 0),
+        levelIds,
+        createdAt: (order as any).createdAt,
+      };
+    });
+
+    const hasActiveOrderForCurrentLevel = mapped.some(
+      o =>
+        o.lifecycleStatus === OrderLifecycleStatus.ACTIVE &&
+        o.levelIds.includes(student.levelId),
+    );
+
+    return {
+      studentId,
+      currentLevelId: student.levelId,
+      orders: mapped,
+      hasActiveOrderForCurrentLevel,
+    };
   }
 }

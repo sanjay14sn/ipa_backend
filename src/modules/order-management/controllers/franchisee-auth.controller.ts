@@ -65,6 +65,14 @@ export class OrderManagementFranchiseeAuthController {
     });
   }
 
+  @Get('student-history/:studentId')
+  studentHistory(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param('studentId', ParseIntPipe) studentId: number,
+  ) {
+    return this.queries.findStudentOrderHistory(studentId, user.franchiseId);
+  }
+
   @Get(':id')
   detail(
     @CurrentUser() user: FranchiseeJwtPayload,
