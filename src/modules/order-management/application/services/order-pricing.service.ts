@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ErrorException } from '@shared/errors/error-exception';
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
-import { LevelService } from '@academic-catalog/application/services/level.service';
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
@@ -12,7 +11,6 @@ import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/
 export class OrderPricingService {
   constructor(
     private readonly franchiseNetwork: FranchiseNetworkService,
-    private readonly levels: LevelService,
   ) {}
 
   async previewForStudents(studentIds: number[], franchiseId: string) {
@@ -49,19 +47,13 @@ export class OrderPricingService {
     // Cache agreement terms per programId to avoid repeated DB calls
     const termsCache = new Map<number, Awaited<ReturnType<typeof this.franchiseNetwork.getInvoiceTermsForFranchiseProgram>>>();
     const uniqueProgramIds = [...new Set(students.map((s) => s.programId))];
-    for (const programId of uniqueProgramIds) {
-      const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
-        franchiseId,
-        programId,
-      );
-      if (!terms) {
-        throw new ErrorException(
-          'BAD_REQUEST',
-          'No signed agreement terms for franchise/program',
-        );
-      }
-      termsCache.set(programId, terms);
-    }
+    await Promise.all(
+      uniqueProgramIds.map(async (programId) => {
+        const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(franchiseId, programId);
+        if (!terms) throw new ErrorException('BAD_REQUEST', `No signed agreement terms for program ${programId}`);
+        termsCache.set(programId, terms);
+      })
+    );
 
     // Compute per-student pricing
     const studentBreakdown: Array<{
@@ -89,16 +81,17 @@ export class OrderPricingService {
       const durationInMonths = Math.max(1, Number(level.durationInMonths ?? 1));
 
       let royalty = Number(terms.royalty ?? 0) * durationInMonths;
-      if (!terms.gstRoyalty) {
+      if (terms.gstRoyalty === false) {
         royalty *= 1.18;
       }
 
       let materialCost = Number(terms.materialCost ?? 0);
       let kitCost = isFirstLevel ? Number(terms.kitCost ?? 0) : 0;
 
-      if (!terms.gstMaterialCost) {
+      if (terms.gstMaterialCost === false) {
         if (isFirstLevel) {
-          kitCost *= 1.18;
+          kitCost      *= 1.18;
+          materialCost *= 1.18;
         } else {
           materialCost *= 1.18;
         }
