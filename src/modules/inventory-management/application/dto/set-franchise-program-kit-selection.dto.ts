@@ -1,11 +1,21 @@
 import { Type } from 'class-transformer';
-import { ArrayUnique, IsArray, IsInt, Min } from 'class-validator';
+import { IsArray, IsInt, Min, ValidateNested } from 'class-validator';
+
+export class FranchiseProgramKitSelectionItemDto {
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  programKitId: number;
+
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  quantity: number;
+}
 
 export class SetFranchiseProgramKitSelectionDto {
   @IsArray()
-  @ArrayUnique()
-  @Type(() => Number)
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  programKitIds: number[];
+  @ValidateNested({ each: true })
+  @Type(() => FranchiseProgramKitSelectionItemDto)
+  items: FranchiseProgramKitSelectionItemDto[];
 }

@@ -7,6 +7,7 @@ import {
 import { Op, UniqueConstraintError } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
+import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
 import { CITrainingLevelService } from '@academic-catalog/application/services/ci-training-level.service';
 import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
@@ -270,10 +271,62 @@ export class InventoryQueryService {
       this.findFranchiseSelections(franchiseId, programId),
     ]);
 
-    return this.toProgramKitResponse(
-      programKits,
-      new Set(selections.map((row) => row.programKitId)),
-    );
+    const selectedIds = new Set(selections.map((row) => row.programKitId));
+    const quantityByProgramKitId = new Map(selections.map((row) => [row.programKitId, row.quantity]));
+
+    return this.toProgramKitResponse(programKits, selectedIds, quantityByProgramKitId);
+  }
+
+  async listAllFranchiseKitItems(franchiseId: string) {
+    const franchiseKits = await FranchiseProgramKit.findAll({
+      where: { franchiseId } as any,
+    } as any) as FranchiseProgramKit[];
+
+    if (franchiseKits.length === 0) return [];
+
+    const programKitIds = franchiseKits.map((fk) => fk.programKitId);
+    const programKits = await ProgramKit.findAll({
+      where: { id: { [Op.in]: programKitIds } } as any,
+    } as any) as ProgramKit[];
+
+    const programIds = [...new Set(programKits.map((pk) => pk.programId))];
+    const inventoryItemIds = [...new Set(programKits.map((pk) => pk.inventoryItemId))];
+
+    const [programs, inventoryItems] = await Promise.all([
+      programIds.length > 0
+        ? Program.findAll({ where: { id: { [Op.in]: programIds } } as any } as any)
+        : Promise.resolve([]),
+      inventoryItemIds.length > 0
+        ? InventoryItem.findAll({ where: { id: { [Op.in]: inventoryItemIds } } as any } as any)
+        : Promise.resolve([]),
+    ]);
+
+    const programById = new Map((programs as any[]).map((p: any) => [p.id, p]));
+    const inventoryById = new Map((inventoryItems as any[]).map((i: any) => [i.id, i]));
+    const programKitById = new Map(programKits.map((pk) => [pk.id, pk]));
+
+    return franchiseKits
+      .map((fk) => {
+        const programKit = programKitById.get(fk.programKitId);
+        if (!programKit) return null;
+        const program = programById.get(programKit.programId) as any;
+        const item = inventoryById.get(programKit.inventoryItemId) as any;
+        if (!item) return null;
+        return {
+          id: fk.id,
+          programId: programKit.programId,
+          programName: program?.name ?? null,
+          inventoryId: programKit.inventoryItemId,
+          itemName: item.name,
+          sku: item.sku ?? null,
+          quantity: fk.quantity ?? programKit.defaultQuantity ?? 1,
+          status: fk.status,
+          assignedAt: fk.assignedAt,
+          dispatchedAt: fk.dispatchedAt,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row != null)
+      .sort((a, b) => (a.programName ?? '').localeCompare(b.programName ?? '') || a.itemName.localeCompare(b.itemName));
   }
 
   async setFranchiseProgramKitItems(
@@ -283,22 +336,30 @@ export class InventoryQueryService {
   ) {
     await this.requireFranchiseForProgram(franchiseId, programId);
 
+    const programKitIds = dto.items.map((item) => item.programKitId);
+    const uniqueProgramKitIds = new Set(programKitIds);
+    if (uniqueProgramKitIds.size !== programKitIds.length) {
+      throw new UnprocessableEntityException('Duplicate programKitId entries are not allowed');
+    }
+
     const selectedProgramKits =
-      dto.programKitIds.length === 0
+      programKitIds.length === 0
         ? []
         : await ProgramKit.findAll({
             where: {
-              id: { [Op.in]: dto.programKitIds },
+              id: { [Op.in]: programKitIds },
               programId,
               isActive: true,
             } as any,
           } as any);
 
-    if (selectedProgramKits.length !== dto.programKitIds.length) {
+    if (selectedProgramKits.length !== programKitIds.length) {
       throw new UnprocessableEntityException(
         'Each selected program kit must belong to this program and be active',
       );
     }
+
+    const quantityByProgramKitId = new Map(dto.items.map((item) => [item.programKitId, item.quantity]));
 
     await this.transactionService.run(async (t) => {
       const existing = await this.findFranchiseSelections(franchiseId, programId, t);
@@ -309,11 +370,12 @@ export class InventoryQueryService {
         } as any);
       }
 
-      if (dto.programKitIds.length > 0) {
+      if (programKitIds.length > 0) {
         await FranchiseProgramKit.bulkCreate(
-          dto.programKitIds.map((programKitId) => ({
+          programKitIds.map((programKitId) => ({
             franchiseId,
             programKitId,
+            quantity: quantityByProgramKitId.get(programKitId) ?? 1,
             assignedAt: new Date(),
             status: 'Assigned',
             dispatchedAt: null,
@@ -343,6 +405,7 @@ export class InventoryQueryService {
         kits.map((kit) => ({
           franchiseId,
           programKitId: kit.id,
+          quantity: kit.defaultQuantity ?? 1,
           assignedAt: new Date(),
           status: 'Assigned',
           dispatchedAt: null,
@@ -561,6 +624,7 @@ export class InventoryQueryService {
   private async toProgramKitResponse(
     rows: ProgramKit[],
     selectedProgramKitIds = new Set<number>(),
+    quantityByProgramKitId = new Map<number, number>(),
   ) {
     if (rows.length === 0) return [];
 
@@ -576,15 +640,17 @@ export class InventoryQueryService {
       .map((row) => {
         const summary = summaryById.get(row.inventoryItemId);
         if (!summary) return null;
+        const selected = selectedProgramKitIds.has(row.id);
         return {
           ...summary,
           programKitId: row.id,
           programId: row.programId,
           inventoryId: row.inventoryItemId,
           defaultQuantity: row.defaultQuantity,
+          quantity: selected ? (quantityByProgramKitId.get(row.id) ?? row.defaultQuantity) : row.defaultQuantity,
           inventoryIsActive: summary.isActive,
           isActive: row.isActive,
-          selected: selectedProgramKitIds.has(row.id),
+          selected,
         };
       })
       .filter((row): row is NonNullable<typeof row> => row != null)

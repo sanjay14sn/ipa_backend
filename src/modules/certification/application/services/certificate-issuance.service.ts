@@ -1,26 +1,29 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { CertificateRepository } from '../../infrastructure/repositories/certificate.repository';
-import { CertificateTemplateRepository } from '../../infrastructure/repositories/certificate-template.repository';
-import { CertificateMapper } from '../../infrastructure/mappers/certificate.mapper';
+import { Injectable, Logger } from "@nestjs/common";
+import { CertificateRepository } from "../../infrastructure/repositories/certificate.repository";
+import { CertificateTemplateRepository } from "../../infrastructure/repositories/certificate-template.repository";
+import { CertificateMapper } from "../../infrastructure/mappers/certificate.mapper";
 import {
   CertificateNotFoundError,
   CertificateTemplateNotFoundError,
   CertificateIneligibleInstructorError,
   CertificateStudentMismatchError,
   CertificatePdfGenerationError,
-} from '../../certification.errors';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { CertificateIssuedEvent } from '@shared/events/domain-events.classes';
-import { StudentsReadFacade } from '@students/application/facades/students-read.facade';
-import { CITrainingReadFacade } from '@ci-training/application/services/ci-training-read.facade';
-import { FranchiseeRepository } from '@partner-identity/infrastructure/repositories/franchisee.repository';
-import { BulkCertificateRequestDto } from '../dto/bulk-certificate-request.dto';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import * as path from 'path';
-import * as fs from 'fs';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
-import { resolveProjectRoot } from '@infra/paths/project-root';
+} from "../../certification.errors";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { CertificateIssuedEvent } from "@shared/events/domain-events.classes";
+import { StudentsReadFacade } from "@students/application/facades/students-read.facade";
+import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
+import { FranchiseeRepository } from "@partner-identity/infrastructure/repositories/franchisee.repository";
+import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
+import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
+import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
+import { BulkCertificateRequestDto } from "../dto/bulk-certificate-request.dto";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import * as path from "path";
+import * as fs from "fs";
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { resolveProjectRoot } from "@infra/paths/project-root";
 
 @Injectable()
 export class CertificateIssuanceService {
@@ -33,6 +36,9 @@ export class CertificateIssuanceService {
     private readonly ciTrainingReads: CITrainingReadFacade,
     private readonly events: EventPublisher,
     private readonly franchisees: FranchiseeRepository,
+    private readonly levels: LevelRepository,
+    private readonly streamTransitions: StreamTransitionRepository,
+    private readonly studentRepository: StudentRepository,
   ) {}
 
   listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
@@ -44,7 +50,11 @@ export class CertificateIssuanceService {
     franchiseId: string,
     query: ListQueryDto = {},
   ) {
-    return this.certificates.listForStudentInFranchise(studentId, franchiseId, query);
+    return this.certificates.listForStudentInFranchise(
+      studentId,
+      franchiseId,
+      query,
+    );
   }
 
   listForAdmin(query: ListQueryDto = {}) {
@@ -75,9 +85,7 @@ export class CertificateIssuanceService {
 
     const mismatch = studentViews.some(
       (v, i) =>
-        !v ||
-        v.programId !== dto.programId ||
-        v.levelId !== dto.levelId,
+        !v || v.programId !== dto.programId || v.levelId !== dto.levelId,
     );
     if (mismatch) throw new CertificateStudentMismatchError();
 
@@ -90,7 +98,7 @@ export class CertificateIssuanceService {
       requestDate: today,
       marksObtained: entry.marksObtained ?? null,
       totalMarks: entry.totalMarks ?? null,
-      status: 'Pending' as const,
+      status: "Pending" as const,
       createdBy: franchiseeId,
     }));
 
@@ -101,6 +109,15 @@ export class CertificateIssuanceService {
     const record = await this.certificates.findById(id);
     if (!record) throw new CertificateNotFoundError();
 
+    const student = await this.students.findById(record.studentId);
+    if (
+      !student ||
+      student.programId !== record.programId ||
+      student.levelId !== record.levelId
+    ) {
+      throw new CertificateStudentMismatchError();
+    }
+
     const template = await this.templates.findActiveByProgram(record.programId);
     if (!template) throw new CertificateTemplateNotFoundError();
 
@@ -109,14 +126,21 @@ export class CertificateIssuanceService {
 
     const entity = CertificateMapper.toDomain(record);
     const approved = entity.approve(adminId);
-    await this.certificates.update({ id } as any, approved.toApprovalPatch() as any);
-
-    const student = await this.students.findById(record.studentId);
+    await this.certificates.update(
+      { id } as any,
+      approved.toApprovalPatch() as any,
+    );
+    await this.advanceStudentAfterCertificate(
+      record.studentId,
+      record.levelId,
+      record.programId,
+      adminId,
+    );
 
     const event = new CertificateIssuedEvent(
       id,
       record.studentId,
-      student?.name ?? '',
+      student?.name ?? "",
       student?.email ?? null,
       record.franchiseId,
       record.createdBy,
@@ -127,15 +151,67 @@ export class CertificateIssuanceService {
     );
 
     try {
-      await this.events.publish(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, event);
+      await this.events.publish(
+        DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED,
+        event,
+      );
     } catch (e) {
-      this.log.warn(`certificate-issued event failed for certificate ${id}: ${e}`);
+      this.log.warn(
+        `certificate-issued event failed for certificate ${id}: ${e}`,
+      );
     }
 
     return this.certificates.findById(id);
   }
 
-  async buildCertificatePdfBuffer(id: number, expectedFranchiseId?: string): Promise<Uint8Array> {
+  private async advanceStudentAfterCertificate(
+    studentId: number,
+    completedLevelId: number,
+    programId: number,
+    adminId: number,
+  ): Promise<void> {
+    const completedLevel = await this.levels.findById(completedLevelId);
+    if (!completedLevel) return;
+
+    const nextInStream = await this.levels.findNextAfterDisplayOrder(
+      completedLevel.streamId,
+      programId,
+    );
+    if (nextInStream) {
+      await this.studentRepository.updateLevel(
+        studentId,
+        nextInStream.id,
+        adminId,
+      );
+      return;
+    }
+
+    const transition = await this.streamTransitions.findOneForProgramFromStream(
+      programId,
+      completedLevel.streamId,
+    );
+    if (!transition) return;
+
+    const transitionLevel = await this.levels.findByStreamProgramDisplayOrder(
+      transition.toStreamId,
+      programId,
+      transition.toLevelDisplayOrder,
+    );
+    if (!transitionLevel) return;
+
+    console.log("AASDSDASD", transitionLevel);
+
+    await this.studentRepository.updateLevel(
+      studentId,
+      transitionLevel.id,
+      adminId,
+    );
+  }
+
+  async buildCertificatePdfBuffer(
+    id: number,
+    expectedFranchiseId?: string,
+  ): Promise<Uint8Array> {
     const record = await this.certificates.findById(id);
     if (!record) throw new CertificateNotFoundError();
 
@@ -157,13 +233,18 @@ export class CertificateIssuanceService {
     if (!record) throw new CertificateNotFoundError();
     const entity = CertificateMapper.toDomain(record);
     const rejected = entity.reject(reason, adminId);
-    await this.certificates.update({ id } as any, rejected.toRejectionPatch() as any);
+    await this.certificates.update(
+      { id } as any,
+      rejected.toRejectionPatch() as any,
+    );
     return this.certificates.findById(id);
   }
 
   private async buildPdfBytes(
     certificateId: number,
-    template: Awaited<ReturnType<CertificateTemplateRepository['findActiveByProgram']>>,
+    template: Awaited<
+      ReturnType<CertificateTemplateRepository["findActiveByProgram"]>
+    >,
   ): Promise<Uint8Array | null> {
     try {
       const record = await this.certificates.findByIdWithDetails(certificateId);
@@ -171,20 +252,22 @@ export class CertificateIssuanceService {
 
       const r = record as any;
       const franchisee = await this.franchisees.findById(record.createdBy);
-      const franchiseeRaw = franchisee?.get({ plain: true }) as { name?: string } | undefined;
+      const franchiseeRaw = franchisee?.get({ plain: true }) as
+        | { name?: string }
+        | undefined;
 
       const fields: Record<string, string> = {
-        student_name: r.student?.name ?? '',
-        student_level: r.level?.name ?? '',
-        student_program: r.program?.name ?? '',
-        franchise_name: r.franchise?.name ?? '',
+        student_name: r.student?.name ?? "",
+        student_level: r.level?.name ?? "",
+        student_program: r.program?.name ?? "",
+        franchise_name: r.franchise?.name ?? "",
         year: String(new Date().getFullYear()),
-        franchisee: franchiseeRaw?.name ?? '',
+        franchisee: franchiseeRaw?.name ?? "",
       };
 
       const templatePath = path.isAbsolute(template!.templatePdfPath)
         ? template!.templatePdfPath
-        : path.join(resolveProjectRoot(), 'uploads', template!.templatePdfPath);
+        : path.join(resolveProjectRoot(), "uploads", template!.templatePdfPath);
       const basePdfBytes = fs.readFileSync(templatePath);
       const pdfDoc = await PDFDocument.load(basePdfBytes);
       const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -192,7 +275,7 @@ export class CertificateIssuanceService {
       const pages = pdfDoc.getPages();
 
       for (const [key, coord] of Object.entries(coords)) {
-        const text = fields[key] ?? '';
+        const text = fields[key] ?? "";
         const rect: number[] | undefined = coord.rect;
         const size: number = coord.size ?? 13;
         const pageIndex = (coord.page ?? 1) - 1;
@@ -217,7 +300,9 @@ export class CertificateIssuanceService {
 
       return await pdfDoc.save();
     } catch (e) {
-      this.log.warn(`PDF generation failed for certificate ${certificateId}: ${e}`);
+      this.log.warn(
+        `PDF generation failed for certificate ${certificateId}: ${e}`,
+      );
       return null;
     }
   }

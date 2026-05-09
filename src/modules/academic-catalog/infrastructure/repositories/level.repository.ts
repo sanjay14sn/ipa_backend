@@ -1,11 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { Level } from '../persistence/level.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { Level } from "../persistence/level.model";
 
 @Injectable()
 export class LevelRepository extends BaseRepository<Level, number> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(Level, s);
   }
 
@@ -13,7 +13,7 @@ export class LevelRepository extends BaseRepository<Level, number> {
     if (!streamIds.length) return [];
     const rows = await this.findAll({
       where: { streamId: { [Op.in]: streamIds } } as any,
-      attributes: ['id'],
+      attributes: ["id"],
     } as any);
     return rows.map((r) => r.id);
   }
@@ -33,7 +33,7 @@ export class LevelRepository extends BaseRepository<Level, number> {
   async findStreamIdsForProgram(programId: number): Promise<number[]> {
     const rows = await this.findAll({
       where: { programId } as any,
-      attributes: ['streamId'],
+      attributes: ["streamId"],
     } as any);
     return [...new Set(rows.map((r) => r.streamId))];
   }
@@ -55,8 +55,11 @@ export class LevelRepository extends BaseRepository<Level, number> {
     afterDisplayOrder: number,
   ): Promise<Level | null> {
     return this.findOne(
-      { streamId, displayOrder: { [Op.gt]: afterDisplayOrder } } as any,
-      { order: [['displayOrder', 'ASC']] } as any,
+      {
+        streamId,
+        displayOrder: { [Op.gt]: afterDisplayOrder },
+      } as any,
+      { order: [["displayOrder", "ASC"]] } as any,
     );
   }
 
@@ -85,5 +88,3 @@ export class LevelRepository extends BaseRepository<Level, number> {
     return this.findAll({ where: { id: { [Op.in]: ids } } } as any);
   }
 }
-
-

@@ -66,6 +66,11 @@ export class FranchiseProgramKit extends Model<
   })
   declare programKit?: NonAttribute<ProgramKit | null>;
 
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  @Default(1)
+  declare quantity: number;
+
   @Attribute(DataTypes.DATE)
   @AllowNull(true)
   declare assignedAt: Date | null;

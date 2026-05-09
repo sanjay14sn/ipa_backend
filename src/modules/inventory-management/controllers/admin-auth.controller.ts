@@ -177,6 +177,12 @@ export class InventoryManagementAdminAuthController {
     return { message: 'Program kit item removed' };
   }
 
+  @Get('inventory/franchise/:franchiseId/starting-kits')
+  @UseGuards(AdminJwtGuard)
+  listAllFranchiseKitItems(@Param('franchiseId') franchiseId: string) {
+    return this.queries.listAllFranchiseKitItems(franchiseId);
+  }
+
   @Get('inventory/franchise/:franchiseId/program/:programId/kit-items')
   @UseGuards(AdminJwtGuard)
   listFranchiseProgramKitItems(
