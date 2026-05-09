@@ -377,9 +377,11 @@ export class OrderQueryService {
       where: { inventoryItemId: { [Op.in]: orderInventoryItemIds } } as any,
     } as any)) as InventoryLevelTemplate[];
 
-    const levelIdByInventoryItemId = new Map<number, number>();
+    const levelIdsByInventoryItemId = new Map<number, number[]>();
     for (const template of levelTemplates) {
-      levelIdByInventoryItemId.set(template.inventoryItemId, template.levelId);
+      const bucket = levelIdsByInventoryItemId.get(template.inventoryItemId) ?? [];
+      bucket.push(template.levelId);
+      levelIdsByInventoryItemId.set(template.inventoryItemId, bucket);
     }
 
     // Group lines by orderId
@@ -393,9 +395,7 @@ export class OrderQueryService {
     const mapped = orders.map(order => {
       const orderLines = linesByOrderId.get(order.id) ?? [];
       const levelIds = [...new Set(
-        orderLines
-          .map(l => levelIdByInventoryItemId.get(l.inventoryItemId))
-          .filter((id): id is number => id != null)
+        orderLines.flatMap(l => levelIdsByInventoryItemId.get(l.inventoryItemId) ?? [])
       )];
       return {
         orderId: order.id,
