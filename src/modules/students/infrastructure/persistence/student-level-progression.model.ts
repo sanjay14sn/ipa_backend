@@ -19,6 +19,8 @@ export type StudentLevelProgressionStatus =
   | 'COMPLETED'
   | 'FAILED';
 
+export type CertificateStatus = 'NONE' | 'PENDING' | 'ISSUED' | 'REJECTED';
+
 @Table({ tableName: 'student_level_progressions', timestamps: true })
 export class StudentLevelProgression extends Model<
   InferAttributes<StudentLevelProgression>,
@@ -47,6 +49,12 @@ export class StudentLevelProgression extends Model<
   @Attribute(DataTypes.DECIMAL(5, 2))
   declare theoryMarks: number | null;
 
+  @Attribute(DataTypes.DECIMAL(5, 2))
+  declare totalMarks: number | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare instructorId: number | null;
+
   @Attribute(DataTypes.BOOLEAN)
   @Default(false)
   declare materialsOrdered: boolean;
@@ -57,15 +65,21 @@ export class StudentLevelProgression extends Model<
   @Attribute(DataTypes.DATE)
   declare completedAt: Date | null;
 
-  @Attribute(DataTypes.BOOLEAN)
-  @Default(false)
-  declare certificateIssued: boolean;
+  @Attribute(DataTypes.STRING)
+  @Default('NONE')
+  declare certificateStatus: CertificateStatus;
+
+  @Attribute(DataTypes.DATE)
+  declare certificateRequestDate: Date | null;
+
+  @Attribute(DataTypes.DATE)
+  declare certificateIssuedAt: Date | null;
 
   @Attribute(DataTypes.STRING)
   declare certificatePdfPath: string | null;
 
-  @Attribute(DataTypes.DATE)
-  declare certificateIssuedAt: Date | null;
+  @Attribute(DataTypes.STRING)
+  declare rejectionReason: string | null;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
@@ -73,5 +87,4 @@ export class StudentLevelProgression extends Model<
 
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
-
 }
