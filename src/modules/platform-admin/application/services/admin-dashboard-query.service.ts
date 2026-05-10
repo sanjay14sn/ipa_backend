@@ -182,7 +182,7 @@ export class AdminDashboardQueryService {
   ): Promise<AdminDashboardStatBucketDto> {
     const [total, pending] = await Promise.all([
       this.totalCertificatesAcrossFranchises(franchiseIds),
-      this.totalCertificatesAcrossFranchises(franchiseIds, 'Pending'),
+      this.totalCertificatesAcrossFranchises(franchiseIds, 'PENDING'),
     ]);
 
     return {
