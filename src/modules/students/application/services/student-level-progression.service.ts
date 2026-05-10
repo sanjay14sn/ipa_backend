@@ -16,10 +16,10 @@ import { StudentsReadFacade } from '../facades/students-read.facade';
 import { StudentRepository } from '../../infrastructure/repositories/student.repository';
 import { LevelRepository } from '../../../academic-catalog/infrastructure/repositories/level.repository';
 import { StreamTransitionRepository } from '../../../academic-catalog/infrastructure/repositories/stream-transition.repository';
+import { ProgramRepository } from '../../../academic-catalog/infrastructure/repositories/program.repository';
 import { FranchiseeRepository } from '../../../partner-identity/infrastructure/repositories/franchisee.repository';
 import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
 import { CertificateTemplateRepository } from '../../../certification/infrastructure/repositories/certificate-template.repository';
-import { Program } from '../../../academic-catalog/infrastructure/persistence/program.model';
 
 @Injectable()
 export class StudentLevelProgressionService {
@@ -31,6 +31,7 @@ export class StudentLevelProgressionService {
     private readonly studentRepo: StudentRepository,
     private readonly levels: LevelRepository,
     private readonly streamTransitions: StreamTransitionRepository,
+    private readonly programs: ProgramRepository,
     private readonly franchisees: FranchiseeRepository,
     private readonly franchises: FranchiseRepository,
     private readonly certTemplates: CertificateTemplateRepository,
@@ -225,7 +226,7 @@ export class StudentLevelProgressionService {
     if (!completedLevel) return;
     const nextInStream = await this.levels.findNextAfterDisplayOrder(
       completedLevel.streamId,
-      programId,
+      completedLevel.displayOrder,
     );
     if (nextInStream) {
       await this.studentRepo.updateLevel(studentId, nextInStream.id, adminId);
@@ -254,15 +255,14 @@ export class StudentLevelProgressionService {
       const level = await this.levels.findById(row!.levelId);
       const franchisee = await this.franchisees.findById(row!.createdBy);
       const franchise = await this.franchises.findById(student.franchiseId as any);
-      const program = await (Program as any).findOne({ where: { id: student.programId }, attributes: ['name'] });
+      const program = await this.programs.findById(student.programId);
       const franchiseeRaw = franchisee?.get({ plain: true }) as { name?: string } | undefined;
       const franchiseRaw = franchise?.get({ plain: true }) as { name?: string } | undefined;
-      const programRaw = program?.get({ plain: true }) as { name?: string } | undefined;
 
       const fields: Record<string, string> = {
         student_name: student.name ?? '',
         student_level: level?.name ?? '',
-        student_program: programRaw?.name ?? String(student.programId),
+        student_program: program?.name ?? String(student.programId),
         franchise_name: franchiseRaw?.name ?? student.franchiseId,
         year: String(new Date().getFullYear()),
         franchisee: franchiseeRaw?.name ?? '',
