@@ -15,7 +15,7 @@ import {
   Table,
 } from '@sequelize/core/decorators-legacy';
 import { Student } from './student.model';
-import { Level } from '../../../academic-catalog/infrastructure/persistence/level.model';
+import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 
 export type StudentLevelProgressionStatus =
   | 'ENROLLED'
