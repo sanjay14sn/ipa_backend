@@ -7,6 +7,7 @@ import { PaginationService } from "../../../../shared-kernel/pagination/paginati
 import { ListQueryDto } from "../../../../shared-kernel/pagination/pagination.dto";
 import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
 import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import { StudentLevelProgression } from '../persistence/student-level-progression.model';
 
 @Injectable()
 export class StudentRepository extends BaseRepository<Student, number> {
@@ -17,7 +18,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
     super(Student, s);
   }
 
-  listByFranchise(franchiseId: string, query: ListQueryDto) {
+  async listByFranchise(franchiseId: string, query: ListQueryDto) {
     const extraWhere: Record<string, unknown> = {};
 
     const statusVal = (query as any).status?.trim().toLowerCase();
@@ -31,18 +32,44 @@ export class StudentRepository extends BaseRepository<Student, number> {
 
     const idStatusVal = (query as any).idStatus?.trim();
     if (idStatusVal) {
-      // Frontend uses "Not Issued"; DB stores "Not Requested"
       extraWhere.idIssued =
         idStatusVal === "Not Issued" ? "Not Requested" : idStatusVal;
     }
 
-    return this.pagination.paginateWithQuery<Student>(Student, query, {
+    const result = await this.pagination.paginateWithQuery<Student>(Student, query, {
       staticWhere: { franchiseId },
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
       include: [{ model: Level, attributes: ["id", "name", "code", "streamId"] }],
     });
+
+    // Attach materialsOrdered from the student's current-level progression
+    if (result.rows.length > 0) {
+      const pairs = result.rows.map((s) => ({ studentId: s.id, levelId: s.levelId }));
+      const studentIds = pairs.map((p) => p.studentId);
+      const levelIds = [...new Set(pairs.map((p) => p.levelId))];
+
+      const progressions = (await StudentLevelProgression.findAll({
+        where: {
+          studentId: { [Op.in]: studentIds },
+          levelId: { [Op.in]: levelIds },
+        } as any,
+        attributes: ['studentId', 'levelId', 'materialsOrdered'],
+      } as any)) as StudentLevelProgression[];
+
+      const progressionMap = new Map<number, boolean>();
+      for (const p of progressions) {
+        const student = result.rows.find((s) => s.id === p.studentId && s.levelId === p.levelId);
+        if (student) progressionMap.set(p.studentId, p.materialsOrdered);
+      }
+
+      for (const student of result.rows) {
+        (student as any).materialsOrdered = progressionMap.get(student.id) ?? false;
+      }
+    }
+
+    return result;
   }
 
   listForAdmin(query: ListQueryDto) {
