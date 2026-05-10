@@ -23,6 +23,7 @@ import { ProgramKit } from '../../../inventory-management/infrastructure/persist
 import { FranchiseProgramKit } from '../../../inventory-management/infrastructure/persistence/franchise-program-kit.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
+import { StudentLevelProgression } from '../../../students/infrastructure/persistence/student-level-progression.model';
 import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
 import { FranchiseePayment } from '../../../billing/infrastructure/persistence/franchisee-payment.model';
 import { PaymentRecordStatus } from '@shared/enums/domain.enums';
@@ -358,6 +359,21 @@ export class CreateOrderService {
           })),
         ) as any,
       });
+
+      // Set materialsOrdered on each student's progression for their current level
+      if (students.length > 0) {
+        const studentIds = students.map((s) => s.id);
+        const levelIds = [...new Set(students.map((s) => s.levelId))];
+        await StudentLevelProgression.update(
+          { materialsOrdered: true, materialsOrderedAt: new Date() } as any,
+          {
+            where: {
+              studentId: { [Op.in]: studentIds },
+              levelId: { [Op.in]: levelIds },
+            } as any,
+          },
+        );
+      }
     }
 
     return created;
