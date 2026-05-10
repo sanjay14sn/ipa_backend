@@ -211,6 +211,24 @@ export class InventoryQueryService {
     }
   }
 
+  async bulkAssignProgramKitItems(
+    programId: number,
+    items: Array<{ inventoryId: number; defaultQuantity?: number }>,
+  ) {
+    const results = await Promise.allSettled(
+      items.map((item) =>
+        this.assignProgramKitItem(programId, {
+          inventoryId: item.inventoryId,
+          defaultQuantity: item.defaultQuantity,
+        }),
+      ),
+    );
+    const failed = results
+      .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
+      .filter(Boolean);
+    return { assigned: items.length - failed.length, failed };
+  }
+
   async updateProgramKitItem(
     programId: number,
     programKitId: number,
@@ -518,6 +536,25 @@ export class InventoryQueryService {
       inventoryItemId,
       defaultQuantity: Math.max(1, defaultQuantity),
     } as any);
+  }
+
+  async bulkAssignLevelItems(
+    levelId: number,
+    items: Array<{ inventoryId: number; defaultQuantity?: number }>,
+  ) {
+    const results = await Promise.allSettled(
+      items.map((item) =>
+        this.replaceLevelTemplate(
+          levelId,
+          item.inventoryId,
+          item.defaultQuantity ?? 1,
+        ),
+      ),
+    );
+    const failed = results
+      .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
+      .filter(Boolean);
+    return { assigned: items.length - failed.length, failed };
   }
 
   async removeLevelTemplate(levelId: number, inventoryItemId: number) {
