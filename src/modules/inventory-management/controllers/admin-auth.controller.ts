@@ -170,7 +170,7 @@ export class InventoryManagementAdminAuthController {
 
   @Post('inventory/program/:programId/kit-items/bulk-assign')
   @UseGuards(AdminJwtGuard)
-  bulkAssignProgramKitItems(
+  async bulkAssignProgramKitItems(
     @Param('programId', ParseIntPipe) programId: number,
     @Body() dto: BulkAssignProgramKitDto,
   ) {
