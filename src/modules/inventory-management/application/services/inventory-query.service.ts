@@ -214,7 +214,7 @@ export class InventoryQueryService {
   async bulkAssignProgramKitItems(
     programId: number,
     items: Array<{ inventoryId: number; defaultQuantity?: number }>,
-  ) {
+  ): Promise<{ assigned: number; failed: number[] }> {
     const results = await Promise.allSettled(
       items.map((item) =>
         this.assignProgramKitItem(programId, {
@@ -541,7 +541,7 @@ export class InventoryQueryService {
   async bulkAssignLevelItems(
     levelId: number,
     items: Array<{ inventoryId: number; defaultQuantity?: number }>,
-  ) {
+  ): Promise<{ assigned: number; failed: number[] }> {
     const results = await Promise.allSettled(
       items.map((item) =>
         this.replaceLevelTemplate(
