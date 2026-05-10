@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { StudentRepository } from './infrastructure/repositories/student.repository';
 import { StudentLevelProgressionRepository } from './infrastructure/repositories/student-level-progression.repository';
 import { StudentEnrollmentService } from './application/services/student-enrollment.service';
@@ -14,8 +14,16 @@ import {
   IdCardAdminController,
 } from './controllers/admin-auth.controller';
 import { StudentProgressionController } from './controllers/student-progression.controller';
+import { AcademicCatalogModule } from '../academic-catalog/academic-catalog.module';
+import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
+import { FranchiseRepository } from '../franchise-network/infrastructure/repositories/franchise.repository';
+import { CertificateTemplateRepository } from '../certification/infrastructure/repositories/certificate-template.repository';
 
 @Module({
+  imports: [
+    forwardRef(() => AcademicCatalogModule),
+    forwardRef(() => PartnerIdentityModule),
+  ],
   controllers: [
     StudentFranchiseeController,
     IdCardFranchiseeController,
@@ -30,6 +38,8 @@ import { StudentProgressionController } from './controllers/student-progression.
     StudentIdCardService,
     StudentLevelProgressionService,
     StudentsReadFacade,
+    FranchiseRepository,
+    CertificateTemplateRepository,
   ],
   exports: [
     StudentEnrollmentService,
