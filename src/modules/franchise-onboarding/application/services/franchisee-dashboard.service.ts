@@ -25,11 +25,19 @@ export class FranchiseeDashboardService {
           { replacements: { franchiseId }, type: 'SELECT' },
         ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
         this.sequelize.query(
-          `SELECT COUNT(*) as cnt FROM certificate WHERE "franchiseId" = :franchiseId`,
+          `SELECT COUNT(*) as cnt
+ FROM student_level_progressions slp
+ JOIN students s ON s.id = slp."studentId"
+ WHERE s."franchiseId" = :franchiseId
+   AND slp."certificateStatus" != 'NONE'`,
           { replacements: { franchiseId }, type: 'SELECT' },
         ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
         this.sequelize.query(
-          `SELECT COUNT(*) as cnt FROM certificate WHERE "franchiseId" = :franchiseId AND status = 'Pending'`,
+          `SELECT COUNT(*) as cnt
+ FROM student_level_progressions slp
+ JOIN students s ON s.id = slp."studentId"
+ WHERE s."franchiseId" = :franchiseId
+   AND slp."certificateStatus" = 'PENDING'`,
           { replacements: { franchiseId }, type: 'SELECT' },
         ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
       ]);

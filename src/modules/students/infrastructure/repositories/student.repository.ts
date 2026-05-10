@@ -161,18 +161,18 @@ export class StudentRepository extends BaseRepository<Student, number> {
     // Most recent issued cert across ALL levels — used to enforce the inter-level
     // cooldown after the student advances (certs from the prior level still count).
     const lastIssuedAt = `(
-      SELECT MAX(c."issueDate")
-      FROM certificate c
-      WHERE c."studentId" = "Student"."id"
-        AND c."status" = 'Issued'
+      SELECT MAX(slp."certificateIssuedAt")
+      FROM student_level_progressions slp
+      WHERE slp."studentId" = "Student"."id"
+        AND slp."certificateStatus" = 'ISSUED'
     )`;
 
     const hasPendingCertificate = `EXISTS (
       SELECT 1
-      FROM certificate c
-      WHERE c."studentId" = "Student"."id"
-        AND c."levelId" = "Student"."levelId"
-        AND c."status" = 'Pending'
+      FROM student_level_progressions slp
+      WHERE slp."studentId" = "Student"."id"
+        AND slp."levelId" = "Student"."levelId"
+        AND slp."certificateStatus" = 'PENDING'
     )`;
 
     return Student.findAll({
