@@ -58,14 +58,13 @@ export class StudentRepository extends BaseRepository<Student, number> {
         attributes: ['studentId', 'levelId', 'materialsOrdered'],
       } as any)) as StudentLevelProgression[];
 
-      const progressionMap = new Map<number, boolean>();
+      const progressionMap = new Map<string, boolean>();
       for (const p of progressions) {
-        const student = result.rows.find((s) => s.id === p.studentId && s.levelId === p.levelId);
-        if (student) progressionMap.set(p.studentId, p.materialsOrdered);
+        progressionMap.set(`${p.studentId}:${p.levelId}`, p.materialsOrdered);
       }
 
       for (const student of result.rows) {
-        (student as any).materialsOrdered = progressionMap.get(student.id) ?? false;
+        (student as any).materialsOrdered = progressionMap.get(`${student.id}:${student.levelId}`) ?? false;
       }
     }
 

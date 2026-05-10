@@ -117,6 +117,10 @@ export class Student extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
+  @Attribute(DataTypes.VIRTUAL)
+  @Default(false)
+  declare materialsOrdered?: boolean;
+
   @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
   declare franchise?: NonAttribute<Franchise | null>;
 
