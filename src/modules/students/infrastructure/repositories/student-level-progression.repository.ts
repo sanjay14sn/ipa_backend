@@ -99,7 +99,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     if (!entries.length) return;
     await this.sequelize.transaction(async (transaction) => {
       for (const entry of entries) {
-        await StudentLevelProgression.update(
+        const [affected] = await StudentLevelProgression.update(
           {
             certificateStatus: 'PENDING',
             certificateRequestDate: new Date(),
@@ -112,7 +112,12 @@ export class StudentLevelProgressionRepository extends BaseRepository<
             where: { studentId: entry.studentId, levelId: entry.levelId } as any,
             transaction,
           },
-        );
+        ) as unknown as [number];
+        if (!affected) {
+          throw new Error(
+            `No progression row found for student ${entry.studentId} at level ${entry.levelId}`,
+          );
+        }
       }
     });
   }
