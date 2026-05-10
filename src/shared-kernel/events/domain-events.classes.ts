@@ -411,3 +411,12 @@ export class FulfillmentShipmentCreatedEvent {
     readonly franchiseeId: number,
   ) {}
 }
+
+export class FulfillmentShipmentCancelledEvent {
+  constructor(
+    readonly shipmentId: number,
+    readonly orderId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+  ) {}
+}

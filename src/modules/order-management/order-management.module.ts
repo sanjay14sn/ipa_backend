@@ -14,8 +14,10 @@ import { OrderAllocatedListener } from './application/listeners/order-allocated.
 import { OrderBackorderedListener } from './application/listeners/order-backordered.listener';
 import { StockReleasedListener } from './application/listeners/stock-released.listener';
 import { PaymentVerifiedListener } from './application/listeners/payment-verified.listener';
+import { ShipmentCancelledListener } from './application/listeners/shipment-cancelled.listener';
 import { OrderPricingService } from './application/services/order-pricing.service';
 import { OrderQueryService } from './application/services/order-query.service';
+import { ApplyShipmentCancellationService } from './application/services/apply-shipment-cancellation.service';
 
 @Module({
   imports: [AcademicCatalogModule, FranchiseNetworkModule],
@@ -37,6 +39,8 @@ import { OrderQueryService } from './application/services/order-query.service';
     OrderBackorderedListener,
     StockReleasedListener,
     PaymentVerifiedListener,
+    ApplyShipmentCancellationService,
+    ShipmentCancelledListener,
   ],
   exports: [MarkOrderPaidService, OrderQueryService],
 })

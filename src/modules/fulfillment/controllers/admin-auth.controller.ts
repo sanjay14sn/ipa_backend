@@ -1,14 +1,17 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseIntPipe,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
 import { VerifyShipmentDto } from '../application/dto/verify-shipment.dto';
 import { ShipShipmentDto } from '../application/dto/ship-shipment.dto';
+import { ListShipmentsService } from '../application/services/list-shipments.service';
 import { VerifyShipmentService } from '../application/services/verify-shipment.service';
 import { ShipShipmentService } from '../application/services/ship-shipment.service';
 import { DeliverShipmentService } from '../application/services/deliver-shipment.service';
@@ -21,11 +24,23 @@ import { ShipmentNotFoundError } from '../fulfillment.errors';
 export class FulfillmentAdminAuthController {
   constructor(
     private readonly shipments: ShipmentRepository,
+    private readonly listShipments: ListShipmentsService,
     private readonly verifyShipment: VerifyShipmentService,
     private readonly shipShipment: ShipShipmentService,
     private readonly deliverShipment: DeliverShipmentService,
     private readonly cancelShipment: CancelShipmentService,
   ) {}
+
+  @Get()
+  list(
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('franchiseId') franchiseId?: string,
+  ) {
+    return this.listShipments.execute({ page, limit, search, status, franchiseId });
+  }
 
   @Post('order/:orderId/verify')
   async verify(

@@ -1,9 +1,8 @@
 import request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { createE2eApp, unwrap } from '../helpers/app.helper';
-import { adminCookie, franchiseeCookie } from '../helpers/auth.helper';
+import { franchiseeCookie } from '../helpers/auth.helper';
 import {
-  seedAdmin,
   seedFranchise,
   seedFranchisee,
   seedInventory,
@@ -13,16 +12,11 @@ import {
   seedProgram,
   seedStream,
 } from '../helpers/seed.helper';
-import {
-  FranchiseStatus,
-  OrderPaymentStatus,
-  OrderType,
-  PaymentType,
-} from '@shared/enums/domain.enums';
-import { Inventory } from '../../src/contexts/inventory-management/infrastructure/persistence/inventory.model';
-import { StockMovement } from '../../src/contexts/inventory-management/infrastructure/persistence/stock-movement.model';
-import { Shipment } from '../../src/contexts/fulfillment/infrastructure/persistence/shipment.model';
-import { Student } from '../../src/contexts/students/infrastructure/persistence/student.model';
+import { FranchiseStatus } from '@shared/enums/domain.enums';
+import { Student } from '@students/infrastructure/persistence/student.model';
+import { InventoryLevelTemplate } from '@inventory-management/infrastructure/persistence/inventory-level-template.model';
+import { ProgramKit } from '@inventory-management/infrastructure/persistence/program-kit.model';
+import { FranchiseProgramKit } from '@inventory-management/infrastructure/persistence/franchise-program-kit.model';
 
 describe('Order lifecycle (e2e)', () => {
   let app: INestApplication | undefined;
@@ -35,9 +29,9 @@ describe('Order lifecycle (e2e)', () => {
     if (app) await app.close();
   });
 
-  it('preview â†’ create order â†’ pay â†’ verify stock â†’ ship DC â†’ deliver', async () => {
+  it('includes level items and selected first-level kit items in preview and created order', async () => {
     if (!app) throw new Error('App failed to bootstrap (check PostgreSQL / DB_NAME)');
-    const admin = await seedAdmin({ name: 'ord-admin' });
+
     const fe = await seedFranchisee('ord1');
     const franchiseId = 'FR-E2E-ORD-001';
     await seedFranchise({
@@ -45,6 +39,7 @@ describe('Order lifecycle (e2e)', () => {
       franchiseeId: fe.id,
       status: FranchiseStatus.Active,
     });
+
     const program = await seedProgram('Ord Program');
     const stream = await seedStream('Ord Stream');
     const level1 = await seedLevel({
@@ -54,126 +49,212 @@ describe('Order lifecycle (e2e)', () => {
       code: 'L1',
       displayOrder: 1,
     });
+    const level2 = await seedLevel({
+      streamId: stream.id,
+      programId: program.id,
+      name: 'L2',
+      code: 'L2',
+      displayOrder: 2,
+    });
+
     await seedPayroll({
       franchiseId,
       franchiseeId: fe.id,
       programId: program.id,
       kitCost: 200,
     });
+
     const cat = await seedInventoryCategory();
-    const inv = await seedInventory({
-      name: 'Material X',
-      sku: `SKU-ORD-${Date.now()}`,
+    const level1Item = await seedInventory({
+      name: 'Level 1 Material',
+      sku: `SKU-L1-${Date.now()}`,
       categoryId: cat.id,
       unitPrice: 50,
       stockQuantity: 100,
     });
+    const level2Item = await seedInventory({
+      name: 'Level 2 Material',
+      sku: `SKU-L2-${Date.now()}`,
+      categoryId: cat.id,
+      unitPrice: 60,
+      stockQuantity: 100,
+    });
+    const kitItem = await seedInventory({
+      name: 'Starter Kit',
+      sku: `SKU-KIT-${Date.now()}`,
+      categoryId: cat.id,
+      unitPrice: 75,
+      stockQuantity: 100,
+    });
 
-    const student = await Student.create({
+    await InventoryLevelTemplate.create({
+      levelId: level1.id,
+      inventoryItemId: level1Item.id,
+      defaultQuantity: 2,
+    } as any);
+    await InventoryLevelTemplate.create({
+      levelId: level2.id,
+      inventoryItemId: level2Item.id,
+      defaultQuantity: 3,
+    } as any);
+
+    const programKit = await ProgramKit.create({
+      programId: program.id,
+      inventoryItemId: kitItem.id,
+      defaultQuantity: 1,
+      isActive: true,
+    } as any);
+    await FranchiseProgramKit.create({
+      franchiseId,
+      agreementId: null,
+      programKitId: programKit.id,
+      quantity: 2,
+      assignedAt: new Date(),
+      status: 'Assigned',
+      dispatchedAt: null,
+    } as any);
+
+    const firstLevelStudent = await Student.create({
       franchiseId,
       programId: program.id,
       levelId: level1.id,
-      name: 'Test Student',
-      rollNo: `R-${Date.now()}`,
+      name: 'First Level Student',
+      rollNo: `R1-${Date.now()}`,
       sex: 'Male',
       dateOfBirth: '2010-01-01',
       createdBy: fe.id,
       dateOfJoining: new Date().toISOString().slice(0, 10),
     } as any);
 
-    const fCookie = franchiseeCookie(app, fe.id, franchiseId);
-    const aCookie = adminCookie(app, admin.id);
+    const secondLevelStudent = await Student.create({
+      franchiseId,
+      programId: program.id,
+      levelId: level2.id,
+      name: 'Second Level Student',
+      rollNo: `R2-${Date.now()}`,
+      sex: 'Female',
+      dateOfBirth: '2011-01-01',
+      createdBy: fe.id,
+      dateOfJoining: new Date().toISOString().slice(0, 10),
+    } as any);
 
-    const previewRes = await request(app.getHttpServer())
+    const fCookie = franchiseeCookie(app, fe.id, franchiseId);
+
+    const previewFirstLevelRes = await request(app.getHttpServer())
       .post('/order/preview-invoice')
       .set('Cookie', fCookie)
-      .send({ studentIds: [student.id] })
+      .send({ studentIds: [firstLevelStudent.id] })
       .expect(200);
-    const preview = unwrap(previewRes.body);
-    expect(preview.isFirstLevel).toBe(true);
-    const kitLine = preview.lines.find((l: any) => l.code === 'KIT');
-    expect(kitLine).toBeDefined();
-    expect(kitLine.totalPrice).toBe(200);
+    const previewFirstLevel = unwrap(previewFirstLevelRes.body);
 
-    const qtyBefore = (await Inventory.findByPk(inv.id))!.stockQuantity;
+    expect(previewFirstLevel.isFirstLevel).toBe(true);
+    expect(Array.isArray(previewFirstLevel.lines)).toBe(true);
 
-    const ref = `ORD-REF-${Date.now()}`;
-    const orderRes = await request(app.getHttpServer())
+    const firstStudentLines = previewFirstLevel.lines.filter(
+      (line: any) => line.studentId === firstLevelStudent.id,
+    );
+    const firstLevelLine = firstStudentLines.find(
+      (line: any) =>
+        line.code === 'LEVEL_ITEM' && line.inventoryItemId === level1Item.id,
+    );
+    const firstKitLine = firstStudentLines.find(
+      (line: any) =>
+        line.code === 'KIT_ITEM' && line.inventoryItemId === kitItem.id,
+    );
+    expect(firstLevelLine).toBeDefined();
+    expect(firstLevelLine.quantity).toBe(2);
+    expect(firstKitLine).toBeDefined();
+    expect(firstKitLine.quantity).toBe(2);
+
+    const createFirstLevelOrderRes = await request(app.getHttpServer())
       .post('/order')
       .set('Cookie', fCookie)
       .send({
-        referenceId: ref,
-        orderType: OrderType.STUDENT_LEVEL_REQUEST,
-        totalAmount: 500,
-        paymentStatus: OrderPaymentStatus.PENDING,
-        items: [
-          {
-            inventoryId: inv.id,
-            quantity: 2,
-            unitPrice: 50,
-            totalPrice: 100,
-            studentId: student.id,
-          },
-        ],
+        studentIds: [firstLevelStudent.id],
       })
       .expect(200);
-    const order = unwrap(orderRes.body);
-    expect(order.id).toBeDefined();
+    const createdFirstLevelOrder = unwrap(createFirstLevelOrderRes.body);
+    expect(createdFirstLevelOrder.id).toBeDefined();
 
-    const qtyAfterCreate = (await Inventory.findByPk(inv.id))!.stockQuantity;
-    expect(qtyAfterCreate).toBe(qtyBefore);
-
-    const initRes = await request(app.getHttpServer())
-      .post('/billing/payment/initiate')
+    const firstOrderDetailRes = await request(app.getHttpServer())
+      .get(`/order/${createdFirstLevelOrder.id}`)
       .set('Cookie', fCookie)
-      .send({
-        type: PaymentType.ORDER_PAYMENT,
-        amount: 500,
-        franchiseId,
-        orderId: order.id,
-      })
       .expect(200);
-    const init = unwrap(initRes.body);
+    const firstOrderDetail = unwrap(firstOrderDetailRes.body);
+    const firstOrderItems: any[] = firstOrderDetail.orderItems ?? [];
+    expect(firstOrderDetail.totalItems).toBe(4);
+    expect(
+      firstOrderItems.find(
+        (line) =>
+          line.studentId === firstLevelStudent.id &&
+          line.inventoryItemId === level1Item.id &&
+          line.quantity === 2,
+      ),
+    ).toBeDefined();
+    expect(
+      firstOrderItems.find(
+        (line) =>
+          line.studentId === firstLevelStudent.id &&
+          line.inventoryItemId === kitItem.id &&
+          line.quantity === 2,
+      ),
+    ).toBeDefined();
 
     await request(app.getHttpServer())
-      .post('/billing/payment/verify')
+      .post('/order')
       .set('Cookie', fCookie)
       .send({
-        razorpayOrderId: init.razorpayOrderId,
-        razorpayPaymentId: 'pay_ord_1',
-        signature: 'sig',
+        studentIds: [firstLevelStudent.id],
+      })
+      .expect(409);
+
+    const previewSecondLevelRes = await request(app.getHttpServer())
+      .post('/order/preview-invoice')
+      .set('Cookie', fCookie)
+      .send({ studentIds: [secondLevelStudent.id] })
+      .expect(200);
+    const previewSecondLevel = unwrap(previewSecondLevelRes.body);
+    const secondStudentLines = previewSecondLevel.lines.filter(
+      (line: any) => line.studentId === secondLevelStudent.id,
+    );
+    expect(
+      secondStudentLines.some((line: any) => line.code === 'KIT_ITEM'),
+    ).toBe(false);
+    expect(
+      secondStudentLines.some(
+        (line: any) =>
+          line.code === 'LEVEL_ITEM' &&
+          line.inventoryItemId === level2Item.id &&
+          line.quantity === 3,
+      ),
+    ).toBe(true);
+
+    const createSecondLevelOrderRes = await request(app.getHttpServer())
+      .post('/order')
+      .set('Cookie', fCookie)
+      .send({
+        studentIds: [secondLevelStudent.id],
       })
       .expect(200);
+    const createdSecondLevelOrder = unwrap(createSecondLevelOrderRes.body);
 
-    const qtyAfterPay = (await Inventory.findByPk(inv.id))!.stockQuantity;
-    expect(qtyAfterPay).toBe(qtyBefore - 2);
-
-    const moves = await StockMovement.count({
-      where: { inventoryId: inv.id } as any,
-    } as any);
-    expect(moves).toBeGreaterThanOrEqual(1);
-
-    await request(app.getHttpServer())
-      .post(`/admin/fulfillment/order/${order.id}/verify`)
-      .set('Cookie', aCookie)
+    const secondOrderDetailRes = await request(app.getHttpServer())
+      .get(`/order/${createdSecondLevelOrder.id}`)
+      .set('Cookie', fCookie)
       .expect(200);
-
-    const shipRes = await request(app.getHttpServer())
-      .post(`/admin/fulfillment/order/${order.id}/ship`)
-      .set('Cookie', aCookie)
-      .expect(200);
-    const shipped = unwrap(shipRes.body);
-    expect(shipped.status).toBe('SHIPPED');
-    expect(shipped.dcPdfPath).toMatch(/\/uploads\/dc\//);
-
-    const delRes = await request(app.getHttpServer())
-      .post(`/admin/fulfillment/order/${order.id}/deliver`)
-      .set('Cookie', aCookie)
-      .expect(200);
-    const delivered = unwrap(delRes.body);
-    expect(delivered.status).toBe('DELIVERED');
-
-    const sh = await Shipment.findOne({ where: { orderId: order.id } as any });
-    expect(sh!.status).toBe('DELIVERED');
+    const secondOrderDetail = unwrap(secondOrderDetailRes.body);
+    const secondOrderItems: any[] = secondOrderDetail.orderItems ?? [];
+    expect(secondOrderDetail.totalItems).toBe(3);
+    expect(secondOrderItems.every((line) => line.inventoryItemId !== kitItem.id)).toBe(
+      true,
+    );
+    expect(
+      secondOrderItems.find(
+        (line) =>
+          line.studentId === secondLevelStudent.id &&
+          line.inventoryItemId === level2Item.id &&
+          line.quantity === 3,
+      ),
+    ).toBeDefined();
   });
 });

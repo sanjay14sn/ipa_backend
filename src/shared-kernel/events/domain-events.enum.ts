@@ -26,6 +26,7 @@ export enum DomainEvent {
   PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   PROCUREMENT_REPLENISHMENT_DRAFT_CREATED = 'procurement.replenishment-draft-created',
   FULFILLMENT_SHIPMENT_CREATED = 'fulfillment.shipment-created',
+  FULFILLMENT_SHIPMENT_CANCELLED = 'fulfillment.shipment-cancelled',
   AGREEMENT_SIGNED = 'agreement.signed',
   /** Emitted after onboarding draft agreement is created (and optionally sent for signature). */
   AGREEMENT_DRAFT_READY = 'agreement.draft-ready',

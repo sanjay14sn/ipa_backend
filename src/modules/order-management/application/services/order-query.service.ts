@@ -272,6 +272,9 @@ export class OrderQueryService {
           'Backordered',
           'Allocated',
           'Ready to ship',
+          'Verified',
+          'Shipped',
+          'Delivered',
           'Cancelled',
           'Pending payment',
         ].includes(row.adminStatus),
@@ -279,11 +282,13 @@ export class OrderQueryService {
     }
 
     if (params.phase === 'shipping') {
-      mapped = mapped.filter((row) =>
-        ['Ready to ship', 'Verified', 'Shipped', 'Delivered', 'Cancelled'].includes(
-          row.adminStatus,
-        ),
-      );
+      mapped = mapped.filter((row) => {
+        if (row.adminStatus === 'Cancelled') {
+          // Only include cancelled orders that actually reached the shipping stage (have a shipment record)
+          return row.shipment !== null;
+        }
+        return ['Ready to ship', 'Verified', 'Shipped', 'Delivered'].includes(row.adminStatus);
+      });
     }
 
     if (params.search?.trim()) {

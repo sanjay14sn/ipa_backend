@@ -17,6 +17,9 @@ module.exports = {
     '^@commerce/(.*)$': '<rootDir>/src/modules/commerce/$1',
     '^@communications/(.*)$': '<rootDir>/src/modules/communications/$1',
     '^@contracting/(.*)$': '<rootDir>/src/modules/contracting/$1',
+    '^@course-instructor/(.*)$':
+      '<rootDir>/src/modules/course-instructor/$1',
+    '^@ci-training/(.*)$': '<rootDir>/src/modules/ci-training/$1',
     '^@fulfillment/(.*)$': '<rootDir>/src/modules/fulfillment/$1',
     '^@franchise-network/(.*)$':
       '<rootDir>/src/modules/franchise-network/$1',

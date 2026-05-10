@@ -9,6 +9,7 @@ import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.
 import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
 import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { ProgramKit } from '../../../inventory-management/infrastructure/persistence/program-kit.model';
+import { FranchiseProgramKit } from '../../../inventory-management/infrastructure/persistence/franchise-program-kit.model';
 import { InventoryItem } from '../../../inventory-management/infrastructure/persistence/inventory-item.model';
 
 @Injectable()
@@ -16,6 +17,69 @@ export class OrderPricingService {
   constructor(
     private readonly franchiseNetwork: FranchiseNetworkService,
   ) {}
+
+  private async getSelectedProgramKits(
+    franchiseId: string,
+    programIds: number[],
+    agreementIdByProgramId: Map<number, number | null>,
+  ) {
+    const selectedByProgramId = new Map<
+      number,
+      Array<{
+        inventoryItemId: number;
+        quantity: number;
+        name: string;
+      }>
+    >();
+
+    if (programIds.length === 0) return selectedByProgramId;
+
+    const programKits = (await ProgramKit.findAll({
+      where: { programId: { [Op.in]: programIds }, isActive: true } as any,
+      include: [{ association: 'inventoryItem' }],
+      order: [['programId', 'ASC'], ['id', 'ASC']],
+    } as any)) as ProgramKit[];
+    if (programKits.length === 0) return selectedByProgramId;
+
+    const programKitIds = programKits.map((kit) => kit.id);
+    const selectionRows = (await FranchiseProgramKit.findAll({
+      where: {
+        franchiseId,
+        programKitId: { [Op.in]: programKitIds },
+      } as any,
+      order: [['id', 'ASC']],
+    } as any)) as FranchiseProgramKit[];
+
+    const selectionsByProgramKitId = new Map<number, FranchiseProgramKit[]>();
+    for (const row of selectionRows) {
+      const bucket = selectionsByProgramKitId.get(row.programKitId) ?? [];
+      bucket.push(row);
+      selectionsByProgramKitId.set(row.programKitId, bucket);
+    }
+
+    for (const kit of programKits) {
+      const candidates = selectionsByProgramKitId.get(kit.id) ?? [];
+      const agreementId = agreementIdByProgramId.get(kit.programId) ?? null;
+      const selected =
+        candidates.find((row) => row.agreementId === agreementId) ??
+        candidates.find((row) => row.agreementId == null);
+      if (!selected) continue;
+
+      const quantity = Math.max(
+        1,
+        Number(selected.quantity ?? kit.defaultQuantity ?? 1),
+      );
+      const bucket = selectedByProgramId.get(kit.programId) ?? [];
+      bucket.push({
+        inventoryItemId: kit.inventoryItemId,
+        quantity,
+        name: kit.inventoryItem?.name ?? `Item ${kit.inventoryItemId}`,
+      });
+      selectedByProgramId.set(kit.programId, bucket);
+    }
+
+    return selectedByProgramId;
+  }
 
   async previewForStudents(studentIds: number[], franchiseId: string) {
     if (!studentIds?.length) {
@@ -59,11 +123,25 @@ export class OrderPricingService {
       })
     );
 
+    // Batch-fetch level material templates for invoice display lines.
+    const levelTemplates = (await InventoryLevelTemplate.findAll({
+      where: { levelId: { [Op.in]: uniqueLevelIds } } as any,
+      include: [{ association: 'inventoryItem' }],
+      order: [['levelId', 'ASC'], ['inventoryItemId', 'ASC']],
+    } as any)) as InventoryLevelTemplate[];
+    const templatesByLevelId = new Map<number, InventoryLevelTemplate[]>();
+    for (const template of levelTemplates) {
+      const bucket = templatesByLevelId.get(template.levelId) ?? [];
+      bucket.push(template);
+      templatesByLevelId.set(template.levelId, bucket);
+    }
+
     // Compute per-student pricing
     const studentBreakdown: Array<{
       studentId: number;
       studentName: string;
       programId: number;
+      agreementId: number | null;
       levelId: number;
       levelName: string;
       isFirstLevel: boolean;
@@ -107,6 +185,7 @@ export class OrderPricingService {
         studentId: student.id,
         studentName: student.name,
         programId: student.programId,
+        agreementId: terms.id ?? null,
         levelId: student.levelId,
         levelName: level.name,
         isFirstLevel,
@@ -119,10 +198,108 @@ export class OrderPricingService {
     }
 
     const totalAmount = studentBreakdown.reduce((sum, s) => sum + s.totalPrice, 0);
+    const priceByStudentId = new Map(
+      studentBreakdown.map((row) => [row.studentId, row.totalPrice]),
+    );
+    const breakdownByStudentId = new Map(
+      studentBreakdown.map((row) => [row.studentId, row]),
+    );
+
+    const firstLevelProgramIds = [
+      ...new Set(
+        studentBreakdown
+          .filter((row) => row.isFirstLevel)
+          .map((row) => row.programId),
+      ),
+    ];
+    const agreementIdByProgramId = new Map<number, number | null>();
+    for (const row of studentBreakdown) {
+      if (!agreementIdByProgramId.has(row.programId)) {
+        agreementIdByProgramId.set(row.programId, row.agreementId ?? null);
+      }
+    }
+
+    const selectedKitsByProgramId = await this.getSelectedProgramKits(
+      franchiseId,
+      firstLevelProgramIds,
+      agreementIdByProgramId,
+    );
+
+    const lines: Array<{
+      code: string;
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+      studentId?: number;
+      inventoryItemId?: number;
+      itemType?: 'LEVEL' | 'KIT' | 'FEE';
+    }> = [];
+
+    for (const student of students) {
+      const breakdown = breakdownByStudentId.get(student.id);
+      if (!breakdown) continue;
+
+      const levelItems = (templatesByLevelId.get(student.levelId) ?? []).map(
+        (template) => ({
+          inventoryItemId: template.inventoryItemId,
+          quantity: Math.max(1, Number(template.defaultQuantity ?? 1)),
+          name:
+            template.inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
+          itemType: 'LEVEL' as const,
+        }),
+      );
+      const kitItems = breakdown.isFirstLevel
+        ? (selectedKitsByProgramId.get(student.programId) ?? []).map((kit) => ({
+            inventoryItemId: kit.inventoryItemId,
+            quantity: Math.max(1, Number(kit.quantity ?? 1)),
+            name: kit.name,
+            itemType: 'KIT' as const,
+          }))
+        : [];
+
+      const orderableItems = [...levelItems, ...kitItems];
+      if (orderableItems.length === 0) {
+        lines.push({
+          code: 'PROGRAM_FEES',
+          description: `${student.name} - Program Fees`,
+          quantity: 1,
+          unitPrice: Number(priceByStudentId.get(student.id) ?? 0),
+          totalPrice: Number(priceByStudentId.get(student.id) ?? 0),
+          studentId: student.id,
+          itemType: 'FEE',
+        });
+        continue;
+      }
+
+      let priced = false;
+      for (const item of orderableItems) {
+        const studentPrice = Number(priceByStudentId.get(student.id) ?? 0);
+        const unitPrice = priced ? 0 : studentPrice;
+        const totalPrice = priced ? 0 : studentPrice;
+        priced = true;
+        lines.push({
+          code: item.itemType === 'KIT' ? 'KIT_ITEM' : 'LEVEL_ITEM',
+          description: `${student.name} - ${item.name}`,
+          quantity: item.quantity,
+          unitPrice,
+          totalPrice,
+          studentId: student.id,
+          inventoryItemId: item.inventoryItemId,
+          itemType: item.itemType,
+        });
+      }
+    }
+
+    const first = studentBreakdown[0];
 
     return {
       franchiseId,
+      programId: first?.programId ?? 0,
+      levelId: first?.levelId ?? 0,
+      isFirstLevel: first?.isFirstLevel ?? false,
       students: studentBreakdown,
+      lines,
       totalAmount,
     };
   }

@@ -4,6 +4,7 @@ import {
   InventoryManagementOrderAllocatedEvent,
   OrderManagementOrderReadyToShipEvent,
 } from '@shared/events/domain-events.classes';
+import { OrderLifecycleStatus } from '@shared/enums/domain.enums';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
 import { OrderNotFoundError } from '../../order-management.errors';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
@@ -18,6 +19,8 @@ export class ApplyOrderAllocationService {
   async execute(event: InventoryManagementOrderAllocatedEvent) {
     const order = await this.orders.findAggregateById(event.orderId);
     if (!order) throw new OrderNotFoundError();
+
+    if (order.toProps().status === OrderLifecycleStatus.CANCELLED) return null;
 
     const saved = await this.orders.updateAggregate(order.applyAllocation(event.items));
     const props = saved!.toProps();

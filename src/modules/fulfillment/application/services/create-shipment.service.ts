@@ -4,8 +4,9 @@ import {
   FulfillmentShipmentCreatedEvent,
   OrderManagementOrderReadyToShipEvent,
 } from '@shared/events/domain-events.classes';
-import { ShipmentStatus } from '@shared/enums/domain.enums';
+import { OrderLifecycleStatus, ShipmentStatus } from '@shared/enums/domain.enums';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
+import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
 import { ShipmentAggregate } from '../../domain/entities/shipment.aggregate';
 import { ShipmentAlreadyExistsForOrderError } from '../../fulfillment.errors';
 import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
@@ -20,6 +21,9 @@ export class CreateShipmentService {
   ) {}
 
   async execute(event: OrderManagementOrderReadyToShipEvent) {
+    const order = await OrderRecord.findOne({ where: { id: event.orderId } as any } as any);
+    if (!order || (order as any).status === OrderLifecycleStatus.CANCELLED) return null;
+
     const existing = await this.shipments.findAggregateByOrderId(event.orderId);
     if (existing) throw new ShipmentAlreadyExistsForOrderError();
 

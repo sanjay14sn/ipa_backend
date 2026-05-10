@@ -14,7 +14,7 @@ import {
   FranchiseStatus,
   FranchiseType,
 } from '@shared/enums/domain.enums';
-import { TrainingLevel } from '../../src/contexts/ci-training-curriculum/infrastructure/persistence/training-level.model';
+import { CITrainingLevel } from '@academic-catalog/infrastructure/persistence/ci-training-level.model';
 
 const hash = (p: string) => bcrypt.hashSync(p, 4);
 
@@ -157,14 +157,15 @@ export async function seedInventoryCategory(name = 'E2E Cat') {
 }
 
 export async function seedTrainingLevels(programId: number, count: number) {
-  const rows: TrainingLevel[] = [];
+  const rows: CITrainingLevel[] = [];
   for (let i = 1; i <= count; i++) {
     rows.push(
-      await TrainingLevel.create({
+      await CITrainingLevel.create({
         name: `TL-${i}`,
+        code: `TL${i}`,
         programId,
         fee: 100 * i,
-        durationWeeks: 2,
+        durationInDays: 14,
         displayOrder: i,
         isActive: true,
       } as any),
