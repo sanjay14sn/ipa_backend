@@ -225,7 +225,7 @@ export class InventoryQueryService {
     );
     const failed = results
       .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
-      .filter(Boolean);
+      .filter((x): x is number => x !== null);
     return { assigned: items.length - failed.length, failed };
   }
 
@@ -553,7 +553,7 @@ export class InventoryQueryService {
     );
     const failed = results
       .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
-      .filter(Boolean);
+      .filter((x): x is number => x !== null);
     return { assigned: items.length - failed.length, failed };
   }
 
