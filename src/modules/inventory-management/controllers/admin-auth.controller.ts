@@ -19,6 +19,7 @@ import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
 import { AssignCiTrainingLevelItemDto } from '../application/dto/assign-ci-training-level-item.dto';
 import { BulkAssignProgramKitDto } from '../application/dto/bulk-assign-program-kit.dto';
 import { BulkAssignLevelItemDto } from '../application/dto/bulk-assign-level-item.dto';
+import { BulkAssignTrainingLevelItemDto } from '../application/dto/bulk-assign-training-level-item.dto';
 import { UpdateProgramKitDto } from '../application/dto/update-program-kit.dto';
 import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franchise-program-kit-selection.dto';
 import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
@@ -132,6 +133,15 @@ export class InventoryManagementAdminAuthController {
       dto.defaultQuantity ?? 1,
     );
     return { message: 'Item assigned to training level' };
+  }
+
+  @Post('inventory/training-level/:trainingLevelId/items/bulk-assign')
+  @UseGuards(AdminJwtGuard)
+  async bulkAssignTrainingLevelItems(
+    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+    @Body() dto: BulkAssignTrainingLevelItemDto,
+  ) {
+    return this.queries.bulkAssignTrainingLevelItems(trainingLevelId, dto.items);
   }
 
   @Delete('inventory/training-level/:trainingLevelId/items/:inventoryId')
