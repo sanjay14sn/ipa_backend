@@ -580,6 +580,25 @@ export class InventoryQueryService {
     } as any);
   }
 
+  async bulkAssignTrainingLevelItems(
+    trainingLevelId: number,
+    items: Array<{ inventoryId: number; defaultQuantity?: number }>,
+  ): Promise<{ assigned: number; failed: number[] }> {
+    const results = await Promise.allSettled(
+      items.map((item) =>
+        this.replaceTrainingLevelTemplate(
+          trainingLevelId,
+          item.inventoryId,
+          item.defaultQuantity ?? 1,
+        ),
+      ),
+    );
+    const failed = results
+      .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
+      .filter((x): x is number => x !== null);
+    return { assigned: items.length - failed.length, failed };
+  }
+
   async removeTrainingLevelTemplate(
     trainingLevelId: number,
     inventoryItemId: number,
