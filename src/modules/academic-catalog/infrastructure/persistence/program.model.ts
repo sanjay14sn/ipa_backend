@@ -21,7 +21,6 @@ import { StreamTransition } from './stream-transition.model';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { Certificate } from '../../../certification/infrastructure/persistence/certificate.model';
 import { CertificateTemplate } from '../../../certification/infrastructure/persistence/certificate-template.model';
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
 import { ProgramKit } from '@inventory-management/infrastructure/persistence/program-kit.model';
@@ -80,9 +79,6 @@ export class Program extends Model<
 
   @HasMany(() => CourseInstructor, { foreignKey: 'programId' })
   declare instructors?: NonAttribute<CourseInstructor[]>;
-
-  @HasMany(() => Certificate, { foreignKey: 'programId' })
-  declare certificates?: NonAttribute<Certificate[]>;
 
   @HasMany(() => CertificateTemplate, { foreignKey: 'programId' })
   declare certificateTemplates?: NonAttribute<CertificateTemplate[]>;

@@ -18,7 +18,6 @@ import {
 import { Program } from './program.model';
 import { Stream } from './stream.model';
 import { Student } from '@students/infrastructure/persistence/student.model';
-import { Certificate } from '@certification/infrastructure/persistence/certificate.model';
 import { InventoryLevelTemplate } from '@inventory-management/infrastructure/persistence/inventory-level-template.model';
 import { LevelInventoryItemSourceRecord } from '@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model';
 import { CITrainingLevel } from './ci-training-level.model';
@@ -107,6 +106,4 @@ export class Level extends Model<
   })
   declare sourceItems?: NonAttribute<LevelInventoryItemSourceRecord[]>;
 
-  @HasMany(() => Certificate, { foreignKey: 'levelId' })
-  declare certificates?: NonAttribute<Certificate[]>;
 }
