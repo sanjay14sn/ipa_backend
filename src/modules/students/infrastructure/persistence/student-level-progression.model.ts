@@ -3,19 +3,15 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
 } from '@sequelize/core';
 import {
   Attribute,
   AutoIncrement,
-  BelongsTo,
   Default,
   NotNull,
   PrimaryKey,
   Table,
 } from '@sequelize/core/decorators-legacy';
-import { Student } from './student.model';
-import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 
 export type StudentLevelProgressionStatus =
   | 'ENROLLED'
@@ -78,9 +74,4 @@ export class StudentLevelProgression extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => Student, { foreignKey: 'studentId' })
-  declare student?: NonAttribute<Student | null>;
-
-  @BelongsTo(() => Level, { foreignKey: 'levelId' })
-  declare level?: NonAttribute<Level | null>;
 }
