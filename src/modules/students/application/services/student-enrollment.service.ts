@@ -1,3 +1,4 @@
+// ipa-new/src/modules/students/application/services/student-enrollment.service.ts
 import { Injectable } from "@nestjs/common";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import { StudentMapper } from "../../infrastructure/mappers/student.mapper";
@@ -5,11 +6,15 @@ import { StudentNotFoundError } from "../../students.errors";
 import { ErrorException } from "@shared/errors/error-exception";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { EnrollStudentDto } from "../dto/enroll-student.dto";
+import { StudentLevelProgressionService } from "./student-level-progression.service";
 import { uuidv7 } from "uuidv7";
 
 @Injectable()
 export class StudentEnrollmentService {
-  constructor(private readonly repo: StudentRepository) {}
+  constructor(
+    private readonly repo: StudentRepository,
+    private readonly progression: StudentLevelProgressionService,
+  ) {}
 
   listByFranchise(franchiseId: string, query: ListQueryDto = {}) {
     return this.repo.listByFranchise(franchiseId, query);
@@ -39,6 +44,8 @@ export class StudentEnrollmentService {
     if (!row) throw new StudentNotFoundError();
     StudentMapper.toDomain(row).promoteToLevel(levelId, updatedBy);
     await this.repo.updateLevel(studentId, levelId, updatedBy);
+    // Create a fresh progression row for the new level (materialsOrdered = false)
+    await this.progression.createForLevel(studentId, levelId, updatedBy);
   }
 
   async enroll(
@@ -47,7 +54,7 @@ export class StudentEnrollmentService {
     dto: EnrollStudentDto,
   ) {
     const rollNo = uuidv7();
-    return this.repo.create({
+    const student = await this.repo.create({
       franchiseId,
       programId: dto.programId,
       levelId: dto.levelId,
@@ -69,5 +76,8 @@ export class StudentEnrollmentService {
       dateOfJoining: dto.dateOfJoining ?? new Date().toISOString().slice(0, 10),
       createdBy: franchiseeId,
     } as any);
+    // Create initial progression row for starting level
+    await this.progression.createForLevel(student.id, dto.levelId, franchiseeId);
+    return student;
   }
 }
