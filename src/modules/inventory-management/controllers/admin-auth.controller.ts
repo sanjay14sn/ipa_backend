@@ -17,6 +17,8 @@ import { UpdateInventoryItemDto } from '../application/dto/update-inventory-item
 import { CreateInventoryCategoryDto } from '../application/dto/create-inventory-category.dto';
 import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
 import { AssignCiTrainingLevelItemDto } from '../application/dto/assign-ci-training-level-item.dto';
+import { BulkAssignProgramKitDto } from '../application/dto/bulk-assign-program-kit.dto';
+import { BulkAssignLevelItemDto } from '../application/dto/bulk-assign-level-item.dto';
 import { UpdateProgramKitDto } from '../application/dto/update-program-kit.dto';
 import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franchise-program-kit-selection.dto';
 import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
@@ -99,6 +101,15 @@ export class InventoryManagementAdminAuthController {
     return { message: 'Item assigned to level' };
   }
 
+  @Post('inventory/level/:levelId/items/bulk-assign')
+  @UseGuards(AdminJwtGuard)
+  async bulkAssignLevelItems(
+    @Param('levelId', ParseIntPipe) levelId: number,
+    @Body() dto: BulkAssignLevelItemDto,
+  ) {
+    return this.queries.bulkAssignLevelItems(levelId, dto.items);
+  }
+
   @Delete('inventory/level/:levelId/items/:inventoryId')
   @UseGuards(AdminJwtGuard)
   async unassignLevelItem(
@@ -155,6 +166,15 @@ export class InventoryManagementAdminAuthController {
     @Body() dto: AssignProgramKitDto,
   ) {
     return this.queries.assignProgramKitItem(programId, dto);
+  }
+
+  @Post('inventory/program/:programId/kit-items/bulk-assign')
+  @UseGuards(AdminJwtGuard)
+  bulkAssignProgramKitItems(
+    @Param('programId', ParseIntPipe) programId: number,
+    @Body() dto: BulkAssignProgramKitDto,
+  ) {
+    return this.queries.bulkAssignProgramKitItems(programId, dto.items);
   }
 
   @Patch('inventory/program/:programId/kit-items/:programKitId')
