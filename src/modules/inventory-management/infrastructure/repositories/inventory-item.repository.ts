@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Sequelize } from '@sequelize/core';
+import { Op, Sequelize } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
 import { InventoryItem } from '../persistence/inventory-item.model';
 import { InventoryItemAggregate } from '../../domain/entities/inventory-item.aggregate';
@@ -23,6 +23,29 @@ export class InventoryItemRepository
   async findAggregateById(id: number): Promise<InventoryItemAggregate | null> {
     const row = await super.findById(id);
     return row ? InventoryItemMapper.toDomain(row) : null;
+  }
+
+  async findAllOrdered(): Promise<InventoryItem[]> {
+    return this.findAll({ order: [['name', 'ASC']] } as any);
+  }
+
+  async findActiveItems(): Promise<InventoryItem[]> {
+    return this.findAll({ where: { isActive: true } as any, order: [['name', 'ASC']] } as any);
+  }
+
+  async findByIds(ids: number[]): Promise<InventoryItem[]> {
+    if (!ids.length) return [];
+    return this.findAll({
+      where: { id: { [Op.in]: ids } } as any,
+      order: [['name', 'ASC']],
+    } as any);
+  }
+
+  async findActiveByIds(ids: number[]): Promise<InventoryItem[]> {
+    if (!ids.length) return [];
+    return this.findAll({
+      where: { id: { [Op.in]: ids }, isActive: true } as any,
+    } as any);
   }
 
   async findBySku(sku: string): Promise<InventoryItemAggregate | null> {

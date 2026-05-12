@@ -48,6 +48,15 @@ export class Franchisee extends Model<
   declare communicationAddress: string | null;
 
   @Attribute(DataTypes.STRING)
+  declare city: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare state: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare pincode: string | null;
+
+  @Attribute(DataTypes.STRING)
   @NotNull
   @Unique
   declare phone: string;

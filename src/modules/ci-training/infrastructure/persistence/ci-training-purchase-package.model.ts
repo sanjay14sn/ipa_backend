@@ -14,7 +14,6 @@ import {
   Table,
 } from '@sequelize/core/decorators-legacy';
 import { CITrainingPurchase } from './ci-training-purchase.model';
-import { CITrainingPackage } from '@academic-catalog/infrastructure/persistence/ci-training-package.model';
 import { CITrainingPackageAssignment } from './ci-training-package-assignment.model';
 
 @Table({
@@ -22,9 +21,9 @@ import { CITrainingPackageAssignment } from './ci-training-package-assignment.mo
   timestamps: true,
   indexes: [
     {
-      name: 'uq_ci_training_purchase_packages_purchase_assignment',
+      name: 'uq_ci_training_purchase_packages_purchase_package',
       unique: true,
-      fields: ['purchaseId', 'packageAssignmentId'],
+      fields: ['purchaseId', 'packageId'],
     },
   ],
 })
@@ -43,9 +42,6 @@ export class CITrainingPurchasePackage extends Model<
 
   @Attribute(DataTypes.INTEGER)
   declare packageId: number | null;
-
-  @Attribute(DataTypes.INTEGER)
-  declare packageAssignmentId: number | null;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
@@ -70,9 +66,6 @@ export class CITrainingPurchasePackage extends Model<
   @BelongsTo(() => CITrainingPurchase, { foreignKey: 'purchaseId' })
   declare purchase?: NonAttribute<CITrainingPurchase | null>;
 
-  @BelongsTo(() => CITrainingPackage, { foreignKey: 'packageId' })
-  declare package?: NonAttribute<CITrainingPackage | null>;
-
-  @BelongsTo(() => CITrainingPackageAssignment, { foreignKey: 'packageAssignmentId' })
+  @BelongsTo(() => CITrainingPackageAssignment, { foreignKey: 'packageId' })
   declare packageAssignment?: NonAttribute<CITrainingPackageAssignment | null>;
 }

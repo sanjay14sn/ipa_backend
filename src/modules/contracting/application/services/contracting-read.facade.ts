@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { CIAgreementStatus } from '@shared/enums/domain.enums';
+import { ErrorException } from '@shared/errors/error-exception';
 import { CIAgreementRepository } from '../../infrastructure/repositories/ci-agreement.repository';
 import { AgreementsService } from './agreements.service';
+import { AgreementEntity } from '../../domain/entities/agreement.entity';
 
 @Injectable()
 export class ContractingReadFacade {
@@ -24,6 +26,46 @@ export class ContractingReadFacade {
 
   getLatestCiAgreementForInstructor(instructorId: number) {
     return this.agreements.getLatestCiAgreementForInstructor(instructorId);
+  }
+
+  getAgreementForPayment(agreementId: number, franchiseeId: number) {
+    return this.agreements.getAgreementForPayment(agreementId, franchiseeId);
+  }
+
+  async requireSignedAgreementForPayment(agreementId: number, franchiseeId: number) {
+    const props = await this.agreements.getAgreementForPayment(agreementId, franchiseeId);
+    if (!props) throw new ErrorException('NOT_FOUND', 'Agreement not found');
+    AgreementEntity.reconstitute(props).assertSignedForPayment();
+    return props;
+  }
+
+  getSignedAgreementsDescForFranchise(franchiseId: string) {
+    return this.agreements.getSignedAgreementsDescForFranchise(franchiseId);
+  }
+
+  getLatestSignedForFranchiseProgram(franchiseId: string, programId: number) {
+    return this.agreements.getLatestSignedForFranchiseProgram(franchiseId, programId);
+  }
+
+  listAgreementsByFranchiseIds(franchiseIds: string[]) {
+    return this.agreements.listAgreementsByFranchiseIds(franchiseIds);
+  }
+
+  listPendingAgreementsForFranchisee(franchiseId: string, franchiseeId: number) {
+    return this.agreements.listPendingAgreementsForFranchisee(franchiseId, franchiseeId);
+  }
+
+  findLatestDraftPropsForFranchise(franchiseId: string) {
+    return this.agreements.findLatestDraftPropsForFranchise(franchiseId);
+  }
+
+  findLatestDraftPropsForFranchiseProgram(franchiseId: string, programId: number) {
+    return this.agreements.findLatestDraftPropsForFranchiseProgram(franchiseId, programId);
+  }
+
+  /** System-internal read — no admin scope check (caller is a trusted listener, not an HTTP endpoint). */
+  getAgreementById(agreementId: number) {
+    return this.agreements.getAgreementForAdmin(agreementId);
   }
 
   private toDateOnly(date: Date) {

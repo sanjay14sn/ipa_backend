@@ -19,6 +19,7 @@ import { AgreementScheduleBDataService } from './application/services/agreement-
 import { AgreementScheduleBPdfService } from './application/services/agreement-schedule-b-pdf.service';
 import { ContractingReadFacade } from './application/services/contracting-read.facade';
 import { IssueCiAgreementListener } from './application/listeners/issue-ci-agreement.listener';
+import { FranchiseApprovedListener } from './application/listeners/franchise-approved.listener';
 
 @Module({
   imports: [
@@ -46,6 +47,7 @@ import { IssueCiAgreementListener } from './application/listeners/issue-ci-agree
     AgreementScheduleBPdfService,
     ContractingReadFacade,
     IssueCiAgreementListener,
+    FranchiseApprovedListener,
   ],
   exports: [
     AgreementsService,

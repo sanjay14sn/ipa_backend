@@ -42,6 +42,7 @@ import { receivablesModels } from '@receivables/infrastructure/persistence';
 import { studentsModels } from '../../modules/students/infrastructure/persistence';
 import { certificationModels } from '../../modules/certification/infrastructure/persistence';
 import { OutboxEvent } from '../../shared-kernel/events/outbox-event.model';
+import { EventIdempotencyRecord } from '../../shared-kernel/events/event-idempotency-record.model';
 
 export const moduleModelPool = [
   ...platformAdminModels,
@@ -64,7 +65,7 @@ export const moduleModelPool = [
   ...certificationModels,
 ];
 
-export const infrastructureModelPool = [OutboxEvent];
+export const infrastructureModelPool = [OutboxEvent, EventIdempotencyRecord];
 
 export const allModels = [
   ...moduleModelPool,

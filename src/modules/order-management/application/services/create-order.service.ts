@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import { ErrorException } from '@shared/errors/error-exception';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
@@ -10,30 +9,39 @@ import {
   OrderLifecycleStatus,
   OrderPaymentStatus,
   OrderType,
+  PaymentRecordStatus,
 } from '@shared/enums/domain.enums';
 import { CreateOrderDto } from '../dto/create-order.dto';
 import { OrderPricingService } from './order-pricing.service';
 import { OrderAggregate } from '../../domain/entities/order.aggregate';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { OrderRecord } from '../../infrastructure/persistence/order.model';
-import { OrderLineRecord } from '../../infrastructure/persistence/order-line.model';
-import { Student } from '../../../students/infrastructure/persistence/student.model';
-import { InventoryLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-level-template.model';
-import { ProgramKit } from '../../../inventory-management/infrastructure/persistence/program-kit.model';
-import { FranchiseProgramKit } from '../../../inventory-management/infrastructure/persistence/franchise-program-kit.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
-import { StudentLevelProgression } from '../../../students/infrastructure/persistence/student-level-progression.model';
-import { InventoryCITrainingLevelTemplate } from '../../../inventory-management/infrastructure/persistence/inventory-ci-training-level-template.model';
-import { FranchiseePayment } from '../../../billing/infrastructure/persistence/franchisee-payment.model';
-import { PaymentRecordStatus } from '@shared/enums/domain.enums';
+import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
+import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
+import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
+import { InventoryLevelTemplateRepository } from '@inventory-management/infrastructure/repositories/inventory-level-template.repository';
+import { ProgramKitRepository } from '@inventory-management/infrastructure/repositories/program-kit.repository';
+import { FranchiseProgramKitRepository } from '@inventory-management/infrastructure/repositories/franchise-program-kit.repository';
+import { InventoryCITrainingLevelTemplateRepository } from '@inventory-management/infrastructure/repositories/inventory-ci-training-level-template.repository';
+import { FranchiseePaymentRepository } from '@billing/infrastructure/repositories/franchisee-payment.repository';
+import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
+import { CITrainingRepository } from '@ci-training/infrastructure/repositories/ci-training.repository';
 
 @Injectable()
 export class CreateOrderService {
   constructor(
     private readonly orders: OrderRepository,
+    private readonly orderLines: OrderLineRepository,
     private readonly pricing: OrderPricingService,
     private readonly outbox: OutboxPublisherService,
+    private readonly students: StudentRepository,
+    private readonly progressions: StudentLevelProgressionRepository,
+    private readonly levelTemplates: InventoryLevelTemplateRepository,
+    private readonly programKits: ProgramKitRepository,
+    private readonly franchiseProgramKits: FranchiseProgramKitRepository,
+    private readonly payments: FranchiseePaymentRepository,
+    private readonly ciInstructors: CourseInstructorRepository,
+    private readonly ciTrainings: CITrainingRepository,
+    private readonly ciLevelTemplates: InventoryCITrainingLevelTemplateRepository,
   ) {}
 
   private async getSelectedProgramKits(
@@ -43,30 +51,18 @@ export class CreateOrderService {
   ) {
     const selectedByProgramId = new Map<
       number,
-      Array<{
-        inventoryItemId: number;
-        quantity: number;
-      }>
+      Array<{ inventoryItemId: number; quantity: number }>
     >();
 
     if (programIds.length === 0) return selectedByProgramId;
 
-    const programKits = (await ProgramKit.findAll({
-      where: { programId: { [Op.in]: programIds }, isActive: true } as any,
-      order: [['programId', 'ASC'], ['id', 'ASC']],
-    } as any)) as ProgramKit[];
+    const programKits = await this.programKits.findByProgramIdsActive(programIds);
     if (programKits.length === 0) return selectedByProgramId;
 
     const programKitIds = programKits.map((kit) => kit.id);
-    const selectionRows = (await FranchiseProgramKit.findAll({
-      where: {
-        franchiseId,
-        programKitId: { [Op.in]: programKitIds },
-      } as any,
-      order: [['id', 'ASC']],
-    } as any)) as FranchiseProgramKit[];
+    const selectionRows = await this.franchiseProgramKits.findByFranchiseAndProgramKitIds(franchiseId, programKitIds);
 
-    const selectionsByProgramKitId = new Map<number, FranchiseProgramKit[]>();
+    const selectionsByProgramKitId = new Map<number, any[]>();
     for (const row of selectionRows) {
       const bucket = selectionsByProgramKitId.get(row.programKitId) ?? [];
       bucket.push(row);
@@ -81,15 +77,9 @@ export class CreateOrderService {
         candidates.find((row) => row.agreementId == null);
       if (!selected) continue;
 
-      const quantity = Math.max(
-        1,
-        Number(selected.quantity ?? kit.defaultQuantity ?? 1),
-      );
+      const quantity = Math.max(1, Number(selected.quantity ?? kit.defaultQuantity ?? 1));
       const bucket = selectedByProgramId.get(kit.programId) ?? [];
-      bucket.push({
-        inventoryItemId: kit.inventoryItemId,
-        quantity,
-      });
+      bucket.push({ inventoryItemId: kit.inventoryItemId, quantity });
       selectedByProgramId.set(kit.programId, bucket);
     }
 
@@ -98,10 +88,7 @@ export class CreateOrderService {
 
   async execute(dto: CreateOrderDto, franchiseId: string, franchiseeId: number) {
     const uniqueIds = [...new Set(dto.studentIds)];
-    const students = (await Student.findAll({
-      where: { id: uniqueIds } as any,
-      order: [['id', 'ASC']],
-    } as any)) as Student[];
+    const students = await this.students.findByIds(uniqueIds);
     if (students.length !== uniqueIds.length) {
       throw new ErrorException('STUDENT_NOT_FOUND');
     }
@@ -109,14 +96,9 @@ export class CreateOrderService {
       throw new ErrorException('FORBIDDEN', 'Student not in franchise');
     }
 
-    const templates = (await InventoryLevelTemplate.findAll({
-      where: {
-        levelId: {
-          [Op.in]: [...new Set(students.map((student) => student.levelId))],
-        },
-      } as any,
-      order: [['levelId', 'ASC'], ['inventoryItemId', 'ASC']],
-    } as any)) as InventoryLevelTemplate[];
+    const templates = await this.levelTemplates.findByLevelIds(
+      [...new Set(students.map((student) => student.levelId))],
+    );
     if (templates.length === 0) {
       throw new ErrorException(
         'BAD_REQUEST',
@@ -124,7 +106,7 @@ export class CreateOrderService {
       );
     }
 
-    const templatesByLevelId = new Map<number, InventoryLevelTemplate[]>();
+    const templatesByLevelId = new Map<number, any[]>();
     for (const template of templates) {
       const bucket = templatesByLevelId.get(template.levelId) ?? [];
       bucket.push(template);
@@ -141,14 +123,10 @@ export class CreateOrderService {
     }
 
     const preview = await this.pricing.previewForStudents(uniqueIds, franchiseId);
-    const previewByStudentId = new Map(
-      preview.students.map((row) => [row.studentId, row]),
-    );
+    const previewByStudentId = new Map(preview.students.map((row) => [row.studentId, row]));
     const firstLevelProgramIds = [
       ...new Set(
-        preview.students
-          .filter((row) => row.isFirstLevel)
-          .map((row) => row.programId),
+        preview.students.filter((row) => row.isFirstLevel).map((row) => row.programId),
       ),
     ];
     const agreementIdByProgramId = new Map<number, number | null>();
@@ -167,45 +145,34 @@ export class CreateOrderService {
     );
     const selectedKitItemIdsByProgramId = new Map<number, Set<number>>();
     for (const [programId, rows] of selectedKitsByProgramId.entries()) {
-      selectedKitItemIdsByProgramId.set(
-        programId,
-        new Set(rows.map((row) => row.inventoryItemId)),
-      );
+      selectedKitItemIdsByProgramId.set(programId, new Set(rows.map((row) => row.inventoryItemId)));
     }
 
-    // Duplicate-order guard: prevent a student from having two active material orders for the same level
-    const activeOrders = (await OrderRecord.findAll({
-      where: {
-        franchiseId,
-        orderType: OrderType.STUDENT_LEVEL_REQUEST,
-        status: OrderLifecycleStatus.ACTIVE,
-      } as any,
-      attributes: ['id'],
-      order: [['id', 'ASC']],
-    } as any)) as OrderRecord[];
+    // Duplicate-order guard
+    const activeOrders = await this.orders.findFiltered({
+      franchiseId,
+      orderType: OrderType.STUDENT_LEVEL_REQUEST,
+      status: OrderLifecycleStatus.ACTIVE,
+    });
 
     if (activeOrders.length > 0) {
-      const activeOrderIds = activeOrders.map(o => o.id);
+      const activeOrderIds = activeOrders.map((o) => o.id);
       const allInventoryItemIds = [
         ...new Set([
           ...templates.map((t) => t.inventoryItemId),
           ...[...selectedKitsByProgramId.values()].flat().map((k) => k.inventoryItemId),
         ]),
       ];
-      const existingLines = (await OrderLineRecord.findAll({
-        where: {
-          orderId: { [Op.in]: activeOrderIds },
-          studentId: { [Op.in]: uniqueIds },
-          ...(allInventoryItemIds.length > 0
-            ? { inventoryItemId: { [Op.in]: allInventoryItemIds } }
-            : {}),
-        } as any,
-      } as any)) as OrderLineRecord[];
+      const existingLines = await this.orderLines.findConflictingLines(
+        activeOrderIds,
+        uniqueIds,
+        allInventoryItemIds,
+      );
 
       const conflictingStudentIds = new Set<number>();
       for (const line of existingLines) {
         if (line.studentId == null) continue;
-        const student = students.find(s => s.id === line.studentId);
+        const student = students.find((s) => s.id === line.studentId);
         if (!student) continue;
         const previewStudent = previewByStudentId.get(line.studentId);
         const selectedKitItemIds =
@@ -214,7 +181,7 @@ export class CreateOrderService {
             : new Set<number>();
         const levelTemplates = templatesByLevelId.get(student.levelId) ?? [];
         if (
-          levelTemplates.some(t => t.inventoryItemId === line.inventoryItemId) ||
+          levelTemplates.some((t) => t.inventoryItemId === line.inventoryItemId) ||
           selectedKitItemIds.has(line.inventoryItemId)
         ) {
           conflictingStudentIds.add(line.studentId);
@@ -228,11 +195,12 @@ export class CreateOrderService {
         );
       }
     }
+
     // Verify captured payment record when caller supplies one
     if (dto.paymentRecordId != null) {
-      const payment = (await FranchiseePayment.findOne({
-        where: { id: dto.paymentRecordId, franchiseeId } as any,
-      } as any)) as FranchiseePayment | null;
+      const payment = await this.payments.findOne(
+        { id: dto.paymentRecordId, franchiseeId } as any,
+      );
       if (!payment) {
         throw new ErrorException('NOT_FOUND', 'Payment record not found');
       }
@@ -242,10 +210,7 @@ export class CreateOrderService {
       const capturedAmount = Number(payment.amount ?? 0);
       const orderAmount = Number(preview.totalAmount ?? 0);
       if (capturedAmount < orderAmount) {
-        throw new ErrorException(
-          'BAD_REQUEST',
-          'Payment amount does not match the order total',
-        );
+        throw new ErrorException('BAD_REQUEST', 'Payment amount does not match the order total');
       }
     }
 
@@ -256,7 +221,6 @@ export class CreateOrderService {
         ? OrderPaymentStatus.FREE
         : OrderPaymentStatus.PENDING;
 
-    // Build a map of studentId -> per-student total price
     const priceMap = new Map<number, number>(
       preview.students.map((s) => [s.studentId, s.totalPrice]),
     );
@@ -297,10 +261,7 @@ export class CreateOrderService {
           }
 
           const inventoryLines = [...quantityByInventoryItemId.entries()].map(
-            ([inventoryItemId, quantity]) => ({
-              inventoryItemId,
-              quantity,
-            }),
+            ([inventoryItemId, quantity]) => ({ inventoryItemId, quantity }),
           );
           let priced = false;
           return inventoryLines.map((line) => {
@@ -325,17 +286,15 @@ export class CreateOrderService {
     );
 
     if (
-      (paymentStatus === OrderPaymentStatus.FREE ||
-        paymentStatus === OrderPaymentStatus.PAID) &&
+      (paymentStatus === OrderPaymentStatus.FREE || paymentStatus === OrderPaymentStatus.PAID) &&
       created
     ) {
       const props = created.toProps();
 
-      // Link payment record to this order
       if (dto.paymentRecordId != null) {
-        const [updatedRows] = await FranchiseePayment.update(
+        const [updatedRows] = await this.payments.update(
+          { id: dto.paymentRecordId, orderId: null, franchiseeId } as any,
           { orderId: props.id } as any,
-          { where: { id: dto.paymentRecordId, orderId: null, franchiseeId } as any },
         );
         if (updatedRows === 0) {
           throw new ErrorException('CONFLICT', 'Payment record has already been used for another order');
@@ -360,19 +319,10 @@ export class CreateOrderService {
         ) as any,
       });
 
-      // Set materialsOrdered on each student's progression for their current level
       if (students.length > 0) {
         const studentIds = students.map((s) => s.id);
         const levelIds = [...new Set(students.map((s) => s.levelId))];
-        await StudentLevelProgression.update(
-          { materialsOrdered: true, materialsOrderedAt: new Date() } as any,
-          {
-            where: {
-              studentId: { [Op.in]: studentIds },
-              levelId: { [Op.in]: levelIds },
-            } as any,
-          },
-        );
+        await this.progressions.setMaterialsOrdered(studentIds, levelIds);
       }
     }
 
@@ -385,10 +335,7 @@ export class CreateOrderService {
     franchiseeId: number,
   ) {
     const uniqueIds = [...new Set(dto.instructorIds)];
-    const instructors = (await CourseInstructor.findAll({
-      where: { id: uniqueIds } as any,
-      order: [['id', 'ASC']],
-    } as any)) as CourseInstructor[];
+    const instructors = await this.ciInstructors.findByIds(uniqueIds);
 
     if (instructors.length !== uniqueIds.length) {
       throw new ErrorException('NOT_FOUND', 'One or more instructors not found');
@@ -397,14 +344,7 @@ export class CreateOrderService {
       throw new ErrorException('FORBIDDEN', 'Instructor not in franchise');
     }
 
-    const activeTrainings = (await CITraining.findAll({
-      where: {
-        instructorId: uniqueIds,
-        isActive: true,
-        isCompleted: false,
-      } as any,
-      order: [['instructorId', 'ASC']],
-    } as any)) as CITraining[];
+    const activeTrainings = await this.ciTrainings.findActiveByInstructorIds(uniqueIds);
 
     if (activeTrainings.length === 0) {
       throw new ErrorException(
@@ -422,10 +362,7 @@ export class CreateOrderService {
     }
 
     const activeLevelIds = [...new Set(eligibleTrainings.map((t) => t.trainingLevelId))];
-    const templates = (await InventoryCITrainingLevelTemplate.findAll({
-      where: { ciTrainingLevelId: activeLevelIds } as any,
-      order: [['ciTrainingLevelId', 'ASC'], ['inventoryItemId', 'ASC']],
-    } as any)) as InventoryCITrainingLevelTemplate[];
+    const templates = await this.ciLevelTemplates.findByTrainingLevelIds(activeLevelIds);
 
     if (templates.length === 0) {
       throw new ErrorException(
@@ -434,14 +371,14 @@ export class CreateOrderService {
       );
     }
 
-    const templatesByLevelId = new Map<number, InventoryCITrainingLevelTemplate[]>();
+    const templatesByLevelId = new Map<number, any[]>();
     for (const template of templates) {
       const bucket = templatesByLevelId.get(template.ciTrainingLevelId) ?? [];
       bucket.push(template);
       templatesByLevelId.set(template.ciTrainingLevelId, bucket);
     }
 
-    const activeByInstructor = new Map<number, CITraining>();
+    const activeByInstructor = new Map<number, any>();
     for (const training of eligibleTrainings) {
       activeByInstructor.set(training.instructorId, training);
     }
@@ -449,19 +386,17 @@ export class CreateOrderService {
     const lines = uniqueIds.flatMap((id) => {
       const activeTraining = activeByInstructor.get(id);
       if (!activeTraining) return [];
-      return (templatesByLevelId.get(activeTraining.trainingLevelId) ?? []).map(
-        (template) => ({
-          inventoryItemId: template.inventoryItemId,
-          quantity: template.defaultQuantity,
-          unitPrice: 0,
-          totalPrice: 0,
-          studentId: null,
-          instructorId: id,
-          reservedQty: 0,
-          backorderedQty: 0,
-          fulfilledQty: 0,
-        }),
-      );
+      return (templatesByLevelId.get(activeTraining.trainingLevelId) ?? []).map((template) => ({
+        inventoryItemId: template.inventoryItemId,
+        quantity: template.defaultQuantity,
+        unitPrice: 0,
+        totalPrice: 0,
+        studentId: null,
+        instructorId: id,
+        reservedQty: 0,
+        backorderedQty: 0,
+        fulfilledQty: 0,
+      }));
     });
 
     const created = await this.orders.createAggregate(
@@ -501,30 +436,28 @@ export class CreateOrderService {
         ) as any,
       });
 
-      await CITraining.update(
-        { materialsOrdered: true } as any,
-        { where: { id: eligibleTrainings.map((t) => t.id) } as any },
-      );
+      await this.ciTrainings.markMaterialsOrdered(eligibleTrainings.map((t) => t.id));
     }
 
     return created;
   }
 
   async executeCustom(
-    dto: { studentIds: number[]; customItems: Array<{ studentId: number; inventoryItemId: number; quantity: number }>; notes?: string },
+    dto: {
+      studentIds: number[];
+      customItems: Array<{ studentId: number; inventoryItemId: number; quantity: number }>;
+      notes?: string;
+    },
     franchiseId: string,
     franchiseeId: number,
   ) {
     const uniqueStudentIds = [...new Set(dto.studentIds)];
-    const students = (await Student.findAll({
-      where: { id: uniqueStudentIds } as any,
-      order: [['id', 'ASC']],
-    } as any)) as Student[];
+    const students = await this.students.findByIds(uniqueStudentIds);
 
     if (students.length !== uniqueStudentIds.length) {
       throw new ErrorException('STUDENT_NOT_FOUND');
     }
-    if (students.some(s => s.franchiseId !== franchiseId)) {
+    if (students.some((s) => s.franchiseId !== franchiseId)) {
       throw new ErrorException('FORBIDDEN', 'Student not in franchise');
     }
 
@@ -534,9 +467,7 @@ export class CreateOrderService {
     );
 
     const paymentStatus =
-      Number(preview.totalAmount) <= 0
-        ? OrderPaymentStatus.FREE
-        : OrderPaymentStatus.PENDING;
+      Number(preview.totalAmount) <= 0 ? OrderPaymentStatus.FREE : OrderPaymentStatus.PENDING;
 
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
@@ -551,7 +482,7 @@ export class CreateOrderService {
         totalAmount: Number(preview.totalAmount ?? 0),
         notes: dto.notes?.trim() || null,
         createdBy: franchiseeId,
-        lines: preview.lines.map(line => ({
+        lines: preview.lines.map((line) => ({
           inventoryItemId: line.inventoryItemId,
           quantity: line.quantity,
           unitPrice: line.unitPrice,
@@ -575,7 +506,7 @@ export class CreateOrderService {
           props.id!,
           props.franchiseId,
           props.franchiseeId,
-          props.lines.map(line => ({
+          props.lines.map((line) => ({
             orderItemId: line.id!,
             inventoryItemId: line.inventoryItemId,
             orderedQty: line.quantity,

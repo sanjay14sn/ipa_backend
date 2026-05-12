@@ -1,13 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
-import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
-import { OrderLineRecord } from '@order-management/infrastructure/persistence/order-line.model';
-import { ShipmentRecord } from '../../infrastructure/persistence/shipment.model';
+import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
+import { InventoryItemRepository } from '@inventory-management/infrastructure/repositories/inventory-item.repository';
+import { OrderRepository } from '@order-management/infrastructure/repositories/order.repository';
+import { OrderLineRepository } from '@order-management/infrastructure/repositories/order-line.repository';
+import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
 
 @Injectable()
 export class ListShipmentsService {
+  constructor(
+    private readonly shipments: ShipmentRepository,
+    private readonly orders: OrderRepository,
+    private readonly orderLines: OrderLineRepository,
+    private readonly franchises: FranchiseRepository,
+    private readonly inventoryItems: InventoryItemRepository,
+  ) {}
+
   async execute(params: {
     page?: number;
     limit?: number;
@@ -15,41 +22,26 @@ export class ListShipmentsService {
     status?: string;
     franchiseId?: string;
   } = {}) {
-    const where: Record<string, unknown> = {};
-    if (params.franchiseId) where.franchiseId = params.franchiseId;
-    if (params.status && params.status !== 'all') where.status = params.status;
+    const shipmentRows = await this.shipments.findFiltered({
+      franchiseId: params.franchiseId,
+      status: params.status,
+    });
 
-    let shipments = (await ShipmentRecord.findAll({
-      where,
-      order: [['createdAt', 'DESC']],
-    } as any)) as any[];
-
-    if (!shipments.length) {
+    if (!shipmentRows.length) {
       return this.paginate([], params.page, params.limit ?? 20);
     }
 
-    const orderIds = shipments.map((s) => s.orderId);
-    const franchiseIds = [...new Set(shipments.map((s) => s.franchiseId))];
+    const orderIds = shipmentRows.map((s: any) => s.orderId);
+    const franchiseIds = [...new Set(shipmentRows.map((s: any) => s.franchiseId))];
 
-    const [orders, lines, franchises] = await Promise.all([
-      OrderRecord.findAll({
-        where: { id: { [Op.in]: orderIds } } as any,
-      } as any) as Promise<any[]>,
-      OrderLineRecord.findAll({
-        where: { orderId: { [Op.in]: orderIds } } as any,
-        order: [['orderId', 'ASC'], ['id', 'ASC']],
-      } as any) as Promise<any[]>,
-      Franchise.findAll({
-        where: { id: { [Op.in]: franchiseIds } } as any,
-      } as any) as Promise<any[]>,
+    const [orders, lines, franchiseSummaries] = await Promise.all([
+      this.orders.findByIds(orderIds),
+      this.orderLines.findByOrderIds(orderIds),
+      this.franchises.findByIds(franchiseIds),
     ]);
 
     const inventoryItemIds = [...new Set(lines.map((l: any) => l.inventoryItemId))];
-    const inventoryItems = inventoryItemIds.length
-      ? ((await InventoryItem.findAll({
-          where: { id: { [Op.in]: inventoryItemIds } } as any,
-        } as any)) as any[])
-      : [];
+    const inventoryItems = await this.inventoryItems.findByIds(inventoryItemIds);
 
     const orderById = new Map(orders.map((o) => [o.id, o]));
     const linesByOrderId = new Map<number, any[]>();
@@ -58,12 +50,12 @@ export class ListShipmentsService {
       bucket.push(line);
       linesByOrderId.set(line.orderId, bucket);
     }
-    const franchiseById = new Map(franchises.map((f) => [f.id, f]));
+    const franchiseById = new Map(franchiseSummaries.map((f) => [f.id, f]));
     const inventoryById = new Map(inventoryItems.map((i) => [i.id, i]));
 
-    let mapped = shipments.map((shipment) => {
-      const order = orderById.get(shipment.orderId);
-      const franchise = franchiseById.get(shipment.franchiseId);
+    let mapped = shipmentRows.map((shipment: any) => {
+      const order = orderById.get(shipment.orderId) as any;
+      const franchise = franchiseById.get(shipment.franchiseId) as any;
       const orderLines = linesByOrderId.get(shipment.orderId) ?? [];
 
       return {
@@ -82,7 +74,7 @@ export class ListShipmentsService {
         readyToShipAt: order?.readyToShipAt ?? null,
         totalItems: orderLines.reduce((sum: number, l: any) => sum + l.quantity, 0),
         orderItems: orderLines.map((line: any) => {
-          const inv = inventoryById.get(line.inventoryItemId);
+          const inv = inventoryById.get(line.inventoryItemId) as any;
           return {
             id: line.id,
             inventoryItemId: line.inventoryItemId,
@@ -92,8 +84,8 @@ export class ListShipmentsService {
             inventory: inv ? { id: inv.id, name: inv.name, sku: inv.sku } : null,
           };
         }),
-        createdAt: (shipment as any).createdAt,
-        updatedAt: (shipment as any).updatedAt,
+        createdAt: shipment.createdAt,
+        updatedAt: shipment.updatedAt,
       };
     });
 

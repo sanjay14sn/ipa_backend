@@ -21,7 +21,9 @@ export class RedisService implements OnModuleInit {
 
   async get(key: string): Promise<string | null> {
     if (!this.client) return null;
-    return this.client.get(key);
+    const value = await this.client.get(key);
+    if (value == null || typeof value !== 'string') return null;
+    return value;
   }
 
   async set(key: string, value: string, ttlSec?: number): Promise<void> {

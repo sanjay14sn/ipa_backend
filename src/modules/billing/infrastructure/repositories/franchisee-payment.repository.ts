@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
+import { Op, Sequelize, Transaction, fn, col, literal } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
 import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
 import { FranchiseePayment } from '../persistence/franchisee-payment.model';
@@ -42,12 +42,26 @@ export class FranchiseePaymentRepository extends BaseRepository<
     return super.create(data as any);
   }
 
-  async updateById(id: number, patch: Partial<FranchiseePaymentProps>): Promise<void> {
-    await super.update({ id } as any, patch as any);
+  async updateById(
+    id: number,
+    patch: Partial<FranchiseePaymentProps>,
+    options?: { transaction?: Transaction },
+  ): Promise<void> {
+    await super.update({ id } as any, patch as any, options);
   }
 
   async findOneByRazorpayOrderId(razorpayOrderId: string): Promise<FranchiseePayment | null> {
     return this.findOne({ razorpayOrderId } as any);
+  }
+
+  async findOneByRazorpayOrderIdForUpdate(
+    razorpayOrderId: string,
+    t: Transaction,
+  ): Promise<FranchiseePayment | null> {
+    return this.findOne(
+      { razorpayOrderId } as any,
+      { lock: Transaction.LOCK.UPDATE, transaction: t },
+    );
   }
 
   async findCompletedFeesForAgreementResolution(
@@ -162,108 +176,111 @@ export class FranchiseePaymentRepository extends BaseRepository<
     const limit = query.limit ?? 20;
     const offset = (page - 1) * limit;
 
-    const conditions: string[] = [];
-    const replacements: Record<string, unknown> = { limit, offset };
+    const where: Record<string | symbol, any> = {};
 
     if (franchiseIds !== undefined) {
       if (franchiseIds.length === 0) return { rows: [], total: 0, page, limit };
-      conditions.push(`fp."franchiseId" IN (:franchiseIds)`);
-      replacements.franchiseIds = franchiseIds;
+      where.franchiseId = { [Op.in]: franchiseIds };
     }
     if (query.franchiseId?.trim()) {
-      if (franchiseIds && !franchiseIds.includes(query.franchiseId.trim())) {
-        return { rows: [], total: 0, page, limit };
-      }
-      conditions.push(`fp."franchiseId" = :singleFranchiseId`);
-      replacements.singleFranchiseId = query.franchiseId.trim();
+      const fId = query.franchiseId.trim();
+      if (franchiseIds && !franchiseIds.includes(fId)) return { rows: [], total: 0, page, limit };
+      where.franchiseId = fId;
     }
 
-    const normalizedStatus = query.status?.trim().toLowerCase();
-    if (normalizedStatus) {
-      const statusMap: Record<string, string> = {
-        pending: PaymentRecordStatus.Pending,
-        completed: PaymentRecordStatus.Completed,
-        failed: PaymentRecordStatus.Failed,
-        refunded: PaymentRecordStatus.Refunded,
-      };
-      if (statusMap[normalizedStatus]) {
-        conditions.push(`fp.status = :status`);
-        replacements.status = statusMap[normalizedStatus];
-      }
-    }
+    const statusMap: Record<string, string> = {
+      pending: PaymentRecordStatus.Pending,
+      completed: PaymentRecordStatus.Completed,
+      failed: PaymentRecordStatus.Failed,
+      refunded: PaymentRecordStatus.Refunded,
+    };
+    const ns = query.status?.trim().toLowerCase();
+    if (ns && statusMap[ns]) where.status = statusMap[ns];
 
-    const normalizedType = query.type?.trim().toLowerCase();
-    if (normalizedType) {
-      const typeMap: Record<string, string> = {
-        franchise_fee: PaymentType.FRANCHISE_FEE,
-        program_fee: PaymentType.PROGRAM_FEE,
-        order_payment: PaymentType.ORDER_PAYMENT,
-        ci_training_fee: PaymentType.CI_TRAINING_FEE,
-        subscription: PaymentType.SUBSCRIPTION,
-        renewal_fee: PaymentType.RENEWAL_FEE,
-      };
-      if (typeMap[normalizedType]) {
-        conditions.push(`fp.type = :type`);
-        replacements.type = typeMap[normalizedType];
-      }
-    }
+    const typeMap: Record<string, string> = {
+      franchise_fee: PaymentType.FRANCHISE_FEE,
+      program_fee: PaymentType.PROGRAM_FEE,
+      order_payment: PaymentType.ORDER_PAYMENT,
+      ci_training_fee: PaymentType.CI_TRAINING_FEE,
+      subscription: PaymentType.SUBSCRIPTION,
+      renewal_fee: PaymentType.RENEWAL_FEE,
+    };
+    const nt = query.type?.trim().toLowerCase();
+    if (nt && typeMap[nt]) where.type = typeMap[nt];
 
     const search = query.search?.trim();
     if (search) {
-      conditions.push(
-        `(COALESCE(f.name, 'Unassigned Franchise') ILIKE :searchLike
-          OR fe.name ILIKE :searchLike
-          OR fe.mail ILIKE :searchLike
-          OR fp."razorpayPaymentId" ILIKE :searchLike
-          OR fp."razorpayOrderId" ILIKE :searchLike)`,
-      );
-      replacements.searchLike = `%${search}%`;
+      const like = `%${search}%`;
+      where[Op.or] = [
+        { razorpayPaymentId: { [Op.iLike]: like } },
+        { razorpayOrderId: { [Op.iLike]: like } },
+        { '$franchise.name$': { [Op.iLike]: like } },
+        { '$franchisee.name$': { [Op.iLike]: like } },
+        { '$franchisee.email$': { [Op.iLike]: like } },
+      ];
     }
 
-    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const commonInclude = [
+      { model: Franchise, as: 'franchise', attributes: ['name'], required: false },
+      { model: Franchisee, as: 'franchisee', attributes: ['name', 'email'], required: false },
+    ];
 
-    const countResult: any[] = await this.sequelize.query(
-      `SELECT COUNT(DISTINCT fp."franchiseId") AS cnt
-       FROM franchisee_payments fp
-       LEFT JOIN franchise f  ON f.id  = fp."franchiseId"
-       LEFT JOIN franchisee fe ON fe.id = fp."franchiseeId"
-       ${whereClause}`,
-      { replacements, type: 'SELECT' },
-    );
-    const total = Number((countResult[0] as any)?.cnt ?? 0);
+    const total = await FranchiseePayment.count({
+      distinct: true,
+      col: 'franchiseId',
+      where: where as any,
+      include: commonInclude as any,
+    });
 
-    const rows: any[] = await this.sequelize.query(
-      `SELECT
-         fp."franchiseId"                                                           AS "franchiseId",
-         COALESCE(f.name, 'Unassigned Franchise')                                  AS "franchiseName",
-         fp."franchiseeId"                                                          AS "franchiseeId",
-         fe.name                                                                    AS "franchiseeName",
-         fe.mail                                                                    AS "franchiseeEmail",
-         COUNT(fp.id)                                                               AS "totalPayments",
-         COUNT(fp.id) FILTER (WHERE fp.status = 'Completed')                       AS "totalCompleted",
-         COUNT(fp.id) FILTER (WHERE fp.status = 'Pending')                         AS "totalPending",
-         COALESCE(SUM(fp.amount) FILTER (WHERE fp.status = 'Completed'), 0)         AS "totalAmount"
-       FROM franchisee_payments fp
-       LEFT JOIN franchise f  ON f.id  = fp."franchiseId"
-       LEFT JOIN franchisee fe ON fe.id = fp."franchiseeId"
-       ${whereClause}
-       GROUP BY fp."franchiseId", fp."franchiseeId", f.name, fe.name, fe.mail
-       ORDER BY "franchiseName" ASC
-       LIMIT :limit OFFSET :offset`,
-      { replacements, type: 'SELECT' },
-    );
+    if (total === 0) return { rows: [], total: 0, page, limit };
 
-    const summaries: FranchisePaymentSummaryRow[] = rows.map((r: any) => ({
-      franchiseId: r.franchiseId ?? null,
-      franchiseName: String(r.franchiseName ?? 'Unassigned Franchise'),
-      franchiseeId: r.franchiseeId != null ? Number(r.franchiseeId) : null,
-      franchiseeName: r.franchiseeName ?? null,
-      franchiseeEmail: r.franchiseeEmail ?? null,
-      totalPayments: Number(r.totalPayments ?? 0),
-      totalCompleted: Number(r.totalCompleted ?? 0),
-      totalPending: Number(r.totalPending ?? 0),
-      totalAmount: Number(r.totalAmount ?? 0),
-    }));
+    const groupRows = await FranchiseePayment.findAll({
+      attributes: [
+        'franchiseId',
+        'franchiseeId',
+        [fn('COUNT', col('FranchiseePayment.id')), 'totalPayments'],
+        [
+          fn('SUM', literal(`CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' THEN 1 ELSE 0 END`)),
+          'totalCompleted',
+        ],
+        [
+          fn('SUM', literal(`CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Pending}' THEN 1 ELSE 0 END`)),
+          'totalPending',
+        ],
+        [
+          fn('COALESCE', fn('SUM', literal(`CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' THEN "FranchiseePayment"."amount" ELSE NULL END`)), literal('0')),
+          'totalAmount',
+        ],
+      ],
+      include: commonInclude as any,
+      where: where as any,
+      group: [
+        '"FranchiseePayment"."franchiseId"',
+        '"FranchiseePayment"."franchiseeId"',
+        '"franchise"."name"',
+        '"franchisee"."name"',
+        '"franchisee"."mail"',
+      ],
+      order: [[{ model: Franchise, as: 'franchise' }, 'name', 'ASC']],
+      limit,
+      offset,
+      subQuery: false,
+    } as any);
+
+    const summaries: FranchisePaymentSummaryRow[] = groupRows.map((r: any) => {
+      const raw = r.get({ plain: true });
+      return {
+        franchiseId: raw.franchiseId ?? null,
+        franchiseName: raw.franchise?.name ?? 'Unassigned Franchise',
+        franchiseeId: raw.franchiseeId != null ? Number(raw.franchiseeId) : null,
+        franchiseeName: raw.franchisee?.name ?? null,
+        franchiseeEmail: raw.franchisee?.email ?? null,
+        totalPayments: Number(raw.totalPayments ?? 0),
+        totalCompleted: Number(raw.totalCompleted ?? 0),
+        totalPending: Number(raw.totalPending ?? 0),
+        totalAmount: Number(raw.totalAmount ?? 0),
+      };
+    });
 
     return { rows: summaries, total, page, limit };
   }

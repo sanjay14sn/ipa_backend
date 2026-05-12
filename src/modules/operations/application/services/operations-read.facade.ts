@@ -1,18 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { ProgramService } from '@academic-catalog/application/services/program.service';
-import { StreamService } from '@academic-catalog/application/services/stream.service';
-import { LevelService } from '@academic-catalog/application/services/level.service';
+import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
 import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
-import { StudentEnrollmentService } from '../../../students/application/services/student-enrollment.service';
+import { StudentsReadFacade } from '../../../students/application/facades/students-read.facade';
 
 @Injectable()
 export class OperationsReadFacade {
   constructor(
-    private readonly programsService: ProgramService,
-    private readonly streams: StreamService,
-    private readonly levels: LevelService,
+    private readonly catalog: AcademicCatalogReadFacade,
     private readonly programs: ProgramRepository,
-    private readonly students: StudentEnrollmentService,
+    private readonly students: StudentsReadFacade,
   ) {}
 
   programExists(id: number) {
@@ -20,7 +16,7 @@ export class OperationsReadFacade {
   }
 
   findProgramById(id: number) {
-    return this.programsService.getProgram(id);
+    return this.catalog.findProgramById(id);
   }
 
   async findProgramsByIds(ids: number[]) {
@@ -37,14 +33,14 @@ export class OperationsReadFacade {
   }
 
   findLevelById(id: number) {
-    return this.levels.levelFindById(id);
+    return this.catalog.findLevelById(id);
   }
 
   findStreamsByProgram(programId: number) {
-    return this.streams.streamsForProgram(programId);
+    return this.catalog.findStreamsByProgram(programId);
   }
 
   findLevelsByStream(streamId: number) {
-    return this.levels.levelFindByStream(streamId);
+    return this.catalog.findLevelsByStream(streamId);
   }
 }

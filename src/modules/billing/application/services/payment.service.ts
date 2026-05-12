@@ -1,8 +1,8 @@
-import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
+import { TransactionService } from "@infra/database/transaction.service";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { RazorpayGateway } from "../../infrastructure/gateways/razorpay.gateway";
 import {
-  AgreementStatus,
   AgreementType,
   PaymentPayerType,
   PaymentRecordStatus,
@@ -19,7 +19,7 @@ import {
 import { FranchiseePaymentMapper } from "../../infrastructure/mappers/franchisee-payment.mapper";
 import { PaymentVerifiedEvent } from "@shared/events/domain-events.classes";
 import { BillingEventEmitter } from "../../events/billing.emitter";
-import { AgreementsService } from "../../../contracting/application/services/agreements.service";
+import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 
 @Injectable()
@@ -28,12 +28,11 @@ export class PaymentService {
 
   constructor(
     private readonly payments: FranchiseePaymentRepository,
-    @Inject(forwardRef(() => AgreementsService))
-    private readonly agreementsService: AgreementsService,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
+    private readonly contracting: ContractingReadFacade,
     private readonly receivables: ReceivablesReadFacade,
     private readonly gateway: RazorpayGateway,
     private readonly billingEmitter: BillingEventEmitter,
+    private readonly transactions: TransactionService,
   ) {}
 
   /** Create Razorpay order + pending DB row (amount in main currency e.g. INR). */
@@ -97,17 +96,10 @@ export class PaymentService {
 
   /** Agreement page: amount and type derived from agreement row; frontend sends only agreementId. */
   async initiateAgreementPayment(input: InitiateAgreementPaymentInput) {
-    const row = await this.agreementsService.getAgreementForPayment(
+    const row = await this.contracting.requireSignedAgreementForPayment(
       input.agreementId,
       input.franchiseeId,
     );
-    if (!row) throw new ErrorException("NOT_FOUND", "Agreement not found");
-    if (row.status !== AgreementStatus.Signed) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Agreement must be signed before payment is initiated",
-      );
-    }
 
     const receivableInitial =
       await this.receivables.getAgreementInitialPayableItem({
@@ -168,22 +160,10 @@ export class PaymentService {
   async initiateReceivableItemPayment(
     input: InitiateReceivableItemPaymentInput,
   ) {
-    const agreement = await this.agreementsService.getAgreementForPayment(
+    const agreement = await this.contracting.requireSignedAgreementForPayment(
       input.agreementId,
       input.franchiseeId,
     );
-    if (!agreement) {
-      throw new ErrorException(
-        "NOT_FOUND",
-        "Agreement not found",
-      );
-    }
-    if (agreement.status !== AgreementStatus.Signed) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Agreement must be signed before payment is initiated",
-      );
-    }
 
     const item = await this.receivables.getNextPayableItemForAgreement({
       agreementId: input.agreementId,
@@ -215,43 +195,43 @@ export class PaymentService {
   }
 
   async verifyOrderPayment(input: VerifyOrderPaymentInput) {
-    const row = await this.payments.findOneByRazorpayOrderId(
-      input.razorpayOrderId,
-    );
-    if (!row) throw new ErrorException("NOT_FOUND", "Payment record not found");
-    const payerType = row.payerType ?? PaymentPayerType.FRANCHISEE;
+    // Pre-transaction: ownership checks and gateway calls (no DB writes yet)
+    const initialRow = await this.payments.findOneByRazorpayOrderId(input.razorpayOrderId);
+    if (!initialRow) throw new ErrorException("NOT_FOUND", "Payment record not found");
+    const payerType = initialRow.payerType ?? PaymentPayerType.FRANCHISEE;
     if (payerType === PaymentPayerType.FRANCHISEE) {
-      if (row.franchiseeId == null || row.franchiseeId !== input.franchiseeId) {
+      if (initialRow.franchiseeId == null || initialRow.franchiseeId !== input.franchiseeId) {
         throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
       }
     } else if (payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
       if (
-        row.courseInstructorId == null ||
-        row.courseInstructorId !== input.courseInstructorId
+        initialRow.courseInstructorId == null ||
+        initialRow.courseInstructorId !== input.courseInstructorId
       ) {
         throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
       }
     }
-    const ok = this.gateway.verifySignature(
-      input.razorpayOrderId,
-      input.razorpayPaymentId,
-      input.signature,
-    );
+    if (initialRow.status === PaymentRecordStatus.Completed) return { ok: true };
+
+    const ok = this.gateway.verifySignature(input.razorpayOrderId, input.razorpayPaymentId, input.signature);
     if (!ok) throw new ErrorException("UNAUTHORIZED", "Invalid signature");
     const remote = await this.gateway.fetchPayment(input.razorpayPaymentId);
-    if (remote.status !== "captured") {
-      throw new ErrorException("BAD_REQUEST", "Payment not captured");
-    }
-    const completed = FranchiseePaymentMapper.toDomain(row).complete(
-      input.razorpayPaymentId,
-      remote,
-    );
-    await this.payments.updateById(row.id, completed.toCompletionPatch());
-    const fresh = await this.payments.findById(row.id);
+    if (remote.status !== "captured") throw new ErrorException("BAD_REQUEST", "Payment not captured");
+
+    // Atomic: lock row, re-check status, mark completed
+    const fresh = await this.transactions.run(async (t) => {
+      const row = await this.payments.findOneByRazorpayOrderIdForUpdate(input.razorpayOrderId, t);
+      if (!row) throw new ErrorException("NOT_FOUND", "Payment record not found");
+      if (row.status === PaymentRecordStatus.Completed) return this.payments.findById(row.id);
+      const entity = FranchiseePaymentMapper.toDomain(row);
+      const completed = entity.complete(input.razorpayPaymentId, remote);
+      await this.payments.updateById(row.id, completed.toCompletionPatch(), { transaction: t });
+      return this.payments.findById(row.id);
+    });
     if (fresh) {
-      const entity = FranchiseePaymentMapper.toDomain(fresh);
-      const type = entity.type;
-      const acquirer = entity.acquirerData as {
+      const freshEntity = FranchiseePaymentMapper.toDomain(fresh);
+      const type = freshEntity.type;
+      const acquirer = freshEntity.acquirerData as {
         payrollId?: number;
         ciTrainingIds?: number[];
         ciTrainingPurchaseId?: number;
@@ -268,21 +248,21 @@ export class PaymentService {
         type === PaymentType.CI_TRAINING_FEE
           ? (acquirer?.ciTrainingPurchaseId ?? null)
           : null;
-      const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
-      const receivableItemId = entity.receivableItemId ?? null;
+      const agreementId = freshEntity.agreementId ?? acquirer?.agreementId ?? null;
+      const receivableItemId = freshEntity.receivableItemId ?? null;
       const event = new PaymentVerifiedEvent(
-        entity.id,
-        entity.franchiseeId ?? null,
+        freshEntity.id,
+        freshEntity.franchiseeId ?? null,
         type,
-        entity.orderId ?? null,
-        entity.franchiseId ?? null,
+        freshEntity.orderId ?? null,
+        freshEntity.franchiseId ?? null,
         payrollId,
         ciTrainingIds,
         agreementId,
         receivableItemId,
-        entity.paidAt,
-        entity.payerType,
-        entity.courseInstructorId ?? null,
+        freshEntity.paidAt,
+        freshEntity.payerType,
+        freshEntity.courseInstructorId ?? null,
         ciTrainingPurchaseId,
       );
       await this.billingEmitter.emitPaymentCaptured(event);

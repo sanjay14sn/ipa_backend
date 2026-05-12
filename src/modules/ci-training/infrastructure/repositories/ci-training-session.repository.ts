@@ -83,4 +83,38 @@ export class CITrainingSessionRepository extends BaseRepository<
       order: [['sessionDate', 'DESC'], ['id', 'DESC']],
     } as any);
   }
+
+  listForFranchisee(
+    region: string,
+    filter: {
+      trainingLevelId?: number;
+      trainingLevelIds?: number[];
+      fromDate?: string;
+      toDate?: string;
+    },
+  ) {
+    const where: Record<string, unknown> = {
+      region: { [Op.iLike]: region },
+      isActive: true,
+      status: 'OPEN',
+    };
+
+    if (filter.trainingLevelIds?.length) {
+      where.trainingLevelId = { [Op.in]: filter.trainingLevelIds };
+    } else if (filter.trainingLevelId) {
+      where.trainingLevelId = filter.trainingLevelId;
+    }
+
+    if (filter.fromDate || filter.toDate) {
+      const range: Record<string, string> = {};
+      if (filter.fromDate) range[Op.gte as unknown as string] = filter.fromDate;
+      if (filter.toDate) range[Op.lte as unknown as string] = filter.toDate;
+      where.sessionDate = range;
+    }
+
+    return this.findAll({
+      where: where as any,
+      order: [['sessionDate', 'ASC'], ['id', 'ASC']],
+    } as any);
+  }
 }

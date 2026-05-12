@@ -9,6 +9,10 @@ export interface FranchiseeProps {
 export class FranchiseeEntity {
   private constructor(private readonly props: FranchiseeProps) {}
 
+  static create(): FranchiseeEntity {
+    return new FranchiseeEntity({ id: 0, isActive: true, refreshToken: null });
+  }
+
   static reconstitute(props: FranchiseeProps): FranchiseeEntity {
     return new FranchiseeEntity(props);
   }

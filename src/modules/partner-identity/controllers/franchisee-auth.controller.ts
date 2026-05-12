@@ -14,7 +14,7 @@ import {
   COOKIE_FRANCHISEE_REFRESH,
   FranchiseeJwtPayload,
 } from '@infra/auth/auth.types';
-import { FranchiseNetworkService } from '../../franchise-network/application/services/franchise-network.service';
+import { FranchiseNetworkReadFacade } from '../../franchise-network/application/services/franchise-network-read.facade';
 import { FranchiseeAuthService } from '../application/services/franchisee-auth.service';
 import { FranchiseeService } from '../application/services/franchisee.service';
 import { SwitchFranchiseDto } from '../application/dto/switch-franchise.dto';
@@ -25,7 +25,7 @@ export class PartnerIdentityFranchiseeAuthController {
   constructor(
     private readonly auth: FranchiseeAuthService,
     private readonly franchiseeService: FranchiseeService,
-    private readonly franchiseNetwork: FranchiseNetworkService,
+    private readonly franchiseNetwork: FranchiseNetworkReadFacade,
   ) {}
 
   @Post('logout')

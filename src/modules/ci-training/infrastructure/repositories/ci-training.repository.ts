@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Sequelize, Transaction } from '@sequelize/core';
+import { Op, Sequelize, Transaction } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
 import { CITraining } from '../persistence/ci-training.model';
 
@@ -14,6 +14,36 @@ export class CITrainingRepository extends BaseRepository<CITraining, number> {
     t?: Transaction,
   ): Promise<CITraining[]> {
     return CITraining.bulkCreate(rows as any, { transaction: t });
+  }
+
+  async findActiveByInstructorIds(instructorIds: number[]): Promise<CITraining[]> {
+    if (!instructorIds.length) return [];
+    return this.findAll({
+      where: {
+        instructorId: { [Op.in]: instructorIds },
+        isActive: true,
+        isCompleted: false,
+      } as any,
+      order: [['instructorId', 'ASC']],
+    } as any);
+  }
+
+  async markMaterialsOrdered(trainingIds: number[]): Promise<void> {
+    if (!trainingIds.length) return;
+    await CITraining.update(
+      { materialsOrdered: true } as any,
+      { where: { id: { [Op.in]: trainingIds } } as any },
+    );
+  }
+
+  async clearMaterialsOrderedForInstructors(instructorIds: number[]): Promise<void> {
+    if (!instructorIds.length) return;
+    await CITraining.update(
+      { materialsOrdered: false } as any,
+      {
+        where: { instructorId: instructorIds, isActive: true, isCompleted: false } as any,
+      },
+    );
   }
 
   async setActiveTrainingForInstructor(

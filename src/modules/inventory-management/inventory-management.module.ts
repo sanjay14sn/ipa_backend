@@ -5,6 +5,13 @@ import { FranchiseNetworkModule } from '@franchise-network/franchise-network.mod
 import { InventoryManagementAdminAuthController } from './controllers/admin-auth.controller';
 import { InventoryItemRepository } from './infrastructure/repositories/inventory-item.repository';
 import { InventoryBalanceRepository } from './infrastructure/repositories/inventory-balance.repository';
+import { InventoryBootstrapRepository } from './infrastructure/repositories/inventory-bootstrap.repository';
+import { InventoryCategoryRepository } from './infrastructure/repositories/inventory-category.repository';
+import { InventoryLevelTemplateRepository } from './infrastructure/repositories/inventory-level-template.repository';
+import { InventoryCITrainingLevelTemplateRepository } from './infrastructure/repositories/inventory-ci-training-level-template.repository';
+import { ProgramKitRepository } from './infrastructure/repositories/program-kit.repository';
+import { FranchiseProgramKitRepository } from './infrastructure/repositories/franchise-program-kit.repository';
+import { InventoryReservationRepository } from './infrastructure/repositories/inventory-reservation.repository';
 import { CreateInventoryItemService } from './application/services/create-inventory-item.service';
 import { UpdateInventoryItemService } from './application/services/update-inventory-item.service';
 import { AllocatePaidOrderService } from './application/services/allocate-paid-order.service';
@@ -25,6 +32,13 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
   providers: [
     InventoryItemRepository,
     InventoryBalanceRepository,
+    InventoryBootstrapRepository,
+    InventoryCategoryRepository,
+    InventoryLevelTemplateRepository,
+    InventoryCITrainingLevelTemplateRepository,
+    ProgramKitRepository,
+    FranchiseProgramKitRepository,
+    InventoryReservationRepository,
     CreateInventoryItemService,
     UpdateInventoryItemService,
     AllocatePaidOrderService,
@@ -42,6 +56,11 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
   exports: [
     InventoryItemRepository,
     InventoryBalanceRepository,
+    InventoryReservationRepository,
+    InventoryLevelTemplateRepository,
+    InventoryCITrainingLevelTemplateRepository,
+    ProgramKitRepository,
+    FranchiseProgramKitRepository,
     RunStockMonitoringService,
     InventoryQueryService,
   ],

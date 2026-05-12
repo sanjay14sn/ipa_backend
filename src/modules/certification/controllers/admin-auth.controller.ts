@@ -19,7 +19,10 @@ import { CurrentUser } from '../../../infrastructure/auth/current-user.decorator
 import { AdminJwtPayload } from '../../../infrastructure/auth/auth.types';
 import { ListQueryDto } from '../../../shared-kernel/pagination/pagination.dto';
 import { CertificateIssuanceService } from '../application/services/certificate-issuance.service';
-import { CertificateTemplateService } from '../application/services/certificate-template.service';
+import {
+  CertificateTemplateService,
+  type CertificateTemplateUploadFile,
+} from '../application/services/certificate-template.service';
 import { RejectCertificateDto } from '../application/dto/reject-certificate.dto';
 import { SetCertificateTemplateDto } from '../application/dto/set-certificate-template.dto';
 
@@ -75,7 +78,7 @@ export class CertificationAdminController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body('programId') programId: string,
     @Body('data') rawData: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: CertificateTemplateUploadFile,
   ) {
     const data = rawData ? JSON.parse(rawData) : {};
     return this.templateService.uploadAndSaveTemplate(Number(programId), admin.sub, file, data);

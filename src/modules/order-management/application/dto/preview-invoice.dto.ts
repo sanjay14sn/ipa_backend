@@ -11,4 +11,8 @@ export class PreviewInvoiceDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsString()
+  franchiseId?: string;
 }

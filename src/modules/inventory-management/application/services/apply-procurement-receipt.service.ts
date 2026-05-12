@@ -5,6 +5,7 @@ import {
   ProcurementPurchaseReceiptPostedEvent,
 } from '@shared/events/domain-events.classes';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
+import { TransactionService } from '@infra/database/transaction.service';
 import { InventoryBalanceAggregate } from '../../domain/entities/inventory-balance.aggregate';
 import { InventoryBalanceRepository } from '../../infrastructure/repositories/inventory-balance.repository';
 
@@ -13,25 +14,30 @@ export class ApplyProcurementReceiptService {
   constructor(
     private readonly balances: InventoryBalanceRepository,
     private readonly outbox: OutboxPublisherService,
+    private readonly transactions: TransactionService,
   ) {}
 
   async execute(event: ProcurementPurchaseReceiptPostedEvent) {
     for (const item of event.items) {
-      const current =
-        (await this.balances.findByItemAndLocation(item.inventoryItemId, 1)) ??
-        (await this.balances.createAggregate(
-          InventoryBalanceAggregate.create({
-            inventoryItemId: item.inventoryItemId,
-            locationId: 1,
-            onHandQty: 0,
-            reservedQty: 0,
-            onOrderQty: 0,
-            weightedAverageCost: 0,
-          }),
-        ));
-      await this.balances.updateAggregate(
-        current.receive(item.receivedQty, item.unitCost),
-      );
+      await this.transactions.run(async (t) => {
+        const current =
+          (await this.balances.findByItemAndLocationForUpdate(item.inventoryItemId, 1, t)) ??
+          (await this.balances.createAggregate(
+            InventoryBalanceAggregate.create({
+              inventoryItemId: item.inventoryItemId,
+              locationId: 1,
+              onHandQty: 0,
+              reservedQty: 0,
+              onOrderQty: 0,
+              weightedAverageCost: 0,
+            }),
+            { transaction: t },
+          ));
+        await this.balances.updateAggregate(
+          current.receive(item.receivedQty, item.unitCost),
+          { transaction: t },
+        );
+      });
     }
 
     const payload = new InventoryManagementStockReceivedEvent(

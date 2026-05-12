@@ -11,6 +11,9 @@ export interface FranchiseeProfileDto {
   dob: string;
   bloodGroup: string | null;
   communicationAddress: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   education: string | null;
   occupation: string | null;
   reference: string | null;
@@ -31,6 +34,9 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
       dob: row.dob,
       bloodGroup: row.bloodGroup,
       communicationAddress: row.communicationAddress,
+      city: row.city,
+      state: row.state,
+      pincode: row.pincode,
       education: row.education,
       occupation: row.occupation,
       reference: row.reference,

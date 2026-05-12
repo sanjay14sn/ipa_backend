@@ -1,46 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Sequelize } from '@sequelize/core';
+import { Injectable } from '@nestjs/common';
+import { FranchiseeStatisticsRepository } from '../../infrastructure/repositories/franchisee-statistics.repository';
 
 @Injectable()
 export class FranchiseeDashboardService {
-  constructor(@Inject('SEQUELIZE') private readonly sequelize: Sequelize) {}
+  constructor(private readonly stats: FranchiseeStatisticsRepository) {}
 
   async getStats(franchiseId: string) {
-    const [studentTotal, ciTotal, ciPending, orderTotal, certTotal, certPending] =
-      await Promise.all([
-        this.sequelize.query(
-          `SELECT COUNT(*) as cnt FROM students WHERE "franchiseId" = :franchiseId`,
-          { replacements: { franchiseId }, type: 'SELECT' },
-        ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
-        this.sequelize.query(
-          `SELECT COUNT(*) as cnt FROM course_instructor WHERE "franchiseId" = :franchiseId`,
-          { replacements: { franchiseId }, type: 'SELECT' },
-        ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
-        this.sequelize.query(
-          `SELECT COUNT(*) as cnt FROM course_instructor WHERE "franchiseId" = :franchiseId AND status = 'Pending'`,
-          { replacements: { franchiseId }, type: 'SELECT' },
-        ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
-        this.sequelize.query(
-          `SELECT COUNT(*) as cnt FROM orders WHERE "franchiseId" = :franchiseId`,
-          { replacements: { franchiseId }, type: 'SELECT' },
-        ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
-        this.sequelize.query(
-          `SELECT COUNT(*) as cnt
- FROM student_level_progressions slp
- JOIN students s ON s.id = slp."studentId"
- WHERE s."franchiseId" = :franchiseId
-   AND slp."certificateStatus" != 'NONE'`,
-          { replacements: { franchiseId }, type: 'SELECT' },
-        ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
-        this.sequelize.query(
-          `SELECT COUNT(*) as cnt
- FROM student_level_progressions slp
- JOIN students s ON s.id = slp."studentId"
- WHERE s."franchiseId" = :franchiseId
-   AND slp."certificateStatus" = 'PENDING'`,
-          { replacements: { franchiseId }, type: 'SELECT' },
-        ).then((r: any) => Number((r[0] as any)?.cnt ?? 0)),
-      ]);
+    const { studentTotal, ciTotal, ciPending, orderTotal, certTotal, certPending } =
+      await this.stats.getStats(franchiseId);
 
     return {
       students: { total: studentTotal, active: studentTotal, pending: 0 },

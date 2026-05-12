@@ -137,14 +137,14 @@ export class SupplierRepository implements ISupplierRepository {
       ...(transaction ? { transaction } : {}),
     } as any)) as SupplierItemTerm[];
 
-    for (const term of terms) {
+    const rows = terms.map((term) => {
       const existing = existingRows.find(
         (row) =>
           (term.id != null && row.id === term.id) ||
           row.inventoryItemId === term.inventoryItemId,
       );
-
-      const payload = {
+      return {
+        ...(existing ? { id: existing.id } : {}),
         supplierId,
         inventoryItemId: term.inventoryItemId,
         supplierSku: term.supplierSku ?? null,
@@ -155,15 +155,10 @@ export class SupplierRepository implements ISupplierRepository {
         casePack: term.casePack ?? 0,
         lastReceivedAt: term.lastReceivedAt ?? null,
       };
-
-      if (existing) {
-        await existing.update(payload as any, transaction ? { transaction } : undefined);
-      } else {
-        await SupplierItemTerm.create(
-          payload as any,
-          transaction ? { transaction } : undefined,
-        );
-      }
-    }
+    });
+    await SupplierItemTerm.bulkCreate(rows as any, {
+      updateOnDuplicate: ['supplierSku', 'isPreferred', 'currentUnitCost', 'leadTimeDays', 'moq', 'casePack', 'lastReceivedAt'],
+      ...(transaction ? { transaction } : {}),
+    } as any);
   }
 }

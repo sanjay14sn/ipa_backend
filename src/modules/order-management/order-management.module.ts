@@ -1,9 +1,17 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { AcademicCatalogModule } from '@academic-catalog/academic-catalog.module';
 import { FranchiseNetworkModule } from '@franchise-network/franchise-network.module';
+import { InventoryManagementModule } from '@inventory-management/inventory-management.module';
+import { StudentsModule } from '@students/students.module';
+import { BillingModule } from '@billing/billing.module';
+import { CourseInstructorModule } from '@course-instructor/course-instructor.module';
+import { CITrainingModule } from '@ci-training/ci-training.module';
+import { OrderManagementSharedController } from './controllers/shared.controller';
 import { OrderManagementFranchiseeAuthController } from './controllers/franchisee-auth.controller';
 import { OrderManagementAdminAuthController } from './controllers/admin-auth.controller';
 import { OrderRepository } from './infrastructure/repositories/order.repository';
+import { OrderLineRepository } from './infrastructure/repositories/order-line.repository';
+import { ShipmentReadRepository } from './infrastructure/repositories/shipment-read.repository';
 import { CreateOrderService } from './application/services/create-order.service';
 import { MarkOrderPaidService } from './application/services/mark-order-paid.service';
 import { CancelOrderService } from './application/services/cancel-order.service';
@@ -20,13 +28,24 @@ import { OrderQueryService } from './application/services/order-query.service';
 import { ApplyShipmentCancellationService } from './application/services/apply-shipment-cancellation.service';
 
 @Module({
-  imports: [AcademicCatalogModule, FranchiseNetworkModule],
+  imports: [
+    AcademicCatalogModule,
+    FranchiseNetworkModule,
+    InventoryManagementModule,
+    StudentsModule,
+    forwardRef(() => BillingModule),
+    forwardRef(() => CourseInstructorModule),
+    forwardRef(() => CITrainingModule),
+  ],
   controllers: [
+    OrderManagementSharedController,
     OrderManagementFranchiseeAuthController,
     OrderManagementAdminAuthController,
   ],
   providers: [
     OrderRepository,
+    OrderLineRepository,
+    ShipmentReadRepository,
     CreateOrderService,
     MarkOrderPaidService,
     CancelOrderService,
@@ -42,6 +61,6 @@ import { ApplyShipmentCancellationService } from './application/services/apply-s
     ApplyShipmentCancellationService,
     ShipmentCancelledListener,
   ],
-  exports: [MarkOrderPaidService, OrderQueryService],
+  exports: [MarkOrderPaidService, OrderQueryService, OrderRepository, OrderLineRepository],
 })
 export class OrderManagementModule {}

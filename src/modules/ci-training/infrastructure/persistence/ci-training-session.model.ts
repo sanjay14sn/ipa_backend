@@ -56,6 +56,11 @@ export class CITrainingSession extends Model<
   @Default(true)
   declare isActive: boolean;
 
+  @Attribute(DataTypes.STRING)
+  @Default('OPEN')
+  @NotNull
+  declare status: 'OPEN' | 'COMPLETED';
+
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
 

@@ -36,6 +36,12 @@ export class CourseInstructorEntity {
     });
   }
 
+  assertCanReceiveCredentials(): void {
+    if (this.props.status === CiStatus.Pending || this.props.status === CiStatus.Rejected) {
+      throw new CiInvalidTransitionError('issue credentials to', this.props.status);
+    }
+  }
+
   toStatusPatch(): { status: CiStatus; updatedBy: number | null } {
     return { status: this.props.status, updatedBy: this.props.updatedBy };
   }

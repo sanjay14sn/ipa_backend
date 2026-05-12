@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CiStatus, FranchiseStatus } from '@shared/enums/domain.enums';
-import { FranchiseNetworkService } from '../../../franchise-network/application/services/franchise-network.service';
+import { FranchiseNetworkReadFacade } from '../../../franchise-network/application/services/franchise-network-read.facade';
 import { OrderQueryService } from '../../../order-management/application/services/order-query.service';
 import { CertificateIssuanceService } from '../../../certification/application/services/certificate-issuance.service';
 import { CIService } from '../../../course-instructor/application/services/ci.service';
@@ -43,7 +43,7 @@ const PENDING_ORDER_STATUSES = new Set([
 @Injectable()
 export class AdminDashboardQueryService {
   constructor(
-    private readonly franchiseNetwork: FranchiseNetworkService,
+    private readonly franchiseNetwork: FranchiseNetworkReadFacade,
     private readonly students: StudentEnrollmentService,
     private readonly courseInstructors: CIService,
     private readonly certifications: CertificateIssuanceService,

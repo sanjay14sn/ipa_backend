@@ -4,18 +4,15 @@ import { AdminRepository } from '../../infrastructure/repositories/admin.reposit
 import { ErrorException } from '@shared/errors/error-exception';
 import { CreateAdminDto } from '../dto/create-admin.dto';
 import { UpdateAdminDto } from '../dto/update-admin.dto';
-import { PaginationService } from '@shared/pagination/pagination.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { Admin } from '../../infrastructure/persistence/admin.model';
 
 @Injectable()
 export class AdminService {
   constructor(
     private readonly adminRepo: AdminRepository,
-    private readonly pagination: PaginationService,
   ) {}
 
-  private toAdminSummary(admin: Admin) {
+  private toAdminSummary(admin: any) {
     return {
       id: admin.id,
       name: admin.name,
@@ -35,14 +32,7 @@ export class AdminService {
   }
 
   async list(query: ListQueryDto = {}) {
-    const q: ListQueryDto = {
-      ...query,
-      sortOrder: query.sortOrder ?? 'ASC',
-    };
-    const page = await this.pagination.paginateWithQuery<Admin>(Admin, q, {
-      searchFields: ['name', 'emailId'],
-      defaultSortField: 'id',
-    });
+    const page = await this.adminRepo.listPaginated(query);
     return {
       ...page,
       rows: page.rows.map((row) => this.toAdminSummary(row)),

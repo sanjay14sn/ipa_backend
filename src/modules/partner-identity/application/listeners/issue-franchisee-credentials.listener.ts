@@ -9,12 +9,14 @@ import {
   AgreementDraftReadyEvent,
   FranchiseeCredentialsIssuedEvent,
 } from '@shared/events/domain-events.classes';
+import { EventIdempotencyRepository } from '@shared/repository/event-idempotency.repository';
 
 @Injectable()
 export class IssueFranchiseeCredentialsListener {
   constructor(
     private readonly franchisees: FranchiseeRepository,
     private readonly events: EventPublisher,
+    private readonly idempotency: EventIdempotencyRepository,
   ) {}
 
   private issueTempPassword(): string {
@@ -23,6 +25,11 @@ export class IssueFranchiseeCredentialsListener {
 
   @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true })
   async handleAgreementDraftReady(event: AgreementDraftReadyEvent) {
+    const recorded = await this.idempotency.recordOnce(
+      DomainEvent.AGREEMENT_DRAFT_READY,
+      String(event.franchiseeId),
+    );
+    if (!recorded) return;
     const franchisee = await this.franchisees.findById(event.franchiseeId);
     if (!franchisee) return;
     if (franchisee.credentialsIssuedAt) return;

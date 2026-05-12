@@ -16,6 +16,22 @@ export interface NotificationProps {
 export class NotificationEntity {
   private constructor(private readonly props: NotificationProps) {}
 
+  static create(input: {
+    recipientId: number;
+    recipientType: NotificationRecipientType;
+    type: string;
+    title: string;
+    body: string;
+    metadata: Record<string, unknown> | null;
+  }): NotificationEntity {
+    return new NotificationEntity({
+      id: 0,
+      ...input,
+      isRead: false,
+      readAt: null,
+    });
+  }
+
   static reconstitute(props: NotificationProps): NotificationEntity {
     return new NotificationEntity(props);
   }

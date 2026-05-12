@@ -25,6 +25,6 @@ import { CITrainingModule } from '@ci-training/ci-training.module';
     CIService,
     CourseInstructorReadFacade,
   ],
-  exports: [CIService, CourseInstructorReadFacade],
+  exports: [CIService, CourseInstructorReadFacade, CourseInstructorRepository],
 })
 export class CourseInstructorModule {}

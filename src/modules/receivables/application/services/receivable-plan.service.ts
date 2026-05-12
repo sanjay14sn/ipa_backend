@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { TransactionService } from "@infra/database/transaction.service";
 import { AgreementType } from "@shared/enums/domain.enums";
 import {
   PaymentVerifiedEvent,
@@ -9,7 +10,7 @@ import {
   ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
 } from "@shared/events/domain-events.classes";
-import { AgreementsService } from "../../../contracting/application/services/agreements.service";
+import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { calendarDayDiffInTimeZone } from "../../domain/value-objects/receivable-cycle-policy.value-object";
 import { ReceivablePlanAggregate } from "../../domain/entities/receivable-plan.aggregate";
 import { ReceivablePlanRepository } from "../../infrastructure/repositories/receivable-plan.repository";
@@ -34,8 +35,9 @@ export class ReceivablePlanService {
     private readonly plans: ReceivablePlanRepository,
     private readonly actions: ReceivableActionRepository,
     private readonly templates: ReceivableTemplateService,
-    private readonly agreements: AgreementsService,
+    private readonly contracting: ContractingReadFacade,
     private readonly events: ReceivablesEventEmitter,
+    private readonly transactions: TransactionService,
   ) {}
 
   private money(amount: number) {
@@ -187,7 +189,7 @@ export class ReceivablePlanService {
       return existing.toProps();
     }
 
-    const agreement = await this.agreements.getAgreementForAdmin(agreementId);
+    const agreement = await this.contracting.getAgreementById(agreementId);
     if (
       agreement.type !== AgreementType.NEW_FRANCHISE ||
       agreement.installment !== true ||
@@ -405,40 +407,31 @@ export class ReceivablePlanService {
 
   async handlePaymentCaptured(event: PaymentVerifiedEvent) {
     if (event.receivableItemId == null) return null;
-    const plan = await this.plans.findByItemId(event.receivableItemId);
-    if (!plan) {
-      throw new ReceivablePlanNotFoundError();
-    }
 
-    const item = plan.findItemById(event.receivableItemId);
-    if (!item) {
-      throw new ReceivableItemNotFoundError();
-    }
-    if (item.toProps().paidAt) {
-      return plan.toProps();
-    }
-
-    const beforeStanding = plan.standing;
-    const paidAt = event.paidAt ?? new Date();
-    const updated = plan.applyCapturedPayment({
-      itemId: event.receivableItemId,
-      paymentId: event.paymentId,
-      paidAt,
+    const { saved: savedPlan, savedItem, beforeStanding, paidAt } = await this.transactions.run(async (t) => {
+      const plan = await this.plans.findByItemIdForUpdate(event.receivableItemId!, t);
+      if (!plan) throw new ReceivablePlanNotFoundError();
+      const item = plan.findItemById(event.receivableItemId!);
+      if (!item) throw new ReceivableItemNotFoundError();
+      if (item.toProps().paidAt) return { saved: null, savedItem: null, beforeStanding: plan.standing, paidAt: new Date() };
+      const paidAt = event.paidAt ?? new Date();
+      const updated = plan.applyCapturedPayment({ itemId: event.receivableItemId!, paymentId: event.paymentId, paidAt });
+      const saved = await this.plans.save(updated, { transaction: t });
+      if (!saved) throw new ReceivablePlanNotFoundError();
+      const savedItem = saved.findItemById(event.receivableItemId!);
+      if (!savedItem) throw new ReceivableItemNotFoundError();
+      return { saved: saved.toProps(), savedItem: savedItem.toProps(), beforeStanding: plan.standing, paidAt };
     });
-    const saved = await this.plans.save(updated);
-    if (!saved) throw new ReceivablePlanNotFoundError();
-    const savedItem = saved.findItemById(event.receivableItemId);
-    if (!savedItem) {
-      throw new ReceivableItemNotFoundError();
-    }
+
+    if (!savedPlan || !savedItem) return savedPlan;
 
     await this.events.emitInstallmentPaid(
       new ReceivablesInstallmentPaidEvent(
-        saved.id,
-        saved.agreementId,
-        saved.franchiseId,
-        saved.franchiseeId,
-        savedItem.id,
+        savedPlan.id!,
+        savedPlan.agreementId,
+        savedPlan.franchiseId,
+        savedPlan.franchiseeId,
+        savedItem.id!,
         event.paymentId,
         savedItem.kind,
         savedItem.sequenceNumber,
@@ -446,33 +439,33 @@ export class ReceivablePlanService {
       ),
     );
 
-    if (saved.initialPayableItem()?.id === savedItem.id) {
+    if (savedPlan.initialPayableItemId === savedItem.id) {
       await this.events.emitInitialPayableCollected(
         new ReceivablesInitialPayableCollectedEvent(
-          saved.id,
-          saved.agreementId,
-          saved.franchiseId,
-          saved.franchiseeId,
-          savedItem.id,
+          savedPlan.id!,
+          savedPlan.agreementId,
+          savedPlan.franchiseId,
+          savedPlan.franchiseeId,
+          savedItem.id!,
           event.paymentId,
           savedItem.paidAt ?? paidAt,
         ),
       );
     }
 
-    if (beforeStanding === "on-hold" && saved.standing !== "on-hold") {
+    if (beforeStanding === "on-hold" && savedPlan.standing !== "on-hold") {
       await this.events.emitAgreementHoldCleared(
         new ReceivablesAgreementHoldClearedEvent(
-          saved.id,
-          saved.agreementId,
-          saved.franchiseId,
-          saved.franchiseeId,
+          savedPlan.id!,
+          savedPlan.agreementId,
+          savedPlan.franchiseId,
+          savedPlan.franchiseeId,
           new Date(),
         ),
       );
     }
 
-    return saved.toProps();
+    return savedPlan;
   }
 
   async processDaily(now = new Date()) {
@@ -480,7 +473,7 @@ export class ReceivablePlanService {
     for (const plan of plans) {
       const before = plan.toProps();
       const after = plan.evaluate(now);
-      const saved = await this.plans.save(after);
+      const saved = await this.transactions.run((t) => this.plans.save(after, { transaction: t }));
       if (!saved) continue;
 
       for (const item of saved.toProps().items) {

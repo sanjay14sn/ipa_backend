@@ -6,17 +6,15 @@ import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CiStatus } from '@shared/enums/domain.enums';
 import { ErrorException } from '@shared/errors/error-exception';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { PaginationService } from '@shared/pagination/pagination.service';
 import { EventPublisher } from '@shared/events/event-publisher';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import {
   CourseInstructorApprovedEvent,
   CourseInstructorCredentialsIssuedEvent,
 } from '@shared/events/domain-events.classes';
-import { CourseInstructor } from '../../infrastructure/persistence/course-instructor.model';
-import { CITraining } from '@ci-training/infrastructure/persistence/ci-training.model';
 import { CourseInstructorRepository } from '../../infrastructure/repositories/course-instructor.repository';
 import { CourseInstructorMapper } from '../../infrastructure/mappers/course-instructor.mapper';
+import { CourseInstructorEntity } from '../../domain/entities/course-instructor.entity';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { PartnerIdentityReadFacade } from '@partner-identity/application/services/partner-identity-read.facade';
 import { CourseInstructorIdentityRepository } from '@partner-identity/infrastructure/repositories/course-instructor-identity.repository';
@@ -30,7 +28,6 @@ import { ApproveCiTrainingPackageDto } from '../dto/approve-ci-application.dto';
 export class CIService {
   constructor(
     private readonly ciRepo: CourseInstructorRepository,
-    private readonly pagination: PaginationService,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly events: EventPublisher,
     private readonly identities: PartnerIdentityReadFacade,
@@ -208,12 +205,8 @@ export class CIService {
     if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');
     await this.assertAdminScope(ci.franchiseId, admin);
 
-    if (ci.status === CiStatus.Pending || ci.status === CiStatus.Rejected) {
-      throw new ErrorException(
-        'INVALID_STATE',
-        'Only approved course instructors can receive credentials',
-      );
-    }
+    CourseInstructorEntity.reconstitute({ id: ci.id, status: ci.status, updatedBy: null })
+      .assertCanReceiveCredentials();
 
     const email = ci.email?.trim().toLowerCase();
     if (!email) {
@@ -263,25 +256,9 @@ export class CIService {
   }
 
   async listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
-    const extraWhere: Record<string, unknown> = {};
-    if (query.status != null && query.status !== '') {
-      extraWhere.status = query.status;
-    }
-    const result = await this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
-      staticWhere: { franchiseId },
-      extraWhere,
-      searchFields: ['name', 'email', 'phone', 'instructorCode'],
-      defaultSortField: 'id',
-      include: [
-        {
-          model: CITraining,
-          required: false,
-          where: { isActive: true, isCompleted: false },
-        } as any,
-      ],
-    });
+    const result = await this.ciRepo.listForFranchise(franchiseId, query);
     const rows = result.rows.map((ci) => {
-      const activeTraining = (ci as any).trainings?.[0] as CITraining | undefined;
+      const activeTraining = (ci as any).trainings?.[0] as any;
       const json = (ci as any).toJSON();
       delete json.trainings;
       return { ...json, materialsOrdered: activeTraining?.materialsOrdered ?? false };
@@ -328,11 +305,6 @@ export class CIService {
       staticWhere.franchiseId = fid;
     }
 
-    return this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
-      staticWhere,
-      extraWhere,
-      searchFields: ['name', 'email', 'phone', 'instructorCode'],
-      defaultSortField: 'id',
-    });
+    return this.ciRepo.listAllForAdmin(query, staticWhere, extraWhere);
   }
 }

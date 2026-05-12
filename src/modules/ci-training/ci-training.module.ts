@@ -3,6 +3,7 @@ import { CITrainingRepository } from './infrastructure/repositories/ci-training.
 import { CITrainingPurchaseRepository } from './infrastructure/repositories/ci-training-purchase.repository';
 import { CITrainingPurchasePackageRepository } from './infrastructure/repositories/ci-training-purchase-package.repository';
 import { CITrainingPackageAssignmentRepository } from './infrastructure/repositories/ci-training-package-assignment.repository';
+import { CITrainingPackageLevelRepository } from './infrastructure/repositories/ci-training-package-level.repository';
 import { CITrainingSessionRepository } from './infrastructure/repositories/ci-training-session.repository';
 import { CITrainingAssignmentRepository } from './infrastructure/repositories/ci-training-assignment.repository';
 import { CITrainingService } from './application/services/ci-training.service';
@@ -35,12 +36,13 @@ import { CITrainingCiAuthController } from './controllers/ci-auth.controller';
     CITrainingPurchaseRepository,
     CITrainingPurchasePackageRepository,
     CITrainingPackageAssignmentRepository,
+    CITrainingPackageLevelRepository,
     CITrainingSessionRepository,
     CITrainingAssignmentRepository,
     CITrainingService,
     CITrainingReadFacade,
     CITrainingEventListener,
   ],
-  exports: [CITrainingService, CITrainingReadFacade],
+  exports: [CITrainingService, CITrainingReadFacade, CITrainingRepository],
 })
 export class CITrainingModule {}

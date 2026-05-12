@@ -68,4 +68,12 @@ export class ReceivablesReadFacade {
   }) {
     return this.plans.getOperationalStandingForFranchise(input);
   }
+
+  assertReadyForApproval(input: {
+    sourceDraftId: string;
+    franchiseeId: number;
+    franchiseFeePrincipal: number;
+  }) {
+    return this.templates.assertReadyForApproval(input);
+  }
 }

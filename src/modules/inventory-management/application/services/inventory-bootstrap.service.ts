@@ -1,14 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { InventorySourceRecord } from '../../infrastructure/source-persistence/inventory-source.model';
-import { LevelInventoryItemSourceRecord } from '../../infrastructure/source-persistence/level-inventory-item-source.model';
-import { InventoryItem } from '../../infrastructure/persistence/inventory-item.model';
-import { InventoryLocation } from '../../infrastructure/persistence/inventory-location.model';
-import { InventoryBalance } from '../../infrastructure/persistence/inventory-balance.model';
-import { InventoryLevelTemplate } from '../../infrastructure/persistence/inventory-level-template.model';
+import { InventoryBootstrapRepository } from '../../infrastructure/repositories/inventory-bootstrap.repository';
 
 @Injectable()
 export class InventoryBootstrapService implements OnModuleInit {
   private readonly logger = new Logger(InventoryBootstrapService.name);
+
+  constructor(private readonly bootstrapRepo: InventoryBootstrapRepository) {}
 
   async onModuleInit() {
     await this.ensureMainLocation();
@@ -17,30 +14,21 @@ export class InventoryBootstrapService implements OnModuleInit {
   }
 
   private async ensureMainLocation() {
-    const existing = await InventoryLocation.findOne({
-      where: { code: 'MAIN_WH' } as any,
-    } as any);
+    const existing = await this.bootstrapRepo.findMainLocation();
     if (existing) return existing;
-
-    return InventoryLocation.create({
-      code: 'MAIN_WH',
-      name: 'Main Warehouse',
-      isActive: true,
-    } as any);
+    return this.bootstrapRepo.createMainLocation();
   }
 
   private async seedInventoryItemsIfNeeded() {
-    const existingCount = await InventoryItem.count();
+    const existingCount = await this.bootstrapRepo.countInventoryItems();
     if (existingCount > 0) return;
 
     const location = await this.ensureMainLocation();
-    const sourceRows = await InventorySourceRecord.findAll({
-      order: [['id', 'ASC']],
-    } as any);
+    const sourceRows = await this.bootstrapRepo.listInventorySourceRecords();
     if (sourceRows.length === 0) return;
 
     for (const row of sourceRows) {
-      await InventoryItem.create({
+      await this.bootstrapRepo.createInventoryItem({
         id: row.id,
         sku: `INV-${String(row.id).padStart(6, '0')}`,
         itemCode: row.sku ?? null,
@@ -55,47 +43,36 @@ export class InventoryBootstrapService implements OnModuleInit {
         safetyStock: row.restockThreshold ?? 0,
         reorderCycleDays: 30,
         isActive: row.isActive,
-      } as any);
+      });
 
-      await InventoryBalance.create({
+      await this.bootstrapRepo.createInventoryBalance({
         inventoryItemId: row.id,
         locationId: location.id,
         onHandQty: row.stockQuantity ?? 0,
         reservedQty: 0,
         onOrderQty: 0,
         weightedAverageCost: Number(row.unitPrice ?? 0),
-      } as any);
-    }
-
-    const sequelize = InventoryItem.sequelize;
-    if (sequelize) {
-      await sequelize.query(
-        `SELECT setval(pg_get_serial_sequence('inventory_items', 'id'), COALESCE(MAX(id), 1), true) FROM inventory_items;`,
-      );
+      });
     }
 
     this.logger.log(`Seeded ${sourceRows.length} inventory items from source tables`);
   }
 
   private async seedLevelTemplatesIfNeeded() {
-    const existingCount = await InventoryLevelTemplate.count();
+    const existingCount = await this.bootstrapRepo.countLevelTemplates();
     if (existingCount > 0) return;
 
-    const sourceRows = await LevelInventoryItemSourceRecord.findAll({
-      order: [['levelId', 'ASC']],
-    } as any);
+    const sourceRows = await this.bootstrapRepo.listLevelInventoryItemSources();
     if (sourceRows.length === 0) return;
 
-    await InventoryLevelTemplate.bulkCreate(
+    await this.bootstrapRepo.bulkCreateLevelTemplates(
       sourceRows.map((row) => ({
         levelId: row.levelId,
         inventoryItemId: row.inventoryId,
         defaultQuantity: row.defaultQuantity ?? 1,
-      })) as any,
+      })),
     );
 
-    this.logger.log(
-      `Seeded ${sourceRows.length} level templates from source tables`,
-    );
+    this.logger.log(`Seeded ${sourceRows.length} level templates from source tables`);
   }
 }

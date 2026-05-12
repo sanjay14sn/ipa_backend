@@ -23,7 +23,6 @@ import {
 import { InventoryCategoryRecord } from './inventory-category.model';
 import { InventoryBalance } from './inventory-balance.model';
 import { InventoryReservation } from './inventory-reservation.model';
-import { StockMovement } from './stock-movement.model';
 import { InventoryLevelTemplate } from './inventory-level-template.model';
 import { ProgramKit } from './program-kit.model';
 import { SupplierItemTerm } from '@procurement/infrastructure/persistence/supplier-item-term.model';
@@ -101,9 +100,6 @@ export class InventoryItem extends Model<
 
   @HasMany(() => InventoryReservation, { foreignKey: 'inventoryItemId' })
   declare reservations?: NonAttribute<InventoryReservation[]>;
-
-  @HasMany(() => StockMovement, { foreignKey: 'inventoryItemId' })
-  declare stockMovements?: NonAttribute<StockMovement[]>;
 
   @HasMany(() => InventoryLevelTemplate, { foreignKey: 'inventoryItemId' })
   declare levelTemplates?: NonAttribute<InventoryLevelTemplate[]>;

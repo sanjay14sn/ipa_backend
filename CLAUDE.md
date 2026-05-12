@@ -1,7 +1,7 @@
 <!-- gitnexus:start -->
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **IPA-back** (4941 symbols, 15018 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **IPA-back** (6970 symbols, 20633 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 
@@ -41,3 +41,216 @@ This project is indexed by GitNexus as **IPA-back** (4941 symbols, 15018 relatio
 | Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
 
 <!-- gitnexus:end -->
+
+---
+
+# Behavioral Guidelines
+
+> These bias toward caution over speed. For trivial tasks, use judgment.
+
+## Think Before Coding
+
+Don't assume. Don't hide confusion. Surface tradeoffs.
+
+Before implementing:
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them.
+- If a simpler approach exists, say so.
+- If something is unclear, stop. Name what's confusing.
+
+## Simplicity First
+
+Minimum code that solves the problem. Nothing speculative.
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" that wasn't requested.
+- No error handling for impossible scenarios.
+- If 200 lines could be 50, rewrite it.
+
+## Surgical Changes
+
+Touch only what you must. Clean up only your own mess.
+
+- Don't "improve" adjacent code or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice dead code, mention it — don't delete it.
+
+## Goal-Driven Execution
+
+Transform tasks into verifiable goals:
+- "Add validation" → "Write tests, then make them pass"
+- "Fix the bug" → "Reproduce it in a test, then fix"
+- "Refactor X" → "Ensure tests pass before and after"
+
+---
+
+# No Raw SQL in Application Code
+
+Do **not** use raw SQL from TypeScript/JavaScript that runs as part of the app (services, repositories, controllers, guards, listeners, domain logic, or tests).
+
+## Forbidden
+
+- `sequelize.query`, `sequelize.queryRaw`, or any Sequelize raw query API
+- String or template-literal SQL passed to the DB layer
+- Driver-level raw calls (e.g. `pg` `client.query('SELECT …')`) from app code
+- ORM escape hatches used to run arbitrary SQL (e.g. Prisma `$queryRaw` / `$executeRaw`, Knex `.raw()`)
+
+```typescript
+// ❌ BAD
+await sequelize.query('SELECT * FROM users WHERE id = :id', { replacements: { id } });
+```
+
+## Required
+
+Use the project's ORM/repository abstractions: models, `findAll` / `findOne` / `create` / `update` / `destroy`, scoped repositories, and typed query builders.
+
+```typescript
+// ✅ GOOD
+await this.userModel.findOne({ where: { id } });
+await this.userRepository.updateById(id, { bar: value });
+```
+
+## Exceptions
+
+- Standalone `.sql` files for schema migrations or ops scripts (not imported into `src/`)
+- Official migration runners that require a single SQL string in a migration file
+
+If a use case seems to require raw SQL, stop and propose a repository/ORM-based approach instead.
+
+---
+
+# DDD + Event-Driven Architecture
+
+Follow the existing layout under `src/`. A **bounded context** = one folder under `src/contexts/<context-name>/`. **Cross-context business signals** go through **domain events** (`@nestjs/event-emitter`), not ad-hoc coupling in controllers.
+
+## Layer Map
+
+| Layer | Location | Responsibility |
+|-------|----------|----------------|
+| **API** | `*.controller.ts` | HTTP, auth guards, DTO validation; delegate to application services |
+| **Application** | `application/services/`, `application/dto/` | Use cases, orchestration, transactions |
+| **Domain** | `domain/entities/`, `domain/interfaces/`, `domain/validators/` | Entities, repository interfaces, invariants; no Sequelize imports |
+| **Infrastructure** | `infrastructure/persistence/`, `repositories/`, `mappers/` | Sequelize models, repository implementations, mapping |
+| **Integration events** | `events/*.emitter.ts`, `events/*.listener.ts` | Emit/subscribe to shared kernel event names |
+
+**Shared kernel** (`src/shared-kernel/`): cross-context enums, pagination, domain event enum + payload classes, shared errors — only put types/events here if **multiple contexts** need them.
+
+**Technical infrastructure** (`src/infrastructure/`): database, auth, mail, cache — **not** business bounded contexts.
+
+## Event-Driven Rules
+
+1. **Contract** — Add a string key in `shared-kernel/events/domain-events.enum.ts` (`DomainEvent`) and an immutable payload class in `shared-kernel/events/domain-events.classes.ts`.
+2. **Publish** — Context-owned `*EventEmitter` injects `EventEmitter2` and calls `emit`/`emitAsync` with `DomainEvent.*` + payload.
+3. **Subscribe** — Context-owned `*EventListener` uses `@OnEvent(DomainEvent.*, { async: true })` and calls that context's application service.
+4. **Ownership** — The context that owns the aggregate emits when its state change is authoritative; other contexts react in listeners. Prefer **async** listeners for side effects that must not block the publisher's request.
+
+## New Feature Checklist
+
+1. Choose or create a context under `src/contexts/<name>/`. If new, add `<name>.module.ts` and import it from `src/app.module.ts`.
+2. **Domain** — `domain/entities/`, `domain/interfaces/*repository*.ts`, `domain/validators/`, context-level `*.errors.ts`.
+3. **Persistence** — `infrastructure/persistence/*.model.ts`. Register new models in `src/infrastructure/database/database.module.ts`.
+4. **Repositories** — Implement domain interfaces in `infrastructure/repositories/`; use `infrastructure/mappers/` for model ↔ entity mapping.
+5. **Application** — `application/services/` for use cases; `application/dto/` for input/output types.
+6. **HTTP** — Thin controllers; wire guards and call one application service per operation.
+7. **Module wiring** — In `*.module.ts`: `providers`, `controllers`, `imports`, `exports`.
+8. **Cross-context behavior** — Prefer events: add `DomainEvent` + class → emit → handle in listeners.
+
+Match naming and folder shape of the closest existing context; do not introduce a parallel structure.
+
+---
+
+# Entity-First Domain Logic
+
+> Applies when working on `src/contexts/**/*.ts` files.
+
+## Services Access Infra Only Through Repository Methods
+
+Services **must not** import Sequelize model classes or call their static methods. Use domain entity types as return types, not model classes.
+
+```typescript
+// ❌ BAD — model class used as a type in a service
+import { Level } from '../../infrastructure/persistence/level.model';
+async createLevel(dto: CreateLevelDto): Promise<Level> { ... }
+
+// ✅ GOOD — service depends on the domain interface / entity
+import { LevelEntity } from '../../domain/entities/level.entity';
+async createLevel(dto: CreateLevelDto): Promise<LevelEntity> { ... }
+```
+
+## Business Logic Lives in Entity Methods, Not Inline in Services
+
+Services **orchestrate**. Entities **enforce invariants**.
+
+**Correct flow:** Load via repo → Reconstitute entity → Call entity method (invariant checked here) → Persist via repo.
+
+```typescript
+// ❌ BAD — invariant written inline in the service
+if (agreement.status !== AgreementStatus.PendingSignature) {
+  throw new ErrorException('BAD_REQUEST', 'Cannot sign at this stage');
+}
+
+// ✅ GOOD — entity owns the state transition
+const row = await this.agreementRepo.findById(id);
+const entity = AgreementEntity.reconstitute(AgreementMapper.toDomain(row));
+const signed = entity.sign(signaturePath, franchiseeId, paymentId, updatedBy);
+await this.agreementRepo.update({ id }, AgreementMapper.toPersistence(signed.toProps()));
+```
+
+**Entity conventions:**
+- `static create(input)` — new unsaved instance, enforces creation rules, sets default status.
+- `static reconstitute(props)` — restore from persistence, no invariant checks.
+- Domain methods (`sign`, `markPaid`, …) — enforce state machine rules and throw domain errors on violations.
+- `toProps()` — expose plain data for the mapper.
+
+## Define Aggregates for Consistency Boundaries
+
+| Role | Has its own Repo? | Accessed how? |
+|------|-------------------|---------------|
+| Aggregate root | ✅ yes | Directly via `<Root>Repository` |
+| Child entity | ❌ no | Loaded/saved via the root's repo |
+| Other aggregate | ✅ yes | Referenced by ID only |
+
+Cross-aggregate references use IDs only — never reach inside another aggregate's children.
+
+---
+
+# Persistence Repository Pattern
+
+> Applies when working on `src/**/*.service.ts` and `src/**/*.repository.ts` files.
+
+**All database access must live exclusively in infrastructure repository classes.** Services in `application/services/` are **forbidden** from calling Sequelize model statics directly.
+
+## Directory Contract
+
+| What lives where | Path |
+|------------------|------|
+| Base repository | `src/shared-kernel/repository/base.repository.ts` |
+| Concrete repository | `src/contexts/<ctx>/infrastructure/repositories/<name>.repository.ts` |
+| Service (consumer) | `src/contexts/<ctx>/application/services/<name>.service.ts` |
+
+## Banned in Services
+
+Any `Model.*` static call (`findOne`, `findAll`, `findByPk`, `findAndCountAll`, `create`, `update`, `destroy`, `bulkCreate`, `count`) must **not** appear in a service file.
+
+## Eliminating N+1 Queries
+
+Always eager-load via `include` in a single query; never loop and query per-row. Use bulk-keyed lookups (`Op.in`) when joining across contexts.
+
+## Push Work to the Database
+
+Filter, sort, aggregate, and paginate **inside the query** — never in JavaScript after loading rows. Use `fn`/`col`/`literal` for aggregations. Always specify `attributes` on includes to avoid over-fetching.
+
+## `include` Rules
+
+| Rule | Reason |
+|------|--------|
+| Always set `attributes` on each include | Avoids over-fetching |
+| Set `required: false` explicitly for optional LEFT JOINs | Default can silently become INNER JOIN |
+| Nest includes (max 2 levels deep) | Single SQL vs multiple round trips |
+| Prefer `association: 'name'` over `model: ModelClass` | Resilient to model renames |
+
+## Transactions
+
+Transactions are orchestrated by the **service** via `TransactionService.run`; the **repository** receives and forwards the `transaction` option. Multi-row writes belong in the repository as named methods, not inlined in the service.

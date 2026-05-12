@@ -6,6 +6,12 @@ import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { SetCertificateTemplateDto } from '../dto/set-certificate-template.dto';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 
+/** Shape of file from Nest `FileInterceptor` (multer memory storage). */
+export type CertificateTemplateUploadFile = {
+  mimetype: string;
+  buffer: Buffer;
+};
+
 const DEFAULT_FIELD_COORDINATES = {
   student_name: { rect: [255, 338, 598, 354], label: 'Student Name' },
   student_level: { rect: [184, 299, 359, 315], label: 'Student Level' },
@@ -39,7 +45,7 @@ export class CertificateTemplateService {
   async uploadAndSaveTemplate(
     programId: number,
     adminId: number,
-    file: Express.Multer.File,
+    file: CertificateTemplateUploadFile,
     data: {
       certificateTitle?: string;
       issuerName?: string;

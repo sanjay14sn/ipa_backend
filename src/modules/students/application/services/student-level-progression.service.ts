@@ -224,26 +224,35 @@ export class StudentLevelProgressionService {
   ): Promise<void> {
     const completedLevel = await this.levels.findById(completedLevelId);
     if (!completedLevel) return;
+
+    let nextLevelId: number | null = null;
+
     const nextInStream = await this.levels.findNextAfterDisplayOrder(
       completedLevel.streamId,
       completedLevel.displayOrder,
     );
     if (nextInStream) {
-      await this.studentRepo.updateLevel(studentId, nextInStream.id, adminId);
-      return;
+      nextLevelId = nextInStream.id;
+    } else {
+      const transition = await this.streamTransitions.findOneForProgramFromStream(
+        programId,
+        completedLevel.streamId,
+      );
+      if (!transition) return;
+      const transitionLevel = await this.levels.findByStreamProgramDisplayOrder(
+        transition.toStreamId,
+        programId,
+        transition.toLevelDisplayOrder,
+      );
+      if (!transitionLevel) return;
+      nextLevelId = transitionLevel.id;
     }
-    const transition = await this.streamTransitions.findOneForProgramFromStream(
-      programId,
-      completedLevel.streamId,
-    );
-    if (!transition) return;
-    const transitionLevel = await this.levels.findByStreamProgramDisplayOrder(
-      transition.toStreamId,
-      programId,
-      transition.toLevelDisplayOrder,
-    );
-    if (!transitionLevel) return;
-    await this.studentRepo.updateLevel(studentId, transitionLevel.id, adminId);
+
+    if (!nextLevelId) return;
+    await this.studentRepo.updateLevel(studentId, nextLevelId, adminId);
+    // Create a fresh progression row for the next level so the student's
+    // certificate history (completed level) and new enrollment are separate rows.
+    await this.createForLevel(studentId, nextLevelId, adminId);
   }
 
   private async buildPdfBytesForProgression(

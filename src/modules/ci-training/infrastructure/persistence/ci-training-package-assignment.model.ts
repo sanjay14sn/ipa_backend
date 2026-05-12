@@ -17,21 +17,21 @@ import {
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 
 @Table({
-  tableName: 'ci_training_package_assignments',
+  tableName: 'ci_training_packages',
   timestamps: true,
   indexes: [
     {
-      name: 'uq_ci_training_package_assignments_instructor_order',
+      name: 'uq_ci_training_packages_instructor_order',
       unique: true,
       fields: ['instructorId', 'packageOrder'],
     },
     {
-      name: 'uq_ci_training_package_assignments_instructor_code',
+      name: 'uq_ci_training_packages_instructor_code',
       unique: true,
       fields: ['instructorId', 'code'],
     },
     {
-      name: 'idx_ci_training_package_assignments_instructor_active',
+      name: 'idx_ci_training_packages_instructor_active',
       fields: ['instructorId', 'isActive'],
     },
   ],
@@ -80,10 +80,6 @@ export class CITrainingPackageAssignment extends Model<
   @Default('INR')
   @NotNull
   declare currency: string;
-
-  @Attribute(DataTypes.JSONB)
-  @NotNull
-  declare trainingLevelIds: number[];
 
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)

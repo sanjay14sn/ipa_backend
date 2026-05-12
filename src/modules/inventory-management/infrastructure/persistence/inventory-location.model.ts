@@ -17,8 +17,6 @@ import {
 } from '@sequelize/core/decorators-legacy';
 import { InventoryBalance } from './inventory-balance.model';
 import { InventoryReservation } from './inventory-reservation.model';
-import { StockMovement } from './stock-movement.model';
-import { CycleCountLine } from './cycle-count-line.model';
 
 @Table({ tableName: 'inventory_locations', timestamps: true })
 export class InventoryLocation extends Model<
@@ -51,10 +49,4 @@ export class InventoryLocation extends Model<
 
   @HasMany(() => InventoryReservation, { foreignKey: 'locationId' })
   declare reservations?: NonAttribute<InventoryReservation[]>;
-
-  @HasMany(() => StockMovement, { foreignKey: 'locationId' })
-  declare stockMovements?: NonAttribute<StockMovement[]>;
-
-  @HasMany(() => CycleCountLine, { foreignKey: 'locationId' })
-  declare cycleCountLines?: NonAttribute<CycleCountLine[]>;
 }

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
+import { Op, Sequelize, Transaction } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
 import { CITrainingAssignment } from '../persistence/ci-training-assignment.model';
 
@@ -10,6 +10,10 @@ export class CITrainingAssignmentRepository extends BaseRepository<
 > {
   constructor(@Inject('SEQUELIZE') s: Sequelize) {
     super(CITrainingAssignment, s);
+  }
+
+  findByIdForUpdate(id: number, t: Transaction) {
+    return this.findById(id, { lock: Transaction.LOCK.UPDATE, transaction: t });
   }
 
   async clearOpenAssignmentsForTraining(trainingId: number) {

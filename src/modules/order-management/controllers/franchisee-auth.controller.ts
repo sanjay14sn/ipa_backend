@@ -90,14 +90,6 @@ export class OrderManagementFranchiseeAuthController {
     return this.queries.findForFranchise(id, user.franchiseId);
   }
 
-  @Post('preview-invoice')
-  preview(
-    @CurrentUser() user: FranchiseeJwtPayload,
-    @Body() dto: PreviewInvoiceDto,
-  ) {
-    return this.pricing.previewForStudents(dto.studentIds, user.franchiseId);
-  }
-
   @Post('available-items')
   availableItems(
     @CurrentUser() user: FranchiseeJwtPayload,

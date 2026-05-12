@@ -58,7 +58,7 @@ export abstract class BaseRepository<
   async update(
     where: WhereOptions<M>,
     values: Partial<M>,
-    options?: UpdateOptions<M>,
+    options?: Omit<UpdateOptions<M>, 'where'>,
   ): Promise<[number]> {
     return (this.model as any).update(values as any, { where, ...options });
   }

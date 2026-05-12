@@ -14,6 +14,7 @@ import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { FranchiseNetworkService } from '../../franchise-network/application/services/franchise-network.service';
+import { FranchiseNetworkReadFacade } from '../../franchise-network/application/services/franchise-network-read.facade';
 import { SetFranchiseTermsDto } from '../../franchise-network/application/dto/set-franchise-terms.dto';
 import { ApproveFranchiseDto } from '../application/dto/approve-franchise.dto';
 import { RejectFranchiseDto } from '../application/dto/reject-franchise.dto';
@@ -24,6 +25,7 @@ import { FranchiseOnboardingService } from '../application/services/franchise-on
 export class FranchiseOnboardingAdminAuthController {
   constructor(
     private readonly franchiseNetwork: FranchiseNetworkService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly onboarding: FranchiseOnboardingService,
   ) {}
 
@@ -32,7 +34,7 @@ export class FranchiseOnboardingAdminAuthController {
     @Query() query: ListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.franchiseNetwork.listApplicationsForAdmin(query, admin);
+    return this.franchiseReads.listApplicationsForAdmin(query, admin);
   }
 
   @Get('all')
@@ -40,7 +42,7 @@ export class FranchiseOnboardingAdminAuthController {
     @Query() query: ListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.franchiseNetwork.listAllForAdmin(query, admin);
+    return this.franchiseReads.listAllForAdmin(query, admin);
   }
 
   @Get('by-franchisee')
@@ -48,7 +50,7 @@ export class FranchiseOnboardingAdminAuthController {
     @Query() query: ListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.franchiseNetwork.listFranchiseesWithFranchises(query, admin);
+    return this.franchiseReads.listFranchiseesWithFranchises(query, admin);
   }
 
   @Get(':id')
@@ -56,7 +58,7 @@ export class FranchiseOnboardingAdminAuthController {
     @Param('id') id: string,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.franchiseNetwork.getApplicationDetailForAdmin(id, admin);
+    return this.franchiseReads.getApplicationDetailForAdmin(id, admin);
   }
 
   @Post(':id/set-terms')

@@ -2,16 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { CITrainingLevelRepository } from '../../infrastructure/repositories/ci-training-level.repository';
 import { LevelRepository } from '../../infrastructure/repositories/level.repository';
-import { CITrainingPackageRepository } from '../../infrastructure/repositories/ci-training-package.repository';
-import { CITrainingPackageLevelRepository } from '../../infrastructure/repositories/ci-training-package-level.repository';
+import { ProgramService } from './program.service';
+import { StreamService } from './stream.service';
+import { LevelService } from './level.service';
 
 @Injectable()
 export class AcademicCatalogReadFacade {
   constructor(
     private readonly ciTrainingLevels: CITrainingLevelRepository,
     private readonly levels: LevelRepository,
-    private readonly packages: CITrainingPackageRepository,
-    private readonly packageLevels: CITrainingPackageLevelRepository,
+    private readonly programsService: ProgramService,
+    private readonly streamsService: StreamService,
+    private readonly levelsService: LevelService,
   ) {}
 
   async findTrainingLevelsByProgram(programId: number) {
@@ -41,45 +43,19 @@ export class AcademicCatalogReadFacade {
     return out;
   }
 
-  async listTrainingPackagesByProgram(programId: number) {
-    const rows = await this.packages.findByProgram(programId);
-    if (!rows.length) return [];
-    const mappingRows = await this.packageLevels.findByPackages(
-      rows.map((row) => row.id),
-    );
-    const levelIdsByPackage = new Map<number, number[]>();
-    for (const row of mappingRows) {
-      const list = levelIdsByPackage.get(row.packageId) ?? [];
-      list.push(row.trainingLevelId);
-      levelIdsByPackage.set(row.packageId, list);
-    }
-
-    return rows.map((row) => ({
-      ...row.get({ plain: true }),
-      trainingLevelIds: levelIdsByPackage.get(row.id) ?? [],
-    }));
+  findProgramById(id: number) {
+    return this.programsService.getProgram(id);
   }
 
-  async getTrainingPackagesByIds(packageIds: number[]) {
-    const unique = [...new Set(packageIds.filter((id) => Number.isInteger(id) && id > 0))];
-    if (!unique.length) return [];
-    const rows = await this.packages.findAll({
-      where: { id: { [Op.in]: unique } } as any,
-      order: [['packageOrder', 'ASC']],
-    } as any);
-    if (!rows.length) return [];
-    const mappingRows = await this.packageLevels.findByPackages(
-      rows.map((row) => row.id),
-    );
-    const levelIdsByPackage = new Map<number, number[]>();
-    for (const row of mappingRows) {
-      const list = levelIdsByPackage.get(row.packageId) ?? [];
-      list.push(row.trainingLevelId);
-      levelIdsByPackage.set(row.packageId, list);
-    }
-    return rows.map((row) => ({
-      ...row.get({ plain: true }),
-      trainingLevelIds: levelIdsByPackage.get(row.id) ?? [],
-    }));
+  findStreamsByProgram(programId: number) {
+    return this.streamsService.streamsForProgram(programId);
+  }
+
+  findLevelById(id: number) {
+    return this.levelsService.levelFindById(id);
+  }
+
+  findLevelsByStream(streamId: number) {
+    return this.levelsService.levelFindByStream(streamId);
   }
 }

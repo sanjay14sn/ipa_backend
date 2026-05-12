@@ -15,7 +15,6 @@ import {
 import { parseExpiresToSeconds } from '@infra/auth/jwt-expires.util';
 import { RedisService } from '@infra/cache/redis.service';
 import { LoginFranchiseeDto } from '../dto/login-franchisee.dto';
-import { Franchise } from '../../../franchise-network/infrastructure/persistence/franchise.model';
 import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
 import { FranchiseStatus } from '@shared/enums/domain.enums';
 
@@ -88,7 +87,7 @@ export class FranchiseeAuthService {
     res.clearCookie(COOKIE_FRANCHISEE_REFRESH);
   }
 
-  private async pickDefaultFranchise(franchiseeId: number): Promise<Franchise> {
+  private async pickDefaultFranchise(franchiseeId: number) {
     const pick =
       await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(franchiseeId);
     if (!pick) throw new ErrorException('INVALID_PASSWORD', 'No active franchise');

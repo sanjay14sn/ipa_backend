@@ -4,7 +4,7 @@ import { FranchiseInvalidTransitionError } from '../../franchise-network.errors'
 export interface FranchiseProps {
   id: string;
   status: FranchiseStatus;
-  franchiseeId: number;
+  franchiseeId: number | null;
   approvedBy: number | null;
   approvedAt: Date | null;
 }
@@ -35,8 +35,32 @@ export class FranchiseEntity {
     return new FranchiseEntity({ ...this.props, status: FranchiseStatus.Active });
   }
 
+  assertCanApprove(): void {
+    if (this.props.status !== FranchiseStatus.Pending) {
+      throw new FranchiseInvalidTransitionError('approve', this.props.status);
+    }
+  }
+
+  assertCanSetTerms(): void {
+    if (this.props.status !== FranchiseStatus.Pending) {
+      throw new FranchiseInvalidTransitionError('set terms for', this.props.status);
+    }
+  }
+
+  assertCanReject(): void {
+    if (this.props.status !== FranchiseStatus.Pending) {
+      throw new FranchiseInvalidTransitionError('reject', this.props.status);
+    }
+  }
+
   suspend(): FranchiseEntity {
     if (this.props.status === FranchiseStatus.Suspended) {
+      throw new FranchiseInvalidTransitionError('suspend', this.props.status);
+    }
+    if (
+      this.props.status === FranchiseStatus.Pending ||
+      this.props.status === FranchiseStatus.Rejected
+    ) {
       throw new FranchiseInvalidTransitionError('suspend', this.props.status);
     }
     return new FranchiseEntity({ ...this.props, status: FranchiseStatus.Suspended });

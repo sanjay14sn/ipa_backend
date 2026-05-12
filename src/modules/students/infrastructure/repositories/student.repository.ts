@@ -44,27 +44,28 @@ export class StudentRepository extends BaseRepository<Student, number> {
       include: [{ model: Level, attributes: ["id", "name", "code", "streamId"] }],
     });
 
-    // Attach materialsOrdered from the student's current-level progression
+    // Attach materialsOrdered from the student's latest progression row.
+    // We order by id DESC and take the first match per student so that after
+    // certificate issuance (which creates a new row for the next level) we always
+    // read the newest enrollment, not an older completed-level row.
     if (result.rows.length > 0) {
-      const pairs = result.rows.map((s) => ({ studentId: s.id, levelId: s.levelId }));
-      const studentIds = pairs.map((p) => p.studentId);
-      const levelIds = [...new Set(pairs.map((p) => p.levelId))];
+      const studentIds = result.rows.map((s) => s.id);
 
       const progressions = (await StudentLevelProgression.findAll({
-        where: {
-          studentId: { [Op.in]: studentIds },
-          levelId: { [Op.in]: levelIds },
-        } as any,
-        attributes: ['studentId', 'levelId', 'materialsOrdered'],
+        where: { studentId: { [Op.in]: studentIds } } as any,
+        attributes: ['studentId', 'materialsOrdered'],
+        order: [['id', 'DESC']],
       } as any)) as StudentLevelProgression[];
 
-      const progressionMap = new Map<string, boolean>();
+      const progressionMap = new Map<number, boolean>();
       for (const p of progressions) {
-        progressionMap.set(`${p.studentId}:${p.levelId}`, p.materialsOrdered);
+        if (!progressionMap.has(p.studentId)) {
+          progressionMap.set(p.studentId, p.materialsOrdered);
+        }
       }
 
       for (const student of result.rows) {
-        (student as any).materialsOrdered = progressionMap.get(`${student.id}:${student.levelId}`) ?? false;
+        (student as any).materialsOrdered = progressionMap.get(student.id) ?? false;
       }
     }
 

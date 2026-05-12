@@ -244,6 +244,14 @@ export class CITrainingAdminAuthController {
     });
   }
 
+  @Patch('session/:id/complete')
+  completeSession(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.completeSession(id, admin);
+  }
+
   @Patch('session/:id')
   updateSession(
     @Param('id', ParseIntPipe) id: number,

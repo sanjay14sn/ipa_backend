@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, FindOptions } from '@sequelize/core';
+import { Op, Sequelize, FindOptions, Transaction } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
 import { Franchise } from '../persistence/franchise.model';
 import { FranchiseStatus } from '@shared/enums/domain.enums';
@@ -35,9 +35,25 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     super(Franchise, s);
   }
 
+  async findByIdForUpdate(id: string, t: Transaction): Promise<Franchise | null> {
+    return this.findById(id, { lock: Transaction.LOCK.UPDATE, transaction: t });
+  }
+
   async findByIds(ids: string[]): Promise<Franchise[]> {
     if (!ids.length) return [];
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
+  }
+
+  async findByAssignedAdmin(adminId: number): Promise<Franchise[]> {
+    return this.findAll({
+      where: { assignedAdminId: adminId } as any,
+      attributes: ['id'],
+      order: [['id', 'ASC']],
+    } as any);
+  }
+
+  async findByIdAndAdmin(franchiseId: string, adminId: number): Promise<Franchise | null> {
+    return this.findOne({ id: franchiseId, assignedAdminId: adminId } as any);
   }
 
   async findAllForFranchisee(franchiseeId: number): Promise<Franchise[]> {

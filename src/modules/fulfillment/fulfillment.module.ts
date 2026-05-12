@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { InventoryManagementModule } from '@inventory-management/inventory-management.module';
+import { OrderManagementModule } from '@order-management/order-management.module';
+import { FranchiseNetworkModule } from '@franchise-network/franchise-network.module';
 import { FulfillmentAdminAuthController } from './controllers/admin-auth.controller';
 import { ShipmentRepository } from './infrastructure/repositories/shipment.repository';
 import { CreateShipmentService } from './application/services/create-shipment.service';
@@ -12,7 +14,7 @@ import { CancelShipmentService } from './application/services/cancel-shipment.se
 import { OrderReadyToShipListener } from './application/listeners/order-ready-to-ship.listener';
 
 @Module({
-  imports: [InventoryManagementModule],
+  imports: [InventoryManagementModule, OrderManagementModule, FranchiseNetworkModule],
   controllers: [FulfillmentAdminAuthController],
   providers: [
     ShipmentRepository,

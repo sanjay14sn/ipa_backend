@@ -12,8 +12,7 @@ import {
   CourseInstructorCredentialsIssuedEvent,
   FranchiseApprovedEvent,
   FulfillmentShipmentCreatedEvent,
-  InventoryManagementCycleCountVarianceDetectedEvent,
-  InventoryManagementOrderBackorderedEvent,
+InventoryManagementOrderBackorderedEvent,
   InventoryManagementStockBelowReorderPointDetectedEvent,
   OrderCancelledEvent,
   OrderCreatedFreeEvent,
@@ -239,26 +238,6 @@ export class NotificationEventListener {
       metadata: {
         inventoryItemId: event.inventoryItemId,
         locationCode: event.locationCode,
-      },
-    });
-  }
-
-  @OnEvent(
-    DomainEvent.INVENTORY_MANAGEMENT_CYCLE_COUNT_VARIANCE_DETECTED,
-    { async: true },
-  )
-  async handleCycleCountVariance(
-    event: InventoryManagementCycleCountVarianceDetectedEvent,
-  ) {
-    await this.notifications.send({
-      recipientId: 1,
-      recipientType: NotificationRecipientType.admin,
-      type: 'CYCLE_COUNT_VARIANCE',
-      title: 'Cycle count variance detected',
-      body: `${event.itemName} expected ${event.expectedQty} but counted ${event.countedQty}.`,
-      metadata: {
-        cycleCountSessionId: event.cycleCountSessionId,
-        inventoryItemId: event.inventoryItemId,
       },
     });
   }

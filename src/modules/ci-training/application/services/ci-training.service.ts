@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Op } from '@sequelize/core';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
+import { TransactionService } from '@infra/database/transaction.service';
+import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { OrderType, PaymentType } from '@shared/enums/domain.enums';
 import {
   CourseInstructorApprovedEvent,
@@ -15,11 +16,13 @@ import { CourseInstructorReadFacade } from '@course-instructor/application/servi
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { CITrainingAssignmentRepository } from '../../infrastructure/repositories/ci-training-assignment.repository';
 import { CITrainingPackageAssignmentRepository } from '../../infrastructure/repositories/ci-training-package-assignment.repository';
+import { CITrainingPackageLevelRepository } from '../../infrastructure/repositories/ci-training-package-level.repository';
 import { CITrainingPurchasePackageRepository } from '../../infrastructure/repositories/ci-training-purchase-package.repository';
 import { CITrainingPurchaseRepository } from '../../infrastructure/repositories/ci-training-purchase.repository';
 import { CITrainingRepository } from '../../infrastructure/repositories/ci-training.repository';
+import type { CITraining } from '../../infrastructure/persistence/ci-training.model';
 import { CITrainingSessionRepository } from '../../infrastructure/repositories/ci-training-session.repository';
-import { CITraining } from '../../infrastructure/persistence/ci-training.model';
+import { CITrainingAssignmentEntity } from '../../domain/entities/ci-training-assignment.entity';
 
 type CIModel = {
   id: number;
@@ -48,11 +51,13 @@ export class CITrainingService {
     private readonly purchases: CITrainingPurchaseRepository,
     private readonly purchasePackages: CITrainingPurchasePackageRepository,
     private readonly packageAssignments: CITrainingPackageAssignmentRepository,
+    private readonly packageLevels: CITrainingPackageLevelRepository,
     private readonly instructors: CourseInstructorReadFacade,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly contracting: ContractingReadFacade,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly billing: BillingCommandFacade,
+    private readonly transactions: TransactionService,
   ) {}
 
   private day(date: Date = new Date()) {
@@ -63,6 +68,10 @@ export class CITrainingService {
     return region.trim().toLowerCase();
   }
 
+  private toTitleCase(str: string) {
+    return str.trim().replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+
   private canonicalizeRegion(region: string, admin: AdminJwtPayload) {
     const trimmed = region.trim();
     const adminRegion = admin.state?.trim();
@@ -70,9 +79,9 @@ export class CITrainingService {
       adminRegion &&
       this.normalizeRegion(adminRegion) === this.normalizeRegion(trimmed)
     ) {
-      return adminRegion;
+      return this.toTitleCase(adminRegion);
     }
-    return trimmed;
+    return this.toTitleCase(trimmed);
   }
 
   private assertStaffAdminRegion(admin: AdminJwtPayload, region: string) {
@@ -266,8 +275,8 @@ export class CITrainingService {
     }
 
     await Promise.all(
-      normalized.map((pkg) =>
-        this.packageAssignments.create({
+      normalized.map(async (pkg) => {
+        const created = await this.packageAssignments.create({
           instructorId: ci.id,
           franchiseId: ci.franchiseId,
           programId: ci.programId,
@@ -277,11 +286,17 @@ export class CITrainingService {
           packageOrder: pkg.packageOrder,
           fee: pkg.fee,
           currency: 'INR',
-          trainingLevelIds: pkg.trainingLevelIds,
           isActive: true,
           assignedBy: input.adminId,
-        } as any),
-      ),
+        } as any);
+        await this.packageLevels.replacePackageLevels(
+          created.id,
+          pkg.trainingLevelIds.map((id, index) => ({
+            trainingLevelId: id,
+            displayOrder: index + 1,
+          })),
+        );
+      }),
     );
 
     return this.bootstrapTrainingsForApprovedInstructor(ci.id);
@@ -346,15 +361,21 @@ export class CITrainingService {
             code: pkg.code,
             description: pkg.description ?? null,
             fee: pkg.fee,
-            trainingLevelIds: pkg.trainingLevelIds,
             isActive: true,
             assignedBy: input.admin.sub,
           } as any,
         );
+        await this.packageLevels.replacePackageLevels(
+          existingRow.id,
+          pkg.trainingLevelIds.map((id, index) => ({
+            trainingLevelId: id,
+            displayOrder: index + 1,
+          })),
+        );
         continue;
       }
 
-      await this.packageAssignments.create({
+      const created = await this.packageAssignments.create({
         instructorId: ci.id,
         franchiseId: ci.franchiseId,
         programId: ci.programId,
@@ -364,10 +385,16 @@ export class CITrainingService {
         packageOrder: pkg.packageOrder,
         fee: pkg.fee,
         currency: 'INR',
-        trainingLevelIds: pkg.trainingLevelIds,
         isActive: true,
         assignedBy: input.admin.sub,
       } as any);
+      await this.packageLevels.replacePackageLevels(
+        created.id,
+        pkg.trainingLevelIds.map((id, index) => ({
+          trainingLevelId: id,
+          displayOrder: index + 1,
+        })),
+      );
     }
 
     await this.bootstrapTrainingsForApprovedInstructor(ci.id);
@@ -478,6 +505,9 @@ export class CITrainingService {
       next ? next.id : null,
     );
     if (!next) return;
+    // Idempotency guard: skip if an open assignment already exists for this training
+    const openAssignment = await this.assignments.findOpenByTraining(next.id);
+    if (openAssignment) return;
     await this.assignTrainingToSessionOrWaiting(next);
   }
 
@@ -538,9 +568,11 @@ export class CITrainingService {
     const assignments = await this.packageAssignments.findActiveByInstructor(
       instructorId,
     );
-    const assignedLevelIds = [
-      ...new Set(assignments.flatMap((pkg) => pkg.trainingLevelIds ?? [])),
-    ];
+    if (!assignments.length) return [];
+    const pkgLevels = await this.packageLevels.findByPackages(
+      assignments.map((pkg) => pkg.id),
+    );
+    const assignedLevelIds = [...new Set(pkgLevels.map((pl) => pl.trainingLevelId))];
     if (!assignedLevelIds.length) return [];
 
     const levels = (await this.catalog.findTrainingLevelsByProgram(
@@ -588,6 +620,16 @@ export class CITrainingService {
     const packages = await this.packageAssignments.findActiveByInstructor(
       instructorId,
     );
+
+    const pkgIds = packages.map((row) => row.id);
+    const pkgLevelRows = await this.packageLevels.findByPackages(pkgIds);
+    const levelsByPkg = new Map<number, number[]>();
+    for (const pl of pkgLevelRows) {
+      const list = levelsByPkg.get(pl.packageId) ?? [];
+      list.push(pl.trainingLevelId);
+      levelsByPkg.set(pl.packageId, list);
+    }
+
     const purchases = await this.purchases.findPendingOrPaidByInstructor(instructorId);
     const purchaseMap = new Map<number, PurchaseStatus>();
     for (const row of purchases) {
@@ -597,13 +639,13 @@ export class CITrainingService {
     const links = await this.purchasePackages.findByPurchaseIds([...purchaseMap.keys()]);
     const packageStatus = new Map<number, PurchaseStatus>();
     for (const row of links) {
-      if (row.packageAssignmentId == null) continue;
+      if (row.packageId == null) continue;
       const state = purchaseMap.get(row.purchaseId);
       if (!state) continue;
-      const existing = packageStatus.get(row.packageAssignmentId);
+      const existing = packageStatus.get(row.packageId);
       if (existing === 'PAID') continue;
       if (!existing || state === 'PAID') {
-        packageStatus.set(row.packageAssignmentId, state);
+        packageStatus.set(row.packageId, state);
       }
     }
 
@@ -619,7 +661,7 @@ export class CITrainingService {
         fee: Number(row.fee ?? 0),
         currency: row.currency,
         isActive: row.isActive,
-        trainingLevelIds: row.trainingLevelIds ?? [],
+        trainingLevelIds: levelsByPkg.get(row.id) ?? [],
         purchaseStatus,
         isPurchased: purchaseStatus === 'PAID',
       };
@@ -718,6 +760,16 @@ export class CITrainingService {
       throw new ErrorException('BAD_REQUEST', 'Package amount must be greater than zero');
     }
 
+    const pkgLevelRows = await this.packageLevels.findByPackages(
+      sorted.map((row) => row.id),
+    );
+    const levelsByPkg = new Map<number, number[]>();
+    for (const pl of pkgLevelRows) {
+      const list = levelsByPkg.get(pl.packageId) ?? [];
+      list.push(pl.trainingLevelId);
+      levelsByPkg.set(pl.packageId, list);
+    }
+
     const purchase = await this.purchases.create({
       instructorId: ci.id,
       franchiseId: ci.franchiseId,
@@ -737,12 +789,11 @@ export class CITrainingService {
       sorted.map((row) => ({
         purchaseId: purchase.id,
         packageId: row.id,
-        packageAssignmentId: row.id,
         packageOrder: row.packageOrder,
         packageCode: row.code,
         packageName: row.name,
         packageFee: row.fee,
-        trainingLevelIds: row.trainingLevelIds ?? [],
+        trainingLevelIds: levelsByPkg.get(row.id) ?? [],
       })) as any,
     );
 
@@ -775,40 +826,46 @@ export class CITrainingService {
     if (event.paymentType !== PaymentType.CI_TRAINING_FEE) return;
 
     if (event.ciTrainingPurchaseId != null) {
-      const purchase = await this.purchases.findById(event.ciTrainingPurchaseId);
-      if (!purchase) return;
-      if (purchase.status === 'PAID') return;
+      let instructorId: number | null = null;
 
-      const links = await this.purchasePackages.findByPurchaseId(purchase.id);
-      const levelIds = [...new Set(
-        links.flatMap((row) => (Array.isArray(row.trainingLevelIds) ? row.trainingLevelIds : [])),
-      )];
-      if (!levelIds.length) return;
+      await this.transactions.run(async (t) => {
+        const purchase = await this.purchases.findByIdForUpdate(event.ciTrainingPurchaseId!, t);
+        if (!purchase) return;
+        if (purchase.status === 'PAID') return;
 
-      const trainings = await this.trainings.findAll({
-        where: {
-          instructorId: purchase.instructorId,
-          trainingLevelId: { [Op.in]: levelIds },
-        } as any,
-      } as any);
-      if (!trainings.length) return;
+        const links = await this.purchasePackages.findByPurchaseId(purchase.id);
+        const levelIds = [...new Set(
+          links.flatMap((row) => (Array.isArray(row.trainingLevelIds) ? row.trainingLevelIds : [])),
+        )];
+        if (!levelIds.length) return;
 
-      await this.trainings.update(
-        { id: { [Op.in]: trainings.map((row) => row.id) } } as any,
-        { paid: true } as any,
-      );
+        const trainings = await this.trainings.findAll({
+          where: {
+            instructorId: purchase.instructorId,
+            trainingLevelId: { [Op.in]: levelIds },
+          } as any,
+        } as any);
+        if (!trainings.length) return;
 
-      await this.purchases.update(
-        { id: purchase.id } as any,
-        {
-          status: 'PAID',
-          paymentId: event.paymentId,
-          paidAt: event.paidAt ?? new Date(),
-          updatedBy: purchase.instructorId,
-        } as any,
-      );
+        await this.trainings.update(
+          { id: { [Op.in]: trainings.map((row) => row.id) } } as any,
+          { paid: true } as any,
+        );
 
-      await this.evaluateProgressAndAssign(purchase.instructorId);
+        await this.purchases.update(
+          { id: purchase.id } as any,
+          {
+            status: 'PAID',
+            paymentId: event.paymentId,
+            paidAt: event.paidAt ?? new Date(),
+            updatedBy: purchase.instructorId,
+          } as any,
+        );
+
+        instructorId = purchase.instructorId;
+      });
+
+      if (instructorId != null) await this.evaluateProgressAndAssign(instructorId);
       return;
     }
   }
@@ -844,7 +901,6 @@ export class CITrainingService {
       updatedBy: input.admin.sub,
     } as any);
 
-    await this.assignWaitingForSession(row.id);
     return row;
   }
 
@@ -877,11 +933,219 @@ export class CITrainingService {
       } as any,
     );
 
-    const updated = await this.sessions.findById(sessionId);
-    if (updated && updated.isActive && updated.sessionDate >= this.day()) {
-      await this.assignWaitingForSession(sessionId);
+    return this.sessions.findById(sessionId);
+  }
+
+  async completeSession(sessionId: number, admin: AdminJwtPayload) {
+    const session = await this.sessions.findById(sessionId);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+    this.assertStaffAdminRegion(admin, session.region);
+    if ((session as any).status === 'COMPLETED') {
+      throw new ErrorException('INVALID_STATE', 'Session is already completed');
     }
-    return updated;
+    await this.sessions.update(
+      { id: sessionId } as any,
+      { status: 'COMPLETED', updatedBy: admin.sub } as any,
+    );
+    return this.sessions.findById(sessionId);
+  }
+
+  async listSessionsForFranchisee(
+    franchisee: FranchiseeJwtPayload,
+    filter: {
+      trainingLevelId?: number;
+      programId?: number;
+      fromDate?: string;
+      toDate?: string;
+    },
+  ) {
+    const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
+    if (!franchise?.state) {
+      throw new ErrorException('INVALID_STATE', 'Franchise region not found');
+    }
+    const region = franchise.state.trim();
+
+    if (filter.programId && !filter.trainingLevelId) {
+      const levels = await this.catalog.findTrainingLevelsByProgram(filter.programId);
+      const levelIds = levels.map((l: { id: number }) => l.id);
+      return this.sessions.listForFranchisee(region, {
+        trainingLevelIds: levelIds,
+        fromDate: filter.fromDate,
+        toDate: filter.toDate,
+      });
+    }
+
+    return this.sessions.listForFranchisee(region, {
+      trainingLevelId: filter.trainingLevelId,
+      fromDate: filter.fromDate,
+      toDate: filter.toDate,
+    });
+  }
+
+  async listWaitingForSession(sessionId: number, franchisee: FranchiseeJwtPayload) {
+    const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
+    if (!franchise?.state) {
+      throw new ErrorException('INVALID_STATE', 'Franchise region not found');
+    }
+    const region = franchise.state.trim();
+
+    const session = await this.sessions.findById(sessionId);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+
+    if (this.normalizeRegion(session.region) !== this.normalizeRegion(region)) {
+      throw new ErrorException('FORBIDDEN', 'Session does not belong to your region');
+    }
+
+    const waiting = await this.assignments.findWaitingByRegionAndLevel(
+      region,
+      session.trainingLevelId,
+    );
+
+    return Promise.all(
+      waiting.map(async (assignment) => {
+        const row =
+          typeof (assignment as any).get === 'function'
+            ? (assignment as any).get({ plain: true })
+            : assignment;
+        const instructor = await this.instructors.findById(row.instructorId);
+        const franchise2 = instructor?.franchiseId
+          ? await this.franchiseReads.findById(instructor.franchiseId)
+          : null;
+        return {
+          assignmentId: row.id,
+          instructorId: row.instructorId,
+          instructorName: instructor?.name ?? null,
+          instructorCode: instructor?.instructorCode ?? null,
+          franchiseName: franchise2?.name ?? null,
+          region: row.region,
+          trainingLevelId: row.trainingLevelId,
+        };
+      }),
+    );
+  }
+
+  async listSessionAssignmentsForFranchisee(
+    sessionId: number,
+    franchisee: FranchiseeJwtPayload,
+  ) {
+    const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
+    if (!franchise?.state) {
+      throw new ErrorException('INVALID_STATE', 'Franchise region not found');
+    }
+    const region = franchise.state.trim();
+
+    const session = await this.sessions.findById(sessionId);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+
+    if (this.normalizeRegion(session.region) !== this.normalizeRegion(region)) {
+      throw new ErrorException('FORBIDDEN', 'Session does not belong to your region');
+    }
+
+    const assignments = await this.assignments.listBySession(sessionId);
+    const activeRows = assignments.filter((assignment) => {
+      const row =
+        typeof (assignment as any).get === 'function'
+          ? (assignment as any).get({ plain: true })
+          : assignment;
+      return row.status === 'ASSIGNED' || row.status === 'COMPLETED';
+    });
+
+    return Promise.all(
+      activeRows.map(async (assignment) => {
+        const row =
+          typeof (assignment as any).get === 'function'
+            ? (assignment as any).get({ plain: true })
+            : assignment;
+        const instructor = await this.instructors.findById(row.instructorId);
+        const franchise2 = instructor?.franchiseId
+          ? await this.franchiseReads.findById(instructor.franchiseId)
+          : null;
+        return {
+          assignmentId: row.id,
+          instructorId: row.instructorId,
+          instructorName: instructor?.name ?? null,
+          instructorCode: instructor?.instructorCode ?? null,
+          franchiseName: franchise2?.name ?? null,
+          region: row.region,
+          trainingLevelId: row.trainingLevelId,
+          status: row.status as 'ASSIGNED' | 'COMPLETED',
+        };
+      }),
+    );
+  }
+
+  async franchiseeBulkAssignToSession(
+    sessionId: number,
+    franchisee: FranchiseeJwtPayload,
+    assignmentIds: number[],
+  ) {
+    const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
+    if (!franchise?.state) {
+      throw new ErrorException('INVALID_STATE', 'Franchise region not found');
+    }
+    const region = franchise.state.trim();
+
+    const session = await this.sessions.findById(sessionId);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+
+    if (this.normalizeRegion(session.region) !== this.normalizeRegion(region)) {
+      throw new ErrorException('FORBIDDEN', 'Session does not belong to your region');
+    }
+    if ((session as any).status === 'COMPLETED') {
+      throw new ErrorException('INVALID_STATE', 'Cannot assign to a completed session');
+    }
+    const today = this.day();
+    if (session.sessionDate < today || !session.isActive) {
+      throw new ErrorException('INVALID_STATE', 'Session is not available for assignment');
+    }
+
+    const idSet = new Set(assignmentIds);
+    const waiting = await this.assignments.findWaitingByRegionAndLevel(
+      region,
+      session.trainingLevelId,
+    );
+    const selected = waiting.filter((a) => idSet.has(a.id));
+
+    let assigned = 0;
+    let skipped = 0;
+
+    for (const assignment of selected) {
+      const training = await this.trainings.findById(assignment.trainingId);
+      if (!training || training.isCompleted || !training.paid) {
+        await this.assignments.update(
+          { id: assignment.id } as any,
+          { status: 'CANCELLED' } as any,
+        );
+        skipped++;
+        continue;
+      }
+
+      const ci = await this.instructors.findById(assignment.instructorId);
+      if (!ci) { skipped++; continue; }
+      const valid = await this.contracting.isCourseInstructorCurrentlyValid(ci.id);
+      if (!valid) { skipped++; continue; }
+
+      const all = await this.getTrainingsOrdered(assignment.instructorId);
+      const next = this.findNextEligibleTraining(all);
+      if (!next || next.id !== training.id) { skipped++; continue; }
+
+      await this.assignments.update(
+        { id: assignment.id } as any,
+        {
+          sessionId: session.id,
+          status: 'ASSIGNED',
+          assignedAt: new Date(),
+          updatedBy: null,
+        } as any,
+      );
+      await this.trainings.update(
+        { id: training.id } as any,
+        { dateOfTraining: session.sessionDate, additionalDetails: 'ASSIGNED' } as any,
+      );
+      assigned++;
+    }
+
+    return { assigned, skipped };
   }
 
   async reassignAssignment(input: {
@@ -891,12 +1155,7 @@ export class CITrainingService {
   }) {
     const assignment = await this.assignments.findById(input.assignmentId);
     if (!assignment) throw new ErrorException('NOT_FOUND', 'Assignment not found');
-    if (assignment.status !== 'WAITING' && assignment.status !== 'ASSIGNED') {
-      throw new ErrorException(
-        'INVALID_STATE',
-        'Only waiting or assigned attempts can be reassigned; create a new retake for failed attempts',
-      );
-    }
+    CITrainingAssignmentEntity.reconstitute({ id: assignment.id, status: assignment.status }).assertAssignable();
     this.assertStaffAdminRegion(input.admin, assignment.region);
 
     const target = await this.sessions.findFutureSessionById(
@@ -937,9 +1196,7 @@ export class CITrainingService {
   }) {
     const assignment = await this.assignments.findById(input.assignmentId);
     if (!assignment) throw new ErrorException('NOT_FOUND', 'Assignment not found');
-    if (assignment.status !== 'ASSIGNED') {
-      throw new ErrorException('INVALID_STATE', 'Assignment is not active');
-    }
+    CITrainingAssignmentEntity.reconstitute({ id: assignment.id, status: assignment.status }).assertCompletable();
     this.assertStaffAdminRegion(input.admin, assignment.region);
 
     const training = await this.trainings.findById(assignment.trainingId);
@@ -1001,31 +1258,40 @@ export class CITrainingService {
       : Number(input.practicalMarks) >= Number(level.practicalPassMark ?? 0);
     const passed = passTheory && passPractical;
 
-    await this.assignments.update(
-      { id: assignment.id } as any,
-      {
-        status: passed ? 'COMPLETED' : 'FAILED',
-        theoryMarks: input.theoryMarks,
-        practicalMarks: input.practicalMarks ?? null,
-        passed,
-        attemptedAt: new Date(),
-        completedAt: passed ? new Date() : null,
-        notes: input.notes ?? null,
-        updatedBy: input.admin.sub,
-      } as any,
-    );
+    const wrote = await this.transactions.run(async (t) => {
+      const current = await this.assignments.findByIdForUpdate(input.assignmentId, t);
+      if (!current || current.status !== 'ASSIGNED') return false;
+      await this.assignments.update(
+        { id: assignment.id } as any,
+        {
+          status: passed ? 'COMPLETED' : 'FAILED',
+          theoryMarks: input.theoryMarks,
+          practicalMarks: input.practicalMarks ?? null,
+          passed,
+          attemptedAt: new Date(),
+          completedAt: passed ? new Date() : null,
+          notes: input.notes ?? null,
+          updatedBy: input.admin.sub,
+        } as any,
+        { transaction: t },
+      );
+      if (passed) {
+        await this.trainings.update(
+          { id: training.id } as any,
+          {
+            isCompleted: true,
+            isActive: false,
+            marks: input.theoryMarks,
+            additionalDetails: 'COMPLETED',
+          } as any,
+          { transaction: t },
+        );
+      }
+      return true;
+    });
+    if (!wrote) return this.assignments.findById(assignment.id);
 
     if (passed) {
-      await this.trainings.update(
-        { id: training.id } as any,
-        {
-          isCompleted: true,
-          isActive: false,
-          marks: input.theoryMarks,
-          additionalDetails: 'COMPLETED',
-        } as any,
-      );
-
       await this.evaluateProgressAndAssign(training.instructorId);
     } else {
       await this.assignTrainingToSessionOrWaiting(training, input.admin.sub);
@@ -1050,7 +1316,7 @@ export class CITrainingService {
     const levelMap = new Map<number, any>();
     for (const row of trainings) {
       if (!levelMap.has(row.trainingLevelId)) {
-        // eslint-disable-next-line no-await-in-loop
+         
         const level = await this.catalog.findTrainingLevelById(row.trainingLevelId);
         levelMap.set(row.trainingLevelId, level);
       }
@@ -1228,16 +1494,7 @@ export class CITrainingService {
   async onCIOrderCancelled(event: OrderManagementOrderCancelledEvent) {
     if (event.orderType !== OrderType.CI_TRAINING) return;
     if (!event.instructorIds?.length) return;
-    await CITraining.update(
-      { materialsOrdered: false } as any,
-      {
-        where: {
-          instructorId: event.instructorIds,
-          isActive: true,
-          isCompleted: false,
-        } as any,
-      },
-    );
+    await this.trainings.clearMaterialsOrderedForInstructors(event.instructorIds);
   }
 
   async findNextCompletableTrainingId(instructorId: number) {

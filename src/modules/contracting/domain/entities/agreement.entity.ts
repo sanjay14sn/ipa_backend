@@ -294,6 +294,12 @@ export class AgreementEntity {
     });
   }
 
+  assertSignedForPayment(): void {
+    if (this.props.status !== AgreementStatus.Signed) {
+      throw new AgreementInvalidTransitionError('initiate payment for', this.props.status);
+    }
+  }
+
   toProps(): AgreementProps {
     return { ...this.props };
   }

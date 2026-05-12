@@ -11,9 +11,3 @@ export class InventoryAllocationFailedError extends ErrorException {
     super('BAD_REQUEST', message);
   }
 }
-
-export class CycleCountSessionNotFoundError extends ErrorException {
-  constructor() {
-    super('NOT_FOUND', 'Cycle count session not found');
-  }
-}

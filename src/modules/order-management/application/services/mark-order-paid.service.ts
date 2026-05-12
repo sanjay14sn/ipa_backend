@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import { OrderManagementOrderPaidEvent } from '@shared/events/domain-events.classes';
@@ -14,37 +15,45 @@ export class MarkOrderPaidService {
     private readonly orders: OrderRepository,
     private readonly outbox: OutboxPublisherService,
     private readonly orderQueries: OrderQueryService,
+    private readonly transactions: TransactionService,
   ) {}
 
   async execute(orderId: number, admin?: AdminJwtPayload) {
     await this.orderQueries.assertAdminCanAccessOrder(orderId, admin);
-    const order = await this.orders.findAggregateById(orderId);
-    if (!order) throw new OrderNotFoundError();
-    if (order.toProps().paymentStatus === OrderPaymentStatus.FREE) {
-      return order;
-    }
-    const paid = order.markPaid();
-    const saved = await this.orders.updateAggregate(paid);
-    const props = saved!.toProps();
-    const event = new OrderManagementOrderPaidEvent(
-      props.id!,
-      props.franchiseId,
-      props.franchiseeId,
-      props.lines.map((line) => ({
-        orderItemId: line.id!,
-        inventoryItemId: line.inventoryItemId,
-        orderedQty: line.quantity,
-        reservedQty: line.reservedQty,
-        backorderedQty: line.backorderedQty,
-      })),
-    );
 
-    await this.outbox.publish({
-      eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
-      aggregateName: 'order',
-      aggregateId: props.id!,
-      payload: event as any,
+    const { saved, event } = await this.transactions.run(async (t) => {
+      const order = await this.orders.findAggregateByIdForUpdate(orderId, t);
+      if (!order) throw new OrderNotFoundError();
+      const props = order.toProps();
+      if (props.paymentStatus === OrderPaymentStatus.FREE || props.paymentStatus === OrderPaymentStatus.PAID) {
+        return { saved: order, event: null };
+      }
+      const paid = order.markPaid();
+      const saved = await this.orders.updateAggregate(paid, { transaction: t });
+      const savedProps = saved!.toProps();
+      const event = new OrderManagementOrderPaidEvent(
+        savedProps.id!,
+        savedProps.franchiseId,
+        savedProps.franchiseeId,
+        savedProps.lines.map((line) => ({
+          orderItemId: line.id!,
+          inventoryItemId: line.inventoryItemId,
+          orderedQty: line.quantity,
+          reservedQty: line.reservedQty,
+          backorderedQty: line.backorderedQty,
+        })),
+      );
+      return { saved, event };
     });
+
+    if (event) {
+      await this.outbox.publish({
+        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+        aggregateName: 'order',
+        aggregateId: saved!.toProps().id!,
+        payload: event as any,
+      });
+    }
 
     return saved;
   }

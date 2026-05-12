@@ -7,6 +7,10 @@ import {
   CertificateStatus,
 } from '../persistence/student-level-progression.model';
 import { Student } from '../persistence/student.model';
+import { Level } from '../../../academic-catalog/infrastructure/persistence/level.model';
+import { Stream } from '../../../academic-catalog/infrastructure/persistence/stream.model';
+import { CourseInstructor } from '../../../course-instructor/infrastructure/persistence/course-instructor.model';
+import { Franchise } from '../../../franchise-network/infrastructure/persistence/franchise.model';
 import { PaginationService } from '../../../../shared-kernel/pagination/pagination.service';
 import { ListQueryDto } from '../../../../shared-kernel/pagination/pagination.dto';
 
@@ -78,6 +82,89 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       { status, ...extra } as any,
       { where: { id } as any },
     );
+  }
+
+  // ── Certificate helpers ─────────────────────────────────────────────────────
+
+  private static readonly certIncludes = [
+    {
+      model: Student,
+      attributes: ['id', 'name', 'rollNo', 'dateOfBirth', 'sex', 'standard', 'isActive', 'dateOfJoining', 'idIssued', 'idIssueDate', 'franchiseId'],
+      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+    },
+    {
+      model: Level,
+      attributes: ['id', 'name', 'code', 'totalMarks', 'passMark', 'displayOrder'],
+      include: [{ model: Stream, attributes: ['id', 'name'] }],
+    },
+    {
+      model: CourseInstructor,
+      attributes: ['id', 'name', 'instructorCode'],
+    },
+  ];
+
+  private static readonly certStatusLabel: Record<string, string> = {
+    PENDING: 'Pending',
+    ISSUED: 'Issued',
+    REJECTED: 'Rejected',
+    NONE: 'None',
+  };
+
+  private serializeCertRow(row: StudentLevelProgression): Record<string, unknown> {
+    const p = row.get({ plain: true }) as any;
+    const student = p.student ?? {};
+    const instructor = p.instructor ?? {};
+    const franchise = student.franchise ?? {};
+    const level = p.level ?? {};
+    const stream = level.stream ?? {};
+    return {
+      id: p.id,
+      studentId: p.studentId,
+      levelId: p.levelId,
+      franchiseId: student.franchiseId ?? '',
+      requestDate: p.certificateRequestDate ?? null,
+      status: StudentLevelProgressionRepository.certStatusLabel[p.certificateStatus] ?? p.certificateStatus,
+      marksObtained: p.marks ?? null,
+      totalMarks: p.totalMarks ?? level.totalMarks ?? null,
+      issueDate: p.certificateIssuedAt ?? null,
+      certificatePdfPath: p.certificatePdfPath ?? null,
+      rejectionReason: p.rejectionReason ?? null,
+      student: {
+        id: student.id,
+        name: student.name ?? '',
+        rollNo: student.rollNo ?? '',
+        dateOfBirth: student.dateOfBirth ?? '',
+        sex: student.sex ?? '',
+        standard: student.standard ?? '',
+        isActive: student.isActive ?? true,
+        dateOfJoining: student.dateOfJoining ?? null,
+        idIssued: student.idIssued ?? '',
+        idIssueDate: student.idIssueDate ?? null,
+        franchiseId: student.franchiseId ?? '',
+      },
+      instructor: {
+        id: instructor.id ?? null,
+        name: instructor.name ?? '',
+        instructorCode: instructor.instructorCode ?? '',
+      },
+      franchise: {
+        id: franchise.id ?? student.franchiseId ?? '',
+        name: franchise.name ?? '',
+      },
+      level: {
+        id: level.id ?? null,
+        name: level.name ?? '',
+        code: level.code ?? '',
+        totalMarks: level.totalMarks ?? 0,
+        passMark: level.passMark ?? 0,
+        displayOrder: level.displayOrder ?? 0,
+        stream: {
+          id: stream.id ?? null,
+          name: stream.name ?? '',
+          code: stream.name ?? '',
+        },
+      },
+    };
   }
 
   // ── Certificate methods ─────────────────────────────────────────────────────
@@ -162,19 +249,23 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       studentId: { [Op.in]: studentIds },
       certificateStatus: { [Op.ne]: 'NONE' },
     };
-    if ((query as any).status) {
-      extraWhere.certificateStatus = (query as any).status;
+    const rawStatus = (query as any).status as string | undefined;
+    if (rawStatus) {
+      // accept both frontend label ("Pending") and DB value ("PENDING")
+      extraWhere.certificateStatus = rawStatus.toUpperCase();
     }
 
-    return this.pagination.paginateWithQuery<StudentLevelProgression>(
+    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
       StudentLevelProgression,
       query,
       {
         extraWhere,
         searchFields: [],
         defaultSortField: 'id',
+        include: StudentLevelProgressionRepository.certIncludes,
       },
     );
+    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
   }
 
   /** List certificate-related SLP rows for a specific student in a franchise. */
@@ -186,7 +277,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const studentIds = await this.studentIdsForFranchise(franchiseId);
     if (!studentIds.includes(studentId)) return this.emptyPage(query);
 
-    return this.pagination.paginateWithQuery<StudentLevelProgression>(
+    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
       StudentLevelProgression,
       query,
       {
@@ -194,8 +285,10 @@ export class StudentLevelProgressionRepository extends BaseRepository<
         extraWhere: { certificateStatus: { [Op.ne]: 'NONE' } },
         searchFields: [],
         defaultSortField: 'id',
+        include: StudentLevelProgressionRepository.certIncludes,
       },
     );
+    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
   }
 
   /** List all certificate-related SLP rows for admin. */
@@ -203,17 +296,22 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const extraWhere: Record<string, unknown> = {
       certificateStatus: { [Op.ne]: 'NONE' },
     };
-    if ((query as any).status) extraWhere.certificateStatus = (query as any).status;
+    const rawStatus = (query as any).status as string | undefined;
+    if (rawStatus) {
+      extraWhere.certificateStatus = rawStatus.toUpperCase();
+    }
 
-    return this.pagination.paginateWithQuery<StudentLevelProgression>(
+    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
       StudentLevelProgression,
       query,
       {
         extraWhere,
         searchFields: [],
         defaultSortField: 'id',
+        include: StudentLevelProgressionRepository.certIncludes,
       },
     );
+    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
   }
 
   private async studentIdsForFranchise(franchiseId: string): Promise<number[]> {

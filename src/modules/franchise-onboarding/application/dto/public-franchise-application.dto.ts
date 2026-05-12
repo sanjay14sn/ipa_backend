@@ -30,6 +30,18 @@ export class PublicFranchiseeApplyDto {
   @IsString()
   communicationAddress?: string;
 
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  pincode?: string;
+
   @IsString()
   @IsNotEmpty()
   phone: string;

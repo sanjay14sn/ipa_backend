@@ -20,27 +20,12 @@ export class ReceivableTemplateRepository extends BaseRepository<
   }
 
   async upsert(template: ReceivableTemplateAggregate) {
-    const existing = await this.findOne({
-      sourceDraftId: template.toProps().sourceDraftId,
-    } as any);
-    if (!existing) {
-      const created = await this.create(template.toProps() as any);
-      return ReceivableTemplateMapper.toDomain(created);
-    }
-    await this.update(
-      { id: existing.id } as any,
-      {
-        franchiseId: template.toProps().franchiseId,
-        franchiseeId: template.toProps().franchiseeId,
-        franchiseFeePrincipal: template.toProps().franchiseFeePrincipal,
-        downPaymentAmount: template.toProps().downPaymentAmount,
-        installmentMonths: template.toProps().installmentMonths,
-        cycleDay: template.toProps().cycleDay,
-        shortMonthThresholdDays: template.toProps().shortMonthThresholdDays,
-      } as any,
-    );
-    const fresh = await this.findById(existing.id);
-    return ReceivableTemplateMapper.toDomain(fresh!);
+    const { id: _id, ...data } = template.toProps();
+    const [instance] = await (this.model as any).upsert(data, {
+      conflictFields: ['sourceDraftId'],
+      returning: true,
+    });
+    return ReceivableTemplateMapper.toDomain(instance);
   }
 
   async deleteBySourceDraft(sourceDraftId: string) {

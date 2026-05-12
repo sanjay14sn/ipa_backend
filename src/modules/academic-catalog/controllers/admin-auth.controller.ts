@@ -7,11 +7,8 @@ import {
   ParseIntPipe,
   Patch,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import { IsArray, IsInt, IsOptional } from 'class-validator';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
 import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
@@ -30,9 +27,6 @@ import { UpdateStreamTransitionDto } from '../application/dto/update-stream-tran
 import { CITrainingLevelService } from '../application/services/ci-training-level.service';
 import { CreateCiTrainingLevelDto } from '../application/dto/create-ci-training-level.dto';
 import { UpdateCiTrainingLevelDto } from '../application/dto/update-ci-training-level.dto';
-import { CITrainingPackageService } from '../application/services/ci-training-package.service';
-import { CreateCiTrainingPackageDto } from '../application/dto/create-ci-training-package.dto';
-import { UpdateCiTrainingPackageDto } from '../application/dto/update-ci-training-package.dto';
 
 @Controller('catalog')
 @UseGuards(AdminJwtGuard)
@@ -42,7 +36,6 @@ export class AcademicCatalogAdminAuthController {
     private readonly levels: LevelService,
     private readonly streams: StreamService,
     private readonly ciTrainingLevels: CITrainingLevelService,
-    private readonly ciTrainingPackages: CITrainingPackageService,
   ) {}
 
   @Post('program')
@@ -132,34 +125,6 @@ export class AcademicCatalogAdminAuthController {
     @Body() dto: { levelIds: number[]; programId: number },
   ) {
     return this.ciTrainingLevels.setStudentLevelMappings(id, dto.levelIds, dto.programId);
-  }
-
-  @Post('ci-training-package')
-  @UseGuards(SuperAdminGuard)
-  createCiTrainingPackage(
-    @Body() dto: CreateCiTrainingPackageDto,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.ciTrainingPackages.create(dto, admin.sub);
-  }
-
-  @Patch('ci-training-package/:id')
-  @UseGuards(SuperAdminGuard)
-  updateCiTrainingPackage(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateCiTrainingPackageDto,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.ciTrainingPackages.update(id, dto, admin.sub);
-  }
-
-  @Post('ci-training-package/generate-default')
-  @UseGuards(SuperAdminGuard)
-  generateDefaultPackages(
-    @Query('programId', ParseIntPipe) programId: number,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.ciTrainingPackages.generateDefaultAbacusPackages(programId, admin.sub);
   }
 
   @Post('stream')

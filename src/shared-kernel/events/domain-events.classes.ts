@@ -42,6 +42,7 @@ export class FranchiseApprovedEvent {
     readonly franchiseName: string,
     readonly franchiseeEmail: string,
     readonly franchiseeName: string,
+    readonly draftId: number | null = null,
   ) {}
 }
 
@@ -367,16 +368,6 @@ export class InventoryManagementStockBelowReorderPointDetectedEvent {
     readonly locationCode: string,
     readonly availableQty: number,
     readonly reorderPoint: number,
-  ) {}
-}
-
-export class InventoryManagementCycleCountVarianceDetectedEvent {
-  constructor(
-    readonly cycleCountSessionId: number,
-    readonly inventoryItemId: number,
-    readonly itemName: string,
-    readonly expectedQty: number,
-    readonly countedQty: number,
   ) {}
 }
 

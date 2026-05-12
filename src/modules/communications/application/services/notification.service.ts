@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { SendNotificationDto } from '../dto/send-notification.dto';
 import { NotificationRepository } from '../../infrastructure/repositories/notification.repository';
-import { Notification } from '../../infrastructure/persistence/notification.model';
 import { NotificationRecipientType } from '@shared/enums/domain.enums';
 import { NotificationMapper } from '../../infrastructure/mappers/notification.mapper';
 import { NotificationNotFoundError } from '../../communications.errors';
-import { PaginationService } from '@shared/pagination/pagination.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { NotificationStreamService } from './notification-stream.service';
 
@@ -14,7 +12,6 @@ export class NotificationService {
   constructor(
     private readonly repo: NotificationRepository,
     private readonly stream: NotificationStreamService,
-    private readonly pagination: PaginationService,
   ) {}
 
   async send(dto: SendNotificationDto) {
@@ -45,20 +42,7 @@ export class NotificationService {
     recipientType: NotificationRecipientType,
     query: ListQueryDto = {},
   ) {
-    const staticWhere: Record<string, unknown> = {
-      recipientId,
-      recipientType,
-    };
-    if (query.unreadOnly) staticWhere.isRead = false;
-    return this.pagination.paginateWithQuery<Notification>(
-      Notification,
-      query,
-      {
-        staticWhere,
-        searchFields: ['title', 'body'],
-        defaultSortField: 'id',
-      },
-    );
+    return this.repo.listForRecipient(recipientId, recipientType, query);
   }
 
   async unreadCount(

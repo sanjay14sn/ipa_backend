@@ -8,6 +8,7 @@ import { FranchiseOnboardingService } from './application/services/franchise-onb
 import { FranchiseReadFacade } from './application/services/franchise-read.facade';
 import { FranchiseeReadFacade } from './application/services/franchisee-read.facade';
 import { FranchiseeDashboardService } from './application/services/franchisee-dashboard.service';
+import { FranchiseeStatisticsRepository } from './infrastructure/repositories/franchisee-statistics.repository';
 import { FranchiseOnboardingPublicController } from './controllers/public.controller';
 import { FranchiseOnboardingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
 import { FranchiseOnboardingAdminAuthController } from './controllers/admin-auth.controller';
@@ -26,6 +27,7 @@ import { FranchiseOnboardingAdminAuthController } from './controllers/admin-auth
     FranchiseRepository,
     FranchiseeRepository,
     AdminRepository,
+    FranchiseeStatisticsRepository,
     FranchiseOnboardingService,
     FranchiseReadFacade,
     FranchiseeReadFacade,

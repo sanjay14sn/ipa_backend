@@ -99,6 +99,20 @@ export class ReceivablePlanRepository extends BaseRepository<
     return item?.plan ? this.hydrate(item.plan as ReceivablePlan) : null;
   }
 
+  async findByItemIdForUpdate(itemId: number, t: Transaction) {
+    const item = await ReceivableItem.findByPk(itemId, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+    });
+    if (!item) return null;
+    const plan = await ReceivablePlan.findByPk((item as any).planId, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+      include: [this.withItems],
+    });
+    return this.hydrate(plan);
+  }
+
   async listOpenPlans() {
     const rows = await ReceivablePlan.findAll({
       where: { standing: { [Op.ne]: "completed" } },
@@ -171,50 +185,41 @@ export class ReceivablePlanRepository extends BaseRepository<
     }
   }
 
-  async save(plan: ReceivablePlanAggregate) {
-    const transaction = await this.sequelize.startUnmanagedTransaction();
-    try {
-      const props = plan.toProps();
+  async save(plan: ReceivablePlanAggregate, options: { transaction: Transaction }) {
+    const t = options.transaction;
+    const props = plan.toProps();
 
-      const row = await ReceivablePlan.findByPk(props.id, { transaction });
-      if (!row) {
-        throw new Error(`Receivable plan ${props.id} not found`);
-      }
-
-      // Instance .save() only emits one UPDATE touching changed fields;
-      // Sequelize handles updatedAt automatically.
-      row.set({
-        standing: props.standing,
-        initialPayableItemId: props.initialPayableItemId,
-        anchorPaidAt: props.anchorPaidAt,
-        holdReason: props.holdReason,
-        completedAt: props.completedAt,
-      });
-      await row.save({ transaction });
-
-      // Update items that already have a persisted id
-      const itemsToUpdate = props.items.filter((item) => item.id);
-      if (itemsToUpdate.length > 0) {
-        await Promise.all(
-          itemsToUpdate.map((item) =>
-            ReceivableItem.update(
-              {
-                status: item.status,
-                dueAt: item.dueAt,
-                paidAt: item.paidAt,
-                paymentId: item.paymentId,
-              },
-              { where: { id: item.id! }, transaction },
-            ),
-          ),
-        );
-      }
-
-      await transaction.commit();
-      return this.findByAgreementId(props.agreementId);
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
+    const row = await ReceivablePlan.findByPk(props.id, { transaction: t });
+    if (!row) {
+      throw new Error(`Receivable plan ${props.id} not found`);
     }
+
+    row.set({
+      standing: props.standing,
+      initialPayableItemId: props.initialPayableItemId,
+      anchorPaidAt: props.anchorPaidAt,
+      holdReason: props.holdReason,
+      completedAt: props.completedAt,
+    });
+    await row.save({ transaction: t });
+
+    const itemsToUpdate = props.items.filter((item) => item.id);
+    if (itemsToUpdate.length > 0) {
+      await ReceivableItem.bulkCreate(
+        itemsToUpdate.map((item) => ({
+          id: item.id!,
+          status: item.status,
+          dueAt: item.dueAt,
+          paidAt: item.paidAt,
+          paymentId: item.paymentId,
+        })) as any,
+        {
+          updateOnDuplicate: ['status', 'dueAt', 'paidAt', 'paymentId'],
+          transaction: t,
+        } as any,
+      );
+    }
+
+    return this.findByAgreementId(props.agreementId);
   }
 }
