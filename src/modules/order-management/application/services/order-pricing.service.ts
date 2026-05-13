@@ -266,7 +266,28 @@ export class OrderPricingService {
     };
   }
 
-  async previewForInstructors(instructorIds: number[], franchiseId: string) {
+  async previewForInstructors(
+    instructorIds: number[],
+    franchiseId: string,
+  ): Promise<{
+    franchiseId: string;
+    instructorIds: number[];
+    lines: Array<{
+      code: string;
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+      instructorId?: number;
+    }>;
+    totalAmount: number;
+    instructorGroups: Array<{
+      instructorId: number;
+      name: string;
+      instructorCode: string;
+      items: Array<{ name: string; quantity: number }>;
+    }>;
+  }> {
     if (!instructorIds?.length) {
       throw new ErrorException('BAD_REQUEST', 'instructorIds required');
     }
@@ -280,6 +301,8 @@ export class OrderPricingService {
     if (instructors.some((ci) => ci.franchiseId !== franchiseId)) {
       throw new ErrorException('FORBIDDEN', 'Instructor not in franchise');
     }
+
+    const instructorById = new Map(instructors.map((i) => [i.id, i]));
 
     const activeTrainings = await this.ciTrainings.findActiveByInstructorIds(uniqueIds);
     const eligibleTrainings = activeTrainings.filter((t) => !t.materialsOrdered);
@@ -305,6 +328,7 @@ export class OrderPricingService {
       quantity: number;
       unitPrice: number;
       totalPrice: number;
+      instructorId?: number;
     }> = [];
 
     for (const id of uniqueIds) {
@@ -317,11 +341,37 @@ export class OrderPricingService {
           quantity: template.defaultQuantity,
           unitPrice: 0,
           totalPrice: 0,
+          instructorId: id,
         });
       }
     }
 
-    return { franchiseId, instructorIds: uniqueIds, lines, totalAmount: 0 };
+    const instructorGroups: Array<{
+      instructorId: number;
+      name: string;
+      instructorCode: string;
+      items: Array<{ name: string; quantity: number }>;
+    }> = [];
+
+    for (const id of uniqueIds) {
+      const activeTraining = activeByInstructor.get(id);
+      if (!activeTraining) continue;
+      const levelTemplates = templatesByLevelId.get(activeTraining.trainingLevelId) ?? [];
+      if (levelTemplates.length === 0) continue;
+      const ins = instructorById.get(id);
+      if (!ins) continue;
+      instructorGroups.push({
+        instructorId: id,
+        name: ins.name,
+        instructorCode: ins.instructorCode,
+        items: levelTemplates.map((template) => ({
+          name: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
+          quantity: Number(template.defaultQuantity ?? 1),
+        })),
+      });
+    }
+
+    return { franchiseId, instructorIds: uniqueIds, lines, totalAmount: 0, instructorGroups };
   }
 
   private async _previewStartingKits(
@@ -393,6 +443,16 @@ export class OrderPricingService {
     }> = [];
     let totalAmount = 0;
 
+    const startingKitGroups: Array<{
+      streamId: number;
+      streamName: string;
+      quantity: number;
+      materialUnit: number;
+      kitUnit: number;
+      royaltyUnit: number;
+      items: Array<{ name: string; quantity: number }>;
+    }> = [];
+
     for (const stream of streams) {
       const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
       const qty = qtyByStreamId.get(stream.id) ?? 1;
@@ -412,6 +472,27 @@ export class OrderPricingService {
       const unitPrice = royalty + materialCost + kitCost;
       const lineTotal = unitPrice * qty;
       totalAmount += lineTotal;
+
+      const levelTemplatesForGroup = templatesByLevelId.get(firstLevel.id) ?? [];
+      const kitRowsForGroup = selectedKitsByProgramId.get(firstLevel.programId) ?? [];
+      startingKitGroups.push({
+        streamId: stream.id,
+        streamName: stream.name,
+        quantity: qty,
+        materialUnit: materialCost,
+        kitUnit: kitCost,
+        royaltyUnit: royalty,
+        items: [
+          ...levelTemplatesForGroup.map((t) => ({
+            name: (t as any).inventoryItem?.name ?? `Item ${t.inventoryItemId}`,
+            quantity: Math.max(1, Number(t.defaultQuantity ?? 1)) * qty,
+          })),
+          ...kitRowsForGroup.map((k) => ({
+            name: k.name,
+            quantity: Math.max(1, Number(k.quantity ?? 1)) * qty,
+          })),
+        ],
+      });
 
       const levelItems = (templatesByLevelId.get(firstLevel.id) ?? []).map((t) => ({
         inventoryItemId: t.inventoryItemId,
@@ -453,7 +534,7 @@ export class OrderPricingService {
       }
     }
 
-    return { lines, totalAmount };
+    return { lines, totalAmount, startingKitGroups };
   }
 
   async previewUnified(
@@ -488,6 +569,22 @@ export class OrderPricingService {
     }> = [];
     let totalAmount = 0;
 
+    let instructorGroups: Array<{
+      instructorId: number;
+      name: string;
+      instructorCode: string;
+      items: Array<{ name: string; quantity: number }>;
+    }> = [];
+    let startingKitGroups: Array<{
+      streamId: number;
+      streamName: string;
+      quantity: number;
+      materialUnit: number;
+      kitUnit: number;
+      royaltyUnit: number;
+      items: Array<{ name: string; quantity: number }>;
+    }> = [];
+
     if (hasStudents) {
       const studentPreview = await this.previewForStudents(dto.studentIds!, franchiseId, {
         excludeKitItems: true,
@@ -499,6 +596,7 @@ export class OrderPricingService {
     if (hasCIs) {
       const ciPreview = await this.previewForInstructors(dto.instructorIds!, franchiseId);
       allLines.push(...ciPreview.lines);
+      instructorGroups = ciPreview.instructorGroups;
       // CI is always free; totalAmount unchanged
     }
 
@@ -506,9 +604,16 @@ export class OrderPricingService {
       const kitPreview = await this._previewStartingKits(dto.startingKitItems!, franchiseId);
       allLines.push(...kitPreview.lines);
       totalAmount += Number(kitPreview.totalAmount);
+      startingKitGroups = kitPreview.startingKitGroups;
     }
 
-    return { franchiseId, lines: allLines, totalAmount };
+    return {
+      franchiseId,
+      lines: allLines,
+      totalAmount,
+      startingKitGroups: startingKitGroups ?? [],
+      instructorGroups: instructorGroups ?? [],
+    };
   }
 
   async previewCustomOrder(
