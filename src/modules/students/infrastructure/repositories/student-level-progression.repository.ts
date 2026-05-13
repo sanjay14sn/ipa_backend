@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
+import { Op, Sequelize, literal, fn, col } from '@sequelize/core';
 import { BaseRepository } from '../../../../shared-kernel/repository/base.repository';
 import {
   StudentLevelProgression,
@@ -12,7 +12,19 @@ import { Stream } from '../../../academic-catalog/infrastructure/persistence/str
 import { CourseInstructor } from '../../../course-instructor/infrastructure/persistence/course-instructor.model';
 import { Franchise } from '../../../franchise-network/infrastructure/persistence/franchise.model';
 import { PaginationService } from '../../../../shared-kernel/pagination/pagination.service';
-import { ListQueryDto } from '../../../../shared-kernel/pagination/pagination.dto';
+import {
+  ListQueryDto,
+  type PaginatedResult,
+} from '../../../../shared-kernel/pagination/pagination.dto';
+
+/** Per-franchise certificate request counts for admin summary table. */
+export interface CertificateFranchiseSummaryRow {
+  franchiseId: string;
+  franchiseName: string;
+  totalPending: number;
+  totalIssued: number;
+  totalRejected: number;
+}
 
 @Injectable()
 export class StudentLevelProgressionRepository extends BaseRepository<
@@ -35,6 +47,19 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
   async findAllByStudent(studentId: number): Promise<StudentLevelProgression[]> {
     return this.findAll({ where: { studentId } as any } as any);
+  }
+
+  /** For order dispatch UI: progression row with level + instructor for marks/CI display */
+  async findByIdsWithLevelAndInstructor(ids: number[]): Promise<StudentLevelProgression[]> {
+    const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
+    if (!uniq.length) return [];
+    return StudentLevelProgression.findAll({
+      where: { id: { [Op.in]: uniq } } as any,
+      include: [
+        { model: Level, attributes: ['id', 'name', 'code', 'totalMarks', 'passMark'] },
+        { model: CourseInstructor, attributes: ['id', 'name', 'instructorCode'] },
+      ],
+    } as any) as Promise<StudentLevelProgression[]>;
   }
 
   /** Returns a map of studentId → progression row for a list of (studentId, levelId) pairs. */
@@ -293,25 +318,203 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
   /** List all certificate-related SLP rows for admin. */
   async listCertificatesForAdmin(query: ListQueryDto) {
-    const extraWhere: Record<string, unknown> = {
-      certificateStatus: { [Op.ne]: 'NONE' },
-    };
+    let extraWhere: Record<string, unknown> = {};
     const rawStatus = (query as any).status as string | undefined;
-    if (rawStatus) {
+    if (rawStatus?.trim() && rawStatus.trim().toLowerCase() !== 'all') {
       extraWhere.certificateStatus = rawStatus.toUpperCase();
+    } else {
+      extraWhere.certificateStatus = { [Op.ne]: 'NONE' };
     }
+
+    const search = query.search?.trim();
+    if (search) {
+      const like = `%${search}%`;
+      const searchOr = {
+        [Op.or]: [
+          Sequelize.where(Sequelize.col('student.name'), { [Op.iLike]: like }),
+          Sequelize.where(Sequelize.col('student.rollNo'), { [Op.iLike]: like }),
+          Sequelize.where(Sequelize.col('student.franchise.name'), { [Op.iLike]: like }),
+          Sequelize.where(Sequelize.col('instructor.name'), { [Op.iLike]: like }),
+        ],
+      };
+      extraWhere = { [Op.and]: [extraWhere, searchOr] };
+    }
+
+    const fid = query.franchiseId?.trim();
+    const studentWhere: Record<string, unknown> = {};
+    if (fid) studentWhere.franchiseId = fid;
+
+    const studentInclude = {
+      model: Student,
+      attributes: [
+        'id',
+        'name',
+        'rollNo',
+        'dateOfBirth',
+        'sex',
+        'standard',
+        'isActive',
+        'dateOfJoining',
+        'idIssued',
+        'idIssueDate',
+        'franchiseId',
+      ],
+      required: true,
+      ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
+      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+    };
+
+    const include = [
+      studentInclude,
+      StudentLevelProgressionRepository.certIncludes[1],
+      StudentLevelProgressionRepository.certIncludes[2],
+    ];
 
     const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
       StudentLevelProgression,
-      query,
+      { ...query, search: undefined } as ListQueryDto,
       {
         extraWhere,
         searchFields: [],
         defaultSortField: 'id',
-        include: StudentLevelProgressionRepository.certIncludes,
+        include,
       },
     );
     return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+  }
+
+  /** Franchise-level certificate counts for admin hub outer table. */
+  async listCertificateSummariesForAdmin(
+    query: ListQueryDto,
+  ): Promise<PaginatedResult<CertificateFranchiseSummaryRow>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const offset = (page - 1) * limit;
+
+    const studentWhere = this.certAdminStudentWhereForSummary(query);
+    const slpWhere: Record<string, unknown> = {
+      certificateStatus: { [Op.ne]: 'NONE' },
+    };
+
+    const countRows = await StudentLevelProgression.findAll({
+      attributes: [[col('student.franchiseId'), 'franchiseId']],
+      include: [
+        {
+          model: Student,
+          attributes: [],
+          required: true,
+          ...(studentWhere ? { where: studentWhere } : {}),
+          include: [{ model: Franchise, attributes: [], required: true }],
+        },
+      ],
+      where: slpWhere as any,
+      group: [col('student.franchiseId')],
+    } as any);
+    const total = countRows.length;
+
+    if (total === 0) {
+      return { rows: [], total: 0, page, limit };
+    }
+
+    const groupRows = await StudentLevelProgression.findAll({
+      attributes: [
+        [col('student.franchiseId'), 'franchiseId'],
+        [
+          fn(
+            'SUM',
+            literal(
+              `CASE WHEN "StudentLevelProgression"."certificateStatus" = 'PENDING' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          'totalPending',
+        ],
+        [
+          fn(
+            'SUM',
+            literal(
+              `CASE WHEN "StudentLevelProgression"."certificateStatus" = 'ISSUED' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          'totalIssued',
+        ],
+        [
+          fn(
+            'SUM',
+            literal(
+              `CASE WHEN "StudentLevelProgression"."certificateStatus" = 'REJECTED' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          'totalRejected',
+        ],
+      ],
+      include: [
+        {
+          model: Student,
+          attributes: [],
+          required: true,
+          ...(studentWhere ? { where: studentWhere } : {}),
+          include: [{ model: Franchise, attributes: ['id', 'name'], required: true }],
+        },
+      ],
+      where: slpWhere as any,
+      group: [
+        col('student.franchiseId'),
+        col('student.franchise.id'),
+        col('student.franchise.name'),
+      ],
+      order: [[col('student.franchise.name'), 'ASC']],
+      limit,
+      offset,
+      subQuery: false,
+    } as any);
+
+    const rows: CertificateFranchiseSummaryRow[] = groupRows.map((r: any) => {
+      const plain = r.get({ plain: true }) as any;
+      return {
+        franchiseId: String(plain.franchiseId ?? ''),
+        franchiseName: String(plain.franchiseName ?? plain.student?.franchise?.name ?? ''),
+        totalPending: Number(plain.totalPending ?? 0),
+        totalIssued: Number(plain.totalIssued ?? 0),
+        totalRejected: Number(plain.totalRejected ?? 0),
+      };
+    });
+
+    const franchiseIds = [...new Set(rows.map((row) => row.franchiseId).filter(Boolean))];
+    if (franchiseIds.length > 0) {
+      const franchises = (await Franchise.findAll({
+        where: { id: { [Op.in]: franchiseIds } } as any,
+        attributes: ['id', 'name'],
+      } as any)) as Franchise[];
+      const nameById = new Map(franchises.map((f) => [f.id, f.name]));
+      for (const row of rows) {
+        const name = nameById.get(row.franchiseId);
+        if (name != null && String(name).trim() !== '') {
+          row.franchiseName = String(name);
+        } else if (!row.franchiseName.trim()) {
+          row.franchiseName = row.franchiseId ? `Franchise ${row.franchiseId}` : '';
+        }
+      }
+    }
+
+    return { rows, total, page, limit };
+  }
+
+  private certAdminStudentWhereForSummary(
+    query: ListQueryDto,
+  ): Record<string, unknown> | undefined {
+    const fid = query.franchiseId?.trim();
+    const search = query.search?.trim();
+    const w: Record<string, unknown> = {};
+    if (fid) w.franchiseId = fid;
+    if (search) {
+      const like = `%${search}%`;
+      (w as any)[Op.or] = [
+        { name: { [Op.iLike]: like } },
+        { rollNo: { [Op.iLike]: like } },
+        { '$franchise.name$': { [Op.iLike]: like } },
+      ];
+    }
+    return Object.keys(w).length ? w : undefined;
   }
 
   private async studentIdsForFranchise(franchiseId: string): Promise<number[]> {

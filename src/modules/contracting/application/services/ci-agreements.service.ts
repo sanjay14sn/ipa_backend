@@ -1,12 +1,13 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { CIAgreementRepository, CIAgreementView } from '../../infrastructure/repositories/ci-agreement.repository';
 import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
-import { AgreementNotFoundError, AgreementForbiddenError } from '../../contracting.errors';
+import { AgreementsEventEmitter } from '../../events/agreements.emitter';
+import { AgreementNotFoundError } from '../../contracting.errors';
 import { assertSignaturePath } from '../../domain/validators/agreement.validator';
-import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { CIAgreementPhase } from '../../domain/entities/ci-agreement.entity';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
+import { CIAgreementFullySignedEvent } from '@shared/events/domain-events.classes';
 
 type CIAgreementTrainingPackageView = {
   id: number;
@@ -74,9 +75,12 @@ function toDetailView(
 
 @Injectable()
 export class CIAgreementsService {
+  private readonly logger = new Logger(CIAgreementsService.name);
+
   constructor(
     private readonly ciAgreements: CIAgreementRepository,
     private readonly agreements: AgreementRepository,
+    private readonly agreementsEmitter: AgreementsEventEmitter,
     @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
   ) {}
@@ -154,7 +158,22 @@ export class CIAgreementsService {
     );
     if (!entity) throw new AgreementNotFoundError();
     const signed = entity.franchiseeSign(input.signaturePath, input.franchiseeId);
-    return this.ciAgreements.saveEntity(signed);
+    const saved = await this.ciAgreements.saveEntity(signed);
+    this.agreementsEmitter
+      .emitCiAgreementFullySigned(
+        new CIAgreementFullySignedEvent(
+          saved.id,
+          saved.courseInstructorId,
+          input.franchiseeId,
+        ),
+      )
+      .catch((err: unknown) => {
+        this.logger.error(
+          'CI_AGREEMENT_FULLY_SIGNED listener failed (instructor may not be Active yet)',
+          err instanceof Error ? err.stack : err,
+        );
+      });
+    return saved;
   }
 
   async listForFranchisee(franchiseeId: number, query: ListQueryDto = {}) {

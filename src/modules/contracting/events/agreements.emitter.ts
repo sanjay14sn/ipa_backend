@@ -7,6 +7,7 @@ import {
   AgreementDraftReadyEvent,
   AgreementSignedEvent,
   CIAgreementIssuedEvent,
+  CIAgreementFullySignedEvent,
 } from '@shared/events/domain-events.classes';
 
 @Injectable()
@@ -36,5 +37,12 @@ export class AgreementsEventEmitter {
 
   emitCiAgreementIssued(event: CIAgreementIssuedEvent) {
     return this.emitter.emitAsync(DomainEvent.CI_AGREEMENT_ISSUED, event);
+  }
+
+  /**
+   * Schedules async listeners; callers that must not block on downstream BC work should not await.
+   */
+  emitCiAgreementFullySigned(event: CIAgreementFullySignedEvent) {
+    return this.emitter.emitAsync(DomainEvent.CI_AGREEMENT_FULLY_SIGNED, event);
   }
 }

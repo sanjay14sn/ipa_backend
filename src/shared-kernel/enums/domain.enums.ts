@@ -18,6 +18,8 @@ export enum OrderType {
   STUDENT_LEVEL_REQUEST = 'STUDENT_LEVEL_REQUEST',
   STUDENT_CUSTOM_ORDER = 'STUDENT_CUSTOM_ORDER',
   CI_TRAINING = 'CI_TRAINING',
+  CERTIFICATE_DISPATCH = 'CERTIFICATE_DISPATCH',
+  ID_CARD_DISPATCH = 'ID_CARD_DISPATCH',
 }
 
 export enum OrderPaymentStatus {
@@ -49,7 +51,6 @@ export enum OrderFulfillmentStatus {
 }
 
 export enum ShipmentStatus {
-  PENDING = 'PENDING',
   VERIFIED = 'VERIFIED',
   SHIPPED = 'SHIPPED',
   DELIVERED = 'DELIVERED',

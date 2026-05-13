@@ -117,6 +117,10 @@ export class StudentLevelProgressionService {
     return this.repo.listCertificatesForAdmin(query);
   }
 
+  listCertificateSummariesForAdmin(query: ListQueryDto) {
+    return this.repo.listCertificateSummariesForAdmin(query);
+  }
+
   async bulkRequestCertificate(
     franchiseeId: number,
     franchiseId: string,
@@ -139,7 +143,11 @@ export class StudentLevelProgressionService {
     return this.repo.listCertificatesForFranchise(franchiseId, {});
   }
 
-  async approveCertificate(progressionId: number, adminId: number) {
+  async approveCertificate(
+    progressionId: number,
+    adminId: number,
+    targetOrderId?: number,
+  ) {
     const row = await this.repo.findById(progressionId);
     if (!row) throw new ErrorException('NOT_FOUND', 'Progression not found');
     if (row.certificateStatus !== 'PENDING') {
@@ -175,6 +183,8 @@ export class StudentLevelProgressionService {
       row.levelId,
       issueDate,
       Buffer.from(pdfBytes),
+      targetOrderId,
+      row.marks ?? null,
     );
     try {
       await this.events.publish(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, event);

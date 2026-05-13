@@ -15,6 +15,7 @@ export class StudentMapper {
       isActive: model.isActive,
       idIssued: (model.idIssued ?? 'Not Requested') as IdCardStatus,
       idIssueDate: model.idIssueDate ?? null,
+      idRequestedAt: model.idRequestedAt ?? null,
       updatedBy: model.updatedBy ?? null,
     };
     return StudentEntity.reconstitute(props);

@@ -104,6 +104,9 @@ export class Student extends Model<
   @Attribute(DataTypes.DATEONLY)
   declare idIssueDate: string | null;
 
+  @Attribute(DataTypes.DATE)
+  declare idRequestedAt: Date | null;
+
   @Attribute(DataTypes.DATEONLY)
   declare dateOfJoining: string;
 

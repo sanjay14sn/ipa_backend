@@ -42,6 +42,29 @@ export class CourseInstructorEntity {
     }
   }
 
+  /** Called when the franchisee signs the CI agreement (both parties have signed). */
+  activateWhenCiAgreementFullySigned(updatedBy: number): CourseInstructorEntity {
+    if (this.props.status === CiStatus.Active) {
+      return this;
+    }
+    const allowed = new Set<CiStatus>([
+      CiStatus.Approved,
+      CiStatus.Payment,
+      CiStatus.Training,
+    ]);
+    if (!allowed.has(this.props.status)) {
+      throw new CiInvalidTransitionError(
+        'activate when CI agreement fully signed',
+        this.props.status,
+      );
+    }
+    return new CourseInstructorEntity({
+      ...this.props,
+      status: CiStatus.Active,
+      updatedBy,
+    });
+  }
+
   toStatusPatch(): { status: CiStatus; updatedBy: number | null } {
     return { status: this.props.status, updatedBy: this.props.updatedBy };
   }

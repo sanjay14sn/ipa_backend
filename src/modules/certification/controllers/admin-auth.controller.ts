@@ -34,6 +34,11 @@ export class CertificationAdminController {
     private readonly templateService: CertificateTemplateService,
   ) {}
 
+  @Get('summary')
+  listSummaries(@Query() query: ListQueryDto) {
+    return this.issuance.listSummariesForAdmin(query);
+  }
+
   @Get('requests')
   listRequests(@Query() query: ListQueryDto) {
     return this.issuance.listForAdmin(query);
@@ -48,6 +53,14 @@ export class CertificationAdminController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="certificate-${id}.pdf"`);
     res.send(Buffer.from(pdfBytes));
+  }
+
+  @Post('certificates/bulk-dispatch')
+  bulkDispatchCertificates(
+    @Body() dto: { ids: number[]; orderId?: number },
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.issuance.bulkDispatchCertificates(dto.ids ?? [], admin.sub, dto.orderId);
   }
 
   @Patch('certificate/:id/approve')

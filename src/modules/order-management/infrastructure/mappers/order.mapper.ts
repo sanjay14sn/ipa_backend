@@ -37,6 +37,7 @@ export class OrderMapper {
   }
 
   static toPersistence(order: OrderAggregate) {
-    return order.toProps();
+    const { lines, ...rest } = order.toProps();
+    return rest;
   }
 }

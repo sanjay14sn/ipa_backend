@@ -15,4 +15,8 @@ export class ShipmentReadRepository extends BaseRepository<ShipmentRecord, numbe
       where: { orderId: { [Op.in]: orderIds } } as any,
     } as any);
   }
+
+  async findByOrderId(orderId: number): Promise<ShipmentRecord | null> {
+    return this.findOne({ orderId } as any);
+  }
 }

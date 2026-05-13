@@ -3,8 +3,10 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
+  Body,
   UseGuards,
 } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
@@ -13,6 +15,7 @@ import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { MarkOrderPaidService } from '../application/services/mark-order-paid.service';
 import { CancelOrderService } from '../application/services/cancel-order.service';
 import { OrderQueryService } from '../application/services/order-query.service';
+import { AttachDispatchItemToOrderService } from '../application/services/attach-dispatch-item-to-order.service';
 
 @Controller('admin/order')
 @UseGuards(AdminJwtGuard)
@@ -21,6 +24,7 @@ export class OrderManagementAdminAuthController {
     private readonly markOrderPaid: MarkOrderPaidService,
     private readonly cancelOrder: CancelOrderService,
     private readonly queries: OrderQueryService,
+    private readonly attachItem: AttachDispatchItemToOrderService,
   ) {}
 
   @Get()
@@ -82,6 +86,19 @@ export class OrderManagementAdminAuthController {
         hasPreviousPage: result.page > 1,
       },
     };
+  }
+
+  @Get('dispatch-eligible')
+  listDispatchEligible(@Query('franchiseId') franchiseId: string) {
+    return this.queries.listDispatchEligible(franchiseId);
+  }
+
+  @Patch('dispatch-items/:itemId/attach')
+  attachDispatchItem(
+    @Param('itemId', ParseIntPipe) itemId: number,
+    @Body('orderId', ParseIntPipe) orderId: number,
+  ) {
+    return this.attachItem.execute(itemId, orderId);
   }
 
   @Get(':id')

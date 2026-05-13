@@ -53,7 +53,7 @@ export class ShipmentRecord extends Model<
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.STRING)
-  @Default(ShipmentStatus.PENDING)
+  @Default(ShipmentStatus.VERIFIED)
   declare status: ShipmentStatus;
 
   @Attribute(DataTypes.STRING)

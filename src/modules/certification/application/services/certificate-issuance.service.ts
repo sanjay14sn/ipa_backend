@@ -29,6 +29,10 @@ export class CertificateIssuanceService {
     return this.progression.listCertificatesForAdmin(query);
   }
 
+  listSummariesForAdmin(query: ListQueryDto = {}) {
+    return this.progression.listCertificateSummariesForAdmin(query);
+  }
+
   async bulkRequestCertificate(
     franchiseeId: number,
     franchiseId: string,
@@ -56,8 +60,26 @@ export class CertificateIssuanceService {
     return this.progression.bulkRequestCertificate(franchiseeId, franchiseId, dto);
   }
 
-  approveCertificate(id: number, adminId: number) {
-    return this.progression.approveCertificate(id, adminId);
+  approveCertificate(id: number, adminId: number, targetOrderId?: number) {
+    return this.progression.approveCertificate(id, adminId, targetOrderId);
+  }
+
+  async bulkDispatchCertificates(
+    ids: number[],
+    adminId: number,
+    orderId?: number,
+  ): Promise<{ succeeded: number[]; failed: number[] }> {
+    const succeeded: number[] = [];
+    const failed: number[] = [];
+    for (const id of ids) {
+      try {
+        await this.approveCertificate(id, adminId, orderId);
+        succeeded.push(id);
+      } catch {
+        failed.push(id);
+      }
+    }
+    return { succeeded, failed };
   }
 
   buildCertificatePdfBuffer(id: number, expectedFranchiseId?: string) {

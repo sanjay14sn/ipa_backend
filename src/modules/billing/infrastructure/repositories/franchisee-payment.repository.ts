@@ -1,15 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction, fn, col, literal } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
-import { FranchiseePayment } from '../persistence/franchisee-payment.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction, fn, col, literal } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
 import {
-  PaymentRecordStatus,
-  PaymentType,
-} from '@shared/enums/domain.enums';
-import { FranchiseePaymentProps } from '../../domain/entities/franchisee-payment.entity';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+  ListQueryDto,
+  PaginatedResult,
+} from "@shared/pagination/pagination.dto";
+import { FranchiseePayment } from "../persistence/franchisee-payment.model";
+import { PaymentRecordStatus, PaymentType } from "@shared/enums/domain.enums";
+import { FranchiseePaymentProps } from "../../domain/entities/franchisee-payment.entity";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 
 export interface FranchisePaymentSummaryRow {
   franchiseId: string | null;
@@ -23,7 +23,10 @@ export interface FranchisePaymentSummaryRow {
   totalAmount: number;
 }
 
-type CreateInput = Omit<FranchiseePaymentProps, 'id' | 'razorpayPaymentId' | 'paidAt'> & {
+type CreateInput = Omit<
+  FranchiseePaymentProps,
+  "id" | "razorpayPaymentId" | "paidAt"
+> & {
   razorpayOrderId: string;
   razorpayPaymentId?: string | null;
   paidAt?: Date | null;
@@ -34,7 +37,7 @@ export class FranchiseePaymentRepository extends BaseRepository<
   FranchiseePayment,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(FranchiseePayment, s);
   }
 
@@ -50,7 +53,9 @@ export class FranchiseePaymentRepository extends BaseRepository<
     await super.update({ id } as any, patch as any, options);
   }
 
-  async findOneByRazorpayOrderId(razorpayOrderId: string): Promise<FranchiseePayment | null> {
+  async findOneByRazorpayOrderId(
+    razorpayOrderId: string,
+  ): Promise<FranchiseePayment | null> {
     return this.findOne({ razorpayOrderId } as any);
   }
 
@@ -58,10 +63,10 @@ export class FranchiseePaymentRepository extends BaseRepository<
     razorpayOrderId: string,
     t: Transaction,
   ): Promise<FranchiseePayment | null> {
-    return this.findOne(
-      { razorpayOrderId } as any,
-      { lock: Transaction.LOCK.UPDATE, transaction: t },
-    );
+    return this.findOne({ razorpayOrderId } as any, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+    });
   }
 
   async findCompletedFeesForAgreementResolution(
@@ -74,7 +79,7 @@ export class FranchiseePaymentRepository extends BaseRepository<
         status: PaymentRecordStatus.Completed,
         type: { [Op.in]: types },
       } as any,
-      order: [['paidAt', 'DESC']],
+      order: [["paidAt", "DESC"]],
     } as any);
   }
 
@@ -137,25 +142,30 @@ export class FranchiseePaymentRepository extends BaseRepository<
       ];
     }
 
-    const allowedSortFields = new Set(['createdAt', 'amount', 'status', 'type']);
-    const sortField = allowedSortFields.has(query.sortBy ?? '')
+    const allowedSortFields = new Set([
+      "createdAt",
+      "amount",
+      "status",
+      "type",
+    ]);
+    const sortField = allowedSortFields.has(query.sortBy ?? "")
       ? (query.sortBy as string)
-      : 'createdAt';
-    const sortOrder = query.sortOrder === 'ASC' ? 'ASC' : 'DESC';
+      : "createdAt";
+    const sortOrder = query.sortOrder === "ASC" ? "ASC" : "DESC";
 
     const { count, rows } = await FranchiseePayment.findAndCountAll({
       where: Object.keys(where).length > 0 ? (where as any) : undefined,
       include: [
         {
           model: Franchisee,
-          as: 'franchisee',
-          attributes: ['id', 'name', 'email', 'phone'],
+          as: "franchisee",
+          attributes: ["id", "name", "email", "phone"],
           required: false,
         },
         {
           model: Franchise,
-          as: 'franchise',
-          attributes: ['id', 'name'],
+          as: "franchise",
+          attributes: ["id", "name"],
           required: false,
         },
       ],
@@ -184,7 +194,8 @@ export class FranchiseePaymentRepository extends BaseRepository<
     }
     if (query.franchiseId?.trim()) {
       const fId = query.franchiseId.trim();
-      if (franchiseIds && !franchiseIds.includes(fId)) return { rows: [], total: 0, page, limit };
+      if (franchiseIds && !franchiseIds.includes(fId))
+        return { rows: [], total: 0, page, limit };
       where.franchiseId = fId;
     }
 
@@ -214,20 +225,30 @@ export class FranchiseePaymentRepository extends BaseRepository<
       where[Op.or] = [
         { razorpayPaymentId: { [Op.iLike]: like } },
         { razorpayOrderId: { [Op.iLike]: like } },
-        { '$franchise.name$': { [Op.iLike]: like } },
-        { '$franchisee.name$': { [Op.iLike]: like } },
-        { '$franchisee.email$': { [Op.iLike]: like } },
+        { "$franchise.name$": { [Op.iLike]: like } },
+        { "$franchisee.name$": { [Op.iLike]: like } },
+        { "$franchisee.email$": { [Op.iLike]: like } },
       ];
     }
 
     const commonInclude = [
-      { model: Franchise, as: 'franchise', attributes: ['name'], required: false },
-      { model: Franchisee, as: 'franchisee', attributes: ['name', 'email'], required: false },
+      {
+        model: Franchise,
+        as: "franchise",
+        attributes: ["name"],
+        required: false,
+      },
+      {
+        model: Franchisee,
+        as: "franchisee",
+        attributes: ["name", "mail"],
+        required: false,
+      },
     ];
 
     const total = await FranchiseePayment.count({
       distinct: true,
-      col: 'franchiseId',
+      col: "franchiseId",
       where: where as any,
       include: commonInclude as any,
     });
@@ -236,32 +257,55 @@ export class FranchiseePaymentRepository extends BaseRepository<
 
     const groupRows = await FranchiseePayment.findAll({
       attributes: [
-        'franchiseId',
-        'franchiseeId',
-        [fn('COUNT', col('FranchiseePayment.id')), 'totalPayments'],
+        "franchiseId",
+        "franchiseeId",
+        [fn("COUNT", col("FranchiseePayment.id")), "totalPayments"],
         [
-          fn('SUM', literal(`CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' THEN 1 ELSE 0 END`)),
-          'totalCompleted',
+          fn(
+            "SUM",
+            literal(
+              `CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          "totalCompleted",
         ],
         [
-          fn('SUM', literal(`CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Pending}' THEN 1 ELSE 0 END`)),
-          'totalPending',
+          fn(
+            "SUM",
+            literal(
+              `CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Pending}' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          "totalPending",
         ],
         [
-          fn('COALESCE', fn('SUM', literal(`CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' THEN "FranchiseePayment"."amount" ELSE NULL END`)), literal('0')),
-          'totalAmount',
+          fn(
+            "COALESCE",
+            fn(
+              "SUM",
+              literal(
+                `CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' THEN "FranchiseePayment"."amount" ELSE NULL END`,
+              ),
+            ),
+            literal("0"),
+          ),
+          "totalAmount",
         ],
       ],
       include: commonInclude as any,
       where: where as any,
       group: [
-        '"FranchiseePayment"."franchiseId"',
-        '"FranchiseePayment"."franchiseeId"',
-        '"franchise"."name"',
-        '"franchisee"."name"',
-        '"franchisee"."mail"',
+        col("FranchiseePayment.franchiseId"),
+        col("FranchiseePayment.franchiseeId"),
+
+        col("franchise.id"),
+        col("franchise.name"),
+
+        col("franchisee.id"),
+        col("franchisee.name"),
+        col("franchisee.mail"),
       ],
-      order: [[{ model: Franchise, as: 'franchise' }, 'name', 'ASC']],
+      order: [[col("franchise.name"), "ASC"]],
       limit,
       offset,
       subQuery: false,
@@ -271,10 +315,11 @@ export class FranchiseePaymentRepository extends BaseRepository<
       const raw = r.get({ plain: true });
       return {
         franchiseId: raw.franchiseId ?? null,
-        franchiseName: raw.franchise?.name ?? 'Unassigned Franchise',
-        franchiseeId: raw.franchiseeId != null ? Number(raw.franchiseeId) : null,
+        franchiseName: raw.franchise?.name ?? "Unassigned Franchise",
+        franchiseeId:
+          raw.franchiseeId != null ? Number(raw.franchiseeId) : null,
         franchiseeName: raw.franchisee?.name ?? null,
-        franchiseeEmail: raw.franchisee?.email ?? null,
+        franchiseeEmail: raw.franchisee?.mail ?? null,
         totalPayments: Number(raw.totalPayments ?? 0),
         totalCompleted: Number(raw.totalCompleted ?? 0),
         totalPending: Number(raw.totalPending ?? 0),
@@ -285,7 +330,9 @@ export class FranchiseePaymentRepository extends BaseRepository<
     return { rows: summaries, total, page, limit };
   }
 
-  async findLatestCompletedFeePaymentId(franchiseId: string): Promise<number | null> {
+  async findLatestCompletedFeePaymentId(
+    franchiseId: string,
+  ): Promise<number | null> {
     const row = await this.findOne(
       {
         franchiseId,
@@ -298,7 +345,7 @@ export class FranchiseePaymentRepository extends BaseRepository<
           ],
         },
       } as any,
-      { order: [['paidAt', 'DESC']] } as any,
+      { order: [["paidAt", "DESC"]] } as any,
     );
     return row?.id ?? null;
   }

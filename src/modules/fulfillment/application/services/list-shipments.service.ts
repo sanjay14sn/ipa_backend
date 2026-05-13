@@ -3,6 +3,7 @@ import { FranchiseRepository } from '@franchise-network/infrastructure/repositor
 import { InventoryItemRepository } from '@inventory-management/infrastructure/repositories/inventory-item.repository';
 import { OrderRepository } from '@order-management/infrastructure/repositories/order.repository';
 import { OrderLineRepository } from '@order-management/infrastructure/repositories/order-line.repository';
+import { OrderQueryService } from '@order-management/application/services/order-query.service';
 import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class ListShipmentsService {
     private readonly orderLines: OrderLineRepository,
     private readonly franchises: FranchiseRepository,
     private readonly inventoryItems: InventoryItemRepository,
+    private readonly orderQueries: OrderQueryService,
   ) {}
 
   async execute(params: {
@@ -34,10 +36,11 @@ export class ListShipmentsService {
     const orderIds = shipmentRows.map((s: any) => s.orderId);
     const franchiseIds = [...new Set(shipmentRows.map((s: any) => s.franchiseId))];
 
-    const [orders, lines, franchiseSummaries] = await Promise.all([
+    const [orders, lines, franchiseSummaries, dispatchByOrderId] = await Promise.all([
       this.orders.findByIds(orderIds),
       this.orderLines.findByOrderIds(orderIds),
       this.franchises.findByIds(franchiseIds),
+      this.orderQueries.getEnrichedDispatchItemsByOrderIds(orderIds),
     ]);
 
     const inventoryItemIds = [...new Set(lines.map((l: any) => l.inventoryItemId))];
@@ -57,6 +60,8 @@ export class ListShipmentsService {
       const order = orderById.get(shipment.orderId) as any;
       const franchise = franchiseById.get(shipment.franchiseId) as any;
       const orderLines = linesByOrderId.get(shipment.orderId) ?? [];
+      const dispatchList = dispatchByOrderId.get(shipment.orderId) ?? [];
+      const lineQtySum = orderLines.reduce((sum: number, l: any) => sum + l.quantity, 0);
 
       return {
         id: shipment.id,
@@ -72,7 +77,7 @@ export class ListShipmentsService {
         carrier: shipment.carrier ?? null,
         dcPdfPath: shipment.dcPdfPath ?? null,
         readyToShipAt: order?.readyToShipAt ?? null,
-        totalItems: orderLines.reduce((sum: number, l: any) => sum + l.quantity, 0),
+        totalItems: lineQtySum + dispatchList.length,
         orderItems: orderLines.map((line: any) => {
           const inv = inventoryById.get(line.inventoryItemId) as any;
           return {
@@ -84,6 +89,7 @@ export class ListShipmentsService {
             inventory: inv ? { id: inv.id, name: inv.name, sku: inv.sku } : null,
           };
         }),
+        dispatchItems: dispatchList,
         createdAt: shipment.createdAt,
         updatedAt: shipment.updatedAt,
       };

@@ -16,9 +16,13 @@ import { InventoryBalanceRepository } from '@inventory-management/infrastructure
 import { InventoryLevelTemplateRepository } from '@inventory-management/infrastructure/repositories/inventory-level-template.repository';
 import { ProgramKitRepository } from '@inventory-management/infrastructure/repositories/program-kit.repository';
 import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
+import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
+import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
 import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
 import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
+import { DispatchOrderItemRepository } from '../../infrastructure/repositories/dispatch-order-item.repository';
+import { OrderRecord } from '../../infrastructure/persistence/order.model';
 
 type OrderListParams = {
   page?: number;
@@ -27,6 +31,30 @@ type OrderListParams = {
   status?: string;
   phase?: 'orders' | 'shipping';
   franchiseId?: string;
+};
+
+export type DispatchEligibleOrderRow = {
+  id: number;
+  referenceId: string;
+  orderType: string;
+  createdAt: Date;
+  shipment: { status: string } | null;
+  itemCount: number;
+};
+
+export type DispatchOrderItemAdminDto = {
+  id: number;
+  itemType: string;
+  studentId: number;
+  studentName: string;
+  rollNo: string;
+  levelId: number | null;
+  progressionId: number | null;
+  levelCode: string | null;
+  levelName: string | null;
+  marksDisplay: string | null;
+  instructorName: string | null;
+  instructorCode: string | null;
 };
 
 @Injectable()
@@ -41,7 +69,106 @@ export class OrderQueryService {
     private readonly levelTemplates: InventoryLevelTemplateRepository,
     private readonly programKits: ProgramKitRepository,
     private readonly students: StudentRepository,
+    private readonly dispatchItems: DispatchOrderItemRepository,
+    private readonly levels: LevelRepository,
+    private readonly progressions: StudentLevelProgressionRepository,
   ) {}
+
+  private async loadEnrichedDispatchByOrderIds(
+    orderIds: number[],
+  ): Promise<Map<number, DispatchOrderItemAdminDto[]>> {
+    const result = new Map<number, DispatchOrderItemAdminDto[]>();
+    if (!orderIds.length) return result;
+
+    const rows = await this.dispatchItems.findByOrderIds(orderIds);
+    if (!rows.length) return result;
+
+    const plainRows = rows.map((r) => (r as any).get({ plain: true }));
+    const progressionIds = [
+      ...new Set(
+        plainRows
+          .map((r) => r.progressionId)
+          .filter((id): id is number => id != null && Number(id) > 0),
+      ),
+    ];
+    const levelIds = [
+      ...new Set(
+        plainRows
+          .map((r) => r.levelId)
+          .filter((id): id is number => id != null && Number(id) > 0),
+      ),
+    ];
+
+    const [progRows, levelRows] = await Promise.all([
+      progressionIds.length
+        ? this.progressions.findByIdsWithLevelAndInstructor(progressionIds)
+        : Promise.resolve([] as any[]),
+      this.levels.findByIds(levelIds),
+    ]);
+
+    const progById = new Map<number, any>();
+    for (const p of progRows as any[]) {
+      const plain = typeof p.get === 'function' ? p.get({ plain: true }) : p;
+      progById.set(plain.id, plain);
+    }
+    const levelById = new Map<number, any>();
+    for (const l of levelRows as any[]) {
+      const plain = typeof l.get === 'function' ? l.get({ plain: true }) : l;
+      levelById.set(plain.id, plain);
+    }
+
+    for (const row of plainRows) {
+      const prog = row.progressionId ? progById.get(row.progressionId) : undefined;
+      const lvlFromProg = prog?.level;
+      const lvl =
+        row.levelId != null && Number(row.levelId) > 0
+          ? levelById.get(row.levelId) ?? lvlFromProg
+          : lvlFromProg ?? null;
+      const inst = prog?.instructor;
+      const marksNum =
+        row.marksObtained != null
+          ? Number(row.marksObtained)
+          : prog?.marks != null
+            ? Number(prog.marks)
+            : null;
+      const denom =
+        lvl?.totalMarks != null && Number(lvl.totalMarks) > 0
+          ? Number(lvl.totalMarks)
+          : prog?.totalMarks != null && Number(prog.totalMarks) > 0
+            ? Number(prog.totalMarks)
+            : null;
+      const marksDisplay =
+        marksNum != null && denom != null
+          ? `${marksNum}/${denom}`
+          : marksNum != null
+            ? String(marksNum)
+            : null;
+
+      const dto: DispatchOrderItemAdminDto = {
+        id: row.id,
+        itemType: String(row.itemType ?? ''),
+        studentId: Number(row.studentId),
+        studentName: String(row.studentName ?? ''),
+        rollNo: String(row.rollNo ?? ''),
+        levelId: row.levelId != null ? Number(row.levelId) : null,
+        progressionId: row.progressionId != null ? Number(row.progressionId) : null,
+        levelCode: lvl?.code != null ? String(lvl.code) : null,
+        levelName: lvl?.name != null ? String(lvl.name) : null,
+        marksDisplay,
+        instructorName: inst?.name != null ? String(inst.name) : null,
+        instructorCode: inst?.instructorCode != null ? String(inst.instructorCode) : null,
+      };
+      const bucket = result.get(row.orderId) ?? [];
+      bucket.push(dto);
+      result.set(row.orderId, bucket);
+    }
+    return result;
+  }
+
+  /** Used by fulfillment admin shipment list to attach certificate / ID dispatch lines */
+  async getEnrichedDispatchItemsByOrderIds(orderIds: number[]) {
+    return this.loadEnrichedDispatchByOrderIds(orderIds);
+  }
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
     return admin?.adminRole === 'super';
@@ -162,6 +289,7 @@ export class OrderQueryService {
     );
     const franchiseById = new Map(franchises.map((franchise) => [franchise.id, franchise]));
     const inventoryById = new Map(inventoryItems.map((item) => [item.id, item]));
+    const dispatchByOrderId = await this.loadEnrichedDispatchByOrderIds(orderIds);
 
     let mapped = rows.map((row) => {
       const orderLineRows = linesByOrderId.get(row.id) ?? [];
@@ -169,6 +297,19 @@ export class OrderQueryService {
       const franchise = franchiseById.get(row.franchiseId) ?? null;
       const adminStatus = this.toAdminStatus(row, shipment);
       const franchiseeStatus = this.toFranchiseeStatus(row, shipment);
+
+      const dispatchList = dispatchByOrderId.get(row.id) ?? [];
+      const lineQtySum = orderLineRows.reduce((sum, line) => sum + line.quantity, 0);
+      const dispatchCount = dispatchList.length;
+      const studentIdSet = new Set<number>();
+      for (const line of orderLineRows) {
+        if (line.studentId != null) studentIdSet.add(line.studentId);
+      }
+      for (const d of dispatchList) {
+        studentIdSet.add(d.studentId);
+      }
+      const totalStudents =
+        studentIdSet.size > 0 ? studentIdSet.size : null;
 
       return {
         id: row.id,
@@ -205,12 +346,8 @@ export class OrderQueryService {
               city: franchise.city,
             }
           : null,
-        totalItems: orderLineRows.reduce((sum, line) => sum + line.quantity, 0),
-        totalStudents: new Set(
-          orderLineRows
-            .map((line) => line.studentId)
-            .filter((value): value is number => !!value),
-        ).size,
+        totalItems: lineQtySum + dispatchCount,
+        totalStudents,
         totalInstructors: new Set(
           orderLineRows
             .map((line) => line.instructorId)
@@ -241,6 +378,7 @@ export class OrderQueryService {
               : null,
           };
         }),
+        dispatchItems: dispatchList,
       };
     });
 
@@ -271,17 +409,26 @@ export class OrderQueryService {
 
     if (params.search?.trim()) {
       const needle = params.search.trim().toLowerCase();
-      mapped = mapped.filter((row) =>
-        [
+      mapped = mapped.filter((row) => {
+        const dispatchHaystack =
+          (row as any).dispatchItems?.flatMap?.((d: DispatchOrderItemAdminDto) => [
+            d.studentName,
+            d.rollNo,
+            d.instructorName,
+            d.levelCode,
+            d.levelName,
+          ]) ?? [];
+        return [
           row.id,
           row.referenceId,
           row.franchise?.name,
           row.adminStatus,
           row.franchiseeStatus,
+          ...dispatchHaystack,
         ]
           .filter(Boolean)
-          .some((value) => String(value).toLowerCase().includes(needle)),
-      );
+          .some((value) => String(value).toLowerCase().includes(needle));
+      });
     }
 
     if (params.status?.trim() && params.status !== 'all') {
@@ -504,5 +651,39 @@ export class OrderQueryService {
         items,
       };
     });
+  }
+
+  async listDispatchEligible(franchiseId: string): Promise<DispatchEligibleOrderRow[]> {
+    const rows = await OrderRecord.findAll({
+      where: {
+        franchiseId,
+        status: { [Op.ne]: OrderLifecycleStatus.CANCELLED },
+      } as any,
+      include: [
+        { association: 'shipment', required: false },
+        { association: 'dispatchItems', required: false },
+      ],
+      order: [['createdAt', 'DESC']],
+    } as any);
+
+    return (rows as any[])
+      .filter((row) => {
+        const ship = row.shipment;
+        if (!ship) return true;
+        const st = ship.status as ShipmentStatus;
+        return (
+          st !== ShipmentStatus.SHIPPED &&
+          st !== ShipmentStatus.DELIVERED &&
+          st !== ShipmentStatus.CANCELLED
+        );
+      })
+      .map((row) => ({
+        id: row.id,
+        referenceId: row.referenceId,
+        orderType: row.orderType,
+        createdAt: row.createdAt,
+        shipment: row.shipment ? { status: row.shipment.status } : null,
+        itemCount: row.dispatchItems?.length ?? 0,
+      }));
   }
 }

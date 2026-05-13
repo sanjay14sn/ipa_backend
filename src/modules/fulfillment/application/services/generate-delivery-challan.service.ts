@@ -6,7 +6,7 @@ import { format } from 'date-fns';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
 import { OrderLineRecord } from '@order-management/infrastructure/persistence/order-line.model';
-import { OrderPaymentStatus } from '@shared/enums/domain.enums';
+import { OrderPaymentStatus, OrderType } from '@shared/enums/domain.enums';
 
 function escapeHtml(text: string): string {
   const map: Record<string, string> = {
@@ -48,6 +48,7 @@ export class GenerateDeliveryChallanService {
             { association: 'student' },
           ],
         },
+        { association: 'dispatchItems', required: false },
       ],
     });
 
@@ -65,31 +66,69 @@ export class GenerateDeliveryChallanService {
       .filter(Boolean)
       .join(', ');
 
-    // Consolidate items by inventoryItemId, summing quantities
-    const itemsMap = new Map<
-      number,
-      { itemCode: string; itemName: string; orderQty: number; orderFor: string }
-    >();
-    for (const line of (order.items ?? []) as OrderLineRecord[]) {
-      const inv = line.inventoryItem!;
-      const existing = itemsMap.get(line.inventoryItemId);
-      if (existing) {
-        existing.orderQty += line.quantity;
-      } else {
-        itemsMap.set(line.inventoryItemId, {
-          itemCode: `IPA/ITM/${String(line.inventoryItemId).padStart(5, '0')}/11-12`,
-          itemName: inv.name,
-          orderQty: line.quantity,
-          orderFor: line.studentId ? 'Student' : 'Instructor',
-        });
-      }
-    }
+    let items: Array<{
+      serialNo: number;
+      itemCode: string;
+      itemName: string;
+      orderQty: number;
+      orderFor: string;
+      status: string;
+    }>;
 
-    const items = Array.from(itemsMap.values()).map((item, idx) => ({
-      serialNo: idx + 1,
-      ...item,
-      status: 'Pending',
-    }));
+    if (
+      order.orderType === OrderType.CERTIFICATE_DISPATCH ||
+      order.orderType === OrderType.ID_CARD_DISPATCH
+    ) {
+      const dispatchRows = ((order as any).dispatchItems ?? []) as Array<{
+        itemType: string;
+        studentId: number;
+        studentName: string;
+        rollNo: string;
+        levelId: number | null;
+        progressionId: number | null;
+      }>;
+      items = dispatchRows.map((item, idx) => {
+        const isCert = item.itemType === 'CERTIFICATE';
+        return {
+          serialNo: idx + 1,
+          itemCode: isCert
+            ? `CERT/${item.progressionId ?? ''}`
+            : `IDCARD/${item.studentId}`,
+          itemName: isCert
+            ? `Certificate – ${item.studentName} (Level ${item.levelId ?? '—'})`
+            : `ID Card – ${item.studentName}`,
+          orderQty: 1,
+          orderFor: `${item.studentName} (${item.rollNo})`,
+          status: 'Pending',
+        };
+      });
+    } else {
+      // Consolidate items by inventoryItemId, summing quantities
+      const itemsMap = new Map<
+        number,
+        { itemCode: string; itemName: string; orderQty: number; orderFor: string }
+      >();
+      for (const line of (order.items ?? []) as OrderLineRecord[]) {
+        const inv = line.inventoryItem!;
+        const existing = itemsMap.get(line.inventoryItemId);
+        if (existing) {
+          existing.orderQty += line.quantity;
+        } else {
+          itemsMap.set(line.inventoryItemId, {
+            itemCode: `IPA/ITM/${String(line.inventoryItemId).padStart(5, '0')}/11-12`,
+            itemName: inv.name,
+            orderQty: line.quantity,
+            orderFor: line.studentId ? 'Student' : 'Instructor',
+          });
+        }
+      }
+
+      items = Array.from(itemsMap.values()).map((item, idx) => ({
+        serialNo: idx + 1,
+        ...item,
+        status: 'Pending',
+      }));
+    }
 
     const totalAmount = Number(order.totalAmount ?? 0);
     const paymentMode =

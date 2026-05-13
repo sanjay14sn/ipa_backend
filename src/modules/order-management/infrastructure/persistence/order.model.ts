@@ -27,6 +27,7 @@ import {
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
 import { OrderLineRecord } from './order-line.model';
+import { DispatchOrderItemRecord } from './dispatch-order-item.model';
 import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
 import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
 import { ShipmentRecord } from '@fulfillment/infrastructure/persistence/shipment.model';
@@ -104,6 +105,9 @@ export class OrderRecord extends Model<
 
   @HasMany(() => OrderLineRecord, { foreignKey: 'orderId' })
   declare items?: NonAttribute<OrderLineRecord[]>;
+
+  @HasMany(() => DispatchOrderItemRecord, { foreignKey: 'orderId' })
+  declare dispatchItems?: NonAttribute<DispatchOrderItemRecord[]>;
 
   @HasMany(() => InventoryReservation, { foreignKey: 'orderId' })
   declare reservations?: NonAttribute<InventoryReservation[]>;

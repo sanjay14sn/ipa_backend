@@ -26,6 +26,11 @@ import { ShipmentCancelledListener } from './application/listeners/shipment-canc
 import { OrderPricingService } from './application/services/order-pricing.service';
 import { OrderQueryService } from './application/services/order-query.service';
 import { ApplyShipmentCancellationService } from './application/services/apply-shipment-cancellation.service';
+import { DispatchOrderItemRepository } from './infrastructure/repositories/dispatch-order-item.repository';
+import { CreateDispatchOrderService } from './application/services/create-dispatch-order.service';
+import { AttachDispatchItemToOrderService } from './application/services/attach-dispatch-item-to-order.service';
+import { CertificateDispatchListener } from './application/listeners/certificate-dispatch.listener';
+import { IdCardDispatchListener } from './application/listeners/id-card-dispatch.listener';
 
 @Module({
   imports: [
@@ -46,7 +51,10 @@ import { ApplyShipmentCancellationService } from './application/services/apply-s
     OrderRepository,
     OrderLineRepository,
     ShipmentReadRepository,
+    DispatchOrderItemRepository,
     CreateOrderService,
+    CreateDispatchOrderService,
+    AttachDispatchItemToOrderService,
     MarkOrderPaidService,
     CancelOrderService,
     ApplyOrderAllocationService,
@@ -60,7 +68,17 @@ import { ApplyShipmentCancellationService } from './application/services/apply-s
     PaymentVerifiedListener,
     ApplyShipmentCancellationService,
     ShipmentCancelledListener,
+    CertificateDispatchListener,
+    IdCardDispatchListener,
   ],
-  exports: [MarkOrderPaidService, OrderQueryService, OrderRepository, OrderLineRepository],
+  exports: [
+    MarkOrderPaidService,
+    OrderQueryService,
+    OrderRepository,
+    OrderLineRepository,
+    CreateDispatchOrderService,
+    AttachDispatchItemToOrderService,
+    DispatchOrderItemRepository,
+  ],
 })
 export class OrderManagementModule {}

@@ -1,13 +1,24 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Op, Sequelize, literal } from "@sequelize/core";
+import { Op, Sequelize, literal, fn, col } from "@sequelize/core";
 import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
 import { Student } from "../persistence/student.model";
 import { IdCardStatus } from "../../domain/entities/student.entity";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
-import { ListQueryDto } from "../../../../shared-kernel/pagination/pagination.dto";
+import {
+  ListQueryDto,
+  PaginatedResult,
+} from "../../../../shared-kernel/pagination/pagination.dto";
 import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
 import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
 import { StudentLevelProgression } from '../persistence/student-level-progression.model';
+
+/** Per-franchise ID card queue counts for admin summary table. */
+export interface IdCardFranchiseSummaryRow {
+  franchiseId: string;
+  franchiseName: string;
+  totalRequested: number;
+  totalIssued: number;
+}
 
 @Injectable()
 export class StudentRepository extends BaseRepository<Student, number> {
@@ -116,17 +127,150 @@ export class StudentRepository extends BaseRepository<Student, number> {
       ];
     }
 
+    const staticWhere: Record<string, unknown> = { idIssued: status };
+    const fid = query.franchiseId?.trim();
+    if (fid) staticWhere.franchiseId = fid;
+
     return this.pagination.paginateWithQuery<Student>(
       Student,
       { ...query, search: undefined } as ListQueryDto,
       {
-        staticWhere: { idIssued: status },
+        staticWhere,
         extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
         searchFields: [],
         defaultSortField: "id",
         include: [{ model: Franchise, attributes: ["id", "name", "address"] }],
       },
     );
+  }
+
+  /** Paginated list of students in any of the given ID-card states (admin expansion "All"). */
+  listByIdStatusesForAdmin(statuses: IdCardStatus[], query: ListQueryDto) {
+    const search = query.search?.trim();
+    const extraWhere: Record<string, unknown> = {};
+
+    if (search) {
+      (extraWhere as any)[Op.or as unknown as string] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { rollNo: { [Op.iLike]: `%${search}%` } },
+        Sequelize.where(Sequelize.col("franchise.name"), {
+          [Op.iLike]: `%${search}%`,
+        }),
+      ];
+    }
+
+    const staticWhere: Record<string, unknown> = { idIssued: { [Op.in]: statuses } };
+    const fid = query.franchiseId?.trim();
+    if (fid) staticWhere.franchiseId = fid;
+
+    return this.pagination.paginateWithQuery<Student>(
+      Student,
+      { ...query, search: undefined } as ListQueryDto,
+      {
+        staticWhere,
+        extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
+        searchFields: [],
+        defaultSortField: "id",
+        include: [{ model: Franchise, attributes: ["id", "name", "address"] }],
+      },
+    );
+  }
+
+  /** Franchise-level counts for requested vs issued ID cards (admin hub outer table). */
+  async listIdCardSummariesForAdmin(
+    query: ListQueryDto,
+  ): Promise<PaginatedResult<IdCardFranchiseSummaryRow>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const offset = (page - 1) * limit;
+
+    const baseWhere: Record<string, unknown> = {
+      idIssued: { [Op.in]: ["Requested", "Issued"] },
+    };
+    const fid = query.franchiseId?.trim();
+    if (fid) baseWhere.franchiseId = fid;
+
+    const search = query.search?.trim();
+    const searchOr = search
+      ? {
+          [Op.or]: [
+            { name: { [Op.iLike]: `%${search}%` } },
+            { rollNo: { [Op.iLike]: `%${search}%` } },
+            Sequelize.where(Sequelize.col("franchise.name"), {
+              [Op.iLike]: `%${search}%`,
+            }),
+          ],
+        }
+      : null;
+
+    const whereCombined =
+      searchOr != null
+        ? ({ [Op.and]: [baseWhere, searchOr] } as Record<string, unknown>)
+        : baseWhere;
+
+    const idGroups = await Student.findAll({
+      attributes: ['franchiseId'],
+      include: [
+        {
+          model: Franchise,
+          attributes: [],
+          required: true,
+        },
+      ],
+      where: whereCombined as any,
+      group: [col('Student.franchiseId')],
+    } as any);
+
+    const total = idGroups.length;
+
+    if (total === 0) {
+      return { rows: [], total: 0, page, limit };
+    }
+
+    const groupRows = await Student.findAll({
+      attributes: [
+        "franchiseId",
+        [
+          fn(
+            "SUM",
+            literal(`CASE WHEN "Student"."idIssued" = 'Requested' THEN 1 ELSE 0 END`),
+          ),
+          "totalRequested",
+        ],
+        [
+          fn(
+            "SUM",
+            literal(`CASE WHEN "Student"."idIssued" = 'Issued' THEN 1 ELSE 0 END`),
+          ),
+          "totalIssued",
+        ],
+      ],
+      include: [
+        { model: Franchise, attributes: ["id", "name"], required: true },
+      ],
+      where: whereCombined as any,
+      group: [
+        col("Student.franchiseId"),
+        col("franchise.id"),
+        col("franchise.name"),
+      ],
+      order: [[{ model: Franchise }, "name", "ASC"]],
+      limit,
+      offset,
+      subQuery: false,
+    } as any);
+
+    const rows: IdCardFranchiseSummaryRow[] = groupRows.map((r: any) => {
+      const plain = r.get({ plain: true }) as any;
+      return {
+        franchiseId: String(plain.franchiseId ?? ""),
+        franchiseName: String(plain.franchise?.name ?? ""),
+        totalRequested: Number(plain.totalRequested ?? 0),
+        totalIssued: Number(plain.totalIssued ?? 0),
+      };
+    });
+
+    return { rows, total, page, limit };
   }
 
   async updateLevel(
@@ -141,11 +285,13 @@ export class StudentRepository extends BaseRepository<Student, number> {
     studentId: number,
     status: IdCardStatus,
     issuedAt: string | null,
+    idRequestedAt?: Date | null,
   ): Promise<void> {
-    await this.update(
-      { id: studentId } as any,
-      { idIssued: status, idIssueDate: issuedAt } as any,
-    );
+    const patch: Record<string, unknown> = { idIssued: status, idIssueDate: issuedAt };
+    if (idRequestedAt !== undefined) {
+      patch.idRequestedAt = idRequestedAt;
+    }
+    await this.update({ id: studentId } as any, patch as any);
   }
 
   async findByIds(ids: number[]): Promise<Student[]> {

@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { DomainEvent } from '@shared/events/domain-events.enum';
+import { FulfillmentShipmentCreatedEvent } from '@shared/events/domain-events.classes';
+import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
 import { ShipmentStatus } from '@shared/enums/domain.enums';
 import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
 import { ShipmentAggregate } from '../../domain/entities/shipment.aggregate';
@@ -14,6 +17,7 @@ export class VerifyShipmentService {
   constructor(
     private readonly shipments: ShipmentRepository,
     private readonly challans: GenerateDeliveryChallanService,
+    private readonly outbox: OutboxPublisherService,
   ) {}
 
   async execute(
@@ -30,18 +34,36 @@ export class VerifyShipmentService {
 
     const dcPdfPath = await this.challans.execute(orderId, verifiedBy, carrier);
     const trackingNumber = `SHP-${orderId}-${Date.now().toString(36).toUpperCase()}`;
+    const verifiedAt = new Date();
 
     const shipment = ShipmentAggregate.create({
       orderId,
       franchiseId: order.franchiseId,
       franchiseeId: order.franchiseeId,
-      status: ShipmentStatus.PENDING,
+      status: ShipmentStatus.VERIFIED,
       dcPdfPath,
       trackingNumber,
       carrier,
       notes,
+      verifiedBy,
+      verifiedAt,
     });
 
-    return this.shipments.createAggregate(shipment.verify(verifiedBy));
+    const saved = await this.shipments.createAggregate(shipment);
+    const props = saved.toProps();
+
+    await this.outbox.publish({
+      eventName: DomainEvent.FULFILLMENT_SHIPMENT_CREATED,
+      aggregateName: 'shipment',
+      aggregateId: props.id!,
+      payload: new FulfillmentShipmentCreatedEvent(
+        props.id!,
+        props.orderId,
+        props.franchiseId,
+        props.franchiseeId,
+      ) as any,
+    });
+
+    return saved;
   }
 }

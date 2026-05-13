@@ -56,6 +56,14 @@ export class OrderAggregate {
     return new OrderAggregate(props);
   }
 
+  /** Certificate / ID-card dispatch orders: no `order_items` lines; payload lives in `dispatch_order_items`. */
+  static createDispatch(props: Omit<OrderProps, "id" | "lines">) {
+    if (!props.referenceId?.trim()) {
+      throw new ErrorException("BAD_REQUEST", "Order referenceId is required");
+    }
+    return new OrderAggregate({ ...props, lines: [] });
+  }
+
   withId(id: number) {
     return new OrderAggregate({ ...this.props, id });
   }

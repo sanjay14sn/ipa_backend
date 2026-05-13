@@ -19,6 +19,7 @@ export interface StudentProps {
   isActive: boolean;
   idIssued: IdCardStatus;
   idIssueDate: string | null;
+  idRequestedAt: Date | null;
   updatedBy: number | null;
 }
 
@@ -37,7 +38,11 @@ export class StudentEntity {
   requestIdCard(): StudentEntity {
     if (this.props.idIssued === 'Requested') throw new StudentIdAlreadyRequestedError();
     if (this.props.idIssued === 'Issued') throw new StudentIdAlreadyIssuedError();
-    return new StudentEntity({ ...this.props, idIssued: 'Requested' });
+    return new StudentEntity({
+      ...this.props,
+      idIssued: 'Requested',
+      idRequestedAt: new Date(),
+    });
   }
 
   issueIdCard(issuedAt: string): StudentEntity {
@@ -53,7 +58,15 @@ export class StudentEntity {
     return { levelId: this.props.levelId, updatedBy: this.props.updatedBy! };
   }
 
-  toIdUpdate(): { idIssued: IdCardStatus; idIssueDate: string | null } {
-    return { idIssued: this.props.idIssued, idIssueDate: this.props.idIssueDate };
+  toIdUpdate(): {
+    idIssued: IdCardStatus;
+    idIssueDate: string | null;
+    idRequestedAt?: Date | null;
+  } {
+    return {
+      idIssued: this.props.idIssued,
+      idIssueDate: this.props.idIssueDate,
+      idRequestedAt: this.props.idRequestedAt,
+    };
   }
 }

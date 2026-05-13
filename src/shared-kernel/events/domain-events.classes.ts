@@ -142,6 +142,15 @@ export class CIAgreementIssuedEvent {
   ) {}
 }
 
+/** After franchisee signature on a `ci_agreements` record (both parties have signed). */
+export class CIAgreementFullySignedEvent {
+  constructor(
+    readonly ciAgreementId: number,
+    readonly courseInstructorId: number,
+    readonly franchiseeId: number,
+  ) {}
+}
+
 export class PaymentVerifiedEvent {
   constructor(
     readonly paymentId: number,
@@ -383,6 +392,21 @@ export class CertificateIssuedEvent {
     readonly levelId: number,
     readonly issueDate: string,
     readonly pdfBuffer: Buffer | null,
+    readonly targetOrderId?: number,
+    readonly marksObtained?: number | null,
+  ) {}
+}
+
+export class IdCardIssuedEvent {
+  constructor(
+    readonly studentId: number,
+    readonly studentName: string,
+    readonly rollNo: string,
+    readonly dateOfBirth: string,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly programId: number,
+    readonly targetOrderId?: number,
   ) {}
 }
 
