@@ -25,6 +25,8 @@ import { InventoryCITrainingLevelTemplateRepository } from '@inventory-managemen
 import { FranchiseePaymentRepository } from '@billing/infrastructure/repositories/franchisee-payment.repository';
 import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
 import { CITrainingRepository } from '@ci-training/infrastructure/repositories/ci-training.repository';
+import { StreamRepository } from '@academic-catalog/infrastructure/repositories/stream.repository';
+import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
 
 @Injectable()
 export class CreateOrderService {
@@ -42,6 +44,8 @@ export class CreateOrderService {
     private readonly ciInstructors: CourseInstructorRepository,
     private readonly ciTrainings: CITrainingRepository,
     private readonly ciLevelTemplates: InventoryCITrainingLevelTemplateRepository,
+    private readonly streams: StreamRepository,
+    private readonly levels: LevelRepository,
   ) {}
 
   private async getSelectedProgramKits(
@@ -440,6 +444,382 @@ export class CreateOrderService {
     }
 
     return created;
+  }
+
+  async executeUnified(dto: CreateOrderDto, franchiseId: string, franchiseeId: number) {
+    const hasStudents = (dto.studentIds?.length ?? 0) > 0;
+    const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
+    const hasKits = (dto.startingKitItems?.length ?? 0) > 0;
+
+    if (!hasStudents && !hasCIs && !hasKits) {
+      throw new ErrorException('BAD_REQUEST', 'Nothing to order');
+    }
+
+    let studentLines: any[] = [];
+    let studentMeta: { studentIds: number[]; levelIds: number[] } | null = null;
+    if (hasStudents) {
+      const result = await this._buildStudentLines(dto.studentIds!, franchiseId);
+      studentLines = result.lines;
+      studentMeta = { studentIds: result.studentIds, levelIds: result.levelIds };
+    }
+
+    let ciLines: any[] = [];
+    let eligibleTrainingIds: number[] = [];
+    if (hasCIs) {
+      const result = await this._buildCILines(dto.instructorIds!, franchiseId);
+      ciLines = result.lines;
+      eligibleTrainingIds = result.trainingIds;
+    }
+
+    let kitLines: any[] = [];
+    if (hasKits) {
+      kitLines = await this._buildStartingKitLines(dto.startingKitItems!, franchiseId);
+    }
+
+    const allLines = [...studentLines, ...ciLines, ...kitLines];
+
+    const preview = await this.pricing.previewUnified(
+      {
+        studentIds: dto.studentIds,
+        instructorIds: dto.instructorIds,
+        startingKitItems: dto.startingKitItems,
+      },
+      franchiseId,
+    );
+    const totalAmount = Number(preview.totalAmount ?? 0);
+
+    if (dto.paymentRecordId != null) {
+      const payment = await this.payments.findOne({ id: dto.paymentRecordId, franchiseeId } as any);
+      if (!payment) throw new ErrorException('NOT_FOUND', 'Payment record not found');
+      if (payment.status !== PaymentRecordStatus.Completed) {
+        throw new ErrorException('BAD_REQUEST', 'Payment is not in a completed state');
+      }
+      if (Number(payment.amount ?? 0) < totalAmount) {
+        throw new ErrorException('BAD_REQUEST', 'Payment amount does not match the order total');
+      }
+    }
+
+    const paymentStatus =
+      dto.paymentRecordId != null
+        ? OrderPaymentStatus.PAID
+        : totalAmount <= 0
+          ? OrderPaymentStatus.FREE
+          : OrderPaymentStatus.PENDING;
+
+    const orderType =
+      hasStudents
+        ? OrderType.STUDENT_LEVEL_REQUEST
+        : hasCIs && !hasKits
+          ? OrderType.CI_TRAINING
+          : OrderType.STUDENT_LEVEL_REQUEST;
+
+    const created = await this.orders.createAggregate(
+      OrderAggregate.create({
+        referenceId: `ORD-${Date.now()}`,
+        franchiseId,
+        franchiseeId,
+        orderType,
+        paymentStatus,
+        status: OrderLifecycleStatus.ACTIVE,
+        allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+        fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+        totalAmount,
+        notes: dto.notes?.trim() || null,
+        createdBy: franchiseeId,
+        lines: allLines,
+      }),
+    );
+
+    if (
+      (paymentStatus === OrderPaymentStatus.FREE || paymentStatus === OrderPaymentStatus.PAID) &&
+      created
+    ) {
+      const props = created.toProps();
+
+      if (dto.paymentRecordId != null) {
+        const [updatedRows] = await this.payments.update(
+          { id: dto.paymentRecordId, orderId: null, franchiseeId } as any,
+          { orderId: props.id } as any,
+        );
+        if (updatedRows === 0) {
+          throw new ErrorException('CONFLICT', 'Payment record has already been used for another order');
+        }
+      }
+
+      await this.outbox.publish({
+        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+        aggregateName: 'order',
+        aggregateId: props.id!,
+        payload: new OrderManagementOrderPaidEvent(
+          props.id!,
+          props.franchiseId,
+          props.franchiseeId,
+          props.lines.map((line) => ({
+            orderItemId: line.id!,
+            inventoryItemId: line.inventoryItemId,
+            orderedQty: line.quantity,
+            reservedQty: 0,
+            backorderedQty: 0,
+          })),
+        ) as any,
+      });
+
+      if (studentMeta) {
+        await this.progressions.setMaterialsOrdered(studentMeta.studentIds, studentMeta.levelIds);
+      }
+      if (eligibleTrainingIds.length > 0) {
+        await this.ciTrainings.markMaterialsOrdered(eligibleTrainingIds);
+      }
+    }
+
+    return created;
+  }
+
+  private async _buildStudentLines(
+    studentIds: number[],
+    franchiseId: string,
+  ) {
+    const uniqueIds = [...new Set(studentIds)];
+    const students = await this.students.findByIds(uniqueIds);
+    if (students.length !== uniqueIds.length) {
+      throw new ErrorException('STUDENT_NOT_FOUND');
+    }
+    if (students.some((s) => s.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+    }
+
+    const uniqueLevelIds = [...new Set(students.map((s) => s.levelId))];
+    const templates = await this.levelTemplates.findByLevelIds(uniqueLevelIds);
+    if (templates.length === 0) {
+      throw new ErrorException('BAD_REQUEST', 'No inventory templates configured for the selected students');
+    }
+
+    const templatesByLevelId = new Map<number, any[]>();
+    for (const template of templates) {
+      const bucket = templatesByLevelId.get(template.levelId) ?? [];
+      bucket.push(template);
+      templatesByLevelId.set(template.levelId, bucket);
+    }
+
+    const missingTemplateStudentIds = students
+      .filter((s) => (templatesByLevelId.get(s.levelId) ?? []).length === 0)
+      .map((s) => s.id);
+    if (missingTemplateStudentIds.length > 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `No inventory templates configured for student(s): ${missingTemplateStudentIds.join(', ')}`,
+      );
+    }
+
+    // Duplicate-order guard (student level)
+    const activeOrders = await this.orders.findFiltered({
+      franchiseId,
+      orderType: OrderType.STUDENT_LEVEL_REQUEST,
+      status: OrderLifecycleStatus.ACTIVE,
+    });
+    if (activeOrders.length > 0) {
+      const activeOrderIds = activeOrders.map((o) => o.id);
+      const existingLines = await this.orderLines.findConflictingLines(
+        activeOrderIds,
+        uniqueIds,
+        templates.map((t) => t.inventoryItemId),
+      );
+      const conflictingStudentIds = new Set<number>();
+      for (const line of existingLines) {
+        if (line.studentId == null) continue;
+        const student = students.find((s) => s.id === line.studentId);
+        if (!student) continue;
+        const levelTemplateList = templatesByLevelId.get(student.levelId) ?? [];
+        if (levelTemplateList.some((t) => t.inventoryItemId === line.inventoryItemId)) {
+          conflictingStudentIds.add(line.studentId);
+        }
+      }
+      if (conflictingStudentIds.size > 0) {
+        throw new ErrorException(
+          'CONFLICT',
+          `Material order already exists for student(s): ${[...conflictingStudentIds].join(', ')}`,
+        );
+      }
+    }
+
+    const lines = students.flatMap((student) => {
+      const quantityByInventoryItemId = new Map<number, number>();
+      for (const template of templatesByLevelId.get(student.levelId) ?? []) {
+        const current = quantityByInventoryItemId.get(template.inventoryItemId) ?? 0;
+        quantityByInventoryItemId.set(
+          template.inventoryItemId,
+          current + Math.max(1, Number(template.defaultQuantity ?? 1)),
+        );
+      }
+      const inventoryLines = [...quantityByInventoryItemId.entries()].map(
+        ([inventoryItemId, quantity]) => ({ inventoryItemId, quantity }),
+      );
+      let priced = false;
+      return inventoryLines.map((line) => {
+        const unitPrice = priced ? 0 : 0;
+        priced = true;
+        return {
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          unitPrice,
+          totalPrice: unitPrice,
+          studentId: student.id,
+          instructorId: null as null,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        };
+      });
+    });
+
+    return {
+      lines,
+      studentIds: students.map((s) => s.id),
+      levelIds: [...new Set(students.map((s) => s.levelId))],
+    };
+  }
+
+  private async _buildCILines(instructorIds: number[], franchiseId: string) {
+    const uniqueIds = [...new Set(instructorIds)];
+    const instructors = await this.ciInstructors.findByIds(uniqueIds);
+    if (instructors.length !== uniqueIds.length) {
+      throw new ErrorException('NOT_FOUND', 'One or more instructors not found');
+    }
+    if (instructors.some((ci) => ci.franchiseId !== franchiseId)) {
+      throw new ErrorException('FORBIDDEN', 'Instructor not in franchise');
+    }
+
+    const activeTrainings = await this.ciTrainings.findActiveByInstructorIds(uniqueIds);
+    if (activeTrainings.length === 0) {
+      throw new ErrorException('BAD_REQUEST', 'None of the selected instructors have an active training level');
+    }
+
+    const eligibleTrainings = activeTrainings.filter((t) => !t.materialsOrdered);
+    if (eligibleTrainings.length === 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'Materials have already been ordered for all selected instructors at their current training level',
+      );
+    }
+
+    const activeLevelIds = [...new Set(eligibleTrainings.map((t) => t.trainingLevelId))];
+    const templates = await this.ciLevelTemplates.findByTrainingLevelIds(activeLevelIds);
+    if (templates.length === 0) {
+      throw new ErrorException('BAD_REQUEST', 'No inventory templates configured for the selected instructors');
+    }
+
+    const templatesByLevelId = new Map<number, any[]>();
+    for (const template of templates) {
+      const bucket = templatesByLevelId.get(template.ciTrainingLevelId) ?? [];
+      bucket.push(template);
+      templatesByLevelId.set(template.ciTrainingLevelId, bucket);
+    }
+
+    const activeByInstructor = new Map<number, any>();
+    for (const training of eligibleTrainings) {
+      activeByInstructor.set(training.instructorId, training);
+    }
+
+    const lines = uniqueIds.flatMap((id) => {
+      const activeTraining = activeByInstructor.get(id);
+      if (!activeTraining) return [];
+      return (templatesByLevelId.get(activeTraining.trainingLevelId) ?? []).map((template) => ({
+        inventoryItemId: template.inventoryItemId,
+        quantity: template.defaultQuantity,
+        unitPrice: 0,
+        totalPrice: 0,
+        studentId: null as null,
+        instructorId: id,
+        reservedQty: 0,
+        backorderedQty: 0,
+        fulfilledQty: 0,
+      }));
+    });
+
+    return { lines, trainingIds: eligibleTrainings.map((t) => t.id) };
+  }
+
+  private async _buildStartingKitLines(
+    items: Array<{ streamId: number; quantity: number }>,
+    franchiseId: string,
+  ) {
+    const uniqueStreamIds = [...new Set(items.map((i) => i.streamId))];
+    const streams = await this.streams.findByIds(uniqueStreamIds);
+    if (streams.length !== uniqueStreamIds.length) {
+      throw new ErrorException('NOT_FOUND', 'One or more streams not found');
+    }
+    const qtyByStreamId = new Map(items.map((i) => [i.streamId, i.quantity]));
+
+    const firstLevels = await Promise.all(
+      streams.map((s) =>
+        this.levels.findByStreamProgramDisplayOrder(s.id, s.programId!, 1).then((lv) => {
+          if (!lv) throw new ErrorException('BAD_REQUEST', `Stream ${s.id} has no first level configured`);
+          return lv;
+        }),
+      ),
+    );
+
+    const programIds = [...new Set(firstLevels.map((lv) => lv.programId))];
+    const agreementIdByProgramId = new Map<number, number | null>();
+    for (const programId of programIds) {
+      agreementIdByProgramId.set(programId, null);
+    }
+
+    const firstLevelIds = firstLevels.map((lv) => lv.id);
+    const templates = await this.levelTemplates.findByLevelIds(firstLevelIds);
+    const templatesByLevelId = new Map<number, any[]>();
+    for (const t of templates) {
+      const bucket = templatesByLevelId.get(t.levelId) ?? [];
+      bucket.push(t);
+      templatesByLevelId.set(t.levelId, bucket);
+    }
+
+    const kitsByProgramId = await this.getSelectedProgramKits(
+      franchiseId,
+      programIds,
+      agreementIdByProgramId,
+    );
+
+    const lines: Array<{
+      inventoryItemId: number;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+      studentId: null;
+      instructorId: null;
+      reservedQty: number;
+      backorderedQty: number;
+      fulfilledQty: number;
+    }> = [];
+
+    for (const stream of streams) {
+      const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
+      const qty = qtyByStreamId.get(stream.id) ?? 1;
+
+      const levelItems = templatesByLevelId.get(firstLevel.id) ?? [];
+      const kitItems = kitsByProgramId.get(firstLevel.programId) ?? [];
+
+      const allItems = [
+        ...levelItems.map((t) => ({ inventoryItemId: t.inventoryItemId, baseQty: Math.max(1, Number(t.defaultQuantity ?? 1)) })),
+        ...kitItems.map((k) => ({ inventoryItemId: k.inventoryItemId, baseQty: Math.max(1, Number(k.quantity ?? 1)) })),
+      ];
+
+      for (const item of allItems) {
+        lines.push({
+          inventoryItemId: item.inventoryItemId,
+          quantity: item.baseQty * qty,
+          unitPrice: 0,
+          totalPrice: 0,
+          studentId: null,
+          instructorId: null,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        });
+      }
+    }
+
+    return lines;
   }
 
   async executeCustom(
