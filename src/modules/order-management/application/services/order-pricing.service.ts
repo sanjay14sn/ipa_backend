@@ -10,6 +10,7 @@ import { InventoryLevelTemplateRepository } from '@inventory-management/infrastr
 import { ProgramKitRepository } from '@inventory-management/infrastructure/repositories/program-kit.repository';
 import { FranchiseProgramKitRepository } from '@inventory-management/infrastructure/repositories/franchise-program-kit.repository';
 import { InventoryItemRepository } from '@inventory-management/infrastructure/repositories/inventory-item.repository';
+import { StreamRepository } from '@academic-catalog/infrastructure/repositories/stream.repository';
 
 @Injectable()
 export class OrderPricingService {
@@ -24,6 +25,7 @@ export class OrderPricingService {
     private readonly programKits: ProgramKitRepository,
     private readonly franchiseProgramKits: FranchiseProgramKitRepository,
     private readonly inventoryItems: InventoryItemRepository,
+    private readonly streams: StreamRepository,
   ) {}
 
   private async getSelectedProgramKits(
@@ -72,7 +74,7 @@ export class OrderPricingService {
     return selectedByProgramId;
   }
 
-  async previewForStudents(studentIds: number[], franchiseId: string) {
+  async previewForStudents(studentIds: number[], franchiseId: string, options?: { excludeKitItems?: boolean }) {
     if (!studentIds?.length) {
       throw new ErrorException('BAD_REQUEST', 'studentIds required');
     }
@@ -142,7 +144,7 @@ export class OrderPricingService {
       if (terms.gstRoyalty === false) royalty *= 1.18;
 
       let materialCost = Number(terms.materialCost ?? 0);
-      let kitCost = isFirstLevel ? Number(terms.kitCost ?? 0) : 0;
+      let kitCost = options?.excludeKitItems ? 0 : (isFirstLevel ? Number(terms.kitCost ?? 0) : 0);
 
       if (terms.gstMaterialCost === false) {
         if (isFirstLevel) {
@@ -210,7 +212,7 @@ export class OrderPricingService {
         name: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
         itemType: 'LEVEL' as const,
       }));
-      const kitItems = breakdown.isFirstLevel
+      const kitItems = (!options?.excludeKitItems && breakdown.isFirstLevel)
         ? (selectedKitsByProgramId.get(student.programId) ?? []).map((kit) => ({
             inventoryItemId: kit.inventoryItemId,
             quantity: Math.max(1, Number(kit.quantity ?? 1)),
@@ -320,6 +322,199 @@ export class OrderPricingService {
     }
 
     return { franchiseId, instructorIds: uniqueIds, lines, totalAmount: 0 };
+  }
+
+  private async _previewStartingKits(
+    items: Array<{ streamId: number; quantity: number }>,
+    franchiseId: string,
+  ) {
+    const uniqueStreamIds = [...new Set(items.map((i) => i.streamId))];
+    const streams = await this.streams.findByIds(uniqueStreamIds);
+    if (streams.length !== uniqueStreamIds.length) {
+      throw new ErrorException('NOT_FOUND', 'One or more streams not found');
+    }
+    const qtyByStreamId = new Map(items.map((i) => [i.streamId, i.quantity]));
+
+    const firstLevels = await Promise.all(
+      streams.map((s) =>
+        this.levels.findByStreamProgramDisplayOrder(s.id, s.programId!, 1).then((lv) => {
+          if (!lv) {
+            throw new ErrorException('BAD_REQUEST', `Stream ${s.id} has no first level configured`);
+          }
+          return lv;
+        }),
+      ),
+    );
+    const firstLevelIds = firstLevels.map((lv) => lv.id);
+
+    const programIds = [...new Set(firstLevels.map((lv) => lv.programId))];
+    const agreementIdByProgramId = new Map<number, number | null>();
+    await Promise.all(
+      programIds.map(async (programId) => {
+        const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
+          franchiseId,
+          programId,
+        );
+        if (!terms) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `No signed agreement terms for program ${programId}`,
+          );
+        }
+        agreementIdByProgramId.set(programId, terms.id ?? null);
+      }),
+    );
+
+    const levelTemplates = await this.levelTemplates.findByLevelIdsWithItem(firstLevelIds);
+    const templatesByLevelId = new Map<number, any[]>();
+    for (const t of levelTemplates) {
+      const bucket = templatesByLevelId.get(t.levelId) ?? [];
+      bucket.push(t);
+      templatesByLevelId.set(t.levelId, bucket);
+    }
+
+    const selectedKitsByProgramId = await this.getSelectedProgramKits(
+      franchiseId,
+      programIds,
+      agreementIdByProgramId,
+    );
+
+    const lines: Array<{
+      code: string;
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+      inventoryItemId?: number;
+      itemType?: string;
+    }> = [];
+    let totalAmount = 0;
+
+    for (const stream of streams) {
+      const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
+      const qty = qtyByStreamId.get(stream.id) ?? 1;
+      const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
+        franchiseId,
+        firstLevel.programId,
+      );
+      if (!terms) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          `No signed agreement terms for program ${firstLevel.programId}`,
+        );
+      }
+
+      const durationInMonths = Math.max(1, Number(firstLevel.durationInMonths ?? 1));
+      let royalty = Number(terms.royalty ?? 0) * durationInMonths;
+      let materialCost = Number(terms.materialCost ?? 0);
+      let kitCost = Number(terms.kitCost ?? 0);
+
+      if (terms.gstRoyalty === false) royalty *= 1.18;
+      if (terms.gstMaterialCost === false) {
+        materialCost *= 1.18;
+        kitCost *= 1.18;
+      }
+
+      const unitPrice = royalty + materialCost + kitCost;
+      const lineTotal = unitPrice * qty;
+      totalAmount += lineTotal;
+
+      const levelItems = (templatesByLevelId.get(firstLevel.id) ?? []).map((t) => ({
+        inventoryItemId: t.inventoryItemId,
+        name: (t as any).inventoryItem?.name ?? `Item ${t.inventoryItemId}`,
+        itemType: 'LEVEL' as const,
+      }));
+      const kitItems = (selectedKitsByProgramId.get(firstLevel.programId) ?? []).map((k) => ({
+        inventoryItemId: k.inventoryItemId,
+        name: k.name,
+        itemType: 'KIT' as const,
+      }));
+      const allItems = [...levelItems, ...kitItems];
+
+      if (allItems.length === 0) {
+        lines.push({
+          code: 'KIT_FEES',
+          description: `${stream.name} Starting Kit × ${qty}`,
+          quantity: qty,
+          unitPrice,
+          totalPrice: lineTotal,
+        });
+        continue;
+      }
+
+      let priced = false;
+      for (const item of allItems) {
+        const up = priced ? 0 : unitPrice;
+        const tp = priced ? 0 : lineTotal;
+        priced = true;
+        lines.push({
+          code: item.itemType === 'KIT' ? 'KIT_ITEM' : 'LEVEL_ITEM',
+          description: `${stream.name} - ${item.name}`,
+          quantity: qty,
+          unitPrice: up,
+          totalPrice: tp,
+          inventoryItemId: item.inventoryItemId,
+          itemType: item.itemType,
+        });
+      }
+    }
+
+    return { lines, totalAmount };
+  }
+
+  async previewUnified(
+    dto: {
+      studentIds?: number[];
+      instructorIds?: number[];
+      startingKitItems?: Array<{ streamId: number; quantity: number }>;
+    },
+    franchiseId: string,
+  ) {
+    const hasStudents = (dto.studentIds?.length ?? 0) > 0;
+    const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
+    const hasKits = (dto.startingKitItems?.length ?? 0) > 0;
+
+    if (!hasStudents && !hasCIs && !hasKits) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'At least one of studentIds, instructorIds, or startingKitItems is required',
+      );
+    }
+
+    const allLines: Array<{
+      code: string;
+      description: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+      studentId?: number;
+      instructorId?: number;
+      inventoryItemId?: number;
+      itemType?: string;
+    }> = [];
+    let totalAmount = 0;
+
+    if (hasStudents) {
+      const studentPreview = await this.previewForStudents(dto.studentIds!, franchiseId, {
+        excludeKitItems: true,
+      });
+      allLines.push(...studentPreview.lines);
+      totalAmount += Number(studentPreview.totalAmount);
+    }
+
+    if (hasCIs) {
+      const ciPreview = await this.previewForInstructors(dto.instructorIds!, franchiseId);
+      allLines.push(...ciPreview.lines);
+      // CI is always free; totalAmount unchanged
+    }
+
+    if (hasKits) {
+      const kitPreview = await this._previewStartingKits(dto.startingKitItems!, franchiseId);
+      allLines.push(...kitPreview.lines);
+      totalAmount += Number(kitPreview.totalAmount);
+    }
+
+    return { franchiseId, lines: allLines, totalAmount };
   }
 
   async previewCustomOrder(
