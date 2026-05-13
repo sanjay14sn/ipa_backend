@@ -468,10 +468,19 @@ export class CreateOrderService {
     const totalAmount = Number(preview.totalAmount ?? 0);
 
     const priceMap = new Map<number, number>(
-      (preview.lines ?? [])
-        .filter((line: any) => line.studentId != null)
-        .map((line: any) => [line.studentId, Number(line.totalPrice ?? 0)]),
+      (preview.studentGroups ?? []).map((g) => [g.studentId, Number(g.totalPrice ?? 0)]),
     );
+
+    if (hasStudents) {
+      for (const id of dto.studentIds!) {
+        if (!priceMap.has(id)) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `Unified preview has no pricing for student ${id}`,
+          );
+        }
+      }
+    }
 
     let studentLines: any[] = [];
     let studentMeta: { studentIds: number[]; levelIds: number[] } | null = null;

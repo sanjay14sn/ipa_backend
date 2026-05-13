@@ -375,6 +375,91 @@ export class OrderPricingService {
     return { franchiseId, instructorIds: uniqueIds, lines, totalAmount: 0, instructorGroups };
   }
 
+  /**
+   * Builds grouped student rows for unified invoice preview (no flat `lines`).
+   * `orderedStudentIds` preserves request order; each group includes pricing + line items.
+   */
+  private _studentGroupsFromStudentPreview(
+    preview: {
+      students: Array<{
+        studentId: number;
+        studentName: string;
+        levelId: number;
+        levelName: string;
+        isFirstLevel: boolean;
+        durationInMonths: number;
+        royalty: number;
+        materialCost: number;
+        kitCost: number;
+        totalPrice: number;
+      }>;
+      lines: Array<{
+        code: string;
+        description: string;
+        quantity: number;
+        studentId?: number;
+        inventoryItemId?: number;
+        itemType?: 'LEVEL' | 'KIT' | 'FEE';
+      }>;
+    },
+    orderedStudentIds: number[],
+  ): Array<{
+    studentId: number;
+    studentName: string;
+    levelId: number;
+    levelName: string;
+    isFirstLevel: boolean;
+    durationInMonths: number;
+    royalty: number;
+    materialCost: number;
+    kitCost: number;
+    totalPrice: number;
+    items: Array<{
+      name: string;
+      quantity: number;
+      inventoryItemId?: number;
+      itemType: 'LEVEL' | 'KIT' | 'FEE';
+    }>;
+  }> {
+    const byBreakdown = new Map(preview.students.map((s) => [s.studentId, s]));
+    const linesByStudent = new Map<number, typeof preview.lines>();
+    for (const line of preview.lines) {
+      if (line.studentId == null) continue;
+      const bucket = linesByStudent.get(line.studentId) ?? [];
+      bucket.push(line);
+      linesByStudent.set(line.studentId, bucket);
+    }
+    return orderedStudentIds.map((id) => {
+      const bd = byBreakdown.get(id);
+      if (!bd) {
+        throw new ErrorException('STUDENT_NOT_FOUND', `Student ${id} missing from preview`);
+      }
+      const items = (linesByStudent.get(id) ?? []).map((line) => {
+        const idx = line.description.indexOf(' - ');
+        const name = idx !== -1 ? line.description.slice(idx + 3) : line.description;
+        return {
+          name,
+          quantity: line.quantity,
+          inventoryItemId: line.inventoryItemId,
+          itemType: (line.itemType ?? 'FEE') as 'LEVEL' | 'KIT' | 'FEE',
+        };
+      });
+      return {
+        studentId: bd.studentId,
+        studentName: bd.studentName,
+        levelId: bd.levelId,
+        levelName: bd.levelName,
+        isFirstLevel: bd.isFirstLevel,
+        durationInMonths: bd.durationInMonths,
+        royalty: bd.royalty,
+        materialCost: bd.materialCost,
+        kitCost: bd.kitCost,
+        totalPrice: bd.totalPrice,
+        items,
+      };
+    });
+  }
+
   private async _previewStartingKits(
     items: Array<{ streamId: number; quantity: number }>,
     franchiseId: string,
@@ -433,15 +518,6 @@ export class OrderPricingService {
       agreementIdByProgramId,
     );
 
-    const lines: Array<{
-      code: string;
-      description: string;
-      quantity: number;
-      unitPrice: number;
-      totalPrice: number;
-      inventoryItemId?: number;
-      itemType?: 'LEVEL' | 'KIT' | 'FEE';
-    }> = [];
     let totalAmount = 0;
 
     const startingKitGroups: Array<{
@@ -494,48 +570,9 @@ export class OrderPricingService {
           })),
         ],
       });
-
-      const levelItems = (templatesByLevelId.get(firstLevel.id) ?? []).map((t) => ({
-        inventoryItemId: t.inventoryItemId,
-        name: (t as any).inventoryItem?.name ?? `Item ${t.inventoryItemId}`,
-        itemType: 'LEVEL' as const,
-      }));
-      const kitItems = (selectedKitsByProgramId.get(firstLevel.programId) ?? []).map((k) => ({
-        inventoryItemId: k.inventoryItemId,
-        name: k.name,
-        itemType: 'KIT' as const,
-      }));
-      const allItems = [...levelItems, ...kitItems];
-
-      if (allItems.length === 0) {
-        lines.push({
-          code: 'KIT_FEES',
-          description: `${stream.name} Starting Kit × ${qty}`,
-          quantity: qty,
-          unitPrice,
-          totalPrice: lineTotal,
-        });
-        continue;
-      }
-
-      let priced = false;
-      for (const item of allItems) {
-        const up = priced ? 0 : unitPrice;
-        const tp = priced ? 0 : lineTotal;
-        priced = true;
-        lines.push({
-          code: item.itemType === 'KIT' ? 'KIT_ITEM' : 'LEVEL_ITEM',
-          description: `${stream.name} - ${item.name}`,
-          quantity: qty,
-          unitPrice: up,
-          totalPrice: tp,
-          inventoryItemId: item.inventoryItemId,
-          itemType: item.itemType,
-        });
-      }
     }
 
-    return { lines, totalAmount, startingKitGroups };
+    return { totalAmount, startingKitGroups };
   }
 
   async previewUnified(
@@ -557,18 +594,30 @@ export class OrderPricingService {
       );
     }
 
-    const allLines: Array<{
-      code: string;
-      description: string;
-      quantity: number;
-      unitPrice: number;
-      totalPrice: number;
-      studentId?: number;
-      instructorId?: number;
-      inventoryItemId?: number;
-      itemType?: 'LEVEL' | 'KIT' | 'FEE';
-    }> = [];
+    /**
+     * Unified preview is group-first: `lines` is always empty.
+     * Use `studentGroups`, `startingKitGroups`, and `instructorGroups` for UI and tooling.
+     */
     let totalAmount = 0;
+
+    let studentGroups: Array<{
+      studentId: number;
+      studentName: string;
+      levelId: number;
+      levelName: string;
+      isFirstLevel: boolean;
+      durationInMonths: number;
+      royalty: number;
+      materialCost: number;
+      kitCost: number;
+      totalPrice: number;
+      items: Array<{
+        name: string;
+        quantity: number;
+        inventoryItemId?: number;
+        itemType: 'LEVEL' | 'KIT' | 'FEE';
+      }>;
+    }> = [];
 
     let instructorGroups: Array<{
       instructorId: number;
@@ -587,31 +636,28 @@ export class OrderPricingService {
     }> = [];
 
     if (hasStudents) {
-      const studentPreview = await this.previewForStudents(dto.studentIds!, franchiseId, {
-        excludeKitItems: true,
-      });
-      allLines.push(...studentPreview.lines);
+      const studentPreview = await this.previewForStudents(dto.studentIds!, franchiseId);
+      studentGroups = this._studentGroupsFromStudentPreview(studentPreview, dto.studentIds!);
       totalAmount += Number(studentPreview.totalAmount);
     }
 
     if (hasCIs) {
       const ciPreview = await this.previewForInstructors(dto.instructorIds!, franchiseId);
-      allLines.push(...ciPreview.lines);
       instructorGroups = ciPreview.instructorGroups;
       // CI is always free; totalAmount unchanged
     }
 
     if (hasKits) {
       const kitPreview = await this._previewStartingKits(dto.startingKitItems!, franchiseId);
-      allLines.push(...kitPreview.lines);
       totalAmount += Number(kitPreview.totalAmount);
       startingKitGroups = kitPreview.startingKitGroups;
     }
 
     return {
       franchiseId,
-      lines: allLines,
+      lines: [],
       totalAmount,
+      studentGroups,
       startingKitGroups: startingKitGroups ?? [],
       instructorGroups: instructorGroups ?? [],
     };

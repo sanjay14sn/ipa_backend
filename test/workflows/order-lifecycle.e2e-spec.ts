@@ -147,24 +147,22 @@ describe('Order lifecycle (e2e)', () => {
       .expect(200);
     const previewFirstLevel = unwrap(previewFirstLevelRes.body);
 
-    expect(previewFirstLevel.isFirstLevel).toBe(true);
-    expect(Array.isArray(previewFirstLevel.lines)).toBe(true);
-
-    const firstStudentLines = previewFirstLevel.lines.filter(
-      (line: any) => line.studentId === firstLevelStudent.id,
+    expect(previewFirstLevel.lines).toEqual([]);
+    const firstGroup = (previewFirstLevel.studentGroups ?? []).find(
+      (g: any) => g.studentId === firstLevelStudent.id,
     );
-    const firstLevelLine = firstStudentLines.find(
-      (line: any) =>
-        line.code === 'LEVEL_ITEM' && line.inventoryItemId === level1Item.id,
+    expect(firstGroup).toBeDefined();
+    expect(firstGroup.isFirstLevel).toBe(true);
+    const firstLevelItem = (firstGroup.items ?? []).find(
+      (it: any) => it.itemType === 'LEVEL' && it.inventoryItemId === level1Item.id,
     );
-    const firstKitLine = firstStudentLines.find(
-      (line: any) =>
-        line.code === 'KIT_ITEM' && line.inventoryItemId === kitItem.id,
+    const firstKitItem = (firstGroup.items ?? []).find(
+      (it: any) => it.itemType === 'KIT' && it.inventoryItemId === kitItem.id,
     );
-    expect(firstLevelLine).toBeDefined();
-    expect(firstLevelLine.quantity).toBe(2);
-    expect(firstKitLine).toBeDefined();
-    expect(firstKitLine.quantity).toBe(2);
+    expect(firstLevelItem).toBeDefined();
+    expect(firstLevelItem.quantity).toBe(2);
+    expect(firstKitItem).toBeDefined();
+    expect(firstKitItem.quantity).toBe(2);
 
     const createFirstLevelOrderRes = await request(app.getHttpServer())
       .post('/order')
@@ -214,18 +212,18 @@ describe('Order lifecycle (e2e)', () => {
       .send({ studentIds: [secondLevelStudent.id] })
       .expect(200);
     const previewSecondLevel = unwrap(previewSecondLevelRes.body);
-    const secondStudentLines = previewSecondLevel.lines.filter(
-      (line: any) => line.studentId === secondLevelStudent.id,
+    expect(previewSecondLevel.lines).toEqual([]);
+    const secondGroup = (previewSecondLevel.studentGroups ?? []).find(
+      (g: any) => g.studentId === secondLevelStudent.id,
     );
+    expect(secondGroup).toBeDefined();
+    expect((secondGroup.items ?? []).some((it: any) => it.itemType === 'KIT')).toBe(false);
     expect(
-      secondStudentLines.some((line: any) => line.code === 'KIT_ITEM'),
-    ).toBe(false);
-    expect(
-      secondStudentLines.some(
-        (line: any) =>
-          line.code === 'LEVEL_ITEM' &&
-          line.inventoryItemId === level2Item.id &&
-          line.quantity === 3,
+      (secondGroup.items ?? []).some(
+        (it: any) =>
+          it.itemType === 'LEVEL' &&
+          it.inventoryItemId === level2Item.id &&
+          it.quantity === 3,
       ),
     ).toBe(true);
 

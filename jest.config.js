@@ -2,6 +2,8 @@
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
   rootDir: '.',
+  /** Avoid picking duplicate `*.e2e-spec.ts` copies under nested tool worktrees. */
+  roots: ['<rootDir>/test'],
   testEnvironment: 'node',
   setupFiles: ['<rootDir>/test/setup-env.ts'],
   moduleNameMapper: {

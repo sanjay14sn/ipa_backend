@@ -10,6 +10,7 @@ import { OrderPricingService } from '../application/services/order-pricing.servi
 export class OrderManagementSharedController {
   constructor(private readonly pricing: OrderPricingService) {}
 
+  /** Unified preview: `lines` is always empty; use `studentGroups`, `startingKitGroups`, `instructorGroups`. */
   @Post('preview-invoice')
   preview(
     @CurrentUser() user: AdminJwtPayload | FranchiseeJwtPayload,
