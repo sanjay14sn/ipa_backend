@@ -335,10 +335,11 @@ export class OrderPricingService {
       const activeTraining = activeByInstructor.get(id);
       if (!activeTraining) continue;
       for (const template of templatesByLevelId.get(activeTraining.trainingLevelId) ?? []) {
+        const qty = Math.max(1, Number(template.defaultQuantity ?? 1));
         lines.push({
           code: 'CI_MATERIALS',
           description: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
-          quantity: template.defaultQuantity,
+          quantity: qty,
           unitPrice: 0,
           totalPrice: 0,
           instructorId: id,
@@ -366,7 +367,7 @@ export class OrderPricingService {
         instructorCode: ins.instructorCode,
         items: levelTemplates.map((template) => ({
           name: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
-          quantity: Number(template.defaultQuantity ?? 1),
+          quantity: Math.max(1, Number(template.defaultQuantity ?? 1)),
         })),
       });
     }
