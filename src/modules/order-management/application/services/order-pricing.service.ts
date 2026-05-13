@@ -348,7 +348,7 @@ export class OrderPricingService {
     const firstLevelIds = firstLevels.map((lv) => lv.id);
 
     const programIds = [...new Set(firstLevels.map((lv) => lv.programId))];
-    const agreementIdByProgramId = new Map<number, number | null>();
+    const termsByProgramId = new Map<number, any>();
     await Promise.all(
       programIds.map(async (programId) => {
         const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
@@ -361,7 +361,7 @@ export class OrderPricingService {
             `No signed agreement terms for program ${programId}`,
           );
         }
-        agreementIdByProgramId.set(programId, terms.id ?? null);
+        termsByProgramId.set(programId, terms);
       }),
     );
 
@@ -373,6 +373,9 @@ export class OrderPricingService {
       templatesByLevelId.set(t.levelId, bucket);
     }
 
+    const agreementIdByProgramId = new Map<number, number | null>(
+      [...termsByProgramId.entries()].map(([pid, t]) => [pid, t.id ?? null]),
+    );
     const selectedKitsByProgramId = await this.getSelectedProgramKits(
       franchiseId,
       programIds,
@@ -386,23 +389,14 @@ export class OrderPricingService {
       unitPrice: number;
       totalPrice: number;
       inventoryItemId?: number;
-      itemType?: string;
+      itemType?: 'LEVEL' | 'KIT' | 'FEE';
     }> = [];
     let totalAmount = 0;
 
     for (const stream of streams) {
       const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
       const qty = qtyByStreamId.get(stream.id) ?? 1;
-      const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
-        franchiseId,
-        firstLevel.programId,
-      );
-      if (!terms) {
-        throw new ErrorException(
-          'BAD_REQUEST',
-          `No signed agreement terms for program ${firstLevel.programId}`,
-        );
-      }
+      const terms = termsByProgramId.get(firstLevel.programId)!;
 
       const durationInMonths = Math.max(1, Number(firstLevel.durationInMonths ?? 1));
       let royalty = Number(terms.royalty ?? 0) * durationInMonths;
@@ -490,7 +484,7 @@ export class OrderPricingService {
       studentId?: number;
       instructorId?: number;
       inventoryItemId?: number;
-      itemType?: string;
+      itemType?: 'LEVEL' | 'KIT' | 'FEE';
     }> = [];
     let totalAmount = 0;
 
