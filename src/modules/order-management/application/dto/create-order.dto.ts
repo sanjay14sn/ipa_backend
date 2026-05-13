@@ -1,22 +1,6 @@
 import { Type } from 'class-transformer';
-import {
-  IsArray,
-  IsInt,
-  IsOptional,
-  IsPositive,
-  IsString,
-  Min,
-  ValidateNested,
-} from 'class-validator';
-
-class StartingKitItemDto {
-  @IsInt()
-  streamId: number;
-
-  @IsInt()
-  @IsPositive()
-  quantity: number;
-}
+import { IsArray, IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { StartingKitItemDto } from './starting-kit-item.dto';
 
 export class CreateOrderDto {
   @IsOptional()
@@ -42,8 +26,8 @@ export class CreateOrderDto {
   notes?: string;
 
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Type(() => Number)
   paymentRecordId?: number;
 }
