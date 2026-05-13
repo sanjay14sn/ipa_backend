@@ -1,16 +1,40 @@
 import { Type } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString } from 'class-validator';
+import {
+  IsArray,
+  IsInt,
+  IsOptional,
+  IsPositive,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
+
+class StartingKitItemDto {
+  @IsInt()
+  streamId: number;
+
+  @IsInt()
+  @IsPositive()
+  quantity: number;
+}
 
 export class PreviewInvoiceDto {
+  @IsOptional()
   @IsArray()
-  @ArrayNotEmpty()
   @Type(() => Number)
   @IsInt({ each: true })
-  studentIds: number[];
+  studentIds?: number[];
 
   @IsOptional()
-  @IsString()
-  notes?: string;
+  @IsArray()
+  @Type(() => Number)
+  @IsInt({ each: true })
+  instructorIds?: number[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StartingKitItemDto)
+  startingKitItems?: StartingKitItemDto[];
 
   @IsOptional()
   @IsString()

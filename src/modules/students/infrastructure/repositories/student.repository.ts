@@ -52,7 +52,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-      include: [{ model: Level, attributes: ["id", "name", "code", "streamId"] }],
+      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"] }],
     });
 
     // Attach materialsOrdered from the student's latest progression row.
@@ -109,7 +109,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-      include: [{ model: Level, attributes: ["id", "name", "code", "streamId"] }],
+      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"] }],
     });
   }
 
