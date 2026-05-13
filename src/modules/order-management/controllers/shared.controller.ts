@@ -19,6 +19,6 @@ export class OrderManagementSharedController {
       user.role === 'franchisee'
         ? (user as FranchiseeJwtPayload).franchiseId
         : dto.franchiseId;
-    return this.pricing.previewForStudents(dto.studentIds, franchiseId);
+    return this.pricing.previewUnified(dto, franchiseId);
   }
 }

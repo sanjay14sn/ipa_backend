@@ -122,7 +122,7 @@ export class OrderManagementFranchiseeAuthController {
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: CreateOrderDto,
   ) {
-    return this.createOrder.execute(dto, user.franchiseId, user.sub);
+    return this.createOrder.executeUnified(dto, user.franchiseId, user.sub);
   }
 
   @Post('ci/preview-invoice')
