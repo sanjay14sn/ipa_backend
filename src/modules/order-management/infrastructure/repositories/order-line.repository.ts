@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Op, Sequelize, Transaction } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
+import {
+  OrderAllocationStatus,
+  OrderLifecycleStatus,
+  OrderPaymentStatus,
+} from '@shared/enums/domain.enums';
 import { OrderLineRecord } from '../persistence/order-line.model';
+import { OrderRecord } from '../persistence/order.model';
 
 @Injectable()
 export class OrderLineRepository extends BaseRepository<OrderLineRecord, number> {
@@ -45,6 +51,37 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
       where.inventoryItemId = { [Op.in]: inventoryItemIds };
     }
     return this.findAll({ where } as any);
+  }
+
+  async findPaidBackorderedLinesForInventoryItems(
+    inventoryItemIds: number[],
+    transaction?: Transaction,
+  ): Promise<OrderLineRecord[]> {
+    if (!inventoryItemIds.length) return [];
+    return this.findAll({
+      where: {
+        inventoryItemId: { [Op.in]: inventoryItemIds },
+        backorderedQty: { [Op.gt]: 0 },
+      } as any,
+      include: [
+        {
+          association: 'order',
+          required: true,
+          where: {
+            paymentStatus: OrderPaymentStatus.PAID,
+            status: OrderLifecycleStatus.ACTIVE,
+            allocationStatus: OrderAllocationStatus.BACKORDERED,
+          } as any,
+        },
+      ],
+      order: [
+        [{ model: OrderRecord, as: 'order' }, 'backorderedAt', 'ASC NULLS LAST'],
+        [{ model: OrderRecord, as: 'order' }, 'id', 'ASC'],
+        ['id', 'ASC'],
+      ],
+      subQuery: false,
+      ...(transaction ? { transaction } : {}),
+    } as any);
   }
 
   async deliverLine(
