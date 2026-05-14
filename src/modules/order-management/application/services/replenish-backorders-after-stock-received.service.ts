@@ -91,9 +91,7 @@ export class ReplenishBackordersAfterStockReceivedService {
               continue;
             }
 
-            if (nextBal !== currentBalance) {
-              await this.balances.updateAggregate(nextBal, { transaction: t });
-            }
+            await this.balances.updateAggregate(nextBal, { transaction: t });
             currentBalance = nextBal;
 
             const props = saved.toProps();
