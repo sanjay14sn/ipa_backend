@@ -102,17 +102,20 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
     await super.update({ id: props.id } as any, OrderMapper.toPersistence(order) as any, options);
     const linesToUpdate = props.lines.filter((line) => line.id);
     if (linesToUpdate.length > 0) {
-      await OrderLineRecord.bulkCreate(
-        linesToUpdate.map((line) => ({
-          id: line.id!,
-          reservedQty: line.reservedQty,
-          backorderedQty: line.backorderedQty,
-          fulfilledQty: line.fulfilledQty,
-        })) as any,
-        {
-          updateOnDuplicate: ['reservedQty', 'backorderedQty', 'fulfilledQty'],
-          transaction: options?.transaction,
-        } as any,
+      await Promise.all(
+        linesToUpdate.map((line) =>
+          OrderLineRecord.update(
+            {
+              reservedQty: line.reservedQty,
+              backorderedQty: line.backorderedQty,
+              fulfilledQty: line.fulfilledQty,
+            } as any,
+            {
+              where: { id: line.id! },
+              transaction: options?.transaction,
+            } as any,
+          ),
+        ),
       );
     }
     return this.findAggregateById(props.id!);
