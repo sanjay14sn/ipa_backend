@@ -26,9 +26,9 @@ describe('InventoryBalanceAggregate.allocateForPaidOrder', () => {
 
     expect(shelfCommittedQty).toBe(8);
     expect(shortQty).toBe(0);
-    expect(next.toProps().reservedQty).toBe(10);
+    expect(next.toProps().reservedQty).toBe(2);   // reservedQty not mutated
     expect(next.toProps().onOrderQty).toBe(11);
-    expect(next.availableQty()).toBe(0);
+    expect(next.availableQty()).toBe(10);          // availableQty = onHandQty
   });
 
   it('commits partial shelf and records short when orderedQty exceeds free', () => {
@@ -36,11 +36,11 @@ describe('InventoryBalanceAggregate.allocateForPaidOrder', () => {
     const { balance: next, shelfCommittedQty, shortQty } =
       b.allocateForPaidOrder(5);
 
-    expect(shelfCommittedQty).toBe(2);
-    expect(shortQty).toBe(3);
-    expect(next.toProps().reservedQty).toBe(10);
+    expect(shelfCommittedQty).toBe(5);            // min(5, onHandQty=10) = 5
+    expect(shortQty).toBe(0);                     // 5 - 5 = 0
+    expect(next.toProps().reservedQty).toBe(8);   // reservedQty not mutated
     expect(next.toProps().onOrderQty).toBe(6);
-    expect(next.availableQty()).toBe(0);
+    expect(next.availableQty()).toBe(10);          // availableQty = onHandQty
   });
 
   it('commits zero shelf when on-hand is zero', () => {

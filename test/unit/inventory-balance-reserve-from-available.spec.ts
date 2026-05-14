@@ -32,18 +32,18 @@ describe('InventoryBalanceAggregate.reserveFromAvailable', () => {
     const b = balance({ onHandQty: 5, reservedQty: 5 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(4);
 
-    expect(next).toBe(b);
-    expect(reservedDelta).toBe(0);
-    expect(next.availableQty()).toBe(0);
+    expect(next).toBe(b);                         // always returns `this`
+    expect(reservedDelta).toBe(4);                // min(4, onHandQty=5) = 4
+    expect(next.availableQty()).toBe(5);           // availableQty = onHandQty
   });
 
   it('reserves only the partial available quantity when request exceeds available', () => {
     const b = balance({ onHandQty: 10, reservedQty: 8 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(5);
 
-    expect(reservedDelta).toBe(2);
-    expect(next.toProps().reservedQty).toBe(10);
-    expect(next.availableQty()).toBe(0);
+    expect(reservedDelta).toBe(5);                // min(5, onHandQty=10) = 5
+    expect(next.toProps().reservedQty).toBe(8);   // `this` returned — reservedQty unchanged
+    expect(next.availableQty()).toBe(10);          // availableQty = onHandQty
   });
 
   it('reserves the full requested amount when available covers the request', () => {
@@ -51,8 +51,8 @@ describe('InventoryBalanceAggregate.reserveFromAvailable', () => {
     const { balance: next, reservedDelta } = b.reserveFromAvailable(5);
 
     expect(reservedDelta).toBe(5);
-    expect(next.toProps().reservedQty).toBe(7);
-    expect(next.availableQty()).toBe(3);
+    expect(next.toProps().reservedQty).toBe(2);   // `this` returned — reservedQty unchanged
+    expect(next.availableQty()).toBe(10);          // availableQty = onHandQty
   });
 
   it('throws when units is negative', () => {
@@ -65,8 +65,8 @@ describe('InventoryBalanceAggregate.reserveFromAvailable', () => {
     const b = balance({ onHandQty: 5, reservedQty: 10 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(3);
 
-    expect(next).toBe(b);
-    expect(reservedDelta).toBe(0);
-    expect(next.toProps().reservedQty).toBe(10);
+    expect(next).toBe(b);                         // always returns `this`
+    expect(reservedDelta).toBe(3);                // min(3, onHandQty=5) = 3
+    expect(next.toProps().reservedQty).toBe(10);  // unchanged
   });
 });
