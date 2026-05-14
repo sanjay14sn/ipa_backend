@@ -21,8 +21,9 @@ export class ReleaseCancelledOrderService {
         1,
       );
       if (!balance) continue;
+      const afterRelease = balance.release(item.reservedQty);
       await this.balances.updateAggregate(
-        balance.reduceOnOrderBy(Math.max(0, item.orderedQty)),
+        afterRelease.reduceOnOrderBy(Math.max(0, item.orderedQty)),
       );
     }
 
