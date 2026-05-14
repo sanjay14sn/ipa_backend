@@ -18,7 +18,6 @@ import {
 import { SupplierItemTerm } from './supplier-item-term.model';
 import { PurchaseOrder } from './purchase-order.model';
 import { PurchaseReceipt } from './purchase-receipt.model';
-import { InventorySupplierSourceRecord } from '../source-persistence/inventory-supplier-source.model';
 
 @Table({ tableName: 'suppliers', timestamps: true })
 export class ProcurementSupplier extends Model<
@@ -72,13 +71,4 @@ export class ProcurementSupplier extends Model<
 
   @HasMany(() => PurchaseReceipt, { foreignKey: 'supplierId' })
   declare purchaseReceipts?: NonAttribute<PurchaseReceipt[]>;
-
-  @HasMany(() => InventorySupplierSourceRecord, {
-    foreignKey: {
-      name: 'supplierId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
-    },
-  })
-  declare sourceInventoryItems?: NonAttribute<InventorySupplierSourceRecord[]>;
 }

@@ -4,6 +4,7 @@ import {
   SUPPLIER_REPOSITORY,
 } from '../../domain/interfaces/i-supplier.repository';
 import { SupplierNotFoundError } from '../../procurement.errors';
+import { BulkUpsertSupplierItemTermsDto } from '../dto/bulk-upsert-supplier-item-terms.dto';
 import { UpsertSupplierItemTermDto } from '../dto/upsert-supplier-item-term.dto';
 
 @Injectable()
@@ -42,5 +43,28 @@ export class ManageSupplierItemTermsService {
         inventoryItemId: dto.inventoryItemId,
       }
     );
+  }
+
+  async bulkUpsert(dto: BulkUpsertSupplierItemTermsDto) {
+    const supplier = await this.suppliers.findById(dto.supplierId);
+    if (!supplier) {
+      throw new SupplierNotFoundError();
+    }
+
+    let agg = supplier;
+    for (const line of dto.lines) {
+      agg = agg.upsertItemTerm({
+        inventoryItemId: line.inventoryItemId,
+        supplierSku: line.supplierSku ?? null,
+        isPreferred: line.isPreferred ?? false,
+        currentUnitCost: line.currentUnitCost ?? 0,
+        leadTimeDays: line.leadTimeDays ?? 0,
+        moq: line.moq ?? 0,
+        casePack: line.casePack ?? 0,
+      });
+    }
+
+    await this.suppliers.update(agg);
+    return { updated: dto.lines.length };
   }
 }

@@ -32,6 +32,8 @@ export type OrderProps = {
   fulfillmentStatus: OrderFulfillmentStatus;
   totalAmount: number;
   notes?: string | null;
+  /** Unified material invoice snapshot (`previewUnified` payload) for row invoice UI. */
+  invoicePreview?: Record<string, unknown> | null;
   createdBy: number;
   paidAt?: Date | null;
   readyToShipAt?: Date | null;

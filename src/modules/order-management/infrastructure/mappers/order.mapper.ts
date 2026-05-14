@@ -16,6 +16,10 @@ export class OrderMapper {
       fulfillmentStatus: record.fulfillmentStatus,
       totalAmount: Number(record.totalAmount ?? 0),
       notes: record.notes ?? null,
+      invoicePreview:
+        record.invoicePreview != null && typeof record.invoicePreview === 'object'
+          ? (record.invoicePreview as Record<string, unknown>)
+          : null,
       createdBy: record.createdBy,
       paidAt: record.paidAt,
       readyToShipAt: record.readyToShipAt,

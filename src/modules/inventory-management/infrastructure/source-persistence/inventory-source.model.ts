@@ -20,7 +20,6 @@ import { InventoryCategoryRecord } from '../persistence/inventory-category.model
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { LevelInventoryItemSourceRecord } from './level-inventory-item-source.model';
-import { InventorySupplierSourceRecord } from '@procurement/infrastructure/source-persistence/inventory-supplier-source.model';
 
 @Table({ tableName: 'inventory', timestamps: true })
 export class InventorySourceRecord extends Model<
@@ -99,7 +98,4 @@ export class InventorySourceRecord extends Model<
     },
   })
   declare levelItems?: NonAttribute<LevelInventoryItemSourceRecord[]>;
-
-  @HasMany(() => InventorySupplierSourceRecord, { foreignKey: 'inventoryId' })
-  declare suppliers?: NonAttribute<InventorySupplierSourceRecord[]>;
 }

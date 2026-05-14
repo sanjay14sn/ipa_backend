@@ -15,11 +15,16 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
 
   async findFiltered(
     where: Record<string, unknown>,
+    options?: { omitInvoicePreview?: boolean },
   ): Promise<OrderRecord[]> {
-    return this.findAll({
+    const findOpts: Record<string, unknown> = {
       where: where as any,
       order: [['createdAt', 'DESC']],
-    } as any);
+    };
+    if (options?.omitInvoicePreview) {
+      findOpts.attributes = { exclude: ['invoicePreview'] };
+    }
+    return this.findAll(findOpts as any);
   }
 
   async findByIdsAndFranchise(

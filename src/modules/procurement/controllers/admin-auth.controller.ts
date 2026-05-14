@@ -15,6 +15,7 @@ import { CreateSupplierDto } from '../application/dto/create-supplier.dto';
 import { CreatePurchaseOrderDto } from '../application/dto/create-purchase-order.dto';
 import { PostPurchaseReceiptDto } from '../application/dto/post-purchase-receipt.dto';
 import { ProcurementListQueryDto } from '../application/dto/procurement-list-query.dto';
+import { BulkUpsertSupplierItemTermsDto } from '../application/dto/bulk-upsert-supplier-item-terms.dto';
 import { UpsertSupplierItemTermDto } from '../application/dto/upsert-supplier-item-term.dto';
 import { CreateSupplierService } from '../application/services/create-supplier.service';
 import { CreatePurchaseOrderService } from '../application/services/create-purchase-order.service';
@@ -56,6 +57,11 @@ export class ProcurementAdminAuthController {
   @Post('supplier-term')
   upsertSupplierTerm(@Body() dto: UpsertSupplierItemTermDto) {
     return this.manageSupplierItemTerms.upsert(dto);
+  }
+
+  @Post('supplier-term/bulk')
+  bulkUpsertSupplierTerms(@Body() dto: BulkUpsertSupplierItemTermsDto) {
+    return this.manageSupplierItemTerms.bulkUpsert(dto);
   }
 
   @Post('purchase-orders')

@@ -530,6 +530,8 @@ export class CreateOrderService {
           ? OrderType.CI_TRAINING
           : OrderType.STUDENT_LEVEL_REQUEST;
 
+    const invoicePreviewSnapshot = JSON.parse(JSON.stringify(preview)) as Record<string, unknown>;
+
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
@@ -542,6 +544,7 @@ export class CreateOrderService {
         fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
         totalAmount,
         notes: dto.notes?.trim() || null,
+        invoicePreview: invoicePreviewSnapshot,
         createdBy: franchiseeId,
         lines: allLines,
       }),

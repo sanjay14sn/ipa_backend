@@ -245,6 +245,9 @@ export class OrderQueryService {
     status?: string;
     phase?: 'orders' | 'shipping';
   }) {
+    /** Full snapshot only for single-order reads (row invoice / detail); list endpoints stay lean. */
+    const includeInvoicePreview = params.orderId != null;
+
     const where: Record<string, unknown> = {};
     if (params.franchiseIds) {
       if (params.franchiseIds.length === 0) return [];
@@ -253,7 +256,9 @@ export class OrderQueryService {
     if (params.franchiseId) where.franchiseId = params.franchiseId;
     if (params.orderId) where.id = params.orderId;
 
-    const rows = await this.orders.findFiltered(where);
+    const rows = await this.orders.findFiltered(where, {
+      omitInvoicePreview: !includeInvoicePreview,
+    });
     if (rows.length === 0) return [];
 
     const orderIds = rows.map((row) => row.id);
@@ -322,6 +327,12 @@ export class OrderQueryService {
         franchiseeStatus,
         orderType: row.orderType,
         notes: row.notes ?? null,
+        invoicePreview:
+          includeInvoicePreview &&
+          row.invoicePreview != null &&
+          typeof row.invoicePreview === 'object'
+            ? (row.invoicePreview as Record<string, unknown>)
+            : null,
         paymentStatus: row.paymentStatus,
         allocationStatus: row.allocationStatus,
         fulfillmentStatus: (shipment as any)?.status ?? row.fulfillmentStatus,

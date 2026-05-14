@@ -12,7 +12,6 @@ export * from '@order-management/infrastructure/persistence';
 export * from '@partner-identity/infrastructure/persistence';
 export * from '@platform-admin/infrastructure/persistence';
 export * from '@procurement/infrastructure/persistence';
-export * from '@procurement/infrastructure/source-persistence';
 export * from '@receivables/infrastructure/persistence';
 export * from '../../modules/students/infrastructure/persistence';
 export * from '../../modules/certification/infrastructure/persistence';
@@ -37,7 +36,6 @@ import { orderManagementModels } from '@order-management/infrastructure/persiste
 import { partnerIdentityModels } from '@partner-identity/infrastructure/persistence';
 import { platformAdminModels } from '@platform-admin/infrastructure/persistence';
 import { procurementPersistenceModels } from '@procurement/infrastructure/persistence';
-import { procurementSourceModels } from '@procurement/infrastructure/source-persistence';
 import { receivablesModels } from '@receivables/infrastructure/persistence';
 import { studentsModels } from '../../modules/students/infrastructure/persistence';
 import { certificationModels } from '../../modules/certification/infrastructure/persistence';
@@ -59,7 +57,6 @@ export const moduleModelPool = [
   ...inventoryManagementSourceModels,
   ...orderManagementModels,
   ...procurementPersistenceModels,
-  ...procurementSourceModels,
   ...receivablesModels,
   ...studentsModels,
   ...certificationModels,

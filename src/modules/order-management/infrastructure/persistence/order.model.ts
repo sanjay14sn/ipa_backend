@@ -88,6 +88,10 @@ export class OrderRecord extends Model<
   @Attribute(DataTypes.TEXT)
   declare notes: string | null;
 
+  /** Frozen `previewUnified` JSON at order placement (materials invoice UI). */
+  @Attribute(DataTypes.JSONB)
+  declare invoicePreview: Record<string, unknown> | null;
+
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number;
 
