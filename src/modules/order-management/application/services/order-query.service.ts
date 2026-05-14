@@ -667,7 +667,7 @@ export class OrderQueryService {
       const current = stockByItemId.get(balance.inventoryItemId) ?? 0;
       stockByItemId.set(
         balance.inventoryItemId,
-        current + balance.onHandQty - balance.reservedQty,
+        Math.max(0, current + balance.onHandQty - balance.reservedQty),
       );
     }
 
