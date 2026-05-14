@@ -14,6 +14,7 @@ import {
 import { CreateOrderDto } from '../dto/create-order.dto';
 import { OrderPricingService } from './order-pricing.service';
 import { OrderAggregate } from '../../domain/entities/order.aggregate';
+import { clubOrderLinesForUnifiedPersistence } from '@order-management/domain/policies/club-order-lines.policy';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
 import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
 import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
@@ -28,6 +29,7 @@ import { CITrainingRepository } from '@ci-training/infrastructure/repositories/c
 import { StreamRepository } from '@academic-catalog/infrastructure/repositories/stream.repository';
 import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
+import { studentIdsFromInvoicePreview } from '../utils/invoice-preview-participants';
 
 @Injectable()
 export class CreateOrderService {
@@ -169,14 +171,19 @@ export class CreateOrderService {
           ...[...selectedKitsByProgramId.values()].flat().map((k) => k.inventoryItemId),
         ]),
       ];
-      const existingLines = await this.orderLines.findConflictingLines(
+      const existingLinesLegacy = await this.orderLines.findConflictingLines(
+        activeOrderIds,
+        uniqueIds,
+        allInventoryItemIds,
+      );
+      const existingLinesInvoice = await this.orderLines.findConflictingLinesViaInvoiceStudentGroups(
         activeOrderIds,
         uniqueIds,
         allInventoryItemIds,
       );
 
       const conflictingStudentIds = new Set<number>();
-      for (const line of existingLines) {
+      for (const line of existingLinesLegacy) {
         if (line.studentId == null) continue;
         const student = students.find((s) => s.id === line.studentId);
         if (!student) continue;
@@ -191,6 +198,28 @@ export class CreateOrderService {
           selectedKitItemIds.has(line.inventoryItemId)
         ) {
           conflictingStudentIds.add(line.studentId);
+        }
+      }
+      for (const line of existingLinesInvoice) {
+        const orderRow = (line as any).order as { invoicePreview?: Record<string, unknown> } | undefined;
+        const previewStudentIds = studentIdsFromInvoicePreview(orderRow?.invoicePreview).filter((id) =>
+          uniqueIds.includes(id),
+        );
+        for (const lineStudentId of previewStudentIds) {
+          const student = students.find((s) => s.id === lineStudentId);
+          if (!student) continue;
+          const previewStudent = previewByStudentId.get(lineStudentId);
+          const selectedKitItemIds =
+            previewStudent?.isFirstLevel
+              ? selectedKitItemIdsByProgramId.get(previewStudent.programId) ?? new Set<number>()
+              : new Set<number>();
+          const levelTemplates = templatesByLevelId.get(student.levelId) ?? [];
+          if (
+            levelTemplates.some((t) => t.inventoryItemId === line.inventoryItemId) ||
+            selectedKitItemIds.has(line.inventoryItemId)
+          ) {
+            conflictingStudentIds.add(lineStudentId);
+          }
         }
       }
 
@@ -482,10 +511,22 @@ export class CreateOrderService {
       }
     }
 
+    const firstLevelStudentIds = new Set<number>(
+      (preview.studentGroups ?? [])
+        .filter((g: { isFirstLevel?: boolean }) => g.isFirstLevel === true)
+        .map((g: { studentId: number }) => Number(g.studentId))
+        .filter((id) => Number.isInteger(id)),
+    );
+
     let studentLines: any[] = [];
     let studentMeta: { studentIds: number[]; levelIds: number[] } | null = null;
     if (hasStudents) {
-      const result = await this._buildStudentLines(dto.studentIds!, franchiseId, priceMap);
+      const result = await this._buildStudentLines(
+        dto.studentIds!,
+        franchiseId,
+        priceMap,
+        firstLevelStudentIds,
+      );
       studentLines = result.lines;
       studentMeta = { studentIds: result.studentIds, levelIds: result.levelIds };
     }
@@ -504,6 +545,7 @@ export class CreateOrderService {
     }
 
     const allLines = [...studentLines, ...ciLines, ...kitLines];
+    const persistedLines = clubOrderLinesForUnifiedPersistence(allLines);
 
     if (dto.paymentRecordId != null) {
       const payment = await this.payments.findOne({ id: dto.paymentRecordId, franchiseeId } as any);
@@ -546,7 +588,7 @@ export class CreateOrderService {
         notes: dto.notes?.trim() || null,
         invoicePreview: invoicePreviewSnapshot,
         createdBy: franchiseeId,
-        lines: allLines,
+        lines: persistedLines,
       }),
     );
 
@@ -599,6 +641,7 @@ export class CreateOrderService {
     studentIds: number[],
     franchiseId: string,
     priceMap: Map<number, number>,
+    firstLevelStudentIds: Set<number>,
   ) {
     const uniqueIds = [...new Set(studentIds)];
     const students = await this.students.findByIds(uniqueIds);
@@ -666,32 +709,72 @@ export class CreateOrderService {
     });
     if (activeOrders.length > 0) {
       const activeOrderIds = activeOrders.map((o) => o.id);
-      const allInventoryItemIds = [
-        ...new Set([
-          ...templates.map((t) => t.inventoryItemId),
-          ...[...selectedKitsByProgramId.values()].flat().map((k) => k.inventoryItemId),
-        ]),
+      const firstLevelProgramIds = [
+        ...new Set(
+          students
+            .filter((s) => firstLevelStudentIds.has(s.id))
+            .map((s) => programIdByLevelId.get(s.levelId))
+            .filter((pid): pid is number => typeof pid === 'number' && Number.isInteger(pid)),
+        ),
       ];
-      const existingLines = await this.orderLines.findConflictingLines(
+      const kitInventoryIdsForGuard = [
+        ...new Set(
+          firstLevelProgramIds.flatMap((pid) =>
+            (selectedKitsByProgramId.get(pid) ?? []).map((k: { inventoryItemId: number }) => k.inventoryItemId),
+          ),
+        ),
+      ];
+      const allInventoryItemIds = [
+        ...new Set([...templates.map((t) => t.inventoryItemId), ...kitInventoryIdsForGuard]),
+      ];
+      const existingLinesLegacy = await this.orderLines.findConflictingLines(
+        activeOrderIds,
+        uniqueIds,
+        allInventoryItemIds,
+      );
+      const existingLinesInvoice = await this.orderLines.findConflictingLinesViaInvoiceStudentGroups(
         activeOrderIds,
         uniqueIds,
         allInventoryItemIds,
       );
       const conflictingStudentIds = new Set<number>();
-      for (const line of existingLines) {
+      for (const line of existingLinesLegacy) {
         if (line.studentId == null) continue;
         const student = students.find((s) => s.id === line.studentId);
         if (!student) continue;
         const levelTemplateList = templatesByLevelId.get(student.levelId) ?? [];
         const studentProgramId = programIdByLevelId.get(student.levelId);
-        const kitItemIds = studentProgramId != null
-          ? selectedKitItemIdsByProgramId.get(studentProgramId) ?? new Set<number>()
-          : new Set<number>();
+        const kitItemIds =
+          firstLevelStudentIds.has(student.id) && studentProgramId != null
+            ? selectedKitItemIdsByProgramId.get(studentProgramId) ?? new Set<number>()
+            : new Set<number>();
         if (
           levelTemplateList.some((t) => t.inventoryItemId === line.inventoryItemId) ||
           kitItemIds.has(line.inventoryItemId)
         ) {
           conflictingStudentIds.add(line.studentId);
+        }
+      }
+      for (const line of existingLinesInvoice) {
+        const orderRow = (line as any).order as { invoicePreview?: Record<string, unknown> } | undefined;
+        const previewStudentIds = studentIdsFromInvoicePreview(orderRow?.invoicePreview).filter((id) =>
+          uniqueIds.includes(id),
+        );
+        for (const lineStudentId of previewStudentIds) {
+          const student = students.find((s) => s.id === lineStudentId);
+          if (!student) continue;
+          const levelTemplateList = templatesByLevelId.get(student.levelId) ?? [];
+          const studentProgramId = programIdByLevelId.get(student.levelId);
+          const kitItemIds =
+            firstLevelStudentIds.has(lineStudentId) && studentProgramId != null
+              ? selectedKitItemIdsByProgramId.get(studentProgramId) ?? new Set<number>()
+              : new Set<number>();
+          if (
+            levelTemplateList.some((t) => t.inventoryItemId === line.inventoryItemId) ||
+            kitItemIds.has(line.inventoryItemId)
+          ) {
+            conflictingStudentIds.add(lineStudentId);
+          }
         }
       }
       if (conflictingStudentIds.size > 0) {
@@ -712,7 +795,7 @@ export class CreateOrderService {
         );
       }
       const studentProgramId = programIdByLevelId.get(student.levelId);
-      if (studentProgramId != null) {
+      if (studentProgramId != null && firstLevelStudentIds.has(student.id)) {
         for (const kit of selectedKitsByProgramId.get(studentProgramId) ?? []) {
           const current = quantityByInventoryItemId.get(kit.inventoryItemId) ?? 0;
           quantityByInventoryItemId.set(
@@ -855,17 +938,7 @@ export class CreateOrderService {
       agreementIdByProgramId,
     );
 
-    const lines: Array<{
-      inventoryItemId: number;
-      quantity: number;
-      unitPrice: number;
-      totalPrice: number;
-      studentId: null;
-      instructorId: null;
-      reservedQty: number;
-      backorderedQty: number;
-      fulfilledQty: number;
-    }> = [];
+    const quantityByInventoryItemId = new Map<number, number>();
 
     for (const stream of streams) {
       const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
@@ -880,21 +953,25 @@ export class CreateOrderService {
       ];
 
       for (const item of allItems) {
-        lines.push({
-          inventoryItemId: item.inventoryItemId,
-          quantity: item.baseQty * qty,
-          unitPrice: 0,
-          totalPrice: 0,
-          studentId: null,
-          instructorId: null,
-          reservedQty: 0,
-          backorderedQty: 0,
-          fulfilledQty: 0,
-        });
+        const lineQty = item.baseQty * qty;
+        quantityByInventoryItemId.set(
+          item.inventoryItemId,
+          (quantityByInventoryItemId.get(item.inventoryItemId) ?? 0) + lineQty,
+        );
       }
     }
 
-    return lines;
+    return [...quantityByInventoryItemId.entries()].map(([inventoryItemId, quantity]) => ({
+      inventoryItemId,
+      quantity,
+      unitPrice: 0,
+      totalPrice: 0,
+      studentId: null,
+      instructorId: null,
+      reservedQty: 0,
+      backorderedQty: 0,
+      fulfilledQty: 0,
+    }));
   }
 
   async executeCustom(

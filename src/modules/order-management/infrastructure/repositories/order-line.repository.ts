@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
+import { Op, Sequelize, Transaction, literal } from '@sequelize/core';
 import { BaseRepository } from '@shared/repository/base.repository';
 import {
   OrderAllocationStatus,
@@ -51,6 +51,53 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
       where.inventoryItemId = { [Op.in]: inventoryItemIds };
     }
     return this.findAll({ where } as any);
+  }
+
+  /**
+   * Material lines on orders whose frozen `invoice_preview.studentGroups` overlap
+   * the given students. Used when `order_items.student_id` is null (clubbed unified rows).
+   */
+  async findConflictingLinesViaInvoiceStudentGroups(
+    orderIds: number[],
+    studentIds: number[],
+    inventoryItemIds: number[],
+  ): Promise<OrderLineRecord[]> {
+    if (!orderIds.length || !studentIds.length || !inventoryItemIds.length) return [];
+    const safeStudentIds = [...new Set(studentIds)].filter(
+      (id) => Number.isInteger(id) && id > 0,
+    );
+    if (!safeStudentIds.length) return [];
+    const idList = safeStudentIds.join(',');
+
+    return OrderLineRecord.findAll({
+      where: {
+        orderId: { [Op.in]: orderIds },
+        inventoryItemId: { [Op.in]: inventoryItemIds },
+      } as any,
+      include: [
+        {
+          association: 'order',
+          required: true,
+          attributes: ['id', 'invoicePreview'],
+          where: {
+            id: { [Op.in]: orderIds },
+            invoicePreview: { [Op.ne]: null } as any,
+            [Op.and]: [
+              literal(
+                `EXISTS (
+                  SELECT 1
+                  FROM jsonb_array_elements(
+                    COALESCE("order"."invoice_preview"::jsonb->'studentGroups', '[]'::jsonb)
+                  ) AS elem
+                  WHERE (elem->>'studentId')::int IN (${idList})
+                )`,
+              ),
+            ],
+          } as any,
+        },
+      ],
+      subQuery: false,
+    } as any);
   }
 
   async findPaidBackorderedLinesForInventoryItems(

@@ -1,3 +1,4 @@
+import { ErrorException } from '@shared/errors/error-exception';
 import { InventoryBalanceValidator } from '../validators/inventory-balance.validator';
 
 export type InventoryBalanceProps = {
@@ -27,23 +28,49 @@ export class InventoryBalanceAggregate {
     return this.props.onHandQty - this.props.reservedQty;
   }
 
+  allocateForPaidOrder(orderedQty: number): {
+    balance: InventoryBalanceAggregate;
+    shelfCommittedQty: number;
+    shortQty: number;
+  } {
+    InventoryBalanceValidator.assertNonNegative(orderedQty, 'orderedQty');
+    if (orderedQty === 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'orderedQty must be positive',
+      );
+    }
+    const free = Math.max(0, this.props.onHandQty - this.props.reservedQty);
+    const shelfCommittedQty = Math.min(orderedQty, free);
+    const shortQty = orderedQty - shelfCommittedQty;
+    const balance = new InventoryBalanceAggregate({
+      ...this.props,
+      reservedQty: this.props.reservedQty + shelfCommittedQty,
+      onOrderQty: this.props.onOrderQty + orderedQty,
+    });
+    return { balance, shelfCommittedQty, shortQty };
+  }
+
+  reduceOnOrderBy(qty: number): InventoryBalanceAggregate {
+    InventoryBalanceValidator.assertNonNegative(qty, 'qty');
+    return new InventoryBalanceAggregate({
+      ...this.props,
+      onOrderQty: Math.max(0, this.props.onOrderQty - qty),
+    });
+  }
+
   reserve(quantity: number) {
     InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
-    if (this.availableQty() < quantity) {
-      return {
-        balance: this,
-        reservedQty: Math.max(this.availableQty(), 0),
-        backorderedQty: quantity - Math.max(this.availableQty(), 0),
-      };
+    if (quantity === 0) {
+      return { balance: this, reservedQty: 0, backorderedQty: 0 };
     }
 
+    const { balance, shelfCommittedQty, shortQty } =
+      this.allocateForPaidOrder(quantity);
     return {
-      balance: new InventoryBalanceAggregate({
-        ...this.props,
-        reservedQty: this.props.reservedQty + quantity,
-      }),
-      reservedQty: quantity,
-      backorderedQty: 0,
+      balance,
+      reservedQty: shelfCommittedQty,
+      backorderedQty: shortQty,
     };
   }
 

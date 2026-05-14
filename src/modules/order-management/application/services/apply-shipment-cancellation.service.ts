@@ -7,6 +7,7 @@ import {
 import { OrderLifecycleStatus } from '@shared/enums/domain.enums';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
+import { instructorIdsFromInvoicePreview } from '../utils/invoice-preview-participants';
 
 @Injectable()
 export class ApplyShipmentCancellationService {
@@ -24,9 +25,13 @@ export class ApplyShipmentCancellationService {
     const saved = await this.orders.updateAggregate(cancelled);
     const props = saved!.toProps();
 
-    const instructorIds = props.lines
+    const fromLines = props.lines
       .map((l) => l.instructorId)
       .filter((id): id is number => id != null);
+    const fromInvoice = instructorIdsFromInvoicePreview(
+      props.invoicePreview as Record<string, unknown> | null | undefined,
+    );
+    const instructorIds = [...new Set([...fromLines, ...fromInvoice])];
 
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED,

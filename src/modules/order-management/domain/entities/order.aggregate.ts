@@ -105,7 +105,7 @@ export class OrderAggregate {
   ) {
     const nextLines = this.props.lines.map((line) => {
       const update = lines.find(
-        (candidate) => candidate.orderItemId === line.id,
+        (candidate) => Number(candidate.orderItemId) === Number(line.id),
       );
       if (!update) return line;
       return {
@@ -139,7 +139,7 @@ export class OrderAggregate {
   ) {
     const nextLines = this.props.lines.map((line) => {
       const update = lines.find(
-        (candidate) => candidate.orderItemId === line.id,
+        (candidate) => Number(candidate.orderItemId) === Number(line.id),
       );
       if (!update) return line;
       return {

@@ -21,7 +21,10 @@ export class ReleaseCancelledOrderService {
         1,
       );
       if (!balance) continue;
-      await this.balances.updateAggregate(balance.release(item.reservedQty));
+      const afterRelease = balance.release(item.reservedQty);
+      await this.balances.updateAggregate(
+        afterRelease.reduceOnOrderBy(Math.max(0, item.orderedQty)),
+      );
     }
 
     const payload = new InventoryManagementStockReleasedEvent(

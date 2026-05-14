@@ -1492,7 +1492,13 @@ export class CITrainingService {
   }
 
   async onCIOrderCancelled(event: OrderManagementOrderCancelledEvent) {
-    if (event.orderType !== OrderType.CI_TRAINING) return;
+    const orderType = event.orderType;
+    if (
+      orderType !== OrderType.CI_TRAINING &&
+      orderType !== OrderType.STUDENT_LEVEL_REQUEST
+    ) {
+      return;
+    }
     if (!event.instructorIds?.length) return;
     await this.trainings.clearMaterialsOrderedForInstructors(event.instructorIds);
   }

@@ -37,17 +37,20 @@ export class AllocatePaidOrderService {
             }),
             { transaction: t },
           ));
-        const reserved = current.reserve(item.orderedQty);
-        if (reserved.balance !== current) {
-          await this.balances.updateAggregate(reserved.balance, { transaction: t });
+        const orderedQty = Math.max(0, item.orderedQty);
+        if (orderedQty === 0) {
+          return { shelfCommittedQty: 0, shortQty: 0 };
         }
-        return reserved;
+        const { balance, shelfCommittedQty, shortQty } =
+          current.allocateForPaidOrder(orderedQty);
+        await this.balances.updateAggregate(balance, { transaction: t });
+        return { shelfCommittedQty, shortQty };
       });
-      if (result.backorderedQty > 0) hasBackorder = true;
+      if (result.shortQty > 0) hasBackorder = true;
       lines.push({
         ...item,
-        reservedQty: result.reservedQty,
-        backorderedQty: result.backorderedQty,
+        reservedQty: result.shelfCommittedQty,
+        backorderedQty: result.shortQty,
       });
     }
 

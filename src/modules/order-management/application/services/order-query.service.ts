@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
+import { Op, literal } from '@sequelize/core';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ErrorException } from '@shared/errors/error-exception';
 import {
@@ -23,6 +23,10 @@ import { OrderLineRepository } from '../../infrastructure/repositories/order-lin
 import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
 import { DispatchOrderItemRepository } from '../../infrastructure/repositories/dispatch-order-item.repository';
 import { OrderRecord } from '../../infrastructure/persistence/order.model';
+import {
+  instructorIdsFromInvoicePreview,
+  studentIdsFromInvoicePreview,
+} from '../utils/invoice-preview-participants';
 
 type OrderListParams = {
   page?: number;
@@ -245,7 +249,7 @@ export class OrderQueryService {
     status?: string;
     phase?: 'orders' | 'shipping';
   }) {
-    /** Full snapshot only for single-order reads (row invoice / detail); list endpoints stay lean. */
+    /** Load `invoice_preview` for all rows so participant counts stay correct when `order_items` rows are clubbed (unified); response still omits full preview on list. */
     const includeInvoicePreview = params.orderId != null;
 
     const where: Record<string, unknown> = {};
@@ -257,7 +261,7 @@ export class OrderQueryService {
     if (params.orderId) where.id = params.orderId;
 
     const rows = await this.orders.findFiltered(where, {
-      omitInvoicePreview: !includeInvoicePreview,
+      omitInvoicePreview: false,
     });
     if (rows.length === 0) return [];
 
@@ -306,7 +310,14 @@ export class OrderQueryService {
       const dispatchList = dispatchByOrderId.get(row.id) ?? [];
       const lineQtySum = orderLineRows.reduce((sum, line) => sum + line.quantity, 0);
       const dispatchCount = dispatchList.length;
-      const studentIdSet = new Set<number>();
+      const previewRecord =
+        row.invoicePreview != null && typeof row.invoicePreview === 'object'
+          ? (row.invoicePreview as Record<string, unknown>)
+          : null;
+      const invoiceStudentIds = studentIdsFromInvoicePreview(previewRecord);
+      const invoiceInstructorIds = instructorIdsFromInvoicePreview(previewRecord);
+
+      const studentIdSet = new Set<number>(invoiceStudentIds);
       for (const line of orderLineRows) {
         if (line.studentId != null) studentIdSet.add(line.studentId);
       }
@@ -315,6 +326,12 @@ export class OrderQueryService {
       }
       const totalStudents =
         studentIdSet.size > 0 ? studentIdSet.size : null;
+
+      const instructorIdSet = new Set<number>(invoiceInstructorIds);
+      for (const line of orderLineRows) {
+        if (line.instructorId != null) instructorIdSet.add(line.instructorId);
+      }
+      const totalInstructors = instructorIdSet.size;
 
       return {
         id: row.id,
@@ -359,11 +376,7 @@ export class OrderQueryService {
           : null,
         totalItems: lineQtySum + dispatchCount,
         totalStudents,
-        totalInstructors: new Set(
-          orderLineRows
-            .map((line) => line.instructorId)
-            .filter((value): value is number => !!value),
-        ).size,
+        totalInstructors,
         orderItems: orderLineRows.map((line) => {
           const student = line.studentId != null ? studentById.get(line.studentId) : null;
           return {
@@ -514,8 +527,39 @@ export class OrderQueryService {
       throw new ErrorException('NOT_FOUND', 'Student not found');
     }
 
-    const lines = await this.orderLines.findByStudentId(studentId);
-    if (lines.length === 0) {
+    const sid = Number(studentId);
+    if (!Number.isInteger(sid) || sid <= 0) {
+      throw new ErrorException('BAD_REQUEST', 'Invalid student id');
+    }
+    const linesByFk = await this.orderLines.findByStudentId(studentId);
+
+    const previewOrderRows = await OrderRecord.findAll({
+      where: {
+        franchiseId,
+        orderType: OrderType.STUDENT_LEVEL_REQUEST,
+        invoicePreview: { [Op.ne]: null } as any,
+        [Op.and]: [
+          literal(
+            `EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements(
+                COALESCE("orders"."invoice_preview"::jsonb->'studentGroups', '[]'::jsonb)
+              ) AS elem
+              WHERE (elem->>'studentId')::int = ${sid}
+            )`,
+          ),
+        ],
+      } as any,
+      attributes: ['id', 'referenceId', 'orderType', 'paymentStatus', 'status', 'totalAmount', 'createdAt'],
+    } as any);
+
+    const orderIdSet = new Set<number>([
+      ...linesByFk.map((l) => l.orderId),
+      ...previewOrderRows.map((r: any) => r.id),
+    ]);
+    const orderIds = [...orderIdSet];
+
+    if (orderIds.length === 0) {
       return {
         studentId,
         currentLevelId: (student as any).levelId,
@@ -524,14 +568,14 @@ export class OrderQueryService {
       };
     }
 
-    const orderIds = [...new Set(lines.map((l) => l.orderId))];
     const studentOrders = await this.orders.findByIdsAndFranchise(
       orderIds,
       franchiseId,
       OrderType.STUDENT_LEVEL_REQUEST,
     );
+    const allLines = await this.orderLines.findByOrderIds(orderIds);
 
-    const orderInventoryItemIds = lines.map((l) => l.inventoryItemId);
+    const orderInventoryItemIds = [...new Set(allLines.map((l) => l.inventoryItemId))];
     const levelTemplates = await this.levelTemplates.findByInventoryItemIds(orderInventoryItemIds);
 
     const levelIdsByInventoryItemId = new Map<number, number[]>();
@@ -542,7 +586,7 @@ export class OrderQueryService {
     }
 
     const linesByOrderId = new Map<number, any[]>();
-    for (const line of lines) {
+    for (const line of allLines) {
       const bucket = linesByOrderId.get(line.orderId) ?? [];
       bucket.push(line);
       linesByOrderId.set(line.orderId, bucket);
