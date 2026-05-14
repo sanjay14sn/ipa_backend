@@ -33,6 +33,8 @@ import { CreateDispatchOrderService } from './application/services/create-dispat
 import { AttachDispatchItemToOrderService } from './application/services/attach-dispatch-item-to-order.service';
 import { CertificateDispatchListener } from './application/listeners/certificate-dispatch.listener';
 import { IdCardDispatchListener } from './application/listeners/id-card-dispatch.listener';
+import { ClearStudentMaterialsOnCancelService } from './application/services/clear-student-materials-on-cancel.service';
+import { OrderCancelledStudentMaterialsListener } from './application/listeners/order-cancelled-student-materials.listener';
 
 @Module({
   imports: [
@@ -74,6 +76,8 @@ import { IdCardDispatchListener } from './application/listeners/id-card-dispatch
     ShipmentCancelledListener,
     CertificateDispatchListener,
     IdCardDispatchListener,
+    ClearStudentMaterialsOnCancelService,
+    OrderCancelledStudentMaterialsListener,
   ],
   exports: [
     MarkOrderPaidService,

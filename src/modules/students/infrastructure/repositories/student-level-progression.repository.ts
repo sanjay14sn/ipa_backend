@@ -98,6 +98,19 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     );
   }
 
+  async clearMaterialsOrdered(studentIds: number[], levelIds: number[]): Promise<void> {
+    if (!studentIds.length || !levelIds.length) return;
+    await StudentLevelProgression.update(
+      { materialsOrdered: false, materialsOrderedAt: null } as any,
+      {
+        where: {
+          studentId: { [Op.in]: studentIds },
+          levelId: { [Op.in]: levelIds },
+        } as any,
+      },
+    );
+  }
+
   async updateStatus(
     id: number,
     status: StudentLevelProgressionStatus,
