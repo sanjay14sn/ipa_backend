@@ -52,11 +52,9 @@ export class InventoryBalanceAggregate {
     reservedDelta: number;
   } {
     InventoryBalanceValidator.assertNonNegative(units, 'units');
-    const reservedDelta = Math.min(
-      Math.max(units, 0),
-      this.availableQty(),
-    );
-    if (reservedDelta <= 0) {
+    const availableFree = Math.max(0, this.availableQty());
+    const reservedDelta = Math.min(units, availableFree);
+    if (reservedDelta === 0) {
       return { balance: this, reservedDelta: 0 };
     }
     return {

@@ -12,6 +12,7 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "check:ddd-structure": "node scripts/check-ddd-structure.cjs",
     "test:e2e": "jest --config jest.config.js --runInBand",
+    "test:unit": "jest --config jest.unit.config.js --runInBand",
     "hash-legacy-passwords": "node scripts/hash-legacy-passwords.cjs",
     "seed:admin": "node scripts/seed-sample-admin.cjs",
     "seed:inventory": "node scripts/seed-inventory-items.cjs"
