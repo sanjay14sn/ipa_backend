@@ -18,9 +18,11 @@ import { CancelOrderService } from './application/services/cancel-order.service'
 import { ApplyOrderAllocationService } from './application/services/apply-order-allocation.service';
 import { ApplyOrderBackorderService } from './application/services/apply-order-backorder.service';
 import { ApplyStockReleaseService } from './application/services/apply-stock-release.service';
+import { ReplenishBackordersAfterStockReceivedService } from './application/services/replenish-backorders-after-stock-received.service';
 import { OrderAllocatedListener } from './application/listeners/order-allocated.listener';
 import { OrderBackorderedListener } from './application/listeners/order-backordered.listener';
 import { StockReleasedListener } from './application/listeners/stock-released.listener';
+import { StockReceivedReplenishListener } from './application/listeners/stock-received-replenish.listener';
 import { PaymentVerifiedListener } from './application/listeners/payment-verified.listener';
 import { ShipmentCancelledListener } from './application/listeners/shipment-cancelled.listener';
 import { OrderPricingService } from './application/services/order-pricing.service';
@@ -60,11 +62,13 @@ import { IdCardDispatchListener } from './application/listeners/id-card-dispatch
     ApplyOrderAllocationService,
     ApplyOrderBackorderService,
     ApplyStockReleaseService,
+    ReplenishBackordersAfterStockReceivedService,
     OrderPricingService,
     OrderQueryService,
     OrderAllocatedListener,
     OrderBackorderedListener,
     StockReleasedListener,
+    StockReceivedReplenishListener,
     PaymentVerifiedListener,
     ApplyShipmentCancellationService,
     ShipmentCancelledListener,
