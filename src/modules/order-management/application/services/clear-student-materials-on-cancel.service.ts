@@ -36,7 +36,7 @@ export class ClearStudentMaterialsOnCancelService {
     const studentRows = await this.students.findByIds(studentIds);
     if (!studentRows.length) return;
 
-    const levelIds = [...new Set(studentRows.map((s: any) => s.levelId))];
+    const levelIds = [...new Set(studentRows.map((s) => s.levelId))];
 
     try {
       await this.progressions.clearMaterialsOrdered(studentIds, levelIds);
