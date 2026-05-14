@@ -57,9 +57,15 @@ export class ReplenishBackordersAfterStockReceivedService {
         );
 
         for (const line of lines) {
+          let readyToShip: OrderManagementOrderReadyToShipEvent | null = null;
           try {
             const order = await this.orders.findAggregateByIdForUpdate(line.orderId, t);
-            if (!order) continue;
+            if (!order) {
+              this.logger.warn(
+                `Skipping backorder replenishment for order line ${line.id}: order ${line.orderId} not found`,
+              );
+              continue;
+            }
 
             const { balance: nextBal, reservedDelta } = currentBalance.reserveFromAvailable(
               line.backorderedQty,
@@ -78,7 +84,12 @@ export class ReplenishBackordersAfterStockReceivedService {
             ]);
 
             const saved = await this.orders.updateAggregate(updated, { transaction: t });
-            if (!saved) continue;
+            if (!saved) {
+              this.logger.warn(
+                `Skipping backorder replenishment for order line ${line.id}: order ${line.orderId} missing after update`,
+              );
+              continue;
+            }
 
             if (nextBal !== currentBalance) {
               await this.balances.updateAggregate(nextBal, { transaction: t });
@@ -87,17 +98,11 @@ export class ReplenishBackordersAfterStockReceivedService {
 
             const props = saved.toProps();
             if (props.allocationStatus === OrderAllocationStatus.ALLOCATED) {
-              const readyEvent = new OrderManagementOrderReadyToShipEvent(
+              readyToShip = new OrderManagementOrderReadyToShipEvent(
                 props.id!,
                 props.franchiseId,
                 props.franchiseeId,
               );
-              await this.outbox.publish({
-                eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_READY_TO_SHIP,
-                aggregateName: 'order',
-                aggregateId: props.id!,
-                payload: readyEvent as any,
-              });
             }
           } catch (e) {
             this.logger.warn(
@@ -106,6 +111,16 @@ export class ReplenishBackordersAfterStockReceivedService {
               }`,
             );
             continue;
+          }
+
+          if (readyToShip) {
+            await this.outbox.publish({
+              eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_READY_TO_SHIP,
+              aggregateName: 'order',
+              aggregateId: readyToShip.orderId,
+              payload: readyToShip as any,
+              transaction: t,
+            });
           }
         }
       });
