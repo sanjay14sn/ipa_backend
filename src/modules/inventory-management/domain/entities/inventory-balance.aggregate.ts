@@ -25,7 +25,7 @@ export class InventoryBalanceAggregate {
   }
 
   availableQty() {
-    return this.props.onHandQty;
+    return Math.max(0, this.props.onHandQty - this.props.reservedQty);
   }
 
   allocateForPaidOrder(orderedQty: number): {
@@ -40,12 +40,12 @@ export class InventoryBalanceAggregate {
         'orderedQty must be positive',
       );
     }
-    const available = Math.max(0, this.props.onHandQty);
+    const available = this.availableQty();
     const shelfCommittedQty = Math.min(orderedQty, available);
     const shortQty = orderedQty - shelfCommittedQty;
     const balance = new InventoryBalanceAggregate({
       ...this.props,
-      onOrderQty: this.props.onOrderQty + orderedQty,
+      reservedQty: this.props.reservedQty + shelfCommittedQty,
     });
     return { balance, shelfCommittedQty, shortQty };
   }
@@ -84,14 +84,20 @@ export class InventoryBalanceAggregate {
       return { balance: this, reservedDelta: 0 };
     }
     return {
-      balance: this,
+      balance: new InventoryBalanceAggregate({
+        ...this.props,
+        reservedQty: this.props.reservedQty + reservedDelta,
+      }),
       reservedDelta,
     };
   }
 
   release(quantity: number) {
     InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
-    return this;
+    return new InventoryBalanceAggregate({
+      ...this.props,
+      reservedQty: Math.max(this.props.reservedQty - quantity, 0),
+    });
   }
 
   fulfill(quantity: number) {
