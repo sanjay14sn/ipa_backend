@@ -47,6 +47,27 @@ export class InventoryBalanceAggregate {
     };
   }
 
+  reserveFromAvailable(units: number): {
+    balance: InventoryBalanceAggregate;
+    reservedDelta: number;
+  } {
+    InventoryBalanceValidator.assertNonNegative(units, 'units');
+    const reservedDelta = Math.min(
+      Math.max(units, 0),
+      this.availableQty(),
+    );
+    if (reservedDelta <= 0) {
+      return { balance: this, reservedDelta: 0 };
+    }
+    return {
+      balance: new InventoryBalanceAggregate({
+        ...this.props,
+        reservedQty: this.props.reservedQty + reservedDelta,
+      }),
+      reservedDelta,
+    };
+  }
+
   release(quantity: number) {
     InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
     return new InventoryBalanceAggregate({
