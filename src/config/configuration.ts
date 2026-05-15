@@ -4,6 +4,22 @@ config();
 
 export default () => ({
   port: parseInt(process.env.PORT || '5500', 10),
+  logging: {
+    appName: process.env.LOG_APP_NAME || 'ipa-backend',
+    level:
+      process.env.LOG_LEVEL ||
+      (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
+    pretty:
+      process.env.LOG_PRETTY === 'true' ||
+      process.env.NODE_ENV !== 'production',
+  },
+  frontendTelemetry: {
+    enabled: process.env.FRONTEND_TELEMETRY_ENABLED !== 'false',
+    maxMessageLength: parseInt(
+      process.env.FRONTEND_TELEMETRY_MAX_MESSAGE_LENGTH || '1000',
+      10,
+    ),
+  },
   /** Set COOKIE_DOMAIN when API and SPA share a parent domain (e.g. .example.com). Omit for host-only cookies. */
   cookie: {
     domain: process.env.COOKIE_DOMAIN?.trim() || undefined,

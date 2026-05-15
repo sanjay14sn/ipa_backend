@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import configuration from './config/configuration';
+import { AppLoggerModule } from './infrastructure/logging/app-logger.module';
 import { DatabaseModule } from './infrastructure/database/database.module';
 import { AuthInfrastructureModule } from './infrastructure/auth/auth.module';
 import { MailModule } from './infrastructure/mail/mail.module';
@@ -27,6 +28,7 @@ import { CertificationModule } from './modules/certification/certification.modul
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    AppLoggerModule,
     EventEmitterModule.forRoot({ wildcard: false, global: true }),
     ScheduleModule.forRoot(),
     DatabaseModule,

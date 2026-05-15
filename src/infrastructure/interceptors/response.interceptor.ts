@@ -10,7 +10,9 @@ import { map } from 'rxjs/operators';
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const req = ctx.switchToHttp().getRequest<{ headers?: Record<string, unknown> }>();
+    const req = ctx
+      .switchToHttp()
+      .getRequest<{ headers?: Record<string, unknown>; requestId?: string }>();
     const accept = req?.headers?.accept;
     if (
       typeof accept === 'string' &&
@@ -23,6 +25,7 @@ export class ResponseInterceptor implements NestInterceptor {
       map((data) => ({
         success: true,
         data,
+        requestId: req.requestId,
       })),
     );
   }

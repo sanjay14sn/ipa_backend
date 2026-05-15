@@ -6,6 +6,7 @@ import { NotificationMapper } from '../../infrastructure/mappers/notification.ma
 import { NotificationNotFoundError } from '../../communications.errors';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { NotificationStreamService } from './notification-stream.service';
+import { buildNotificationContent } from '../../domain/notification-content';
 
 @Injectable()
 export class NotificationService {
@@ -15,22 +16,29 @@ export class NotificationService {
   ) {}
 
   async send(dto: SendNotificationDto) {
+    const metadata = dto.metadata ?? {};
+    const content = buildNotificationContent(dto.type, metadata);
+    const title = dto.title ?? content.title;
+    const body = dto.body ?? content.body;
+    const metadataWithAction = content.action
+      ? { ...metadata, action: content.action }
+      : metadata;
     const row = await this.repo.create({
       recipientId: dto.recipientId,
       recipientType: dto.recipientType,
       type: dto.type,
-      title: dto.title,
-      body: dto.body,
-      metadata: dto.metadata ?? null,
+      title,
+      body,
+      metadata: Object.keys(metadataWithAction).length ? metadataWithAction : null,
     } as any);
     this.stream.emitToUser(dto.recipientId, dto.recipientType, {
       id: row.id,
       recipientId: dto.recipientId,
       recipientType: dto.recipientType,
       type: dto.type,
-      title: dto.title,
-      body: dto.body,
-      metadata: dto.metadata ?? null,
+      title,
+      body,
+      metadata: Object.keys(metadataWithAction).length ? metadataWithAction : null,
       isRead: row.isRead ?? false,
       createdAt: row.createdAt,
     });

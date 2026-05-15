@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { ValidationPipe, BadRequestException } from '@nestjs/common';
 import { HttpExceptionFilter } from './infrastructure/filters/http-exception.filter';
 import { ResponseInterceptor } from './infrastructure/interceptors/response.interceptor';
+import { RequestContextMiddleware } from './infrastructure/logging/request-context.middleware';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -15,6 +16,8 @@ async function bootstrap() {
   app.use(bodyParser.json({ limit: '50mb' }));
   app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
   app.use(cookieParser());
+  const requestContext = new RequestContextMiddleware();
+  app.use(requestContext.use.bind(requestContext));
   app.use((req, res, next) => {
     res.header('Vary', 'Origin');
     next();
@@ -28,6 +31,7 @@ async function bootstrap() {
       'Authorization',
       'Cookie',
       'X-Requested-With',
+      'X-Request-Id',
     ],
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   });

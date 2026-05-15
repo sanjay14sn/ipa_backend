@@ -13,6 +13,11 @@ export interface NotificationProps {
   readAt: Date | null;
 }
 
+export interface NotificationAction {
+  label?: string;
+  href?: string;
+}
+
 export class NotificationEntity {
   private constructor(private readonly props: NotificationProps) {}
 
@@ -41,6 +46,15 @@ export class NotificationEntity {
   }
   get recipientId() {
     return this.props.recipientId;
+  }
+  get action(): NotificationAction | undefined {
+    const action = this.props.metadata?.action;
+    if (!action || typeof action !== 'object') return undefined;
+    const record = action as Record<string, unknown>;
+    return {
+      label: record.label != null ? String(record.label) : undefined,
+      href: record.href != null ? String(record.href) : undefined,
+    };
   }
 
   /** Idempotent: already-read stays read. */

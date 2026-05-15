@@ -1,0 +1,45 @@
+{
+  "uid": "ipa-production-logs",
+  "title": "IPA Production Logs",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "30s",
+  "timezone": "browser",
+  "panels": [
+    {
+      "type": "logs",
+      "title": "Backend Errors",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 10 },
+      "targets": [
+        {
+          "expr": "{app=\"ipa-backend\"} | json | level=~\"error|fatal\"",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "Frontend Client Failures",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 10 },
+      "targets": [
+        {
+          "expr": "{app=\"ipa-frontend\"} | json | level=\"error\"",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "API Failures by Request",
+      "gridPos": { "x": 0, "y": 10, "w": 24, "h": 10 },
+      "targets": [
+        {
+          "expr": "{app=\"ipa-backend\"} | json | statusCode >= 400",
+          "refId": "A"
+        }
+      ]
+    }
+  ],
+  "templating": { "list": [] },
+  "time": { "from": "now-6h", "to": "now" }
+}

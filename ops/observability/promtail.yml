@@ -1,0 +1,36 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: ipa-backend
+    static_configs:
+      - targets: [localhost]
+        labels:
+          app: ipa-backend
+          env: production
+          __path__: /var/log/ipa/backend/*.log
+
+  - job_name: ipa-frontend
+    static_configs:
+      - targets: [localhost]
+        labels:
+          app: ipa-frontend
+          env: production
+          __path__: /var/log/ipa/frontend/*.log
+
+  - job_name: docker
+    static_configs:
+      - targets: [localhost]
+        labels:
+          app: docker
+          env: production
+          __path__: /var/lib/docker/containers/*/*.log
+    pipeline_stages:
+      - docker: {}
