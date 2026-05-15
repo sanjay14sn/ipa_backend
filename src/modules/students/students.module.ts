@@ -4,6 +4,8 @@ import { StudentLevelProgressionRepository } from './infrastructure/repositories
 import { StudentEnrollmentService } from './application/services/student-enrollment.service';
 import { StudentIdCardService } from './application/services/student-id-card.service';
 import { StudentLevelProgressionService } from './application/services/student-level-progression.service';
+import { StudentLifecycleService } from './application/services/student-lifecycle.service';
+import { StudentLifecycleSchedulerService } from './application/services/student-lifecycle-scheduler.service';
 import { StudentsReadFacade } from './application/facades/students-read.facade';
 import {
   StudentFranchiseeController,
@@ -35,6 +37,8 @@ import { ProgramRepository } from '../academic-catalog/infrastructure/repositori
     StudentEnrollmentService,
     StudentIdCardService,
     StudentLevelProgressionService,
+    StudentLifecycleService,
+    StudentLifecycleSchedulerService,
     StudentsReadFacade,
     FranchiseRepository,
     CertificateTemplateRepository,
@@ -48,6 +52,7 @@ import { ProgramRepository } from '../academic-catalog/infrastructure/repositori
     StudentRepository,
     StudentLevelProgressionService,
     StudentLevelProgressionRepository,
+    StudentLifecycleService,
   ],
 })
 export class StudentsModule {}

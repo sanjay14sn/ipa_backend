@@ -10,19 +10,59 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { IsDateString } from 'class-validator';
 import { AdminJwtGuard } from '../../../infrastructure/auth/admin-jwt.guard';
+import { CurrentUser } from '../../../infrastructure/auth/current-user.decorator';
+import { AdminJwtPayload } from '../../../infrastructure/auth/auth.types';
 import { ListQueryDto } from '../../../shared-kernel/pagination/pagination.dto';
 import { StudentEnrollmentService } from '../application/services/student-enrollment.service';
 import { StudentIdCardService } from '../application/services/student-id-card.service';
+import { StudentLifecycleService } from '../application/services/student-lifecycle.service';
+
+class LifecycleDateDto {
+  @IsDateString()
+  extendedUntil!: string;
+}
 
 @Controller('admin/student')
 @UseGuards(AdminJwtGuard)
 export class StudentAdminController {
-  constructor(private readonly enrollment: StudentEnrollmentService) {}
+  constructor(
+    private readonly enrollment: StudentEnrollmentService,
+    private readonly lifecycle: StudentLifecycleService,
+  ) {}
 
   @Get()
   list(@Query() query: ListQueryDto) {
     return this.enrollment.listForAdmin(query);
+  }
+
+  @Get('lifecycle')
+  listLifecycle(@Query() query: ListQueryDto) {
+    return this.lifecycle.listForAdmin(query);
+  }
+
+  @Post('lifecycle/run-invalidation')
+  runLifecycleInvalidation() {
+    return this.lifecycle.runDailyInvalidation(new Date());
+  }
+
+  @Patch(':id/lifecycle/extend')
+  extendLifecycle(
+    @CurrentUser() user: AdminJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LifecycleDateDto,
+  ) {
+    return this.lifecycle.extendStudent(id, dto.extendedUntil, user.sub);
+  }
+
+  @Patch(':id/lifecycle/reactivate')
+  reactivateLifecycle(
+    @CurrentUser() user: AdminJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: LifecycleDateDto,
+  ) {
+    return this.lifecycle.reactivateStudent(id, dto.extendedUntil, user.sub);
   }
 
   @Get(':id')

@@ -29,3 +29,9 @@ export class StudentIdNotRequestedError extends ErrorException {
     super('INVALID_STATE', 'ID card has not been requested for this student');
   }
 }
+
+export class StudentLifecycleExtensionInvalidError extends ErrorException {
+  constructor() {
+    super('INVALID_STATE', 'Lifecycle extension date must be in the future');
+  }
+}

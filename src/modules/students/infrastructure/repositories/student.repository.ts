@@ -2,7 +2,10 @@ import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize, literal, fn, col } from "@sequelize/core";
 import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
 import { Student } from "../persistence/student.model";
-import { IdCardStatus } from "../../domain/entities/student.entity";
+import {
+  IdCardStatus,
+  StudentLifecycleInvalidationReason,
+} from "../../domain/entities/student.entity";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
 import {
   ListQueryDto,
@@ -18,6 +21,12 @@ export interface IdCardFranchiseSummaryRow {
   franchiseName: string;
   totalRequested: number;
   totalIssued: number;
+}
+
+export interface StudentLifecycleCandidate {
+  student: Student;
+  level: Level | null;
+  progression: StudentLevelProgression;
 }
 
 @Injectable()
@@ -111,6 +120,41 @@ export class StudentRepository extends BaseRepository<Student, number> {
       defaultSortField: "id",
       include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"] }],
     });
+  }
+
+  async listLifecycleRowsForAdmin(query: ListQueryDto) {
+    const staticWhere: Record<string, unknown> = {};
+    const fid = (query as any).franchiseId?.trim();
+    if (fid) staticWhere.franchiseId = fid;
+
+    const result = await this.pagination.paginateWithQuery<Student>(Student, query, {
+      staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
+      searchFields: ["name", "rollNo", "email"],
+      defaultSortField: "id",
+      include: [
+        { model: Franchise, attributes: ["id", "name"] },
+        { model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder", "durationInMonths"] },
+      ],
+    });
+    await this.attachCurrentProgressions(result.rows);
+    return result;
+  }
+
+  /** One student with franchise + level + current progression (for lifecycle read API). */
+  async findLifecycleRowForFranchise(
+    studentId: number,
+    franchiseId: string,
+  ): Promise<Student | null> {
+    const student = (await Student.findOne({
+      where: { id: studentId, franchiseId } as any,
+      include: [
+        { model: Franchise, attributes: ["id", "name"] },
+        { model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder", "durationInMonths"] },
+      ],
+    } as any)) as Student | null;
+    if (!student) return null;
+    await this.attachCurrentProgressions([student]);
+    return student;
   }
 
   listByIdStatus(status: IdCardStatus, query: ListQueryDto) {
@@ -302,6 +346,155 @@ export class StudentRepository extends BaseRepository<Student, number> {
   async countByLevelId(levelId: number): Promise<number> {
     const n = await Student.count({ where: { levelId } } as any);
     return n as unknown as number;
+  }
+
+  async findLifecycleInvalidationCandidates(): Promise<StudentLifecycleCandidate[]> {
+    const students = (await Student.findAll({
+      where: { isActive: true } as any,
+      include: [
+        { model: Level, attributes: ["id", "name", "code", "durationInMonths"] },
+      ],
+    } as any)) as Student[];
+
+    if (!students.length) return [];
+
+    const studentIds = students.map((s) => s.id);
+    const progressions = (await StudentLevelProgression.findAll({
+      where: {
+        studentId: { [Op.in]: studentIds },
+        certificateStatus: { [Op.in]: ['NONE', 'REJECTED'] },
+      } as any,
+      order: [['id', 'DESC']],
+    } as any)) as StudentLevelProgression[];
+    const byStudentLevel = new Map<string, StudentLevelProgression>();
+    for (const progression of progressions) {
+      const key = `${progression.studentId}:${progression.levelId}`;
+      if (!byStudentLevel.has(key)) byStudentLevel.set(key, progression);
+    }
+
+    return students
+      .map((student) => {
+        const progression = byStudentLevel.get(`${student.id}:${student.levelId}`);
+        if (!progression) return null;
+        return {
+          student,
+          level: (student as any).level ?? null,
+          progression,
+        };
+      })
+      .filter((row): row is StudentLifecycleCandidate => row != null);
+  }
+
+  async markLifecycleInvalidated(
+    studentIds: number[],
+    input: {
+      reason: StudentLifecycleInvalidationReason;
+      managedBy: number | null;
+    },
+  ): Promise<void> {
+    if (!studentIds.length) return;
+    const now = new Date();
+    const deactivateDate = now.toISOString().slice(0, 10);
+    await this.sequelize.transaction(async (transaction) => {
+      const students = (await Student.findAll({
+        where: { id: { [Op.in]: studentIds }, isActive: true } as any,
+        attributes: ['id', 'levelId'],
+        transaction,
+      } as any)) as Student[];
+      for (const student of students) {
+        await StudentLevelProgression.update(
+          {
+            lifecycleStatus: 'INVALIDATED',
+            lifecycleInvalidatedAt: now,
+            lifecycleInvalidationReason: input.reason,
+            lifecycleManagedBy: input.managedBy,
+            updatedBy: input.managedBy,
+          } as any,
+          {
+            where: {
+              studentId: student.id,
+              levelId: student.levelId,
+              certificateStatus: { [Op.in]: ['NONE', 'REJECTED'] },
+            } as any,
+            transaction,
+          },
+        );
+        await Student.update(
+          {
+            isActive: false,
+            deactivateDate,
+            updatedBy: input.managedBy,
+          } as any,
+          { where: { id: student.id, isActive: true } as any, transaction },
+        );
+      }
+    });
+  }
+
+  async extendLifecycle(studentId: number, extendedUntil: string, adminId: number): Promise<void> {
+    const student = await Student.findOne({
+      where: { id: studentId } as any,
+      attributes: ['id', 'levelId'],
+    } as any) as Student | null;
+    if (!student) return;
+    await StudentLevelProgression.update(
+      {
+        lifecycleStatus: 'EXTENDED',
+        lifecycleExtendedUntil: extendedUntil,
+        lifecycleManagedBy: adminId,
+        updatedBy: adminId,
+      } as any,
+      { where: { studentId: student.id, levelId: student.levelId } as any },
+    );
+  }
+
+  async reactivateLifecycle(studentId: number, extendedUntil: string, adminId: number): Promise<void> {
+    const now = new Date();
+    await this.sequelize.transaction(async (transaction) => {
+      const student = await Student.findOne({
+        where: { id: studentId } as any,
+        attributes: ['id', 'levelId'],
+        transaction,
+      } as any) as Student | null;
+      if (!student) return;
+      await StudentLevelProgression.update(
+        {
+          lifecycleStatus: 'REACTIVATED',
+          lifecycleExtendedUntil: extendedUntil,
+          lifecycleReactivatedAt: now,
+          lifecycleManagedBy: adminId,
+          updatedBy: adminId,
+        } as any,
+        { where: { studentId: student.id, levelId: student.levelId } as any, transaction },
+      );
+      await Student.update(
+        {
+          isActive: true,
+          deactivateDate: null,
+          updatedBy: adminId,
+        } as any,
+        { where: { id: student.id } as any, transaction },
+      );
+    });
+  }
+
+  private async attachCurrentProgressions(students: Student[]): Promise<void> {
+    if (!students.length) return;
+    const studentIds = students.map((s) => s.id);
+    const progressions = (await StudentLevelProgression.findAll({
+      where: { studentId: { [Op.in]: studentIds } } as any,
+      order: [['id', 'DESC']],
+    } as any)) as StudentLevelProgression[];
+    const byStudentLevel = new Map<string, StudentLevelProgression>();
+    for (const progression of progressions) {
+      const key = `${progression.studentId}:${progression.levelId}`;
+      if (!byStudentLevel.has(key)) byStudentLevel.set(key, progression);
+    }
+
+    for (const student of students) {
+      (student as any).currentProgression =
+        byStudentLevel.get(`${student.id}:${student.levelId}`) ?? null;
+    }
   }
 
   async findEligibleByFranchise(franchiseId: string): Promise<Student[]> {

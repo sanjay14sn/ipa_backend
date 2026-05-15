@@ -1,4 +1,7 @@
-import { IdCardStatus } from '../entities/student.entity';
+import {
+  IdCardStatus,
+  StudentLifecycleInvalidationReason,
+} from '../entities/student.entity';
 
 export interface IStudentRepository {
   findById(id: number): Promise<unknown | null>;
@@ -14,4 +17,16 @@ export interface IStudentRepository {
   listByIdStatus(status: IdCardStatus, query: Record<string, unknown>): Promise<unknown>;
   listByIdStatusesForAdmin(statuses: IdCardStatus[], query: Record<string, unknown>): Promise<unknown>;
   listIdCardSummariesForAdmin(query: Record<string, unknown>): Promise<unknown>;
+  listLifecycleRowsForAdmin(query: Record<string, unknown>): Promise<unknown>;
+  findLifecycleRowForFranchise(studentId: number, franchiseId: string): Promise<unknown | null>;
+  findLifecycleInvalidationCandidates(): Promise<unknown[]>;
+  markLifecycleInvalidated(
+    studentIds: number[],
+    input: {
+      reason: StudentLifecycleInvalidationReason;
+      managedBy: number | null;
+    },
+  ): Promise<void>;
+  extendLifecycle(studentId: number, extendedUntil: string, adminId: number): Promise<void>;
+  reactivateLifecycle(studentId: number, extendedUntil: string, adminId: number): Promise<void>;
 }

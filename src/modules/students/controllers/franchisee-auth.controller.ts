@@ -15,6 +15,7 @@ import { FranchiseeJwtPayload } from '../../../infrastructure/auth/auth.types';
 import { ListQueryDto } from '../../../shared-kernel/pagination/pagination.dto';
 import { StudentEnrollmentService } from '../application/services/student-enrollment.service';
 import { StudentIdCardService } from '../application/services/student-id-card.service';
+import { StudentLifecycleService } from '../application/services/student-lifecycle.service';
 import { EnrollStudentDto } from '../application/dto/enroll-student.dto';
 import { RequestIdCardDto } from '../application/dto/request-id-card.dto';
 
@@ -24,6 +25,7 @@ export class StudentFranchiseeController {
   constructor(
     private readonly enrollment: StudentEnrollmentService,
     private readonly idCard: StudentIdCardService,
+    private readonly lifecycle: StudentLifecycleService,
   ) {}
 
   @Post()
@@ -39,6 +41,14 @@ export class StudentFranchiseeController {
   @Get('eligible')
   eligible(@CurrentUser() user: FranchiseeJwtPayload) {
     return this.enrollment.listEligible(user.franchiseId);
+  }
+
+  @Get(':id/lifecycle')
+  studentLifecycle(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.lifecycle.getLifecycleForFranchiseStudent(id, user.franchiseId);
   }
 
   @Get(':id')

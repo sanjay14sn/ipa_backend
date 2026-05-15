@@ -1,5 +1,9 @@
 import { Student } from '../persistence/student.model';
-import { StudentEntity, StudentProps, IdCardStatus } from '../../domain/entities/student.entity';
+import {
+  StudentEntity,
+  StudentProps,
+  IdCardStatus,
+} from '../../domain/entities/student.entity';
 
 export class StudentMapper {
   static toDomain(model: Student): StudentEntity {

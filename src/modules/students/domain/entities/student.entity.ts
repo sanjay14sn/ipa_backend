@@ -6,6 +6,14 @@ import {
 } from '../../students.errors';
 
 export type IdCardStatus = 'Not Requested' | 'Requested' | 'Issued';
+export type StudentLifecycleStatus =
+  | 'ACTIVE'
+  | 'AT_RISK'
+  | 'EXTENDED'
+  | 'INVALIDATED'
+  | 'REACTIVATED';
+export type StudentLifecycleInvalidationReason =
+  'CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE';
 
 export interface StudentProps {
   id: number;
@@ -69,4 +77,5 @@ export class StudentEntity {
       idRequestedAt: this.props.idRequestedAt,
     };
   }
+
 }

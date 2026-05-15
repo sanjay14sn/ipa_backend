@@ -2,11 +2,16 @@ import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import puppeteer from 'puppeteer';
-import { format } from 'date-fns';
+import { format, isValid, parseISO } from 'date-fns';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
 import { OrderLineRecord } from '@order-management/infrastructure/persistence/order-line.model';
-import { OrderPaymentStatus, OrderType } from '@shared/enums/domain.enums';
+import {
+  OrderPaymentStatus,
+  OrderType,
+  PaymentRecordStatus,
+} from '@shared/enums/domain.enums';
+import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
 
 function escapeHtml(text: string): string {
   const map: Record<string, string> = {
@@ -17,6 +22,238 @@ function escapeHtml(text: string): string {
     "'": '&#039;',
   };
   return text.replace(/[&<>"']/g, (m) => map[m]);
+}
+
+function roundMoney(n: number): number {
+  return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+}
+
+/**
+ * Frozen `previewUnified` snapshot on `orders.invoice_preview` (studentGroups + startingKitGroups).
+ * Falls back to treating the whole order total as material when no breakdown exists.
+ */
+function paymentTotalsFromInvoicePreview(
+  invoicePreview: Record<string, unknown> | null | undefined,
+  orderTotal: number,
+): {
+  royalty: number;
+  materialCost: number;
+  registrationKitFee: number;
+  others: number;
+  total: number;
+} {
+  const total = roundMoney(orderTotal);
+  if (!invoicePreview || typeof invoicePreview !== 'object') {
+    return {
+      royalty: 0,
+      materialCost: total,
+      registrationKitFee: 0,
+      others: 0,
+      total,
+    };
+  }
+
+  const studentGroups = Array.isArray(invoicePreview.studentGroups)
+    ? invoicePreview.studentGroups
+    : [];
+  const startingKitGroups = Array.isArray(invoicePreview.startingKitGroups)
+    ? invoicePreview.startingKitGroups
+    : [];
+
+  if (studentGroups.length === 0 && startingKitGroups.length === 0) {
+    const previewTotal = roundMoney(Number(invoicePreview.totalAmount ?? total));
+    return {
+      royalty: 0,
+      materialCost: previewTotal,
+      registrationKitFee: 0,
+      others: 0,
+      total: previewTotal,
+    };
+  }
+
+  let royalty = 0;
+  let materialCost = 0;
+  let kitCost = 0;
+
+  for (const g of studentGroups) {
+    if (!g || typeof g !== 'object') continue;
+    const row = g as Record<string, unknown>;
+    royalty += Number(row.royalty ?? 0);
+    materialCost += Number(row.materialCost ?? 0);
+    kitCost += Number(row.kitCost ?? 0);
+  }
+
+  for (const g of startingKitGroups) {
+    if (!g || typeof g !== 'object') continue;
+    const row = g as Record<string, unknown>;
+    const qty = Math.max(0, Number(row.quantity ?? 0));
+    royalty += Number(row.royaltyUnit ?? 0) * qty;
+    materialCost += Number(row.materialUnit ?? 0) * qty;
+    kitCost += Number(row.kitUnit ?? 0) * qty;
+  }
+
+  royalty = roundMoney(royalty);
+  materialCost = roundMoney(materialCost);
+  const registrationKitFee = roundMoney(kitCost);
+  const subtotal = roundMoney(royalty + materialCost + registrationKitFee);
+  const others = roundMoney(Math.max(0, total - subtotal));
+
+  return {
+    royalty,
+    materialCost,
+    registrationKitFee,
+    others,
+    total,
+  };
+}
+
+function readAcquirerString(
+  acquirerData: Record<string, unknown> | null | undefined,
+  keys: string[],
+): string {
+  if (!acquirerData || typeof acquirerData !== 'object') return '';
+  for (const k of keys) {
+    const v = acquirerData[k];
+    if (v != null && String(v).trim() !== '') return String(v).trim();
+  }
+  const nested = acquirerData.razorpayAcquirerData;
+  if (nested && typeof nested === 'object') {
+    const o = nested as Record<string, unknown>;
+    for (const k of keys) {
+      const v = o[k];
+      if (v != null && String(v).trim() !== '') return String(v).trim();
+    }
+  }
+  return '';
+}
+
+function formatMaybeDate(raw: string): string {
+  const s = raw.trim();
+  if (!s) return '';
+  const d = parseISO(s);
+  if (isValid(d)) return format(d, 'dd/MM/yyyy');
+  const d2 = new Date(s);
+  if (isValid(d2)) return format(d2, 'dd/MM/yyyy');
+  return escapeHtml(s);
+}
+
+const RAZORPAY_METHOD_LABEL: Record<string, string> = {
+  card: 'Card',
+  upi: 'UPI',
+  netbanking: 'Net Banking',
+  wallet: 'Wallet',
+  emi: 'EMI',
+  paylater: 'Pay Later',
+  nach: 'NACH',
+  upi_intent: 'UPI',
+  upi_otm: 'UPI',
+  upi_papernach: 'UPI',
+  upi_qr: 'UPI',
+  app: 'App',
+  credit_card: 'Card',
+  debit_card: 'Card',
+  prepaid_card: 'Card',
+  unknown: 'Other',
+};
+
+function formatCapturedPaymentMode(payment: FranchiseePayment): string {
+  const raw = (payment.method ?? '').trim().toLowerCase();
+  if (!raw) {
+    if (payment.wallet) return 'Wallet';
+    if (payment.vpa) return 'UPI';
+    if (payment.bank) return 'Net Banking';
+    return 'Paid';
+  }
+  const base = RAZORPAY_METHOD_LABEL[raw] ?? raw.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  if (raw === 'netbanking' && payment.bank) {
+    return `${base} (${payment.bank})`;
+  }
+  if (raw === 'wallet' && payment.wallet) {
+    return `${base} (${payment.wallet})`;
+  }
+  if (raw === 'upi' && payment.vpa) {
+    return `${base} (${payment.vpa})`;
+  }
+  return base;
+}
+
+function isChequePaymentMethod(method: string | null | undefined): boolean {
+  const m = (method ?? '').trim().toLowerCase();
+  return m === 'cheque' || m === 'check' || m === 'demand_draft' || m === 'dd';
+}
+
+function resolveLatestCompletedOrderPayment(
+  payments: FranchiseePayment[] | undefined,
+): FranchiseePayment | null {
+  if (!payments?.length) return null;
+  const completed = payments.filter((p) => p.status === PaymentRecordStatus.Completed);
+  if (completed.length === 0) return null;
+  completed.sort((a, b) => {
+    const ta = a.paidAt ? new Date(a.paidAt).getTime() : 0;
+    const tb = b.paidAt ? new Date(b.paidAt).getTime() : 0;
+    return tb - ta;
+  });
+  return completed[0] ?? null;
+}
+
+function resolveDcPaymentPanel(
+  orderPaymentStatus: OrderPaymentStatus,
+  payment: FranchiseePayment | null,
+): {
+  paymentModeLabel: string;
+  chequeNo: string;
+  chequeDate: string;
+  bankName: string;
+  chequeAmount: string;
+} {
+  const emptyCheque = {
+    chequeNo: '',
+    chequeDate: '',
+    bankName: '',
+    chequeAmount: '0.00',
+  };
+
+  if (orderPaymentStatus === OrderPaymentStatus.FREE) {
+    return { paymentModeLabel: 'Free', ...emptyCheque };
+  }
+  if (orderPaymentStatus === OrderPaymentStatus.PENDING) {
+    return { paymentModeLabel: 'Pending', ...emptyCheque };
+  }
+  if (orderPaymentStatus === OrderPaymentStatus.FAILED) {
+    return { paymentModeLabel: 'Failed', ...emptyCheque };
+  }
+
+  if (orderPaymentStatus === OrderPaymentStatus.PAID) {
+    if (!payment) {
+      return { paymentModeLabel: 'Cash', ...emptyCheque };
+    }
+    if (isChequePaymentMethod(payment.method)) {
+      const ad = (payment.acquirerData ?? {}) as Record<string, unknown>;
+      const chequeNo = readAcquirerString(ad, [
+        'cheque_number',
+        'chequeNumber',
+        'cheque_no',
+        'instrument_number',
+        'instrumentNumber',
+      ]);
+      const chequeDateRaw = readAcquirerString(ad, ['cheque_date', 'chequeDate', 'instrument_date']);
+      const bankFromAd = readAcquirerString(ad, ['bank_name', 'bankName', 'drawee_bank']);
+      const bankName = [payment.bank, bankFromAd].find((b) => b && String(b).trim()) ?? '';
+      return {
+        paymentModeLabel: 'Cheque',
+        chequeNo,
+        chequeDate: chequeDateRaw ? formatMaybeDate(chequeDateRaw) : '',
+        bankName: String(bankName).trim(),
+        chequeAmount: roundMoney(Number(payment.amount ?? 0)).toFixed(2),
+      };
+    }
+    return {
+      paymentModeLabel: formatCapturedPaymentMode(payment),
+      ...emptyCheque,
+    };
+  }
+
+  return { paymentModeLabel: '—', ...emptyCheque };
 }
 
 @Injectable()
@@ -49,6 +286,7 @@ export class GenerateDeliveryChallanService {
           ],
         },
         { association: 'dispatchItems', required: false },
+        { association: 'payments', required: false },
       ],
     });
 
@@ -130,9 +368,18 @@ export class GenerateDeliveryChallanService {
       }));
     }
 
-    const totalAmount = Number(order.totalAmount ?? 0);
-    const paymentMode =
-      order.paymentStatus === OrderPaymentStatus.FREE ? 'Free' : 'Cash';
+    const invoicePreview = (order as any).invoicePreview as
+      | Record<string, unknown>
+      | null
+      | undefined;
+    const totals = paymentTotalsFromInvoicePreview(
+      invoicePreview,
+      Number(order.totalAmount ?? 0),
+    );
+    const latestPayment = resolveLatestCompletedOrderPayment(
+      (order as any).payments as FranchiseePayment[] | undefined,
+    );
+    const panel = resolveDcPaymentPanel(order.paymentStatus, latestPayment);
 
     const html = this.buildHtml({
       franchiseName: franchise.name,
@@ -143,12 +390,16 @@ export class GenerateDeliveryChallanService {
       personName: verifiedBy ?? 'Admin',
       courierName: carrier ?? '',
       items,
-      royalty: 0,
-      materialCost: totalAmount,
-      registrationKitFee: 0,
-      others: 0,
-      total: totalAmount,
-      paymentMode,
+      royalty: totals.royalty,
+      materialCost: totals.materialCost,
+      registrationKitFee: totals.registrationKitFee,
+      others: totals.others,
+      total: totals.total,
+      paymentMode: panel.paymentModeLabel,
+      chequeNo: panel.chequeNo,
+      chequeDate: panel.chequeDate,
+      bankName: panel.bankName,
+      chequeAmount: panel.chequeAmount,
       narration: order.notes ?? '',
     });
 
@@ -197,6 +448,10 @@ export class GenerateDeliveryChallanService {
     others: number;
     total: number;
     paymentMode: string;
+    chequeNo: string;
+    chequeDate: string;
+    bankName: string;
+    chequeAmount: string;
     narration: string;
   }): string {
     if (!fs.existsSync(this.templatePath)) {
@@ -247,6 +502,10 @@ export class GenerateDeliveryChallanService {
     html = html.replace('{{OTHERS}}', data.others.toFixed(2));
     html = html.replace('{{TOTAL}}', data.total.toFixed(2));
     html = html.replace('{{PAYMENT_MODE}}', escapeHtml(data.paymentMode));
+    html = html.replace('{{CHEQUE_NO}}', escapeHtml(data.chequeNo));
+    html = html.replace('{{CHEQUE_DATE}}', escapeHtml(data.chequeDate));
+    html = html.replace('{{BANK_NAME}}', escapeHtml(data.bankName));
+    html = html.replace('{{CHEQUE_AMOUNT}}', data.chequeAmount);
     html = html.replace('{{NARRATION}}', escapeHtml(data.narration));
 
     return html;
