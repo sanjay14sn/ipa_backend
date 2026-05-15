@@ -35,6 +35,152 @@ export class PaymentService {
     private readonly transactions: TransactionService,
   ) {}
 
+  async refundCompletedOrderPaymentForOrder(input: {
+    orderId: number;
+    franchiseeId: number | null;
+    reason: string;
+    requirePayment?: boolean;
+  }): Promise<{ refunded: boolean; paymentId: number | null }> {
+    const phase1 = await this.transactions.run(async (t) => {
+      const row = await this.payments.findCompletedOrderPaymentForUpdate(
+        input.orderId,
+        input.franchiseeId,
+        t,
+      );
+      if (!row) {
+        if (input.requirePayment) {
+          throw new ErrorException(
+            'INVALID_STATE',
+            'Completed payment record is required before refund',
+          );
+        }
+        return {
+          kind: 'skip' as const,
+          paymentId: null as number | null,
+          row: null,
+          idempotencyKey: null as string | null,
+        };
+      }
+
+      const entity = FranchiseePaymentMapper.toDomain(row);
+
+      if (entity.status === PaymentRecordStatus.Refunded) {
+        return {
+          kind: 'skip' as const,
+          paymentId: entity.id,
+          row: null,
+          idempotencyKey: null as string | null,
+        };
+      }
+
+      if (!row.razorpayPaymentId) {
+        throw new ErrorException(
+          'INVALID_STATE',
+          'Captured payment id is required before refund',
+        );
+      }
+
+      let idempotencyKey: string;
+      if (entity.status === PaymentRecordStatus.Refunding) {
+        const raw = (entity.acquirerData ?? {})['refundIdempotencyKey'];
+        const existing = typeof raw === 'string' ? raw.trim() : '';
+        if (!existing) {
+          throw new ErrorException(
+            'INVALID_STATE',
+            'In-flight refund is missing idempotency key',
+          );
+        }
+        idempotencyKey = existing;
+      } else {
+        idempotencyKey = `refund_order_${input.orderId}_${Date.now()}`;
+      }
+
+      const refunding = entity.markRefunding(idempotencyKey);
+      if (refunding !== entity) {
+        await this.payments.updateById(
+          row.id,
+          refunding.toRefundingPatch(),
+          { transaction: t },
+        );
+      }
+
+      return {
+        kind: 'proceed' as const,
+        paymentId: row.id,
+        idempotencyKey,
+        row: {
+          id: row.id,
+          razorpayPaymentId: row.razorpayPaymentId,
+          amount: row.amount,
+        },
+      };
+    });
+
+    if (phase1.kind === 'skip') {
+      return { refunded: false, paymentId: phase1.paymentId };
+    }
+
+    const { id: paymentRowId, razorpayPaymentId, amount } = phase1.row;
+    const amountPaise = Math.round(Number(amount ?? 0) * 100);
+
+    let refundResult: { id: string; status?: string; amount?: number };
+    try {
+      refundResult = await this.gateway.refundPayment(
+        razorpayPaymentId,
+        amountPaise,
+        {
+          reason: input.reason,
+          orderId: String(input.orderId),
+          paymentId: String(paymentRowId),
+        },
+        { idempotencyKey: phase1.idempotencyKey },
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `Razorpay refund failed for payment ${paymentRowId}: ${msg}`,
+      );
+      await this.transactions.run(async (t) => {
+        const row = await this.payments.findCompletedOrderPaymentForUpdate(
+          input.orderId,
+          input.franchiseeId,
+          t,
+        );
+        if (row) {
+          const entity = FranchiseePaymentMapper.toDomain(row);
+          if (entity.status === PaymentRecordStatus.Refunding) {
+            const failed = entity.markRefundFailed(msg);
+            await this.payments.updateById(row.id, failed.toRefundPatch(), {
+              transaction: t,
+            });
+          }
+        }
+      });
+      throw err;
+    }
+
+    await this.transactions.run(async (t) => {
+      const row = await this.payments.findCompletedOrderPaymentForUpdate(
+        input.orderId,
+        input.franchiseeId,
+        t,
+      );
+      if (!row) return;
+      const entity = FranchiseePaymentMapper.toDomain(row);
+      const refunded = entity.markRefunded({
+        id: refundResult.id,
+        status: refundResult.status,
+        amount: refundResult.amount ?? amountPaise,
+        reason: input.reason,
+      });
+      await this.payments.updateById(row.id, refunded.toRefundPatch(), {
+        transaction: t,
+      });
+    });
+
+    return { refunded: true, paymentId: paymentRowId };
+  }
+
   /** Create Razorpay order + pending DB row (amount in main currency e.g. INR). */
   async initiatePayment(input: InitiatePaymentInput) {
     if (!Number.isFinite(input.amount) || input.amount <= 0) {

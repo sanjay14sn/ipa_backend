@@ -69,6 +69,33 @@ export class FranchiseePaymentRepository extends BaseRepository<
     });
   }
 
+  async findCompletedOrderPaymentForUpdate(
+    orderId: number,
+    franchiseeId: number | null,
+    t: Transaction,
+  ): Promise<FranchiseePayment | null> {
+    const where: Record<string | symbol, unknown> = {
+      orderId,
+      type: PaymentType.ORDER_PAYMENT,
+      status: {
+        [Op.in]: [
+          PaymentRecordStatus.Completed,
+          PaymentRecordStatus.Refunding,
+          PaymentRecordStatus.Refunded,
+          PaymentRecordStatus.RefundFailed,
+        ],
+      },
+    };
+    if (franchiseeId != null) {
+      where.franchiseeId = franchiseeId;
+    }
+    return this.findOne(where as any, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+      order: [['paidAt', 'DESC']],
+    } as any);
+  }
+
   async findCompletedFeesForAgreementResolution(
     franchiseId: string,
     types: PaymentType[],
@@ -111,7 +138,9 @@ export class FranchiseePaymentRepository extends BaseRepository<
         pending: PaymentRecordStatus.Pending,
         completed: PaymentRecordStatus.Completed,
         failed: PaymentRecordStatus.Failed,
+        refunding: PaymentRecordStatus.Refunding,
         refunded: PaymentRecordStatus.Refunded,
+        refundfailed: PaymentRecordStatus.RefundFailed,
       };
       if (statusMap[normalizedStatus]) {
         where.status = statusMap[normalizedStatus];
@@ -203,7 +232,9 @@ export class FranchiseePaymentRepository extends BaseRepository<
       pending: PaymentRecordStatus.Pending,
       completed: PaymentRecordStatus.Completed,
       failed: PaymentRecordStatus.Failed,
+      refunding: PaymentRecordStatus.Refunding,
       refunded: PaymentRecordStatus.Refunded,
+      refundfailed: PaymentRecordStatus.RefundFailed,
     };
     const ns = query.status?.trim().toLowerCase();
     if (ns && statusMap[ns]) where.status = statusMap[ns];

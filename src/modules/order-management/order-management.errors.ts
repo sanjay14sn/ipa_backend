@@ -17,3 +17,9 @@ export class OrderAlreadyCancelledError extends ErrorException {
     super('BAD_REQUEST', 'Order is already cancelled');
   }
 }
+
+export class OrderNotCancellableError extends ErrorException {
+  constructor(reason = 'Order cannot be cancelled after shipment has started') {
+    super('INVALID_STATE', reason);
+  }
+}

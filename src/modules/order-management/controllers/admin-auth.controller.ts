@@ -14,6 +14,7 @@ import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { MarkOrderPaidService } from '../application/services/mark-order-paid.service';
 import { CancelOrderService } from '../application/services/cancel-order.service';
+import { AdminCancelOrderBodyDto } from '../application/dto/admin-cancel-order.dto';
 import { OrderQueryService } from '../application/services/order-query.service';
 import { AttachDispatchItemToOrderService } from '../application/services/attach-dispatch-item-to-order.service';
 
@@ -120,8 +121,11 @@ export class OrderManagementAdminAuthController {
   @Post(':id/cancel')
   cancel(
     @Param('id', ParseIntPipe) id: number,
+    @Body() body: AdminCancelOrderBodyDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.cancelOrder.execute(id, admin.sub, admin);
+    return this.cancelOrder.execute(id, admin.sub, admin, {
+      refund: body.refund === true,
+    });
   }
 }

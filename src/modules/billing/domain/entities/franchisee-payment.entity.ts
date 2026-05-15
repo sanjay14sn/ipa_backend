@@ -25,6 +25,14 @@ export interface CapturedPaymentDetails {
   acquirer_data?: Record<string, string>;
 }
 
+export interface RefundPaymentDetails {
+  id: string;
+  status?: string;
+  amount?: number;
+  reason: string;
+  refundedAt?: Date;
+}
+
 export interface FranchiseePaymentProps {
   id: number;
   payerType: PaymentPayerType;
@@ -122,6 +130,70 @@ export class FranchiseePaymentEntity {
     });
   }
 
+  markRefunding(idempotencyKey: string): FranchiseePaymentEntity {
+    if (this.props.status === PaymentRecordStatus.Refunding) {
+      return this;
+    }
+    if (this.props.status === PaymentRecordStatus.Refunded) {
+      return this;
+    }
+    if (
+      this.props.status !== PaymentRecordStatus.Completed &&
+      this.props.status !== PaymentRecordStatus.RefundFailed
+    ) {
+      throw new PaymentAlreadySettledError();
+    }
+    return new FranchiseePaymentEntity({
+      ...this.props,
+      status: PaymentRecordStatus.Refunding,
+      acquirerData: {
+        ...(this.props.acquirerData ?? {}),
+        refundIdempotencyKey: idempotencyKey,
+        refundingAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  markRefundFailed(error: string): FranchiseePaymentEntity {
+    if (this.props.status !== PaymentRecordStatus.Refunding) {
+      throw new PaymentAlreadySettledError();
+    }
+    return new FranchiseePaymentEntity({
+      ...this.props,
+      status: PaymentRecordStatus.RefundFailed,
+      acquirerData: {
+        ...(this.props.acquirerData ?? {}),
+        refundFailure: { error, failedAt: new Date().toISOString() },
+      },
+    });
+  }
+
+  markRefunded(details: RefundPaymentDetails): FranchiseePaymentEntity {
+    if (this.props.status === PaymentRecordStatus.Refunded) {
+      return this;
+    }
+    if (
+      this.props.status !== PaymentRecordStatus.Completed &&
+      this.props.status !== PaymentRecordStatus.Refunding
+    ) {
+      throw new PaymentAlreadySettledError();
+    }
+    return new FranchiseePaymentEntity({
+      ...this.props,
+      status: PaymentRecordStatus.Refunded,
+      acquirerData: {
+        ...(this.props.acquirerData ?? {}),
+        refund: {
+          id: details.id,
+          status: details.status ?? null,
+          amount: details.amount ?? null,
+          reason: details.reason,
+          refundedAt: (details.refundedAt ?? new Date()).toISOString(),
+        },
+      },
+    });
+  }
+
   toCompletionPatch(): Record<string, unknown> {
     return {
       status: this.props.status,
@@ -140,6 +212,20 @@ export class FranchiseePaymentEntity {
   }
 
   toAbandonPatch(): Record<string, unknown> {
+    return {
+      status: this.props.status,
+      acquirerData: this.props.acquirerData,
+    };
+  }
+
+  toRefundingPatch(): Record<string, unknown> {
+    return {
+      status: this.props.status,
+      acquirerData: this.props.acquirerData,
+    };
+  }
+
+  toRefundPatch(): Record<string, unknown> {
     return {
       status: this.props.status,
       acquirerData: this.props.acquirerData,

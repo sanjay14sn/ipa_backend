@@ -10,6 +10,7 @@ import { VerifyShipmentService } from './application/services/verify-shipment.se
 import { ShipShipmentService } from './application/services/ship-shipment.service';
 import { DeliverShipmentService } from './application/services/deliver-shipment.service';
 import { CancelShipmentService } from './application/services/cancel-shipment.service';
+import { OrderCancelledListener } from './application/listeners/order-cancelled.listener';
 
 @Module({
   imports: [InventoryManagementModule, OrderManagementModule, FranchiseNetworkModule],
@@ -22,6 +23,7 @@ import { CancelShipmentService } from './application/services/cancel-shipment.se
     ShipShipmentService,
     DeliverShipmentService,
     CancelShipmentService,
+    OrderCancelledListener,
   ],
 })
 export class FulfillmentModule {}

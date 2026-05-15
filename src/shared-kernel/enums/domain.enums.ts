@@ -97,7 +97,9 @@ export enum PaymentRecordStatus {
   Pending = 'Pending',
   Completed = 'Completed',
   Failed = 'Failed',
+  Refunding = 'Refunding',
   Refunded = 'Refunded',
+  RefundFailed = 'RefundFailed',
 }
 
 export enum StockMovementReason {

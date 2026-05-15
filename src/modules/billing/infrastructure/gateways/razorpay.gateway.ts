@@ -27,6 +27,12 @@ function razorpayErrorMessage(err: unknown): string {
 export interface IPaymentGateway {
   verifySignature(orderId: string, paymentId: string, signature: string): boolean;
   fetchPayment(paymentId: string): Promise<CapturedPaymentDetails & { status: string }>;
+  refundPayment(
+    paymentId: string,
+    amountPaise: number,
+    notes?: Record<string, string>,
+    options?: { idempotencyKey?: string },
+  ): Promise<{ id: string; status?: string; amount?: number }>;
   createOrder(
     amountPaise: number,
     currency: string,
@@ -78,6 +84,44 @@ export class RazorpayGateway implements IPaymentGateway {
       card: p.card ?? undefined,
       acquirer_data: p.acquirer_data ?? undefined,
     };
+  }
+
+  async refundPayment(
+    paymentId: string,
+    amountPaise: number,
+    notes?: Record<string, string>,
+    options?: { idempotencyKey?: string },
+  ): Promise<{ id: string; status?: string; amount?: number }> {
+    if (!paymentId?.trim()) {
+      throw new ErrorException('BAD_REQUEST', 'Razorpay payment id is required for refund');
+    }
+    if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
+      throw new ErrorException('BAD_REQUEST', 'Refund amount must be greater than zero');
+    }
+    const mergedNotes =
+      options?.idempotencyKey != null && options.idempotencyKey !== ''
+        ? { ...notes, refund_idempotency_key: options.idempotencyKey }
+        : notes;
+    if (!this.client) {
+      return {
+        id: `mock_refund_${paymentId}`,
+        status: 'processed',
+        amount: amountPaise,
+      };
+    }
+    try {
+      const refund = await this.client.payments.refund(paymentId, {
+        amount: amountPaise,
+        notes: mergedNotes,
+      } as any) as any;
+      return {
+        id: refund.id,
+        status: refund.status,
+        amount: refund.amount,
+      };
+    } catch (err) {
+      throw new ErrorException('BAD_REQUEST', razorpayErrorMessage(err));
+    }
   }
 
   async createOrder(

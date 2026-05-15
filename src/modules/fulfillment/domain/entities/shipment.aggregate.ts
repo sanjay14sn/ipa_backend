@@ -62,6 +62,18 @@ export class ShipmentAggregate {
   }
 
   cancel() {
+    if (this.props.status === ShipmentStatus.CANCELLED) {
+      throw new ErrorException('BAD_REQUEST', 'Shipment is already cancelled');
+    }
+    if (
+      this.props.status === ShipmentStatus.SHIPPED ||
+      this.props.status === ShipmentStatus.DELIVERED
+    ) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Shipment cannot be cancelled after shipping has started',
+      );
+    }
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.CANCELLED,

@@ -148,7 +148,6 @@ dist
 
 .cursor/
 
-docs/
 DDD-REMAINING-MODULE-AUDITS.md
 scripts/
 src/contexts

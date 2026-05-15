@@ -20,6 +20,7 @@ import { CreateCustomOrderDto } from '../application/dto/create-custom-order.dto
 import { CreateOrderService } from '../application/services/create-order.service';
 import { OrderPricingService } from '../application/services/order-pricing.service';
 import { OrderQueryService } from '../application/services/order-query.service';
+import { CancelOrderService } from '../application/services/cancel-order.service';
 
 class PreviewCIInvoiceDto {
   @IsArray()
@@ -56,6 +57,7 @@ export class OrderManagementFranchiseeAuthController {
     private readonly createOrder: CreateOrderService,
     private readonly pricing: OrderPricingService,
     private readonly queries: OrderQueryService,
+    private readonly cancelOrder: CancelOrderService,
   ) {}
 
   @Get()
@@ -115,6 +117,14 @@ export class OrderManagementFranchiseeAuthController {
     @Body() dto: CreateCustomOrderDto,
   ) {
     return this.createOrder.executeCustom(dto, user.franchiseId, user.sub);
+  }
+
+  @Post(':id/cancel')
+  cancel(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.cancelOrder.executeForFranchisee(id, user.sub, user.franchiseId);
   }
 
   @Post()

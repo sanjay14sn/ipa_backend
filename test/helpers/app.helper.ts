@@ -27,6 +27,11 @@ export async function createE2eApp(): Promise<INestApplication> {
     fetchPayment: jest.fn().mockResolvedValue({ status: 'captured' }),
     verifySignature: jest.fn().mockReturnValue(true),
     getKeyId: jest.fn().mockReturnValue('rzp_test_e2e_key'),
+    refundPayment: jest.fn().mockImplementation(async (paymentId: string, amount: number) => ({
+      id: `rfnd_e2e_${paymentId}`,
+      status: 'processed',
+      amount,
+    })),
   };
 
   const moduleFixture = await Test.createTestingModule({

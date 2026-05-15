@@ -23,6 +23,7 @@ import { OrderLineRepository } from '../../infrastructure/repositories/order-lin
 import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
 import { DispatchOrderItemRepository } from '../../infrastructure/repositories/dispatch-order-item.repository';
 import { OrderRecord } from '../../infrastructure/persistence/order.model';
+import { evaluateOrderCancellationEligibility } from '../../domain/policies/order-cancellation.policy';
 import {
   instructorIdsFromInvoicePreview,
   studentIdsFromInvoicePreview,
@@ -306,6 +307,11 @@ export class OrderQueryService {
       const franchise = franchiseById.get(row.franchiseId) ?? null;
       const adminStatus = this.toAdminStatus(row, shipment);
       const franchiseeStatus = this.toFranchiseeStatus(row, shipment);
+      const cancellation = evaluateOrderCancellationEligibility({
+        lifecycleStatus: row.status,
+        fulfillmentStatus: row.fulfillmentStatus,
+        shipment,
+      });
 
       const dispatchList = dispatchByOrderId.get(row.id) ?? [];
       const lineQtySum = orderLineRows.reduce((sum, line) => sum + line.quantity, 0);
@@ -402,6 +408,8 @@ export class OrderQueryService {
               : null,
           };
         }),
+        canCancel: cancellation.canCancel,
+        cancelBlockedReason: cancellation.reason,
         dispatchItems: dispatchList,
       };
     });
