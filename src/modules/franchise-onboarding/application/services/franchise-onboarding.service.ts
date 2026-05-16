@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import { randomBytes, randomUUID } from 'crypto';
+import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
 import { FranchiseeRepository } from '../../infrastructure/repositories/franchisee.repository';
 import { AdminRepository } from '../../../platform-admin/infrastructure/repositories/admin.repository';
 import { FranchiseStatus } from '@shared/enums/domain.enums';
+import {
+  generateFranchiseId,
+  normalizeFranchiseGeo,
+} from '@shared/ids/franchise-geo-ids';
 import { ErrorException } from '@shared/errors/error-exception';
 import { TransactionService } from '@infra/database/transaction.service';
 import { EventPublisher } from '@shared/events/event-publisher';
@@ -98,7 +102,12 @@ export class FranchiseOnboardingService {
 
     const plainPassword = randomBytes(16).toString('hex');
     const password = await bcrypt.hash(plainPassword, 10);
-    const franchiseId = randomUUID();
+    const franchiseGeo = normalizeFranchiseGeo({
+      type: f.type,
+      state: f.state,
+      pincode: f.pincode,
+    });
+    const franchiseId = generateFranchiseId(franchiseGeo);
     const assignedAdminId = await this.resolveAssignedAdminId(f.state);
 
     const result = await this.transactionService.run(async (t) => {

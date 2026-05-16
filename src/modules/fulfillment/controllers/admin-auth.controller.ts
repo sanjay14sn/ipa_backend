@@ -16,8 +16,10 @@ import { VerifyShipmentService } from '../application/services/verify-shipment.s
 import { ShipShipmentService } from '../application/services/ship-shipment.service';
 import { DeliverShipmentService } from '../application/services/deliver-shipment.service';
 import { CancelShipmentService } from '../application/services/cancel-shipment.service';
+import { GenerateDeliveryChallanService } from '../application/services/generate-delivery-challan.service';
 import { ShipmentRepository } from '../infrastructure/repositories/shipment.repository';
 import { ShipmentNotFoundError } from '../fulfillment.errors';
+import { ShipmentRecord } from '../infrastructure/persistence/shipment.model';
 
 @Controller('admin/fulfillment')
 @UseGuards(AdminJwtGuard)
@@ -29,6 +31,7 @@ export class FulfillmentAdminAuthController {
     private readonly shipShipment: ShipShipmentService,
     private readonly deliverShipment: DeliverShipmentService,
     private readonly cancelShipment: CancelShipmentService,
+    private readonly challans: GenerateDeliveryChallanService,
   ) {}
 
   @Get()
@@ -82,5 +85,29 @@ export class FulfillmentAdminAuthController {
     const shipment = await this.shipments.findAggregateByOrderId(orderId);
     if (!shipment) throw new ShipmentNotFoundError();
     return this.cancelShipment.execute(shipment.toProps().id!);
+  }
+
+  /**
+   * Regenerates the delivery challan PDF for an existing shipment and updates
+   * the `dcPdfPath` on the shipment record. Safe to call multiple times.
+   */
+  @Post('order/:orderId/regenerate-dc')
+  async regenerateDc(@Param('orderId', ParseIntPipe) orderId: number) {
+    const shipment = await this.shipments.findAggregateByOrderId(orderId);
+    if (!shipment) throw new ShipmentNotFoundError();
+
+    const props = shipment.toProps();
+    const newDcPdfPath = await this.challans.execute(
+      orderId,
+      props.verifiedBy ?? 'Admin',
+      props.carrier ?? undefined,
+    );
+
+    await ShipmentRecord.update(
+      { dcPdfPath: newDcPdfPath },
+      { where: { orderId } },
+    );
+
+    return { dcPdfPath: newDcPdfPath };
   }
 }

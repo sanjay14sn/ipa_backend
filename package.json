@@ -15,7 +15,8 @@
     "test:unit": "jest --config jest.unit.config.js --runInBand",
     "hash-legacy-passwords": "node scripts/hash-legacy-passwords.cjs",
     "seed:admin": "node scripts/seed-sample-admin.cjs",
-    "seed:inventory": "node scripts/seed-inventory-items.cjs"
+    "seed:inventory": "node scripts/seed-inventory-items.cjs",
+    "seed:catalog-academic": "node scripts/seed-catalog-academic-sample.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.19",

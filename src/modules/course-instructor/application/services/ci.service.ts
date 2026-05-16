@@ -23,6 +23,10 @@ import { CIAgreementsService } from '@contracting/application/services/ci-agreem
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
 import { CITrainingReadFacade } from '@ci-training/application/services/ci-training-read.facade';
 import { ApproveCiTrainingPackageDto } from '../dto/approve-ci-application.dto';
+import {
+  generateCiInstructorCode,
+  normalizeFranchiseGeo,
+} from '@shared/ids/franchise-geo-ids';
 
 @Injectable()
 export class CIService {
@@ -108,7 +112,16 @@ export class CIService {
     occupation: string;
     reference: string;
   }) {
-    const code = `CI-${Date.now()}`;
+    const franchise = await this.franchiseReads.findById(input.franchiseId);
+    if (!franchise) {
+      throw new ErrorException('NOT_FOUND', 'Franchise not found');
+    }
+    const geo = normalizeFranchiseGeo({
+      type: franchise.type,
+      state: franchise.state,
+      pincode: franchise.pincode,
+    });
+    const code = generateCiInstructorCode(geo);
     return this.ciRepo.create({
       instructorCode: code,
       franchiseId: input.franchiseId,

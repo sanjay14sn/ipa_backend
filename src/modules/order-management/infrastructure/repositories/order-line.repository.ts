@@ -87,7 +87,7 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
                 `EXISTS (
                   SELECT 1
                   FROM jsonb_array_elements(
-                    COALESCE("order"."invoice_preview"::jsonb->'studentGroups', '[]'::jsonb)
+                    COALESCE("order"."invoicePreview"::jsonb->'studentGroups', '[]'::jsonb)
                   ) AS elem
                   WHERE (elem->>'studentId')::int IN (${idList})
                 )`,

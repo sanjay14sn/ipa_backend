@@ -14,6 +14,10 @@ import {
   FranchiseStatus,
   FranchiseType,
 } from '@shared/enums/domain.enums';
+import {
+  generateFranchiseId,
+  normalizeFranchiseGeo,
+} from '@shared/ids/franchise-geo-ids';
 import { CITrainingLevel } from '@academic-catalog/infrastructure/persistence/ci-training-level.model';
 
 const hash = (p: string) => bcrypt.hashSync(p, 4);
@@ -76,17 +80,29 @@ export async function seedLevel(input: {
 }
 
 export async function seedFranchise(input: {
-  id: string;
+  id?: string;
   franchiseeId: number;
   status?: FranchiseStatus;
+  /** When `id` omitted, generates `FR-…` id from geo fields. */
+  state?: string;
+  pincode?: string | null;
 }) {
+  const state = input.state ?? 'Tamil Nadu';
+  const pincode = input.pincode ?? '600001';
+  const geo = normalizeFranchiseGeo({
+    type: FranchiseType.Regular,
+    state,
+    pincode,
+  });
+  const id = input.id ?? generateFranchiseId(geo);
   return Franchise.create({
-    id: input.id,
-    name: `Franchise ${input.id}`,
+    id,
+    name: `Franchise ${id}`,
     type: FranchiseType.Regular,
     status: input.status ?? FranchiseStatus.Pending,
     city: 'Chennai',
-    state: 'TN',
+    state,
+    pincode,
     franchiseeId: input.franchiseeId,
   } as any);
 }

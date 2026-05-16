@@ -7,13 +7,18 @@ import { ErrorException } from "@shared/errors/error-exception";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { EnrollStudentDto } from "../dto/enroll-student.dto";
 import { StudentLevelProgressionService } from "./student-level-progression.service";
-import { uuidv7 } from "uuidv7";
+import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import {
+  generateStudentRollNo,
+  normalizeFranchiseGeo,
+} from "@shared/ids/franchise-geo-ids";
 
 @Injectable()
 export class StudentEnrollmentService {
   constructor(
     private readonly repo: StudentRepository,
     private readonly progression: StudentLevelProgressionService,
+    private readonly franchises: FranchiseRepository,
   ) {}
 
   listByFranchise(franchiseId: string, query: ListQueryDto = {}) {
@@ -53,7 +58,16 @@ export class StudentEnrollmentService {
     franchiseId: string,
     dto: EnrollStudentDto,
   ) {
-    const rollNo = uuidv7();
+    const franchise = await this.franchises.findById(franchiseId);
+    if (!franchise) {
+      throw new ErrorException("NOT_FOUND", "Franchise not found");
+    }
+    const geo = normalizeFranchiseGeo({
+      type: franchise.type,
+      state: franchise.state,
+      pincode: franchise.pincode,
+    });
+    const rollNo = generateStudentRollNo(geo);
     const student = await this.repo.create({
       franchiseId,
       programId: dto.programId,

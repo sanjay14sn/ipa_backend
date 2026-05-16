@@ -1,5 +1,4 @@
 import { Injectable, Inject, forwardRef } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
 import { FranchiseEntity } from '../../domain/entities/franchise.entity';
 import {
@@ -7,6 +6,10 @@ import {
   AgreementType,
   FranchiseStatus,
 } from '@shared/enums/domain.enums';
+import {
+  generateFranchiseId,
+  normalizeFranchiseGeo,
+} from '@shared/ids/franchise-geo-ids';
 import { AgreementsService } from '../../../contracting/application/services/agreements.service';
 import { ContractingReadFacade } from '../../../contracting/application/services/contracting-read.facade';
 import type { AgreementProps } from '../../../contracting/domain/entities/agreement.entity';
@@ -182,7 +185,13 @@ export class FranchiseNetworkService {
    * Creates a pending franchise and one Draft agreement for the requested program.
    */
   async applyForFranchise(dto: ApplyForFranchiseDto, franchiseeId: number) {
-    const id = randomUUID();
+    const id = generateFranchiseId(
+      normalizeFranchiseGeo({
+        type: dto.type,
+        state: dto.state,
+        pincode: dto.pincode,
+      }),
+    );
     const assignedAdminId = await this.resolveAssignedAdminId(dto.state);
     return this.transactionService.run(async (t) => {
       try {

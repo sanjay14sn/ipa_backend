@@ -551,7 +551,7 @@ export class OrderQueryService {
             `EXISTS (
               SELECT 1
               FROM jsonb_array_elements(
-                COALESCE("orders"."invoice_preview"::jsonb->'studentGroups', '[]'::jsonb)
+                COALESCE("orders"."invoicePreview"::jsonb->'studentGroups', '[]'::jsonb)
               ) AS elem
               WHERE (elem->>'studentId')::int = ${sid}
             )`,

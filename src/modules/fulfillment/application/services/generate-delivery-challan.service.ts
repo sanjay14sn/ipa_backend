@@ -29,8 +29,17 @@ function roundMoney(n: number): number {
 }
 
 /**
- * Frozen `previewUnified` snapshot on `orders.invoice_preview` (studentGroups + startingKitGroups).
- * Falls back to treating the whole order total as material when no breakdown exists.
+ * Derives the Payment Details Info breakdown (Royalty / Material Cost / Registration Kit Fee /
+ * Others / Total) from the frozen `invoicePreview` snapshot stored on the order.
+ *
+ * Priority of sources (highest → lowest):
+ *  1. `studentGroups[]`  — unified preview rows; each carries royalty, materialCost, kitCost.
+ *  2. `startingKitGroups[]` — standalone kit rows; each carries royaltyUnit, materialUnit, kitUnit × qty.
+ *  3. `students[]` (legacy flat breakdown) — older orders that stored the legacy preview shape.
+ *  4. Fallback — no usable breakdown; entire order total goes to materialCost.
+ *
+ * "Registration Kit Fee" = sum of kitCost (student first-level) + kitUnit×qty (starting kits).
+ * "Others" = any remainder between the order total and the sum of the three named components.
  */
 function paymentTotalsFromInvoicePreview(
   invoicePreview: Record<string, unknown> | null | undefined,
@@ -43,68 +52,71 @@ function paymentTotalsFromInvoicePreview(
   total: number;
 } {
   const total = roundMoney(orderTotal);
+
+  // No snapshot at all — full amount goes to materialCost
   if (!invoicePreview || typeof invoicePreview !== 'object') {
-    return {
-      royalty: 0,
-      materialCost: total,
-      registrationKitFee: 0,
-      others: 0,
-      total,
-    };
+    return { royalty: 0, materialCost: total, registrationKitFee: 0, others: 0, total };
   }
 
   const studentGroups = Array.isArray(invoicePreview.studentGroups)
-    ? invoicePreview.studentGroups
+    ? (invoicePreview.studentGroups as Record<string, unknown>[])
     : [];
   const startingKitGroups = Array.isArray(invoicePreview.startingKitGroups)
-    ? invoicePreview.startingKitGroups
+    ? (invoicePreview.startingKitGroups as Record<string, unknown>[])
+    : [];
+  // Legacy flat student breakdown (pre-unified orders)
+  const legacyStudents = Array.isArray(invoicePreview.students)
+    ? (invoicePreview.students as Record<string, unknown>[])
     : [];
 
-  if (studentGroups.length === 0 && startingKitGroups.length === 0) {
+  const hasGroups = studentGroups.length > 0 || startingKitGroups.length > 0;
+  const hasLegacy = legacyStudents.length > 0;
+
+  // No usable breakdown in snapshot — full amount to materialCost
+  if (!hasGroups && !hasLegacy) {
     const previewTotal = roundMoney(Number(invoicePreview.totalAmount ?? total));
-    return {
-      royalty: 0,
-      materialCost: previewTotal,
-      registrationKitFee: 0,
-      others: 0,
-      total: previewTotal,
-    };
+    return { royalty: 0, materialCost: previewTotal, registrationKitFee: 0, others: 0, total: previewTotal };
   }
 
   let royalty = 0;
   let materialCost = 0;
   let kitCost = 0;
 
+  // --- Source 1: unified studentGroups ---
   for (const g of studentGroups) {
     if (!g || typeof g !== 'object') continue;
-    const row = g as Record<string, unknown>;
-    royalty += Number(row.royalty ?? 0);
-    materialCost += Number(row.materialCost ?? 0);
-    kitCost += Number(row.kitCost ?? 0);
+    royalty     += Number(g.royalty     ?? 0);
+    materialCost += Number(g.materialCost ?? 0);
+    kitCost     += Number(g.kitCost     ?? 0);
   }
 
+  // --- Source 2: startingKitGroups (standalone kit orders) ---
   for (const g of startingKitGroups) {
     if (!g || typeof g !== 'object') continue;
-    const row = g as Record<string, unknown>;
-    const qty = Math.max(0, Number(row.quantity ?? 0));
-    royalty += Number(row.royaltyUnit ?? 0) * qty;
-    materialCost += Number(row.materialUnit ?? 0) * qty;
-    kitCost += Number(row.kitUnit ?? 0) * qty;
+    const qty = Math.max(0, Number(g.quantity ?? 0));
+    royalty      += Number(g.royaltyUnit  ?? 0) * qty;
+    materialCost += Number(g.materialUnit ?? 0) * qty;
+    kitCost      += Number(g.kitUnit      ?? 0) * qty;
   }
 
-  royalty = roundMoney(royalty);
-  materialCost = roundMoney(materialCost);
-  const registrationKitFee = roundMoney(kitCost);
-  const subtotal = roundMoney(royalty + materialCost + registrationKitFee);
-  const others = roundMoney(Math.max(0, total - subtotal));
+  // --- Source 3: legacy flat students (only when no unified groups present) ---
+  if (!hasGroups && hasLegacy) {
+    for (const s of legacyStudents) {
+      if (!s || typeof s !== 'object') continue;
+      royalty      += Number(s.royalty      ?? 0);
+      materialCost += Number(s.materialCost ?? 0);
+      kitCost      += Number(s.kitCost      ?? 0);
+    }
+  }
 
-  return {
-    royalty,
-    materialCost,
-    registrationKitFee,
-    others,
-    total,
-  };
+  royalty              = roundMoney(royalty);
+  materialCost         = roundMoney(materialCost);
+  const registrationKitFee = roundMoney(kitCost);
+  const subtotal       = roundMoney(royalty + materialCost + registrationKitFee);
+  // "Others" absorbs any rounding difference or extra charges not in the named buckets
+  const others         = roundMoney(Math.max(0, total - subtotal));
+
+  return { royalty, materialCost, registrationKitFee, others, total };
 }
 
 function readAcquirerString(
@@ -309,8 +321,6 @@ export class GenerateDeliveryChallanService {
       itemCode: string;
       itemName: string;
       orderQty: number;
-      orderFor: string;
-      status: string;
     }>;
 
     if (
@@ -336,15 +346,13 @@ export class GenerateDeliveryChallanService {
             ? `Certificate – ${item.studentName} (Level ${item.levelId ?? '—'})`
             : `ID Card – ${item.studentName}`,
           orderQty: 1,
-          orderFor: `${item.studentName} (${item.rollNo})`,
-          status: 'Pending',
         };
       });
     } else {
       // Consolidate items by inventoryItemId, summing quantities
       const itemsMap = new Map<
         number,
-        { itemCode: string; itemName: string; orderQty: number; orderFor: string }
+        { itemCode: string; itemName: string; orderQty: number }
       >();
       for (const line of (order.items ?? []) as OrderLineRecord[]) {
         const inv = line.inventoryItem!;
@@ -356,7 +364,6 @@ export class GenerateDeliveryChallanService {
             itemCode: `IPA/ITM/${String(line.inventoryItemId).padStart(5, '0')}/11-12`,
             itemName: inv.name,
             orderQty: line.quantity,
-            orderFor: line.studentId ? 'Student' : 'Instructor',
           });
         }
       }
@@ -364,7 +371,6 @@ export class GenerateDeliveryChallanService {
       items = Array.from(itemsMap.values()).map((item, idx) => ({
         serialNo: idx + 1,
         ...item,
-        status: 'Pending',
       }));
     }
 
@@ -439,8 +445,6 @@ export class GenerateDeliveryChallanService {
       itemCode: string;
       itemName: string;
       orderQty: number;
-      orderFor: string;
-      status: string;
     }>;
     royalty: number;
     materialCost: number;
@@ -482,8 +486,6 @@ export class GenerateDeliveryChallanService {
             <td>${escapeHtml(item.itemCode)}</td>
             <td>${escapeHtml(item.itemName)}</td>
             <td style="text-align: center;">${item.orderQty.toFixed(2)}</td>
-            <td>${escapeHtml(item.orderFor)}</td>
-            <td>${escapeHtml(item.status)}</td>
           </tr>`,
       )
       .join('');

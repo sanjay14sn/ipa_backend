@@ -15,18 +15,23 @@ scrape_configs:
         labels:
           app: ipa-backend
           env: production
-          __path__: /var/log/ipa/backend*.log
+          __path__: /var/log/ipa/ipa-back*.log
     pipeline_stages:
+      # Strip PM2 timestamp prefix: "2026-05-16 03:58:17 +00:00: {json}"
+      - regex:
+          expression: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+\-]\d{2}:\d{2}: (?P<json_line>\[.*)'
+      - replace:
+          expression: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+\-]\d{2}:\d{2}: '
+          replace: ''
       - json:
           expressions:
             level: level
             requestId: requestId
             method: method
             route: route
-            path: path
             statusCode: statusCode
             code: code
-            durationMs: durationMs
+            durationMs: responseTime
       - labels:
           level:
           method:
@@ -40,24 +45,16 @@ scrape_configs:
         labels:
           app: ipa-frontend
           env: production
-          __path__: /var/log/ipa/frontend*.log
+          __path__: /var/log/ipa/ipa-front*.log
     pipeline_stages:
+      - replace:
+          expression: '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+\-]\d{2}:\d{2}: '
+          replace: ''
       - json:
           expressions:
             event: event
             level: level
             route: route
-            kind: event
       - labels:
           event:
-          kind:
-
-  - job_name: docker
-    static_configs:
-      - targets: [localhost]
-        labels:
-          app: docker
-          env: production
-          __path__: /var/lib/docker/containers/*/*.log
-    pipeline_stages:
-      - docker: {}
+          level:
