@@ -66,16 +66,7 @@ jobs:
       - name: Populate known_hosts
         run: ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
 
-      # - name: Deploy to server
-      #   run: |
-      #     ssh -o ConnectTimeout=30 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
-      #       "set -e; source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && git pull origin main && npm ci && npm run build && pm2 reload ipa-back"
-      - name: Copy build to server
+      - name: Deploy to server
         run: |
-          rsync -az --delete dist/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/home/ashwin/ipa/ipa-back/dist/
-          rsync -az package.json package-lock.json ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:/home/ashwin/ipa/ipa-back/
-
-      - name: Restart on server
-        run: |
-          ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
-            "source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && npm ci --omit=dev && pm2 reload ipa-back"
+          ssh -o ConnectTimeout=30 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
+            "set -e; source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && git pull origin main && npm ci && npm run build && pm2 reload ipa-back"
