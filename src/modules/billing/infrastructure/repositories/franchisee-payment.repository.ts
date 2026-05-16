@@ -380,4 +380,21 @@ export class FranchiseePaymentRepository extends BaseRepository<
     );
     return row?.id ?? null;
   }
+
+  async findByOrderIds(orderIds: number[]): Promise<FranchiseePayment[]> {
+    return FranchiseePayment.findAll({
+      where: {
+        orderId: { [Op.in]: orderIds },
+        status: {
+          [Op.in]: [
+            PaymentRecordStatus.Completed,
+            PaymentRecordStatus.Refunding,
+            PaymentRecordStatus.Refunded,
+            PaymentRecordStatus.RefundFailed,
+          ],
+        },
+      },
+      order: [["paidAt", "DESC"]],
+    } as any);
+  }
 }
