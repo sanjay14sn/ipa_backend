@@ -78,4 +78,4 @@ jobs:
       - name: Restart on server
         run: |
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
-            "source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && npm ci && pm2 reload ipa-back"
+            "source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && npm ci --omit=dev && pm2 reload ipa-back"
