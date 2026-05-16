@@ -18,6 +18,9 @@ import { ProgramKitRepository } from '@inventory-management/infrastructure/repos
 import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
 import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
 import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
+import {
+  BillingReadFacade,
+} from '@billing/application/services/billing-read.facade';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
 import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
 import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
@@ -77,6 +80,7 @@ export class OrderQueryService {
     private readonly dispatchItems: DispatchOrderItemRepository,
     private readonly levels: LevelRepository,
     private readonly progressions: StudentLevelProgressionRepository,
+    private readonly billingReadFacade: BillingReadFacade,
   ) {}
 
   private async loadEnrichedDispatchByOrderIds(
@@ -267,6 +271,8 @@ export class OrderQueryService {
     if (rows.length === 0) return [];
 
     const orderIds = rows.map((row) => row.id);
+    const paymentMap =
+      await this.billingReadFacade.findCompletedPaymentsByOrderIds(orderIds);
     const [lines, shipments, franchises] = await Promise.all([
       this.orderLines.findByOrderIds(orderIds),
       this.shipmentRead.findByOrderIds(orderIds),
@@ -411,6 +417,20 @@ export class OrderQueryService {
         canCancel: cancellation.canCancel,
         cancelBlockedReason: cancellation.reason,
         dispatchItems: dispatchList,
+        payment: (() => {
+          const paymentEntry = paymentMap.get(row.id) ?? null;
+          if (!paymentEntry) return null;
+          const includeFullPayment = params.orderId != null;
+          if (includeFullPayment) return paymentEntry;
+          return {
+            id: paymentEntry.id,
+            status: paymentEntry.status,
+            method: paymentEntry.method,
+            amount: paymentEntry.amount,
+            currency: paymentEntry.currency,
+            paidAt: paymentEntry.paidAt,
+          };
+        })(),
       };
     });
 
