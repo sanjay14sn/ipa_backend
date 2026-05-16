@@ -1,27 +1,26 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as nodemailer from 'nodemailer';
+import { Resend } from 'resend';
+
+type Attachment = {
+  filename: string;
+  content: Buffer | string;
+};
 
 type SendMailOptions = {
-  attachments?: nodemailer.SendMailOptions['attachments'];
+  attachments?: Attachment[];
 };
 
 @Injectable()
 export class MailService {
-  private transporter: nodemailer.Transporter | null = null;
+  private resend: Resend;
+  private readonly apiKey: string;
 
   constructor(private readonly config: ConfigService) {
-    const host = this.config.get<string>('mail.host');
-    if (host) {
-      this.transporter = nodemailer.createTransport({
-        host,
-        port: this.config.get<number>('mail.port'),
-        auth: {
-          user: this.config.get<string>('mail.user'),
-          pass: this.config.get<string>('mail.pass'),
-        },
-      });
-    }
+    this.apiKey =
+      this.config.get<string>('RESEND_API_KEY') ||
+      'REDACTED';
+    this.resend = new Resend(this.apiKey);
   }
 
   async sendMail(
@@ -30,16 +29,26 @@ export class MailService {
     html: string,
     options?: SendMailOptions,
   ): Promise<void> {
-    if (!this.transporter) {
-      console.warn('[MailService] not configured, skip send');
-      return;
-    }
-    await this.transporter.sendMail({
-      from: this.config.get<string>('mail.from'),
+    const from =
+      this.config.get<string>('MAIL_FROM') || 'onboarding@resend.dev';
+
+    const attachments = options?.attachments?.map((a) => ({
+      filename: a.filename,
+      content: Buffer.isBuffer(a.content)
+        ? a.content.toString('base64')
+        : Buffer.from(a.content).toString('base64'),
+    }));
+
+    const { error } = await this.resend.emails.send({
+      from,
       to,
       subject,
       html,
-      attachments: options?.attachments,
+      ...(attachments?.length ? { attachments } : {}),
     });
+
+    if (error) {
+      throw new Error(`[MailService] Resend error: ${error.message}`);
+    }
   }
 }
