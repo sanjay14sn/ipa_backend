@@ -5,6 +5,26 @@ import { FranchiseePaymentRepository } from '../../infrastructure/repositories/f
 import { PaymentType } from '@shared/enums/domain.enums';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 
+/** Full payment detail returned for order detail responses and stored in the payment map. */
+export interface PaymentDetail {
+  id: number;
+  status: string;
+  method: string | null;
+  amount: number;
+  currency: string;
+  paidAt: string | null;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  bank: string | null;
+  wallet: string | null;
+  vpa: string | null;
+  email: string | null;
+  contact: string | null;
+  fee: number | null;
+  tax: number | null;
+  acquirerData: Record<string, unknown> | null;
+}
+
 @Injectable()
 export class BillingReadFacade {
   constructor(
@@ -61,5 +81,44 @@ export class BillingReadFacade {
       if (d?.agreementId === agreementId) return row;
     }
     return null;
+  }
+
+  /**
+   * Returns the most recent completed-family payment for each orderId.
+   * Returns an empty Map (no DB call) when orderIds is empty.
+   * Map keys are always a subset of the input orderIds.
+   */
+  async findCompletedPaymentsByOrderIds(
+    orderIds: number[],
+  ): Promise<Map<number, PaymentDetail>> {
+    if (!orderIds.length) return new Map();
+    const rows = await this.payments.findByOrderIds(orderIds);
+    const map = new Map<number, PaymentDetail>();
+    for (const row of rows) {
+      const orderId = row.orderId;
+      if (orderId == null) continue;
+      if (!map.has(orderId)) {
+        // rows are sorted DESC by paidAt — first occurrence is most recent
+        map.set(orderId, {
+          id: row.id,
+          status: String(row.status),
+          method: row.method ?? null,
+          amount: Number(row.amount),
+          currency: row.currency,
+          paidAt: row.paidAt ? row.paidAt.toISOString() : null,
+          razorpayOrderId: row.razorpayOrderId,
+          razorpayPaymentId: row.razorpayPaymentId ?? null,
+          bank: row.bank ?? null,
+          wallet: row.wallet ?? null,
+          vpa: row.vpa ?? null,
+          email: row.email ?? null,
+          contact: row.contact ?? null,
+          fee: row.fee != null ? Number(row.fee) : null,
+          tax: row.tax != null ? Number(row.tax) : null,
+          acquirerData: row.acquirerData ?? null,
+        });
+      }
+    }
+    return map;
   }
 }
