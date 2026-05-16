@@ -69,4 +69,4 @@ jobs:
       - name: Deploy to server
         run: |
           ssh -o ConnectTimeout=30 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
-            "set -e; source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && git pull origin main && npm ci --omit=dev && npm run build && pm2 reload ipa-back"
+            "set -e; source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && git pull origin main && npm ci && npm run build && pm2 reload ipa-back"
