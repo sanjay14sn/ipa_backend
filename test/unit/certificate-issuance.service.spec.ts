@@ -1,8 +1,4 @@
 jest.mock(
-  '../../src/modules/certification/infrastructure/repositories/certificate.repository',
-  () => ({ CertificateRepository: class {} }),
-);
-jest.mock(
   '../../src/modules/certification/infrastructure/repositories/certificate-template.repository',
   () => ({ CertificateTemplateRepository: class {} }),
 );
