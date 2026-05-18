@@ -13,6 +13,7 @@ import {
 } from "../../../../shared-kernel/pagination/pagination.dto";
 import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
 import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import { Stream } from "../../../academic-catalog/infrastructure/persistence/stream.model";
 import { StudentLevelProgression } from '../persistence/student-level-progression.model';
 
 /** Per-franchise ID card queue counts for admin summary table. */
@@ -61,7 +62,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"] }],
+      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"], include: [{ model: Stream, attributes: ["id", "name", "code"] }] }],
     });
 
     // Attach materialsOrdered from the student's latest progression row.
@@ -118,7 +119,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"] }],
+      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"], include: [{ model: Stream, attributes: ["id", "name", "code"] }] }],
     });
   }
 
