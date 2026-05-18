@@ -120,6 +120,15 @@ export class CIAgreementsService {
     });
   }
 
+  async getForFranchisee(agreementId: number, franchiseeId: number): Promise<CIAgreementDetailView | null> {
+    const view = await this.ciAgreements.findViewByIdForFranchisee(agreementId, franchiseeId);
+    if (!view) return null;
+    const trainingPackages = (await this.ciTraining.listTrainingPackagesForInstructor(
+      view.courseInstructorId,
+    )) as CIAgreementTrainingPackageView[];
+    return toDetailView(view, trainingPackages);
+  }
+
   async getForInstructor(instructorId: number): Promise<CIAgreementDetailView | null> {
     const view = await this.ciAgreements.findViewForInstructor(instructorId);
     if (!view) return null;
@@ -149,15 +158,24 @@ export class CIAgreementsService {
   async signAsFranchisee(input: {
     agreementId: number;
     franchiseeId: number;
-    signaturePath: string;
+    signaturePath?: string;
   }) {
-    assertSignaturePath(input.signaturePath);
     const entity = await this.ciAgreements.findEntityByIdForFranchisee(
       input.agreementId,
       input.franchiseeId,
     );
     if (!entity) throw new AgreementNotFoundError();
-    const signed = entity.franchiseeSign(input.signaturePath, input.franchiseeId);
+
+    let signaturePath = input.signaturePath?.trim() || null;
+    if (!signaturePath) {
+      const franchiseAgreement = await this.agreements.findLatestSignedAgreementForFranchise(
+        entity.toProps().franchiseId,
+      );
+      signaturePath = franchiseAgreement?.toProps().franchiseeSignature ?? null;
+    }
+    assertSignaturePath(signaturePath ?? '');
+
+    const signed = entity.franchiseeSign(signaturePath!, input.franchiseeId);
     const saved = await this.ciAgreements.saveEntity(signed);
     this.agreementsEmitter
       .emitCiAgreementFullySigned(

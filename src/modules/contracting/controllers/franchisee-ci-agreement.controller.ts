@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -40,6 +39,14 @@ export class ContractingFranchiseeCiAgreementController {
     return this.ciAgreements.listForFranchisee(user.sub, query);
   }
 
+  @Get(':id')
+  getOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    return this.ciAgreements.getForFranchisee(id, user.sub);
+  }
+
   @Post(':id/sign-franchisee')
   @UseInterceptors(FileInterceptor('signature'))
   signFranchisee(
@@ -62,15 +69,10 @@ export class ContractingFranchiseeCiAgreementController {
       fs.writeFileSync(full, file.buffer);
       signaturePath = `agreement-signatures/${name}`;
     }
-    if (!signaturePath) {
-      throw new BadRequestException(
-        'signature file or signaturePath is required',
-      );
-    }
     return this.ciAgreements.signAsFranchisee({
       agreementId: id,
       franchiseeId: user.sub,
-      signaturePath,
+      signaturePath: signaturePath || undefined,
     });
   }
 }

@@ -145,6 +145,17 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     return row ? CIAgreementEntity.reconstitute(rowToProps(row as CIAgreementModel)) : null;
   }
 
+  async findViewByIdForFranchisee(
+    id: number,
+    franchiseeId: number,
+  ): Promise<CIAgreementView | null> {
+    const row = await CIAgreementModel.findOne({
+      where: { id, franchiseeId } as any,
+      include: INCLUDE_OPTS as any,
+    } as any);
+    return row ? rowToView(row as CIAgreementModel) : null;
+  }
+
   async listForFranchisee(
     franchiseeId: number,
     query: ListQueryDto,
