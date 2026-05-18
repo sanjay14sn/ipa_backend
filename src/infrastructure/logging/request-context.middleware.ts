@@ -8,7 +8,7 @@ export class RequestContextMiddleware implements NestMiddleware {
   use(req: RequestWithContext, res: Response, next: NextFunction): void {
     const incoming = req.headers['x-request-id'];
     const requestId =
-      typeof incoming === 'string' && /^[A-Za-z0-9_\-]{1,64}$/.test(incoming.trim())
+      typeof incoming === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(incoming.trim())
         ? incoming.trim()
         : `req_${randomUUID()}`;
 
