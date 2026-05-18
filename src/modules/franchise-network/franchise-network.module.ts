@@ -12,6 +12,8 @@ import { ContractingModule } from '../contracting/contracting.module';
 import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
 import { FranchiseNetworkFranchiseeAuthController } from './controllers/franchisee-auth.controller';
+import { ProgramRequestFranchiseeController } from './controllers/program-request-franchisee.controller';
+import { ProgramRequestAdminController } from './controllers/program-request-admin.controller';
 
 @Module({
   imports: [
@@ -19,7 +21,11 @@ import { FranchiseNetworkFranchiseeAuthController } from './controllers/franchis
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => ReceivablesModule),
   ],
-  controllers: [FranchiseNetworkFranchiseeAuthController],
+  controllers: [
+    FranchiseNetworkFranchiseeAuthController,
+    ProgramRequestFranchiseeController,
+    ProgramRequestAdminController,
+  ],
   providers: [
     FranchiseRepository,
     ProgramRequestRepository,
