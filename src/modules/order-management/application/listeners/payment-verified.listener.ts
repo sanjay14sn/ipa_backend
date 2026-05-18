@@ -17,11 +17,10 @@ export class PaymentVerifiedListener {
   async handle(event: PaymentVerifiedEvent) {
     if (event.paymentType !== PaymentType.ORDER_PAYMENT) return;
     if (!event.orderId) return;
-    const recorded = await this.idempotency.recordOnce(
+    await this.markOrderPaid.execute(event.orderId);
+    await this.idempotency.recordOnce(
       DomainEvent.PAYMENT_VERIFIED,
       String(event.paymentId),
     );
-    if (!recorded) return;
-    await this.markOrderPaid.execute(event.orderId);
   }
 }

@@ -43,6 +43,9 @@ export class ShipmentAggregate {
   }
 
   ship(shippedBy: string, trackingNumber?: string, carrier?: string) {
+    if (this.props.status === ShipmentStatus.SHIPPED) {
+      throw new ErrorException('INVALID_OPERATION', 'Shipment is already shipped');
+    }
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.SHIPPED,
@@ -54,6 +57,9 @@ export class ShipmentAggregate {
   }
 
   deliver() {
+    if (this.props.status === ShipmentStatus.DELIVERED) {
+      throw new ErrorException('INVALID_OPERATION', 'Shipment is already delivered');
+    }
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.DELIVERED,

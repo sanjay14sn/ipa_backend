@@ -173,16 +173,17 @@ export class FranchiseeAuthService {
 
   async login(dto: LoginFranchiseeDto, res: Response) {
     const franchisee = await this.franchiseeRepo.findOne({ email: dto.email } as any);
-    if (!franchisee) throw new ErrorException('FRANCHISEE_NOT_FOUND');
-    const hash =
-      typeof (franchisee as { password?: string | null }).password === 'string'
-        ? (franchisee as { password: string }).password
-        : (franchisee as { get?: (k: string) => unknown }).get?.('password');
-    if (typeof hash !== 'string' || !hash) {
-      throw new ErrorException('INVALID_PASSWORD');
-    }
-    const ok = await bcrypt.compare(dto.password, hash);
-    if (!ok) throw new ErrorException('INVALID_PASSWORD');
+    const rawHash = franchisee
+      ? (typeof (franchisee as { password?: string | null }).password === 'string'
+          ? (franchisee as { password: string }).password
+          : (franchisee as { get?: (k: string) => unknown }).get?.('password'))
+      : undefined;
+    // Use constant-time fake bcrypt when user is missing to prevent timing enumeration
+    const passwordHash = (typeof rawHash === 'string' && rawHash)
+      ? rawHash
+      : '$2b$10$invalidhashthatisnevervalidXXXXXXXXXXXXXXXXXXXXXXXXX';
+    const ok = await bcrypt.compare(dto.password, passwordHash);
+    if (!franchisee || !ok) throw new ErrorException('INVALID_CREDENTIALS', 'Invalid credentials');
     await this.ensureCredentialsIssued(franchisee.id);
     const franchise = await this.pickDefaultFranchise(franchisee.id);
     const payload: FranchiseeJwtPayload = {

@@ -47,7 +47,7 @@ export class AdminJwtGuard implements CanActivate {
     if (token) {
       try {
         const secret = this.config.get<string>('jwt.adminAccessSecret');
-        const payload = this.jwt.verify<AdminJwtPayload>(token, { secret });
+        const payload = this.jwt.verify<AdminJwtPayload>(token, { secret, algorithms: ['HS256'] });
         if (payload.role !== 'admin') throw new UnauthorizedException();
         req['user'] = payload;
         return true;

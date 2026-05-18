@@ -28,7 +28,7 @@ export default () => ({
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),
     username: process.env.DB_USERNAME || 'postgres',
-    password: process.env.DB_PASSWORD || '1234',
+    password: process.env.DB_PASSWORD || (() => { throw new Error('DB_PASSWORD environment variable is required'); })(),
     name: process.env.DB_NAME || 'ipa_new',
     /**
      * Create missing tables from models (sequelize.sync). In development, defaults on unless DB_SYNC=false.
@@ -42,21 +42,21 @@ export default () => ({
       return nodeEnv === 'development' || nodeEnv === undefined || nodeEnv === '';
     })(),
     /** If true, ALTER TABLE to match models (can be destructive). Set DB_SYNC_ALTER=true. */
-    syncAlter: 'true',
+    syncAlter: process.env.DB_SYNC_ALTER === 'true',
   },
   jwt: {
     franchiseeAccessSecret:
-      process.env.ACCESS_TOKEN_SECRET || 'franchisee-access-dev',
+      process.env.ACCESS_TOKEN_SECRET || (() => { throw new Error('ACCESS_TOKEN_SECRET environment variable is required'); })(),
     franchiseeRefreshSecret:
-      process.env.REFRESH_TOKEN_SECRET || 'franchisee-refresh-dev',
+      process.env.REFRESH_TOKEN_SECRET || (() => { throw new Error('REFRESH_TOKEN_SECRET environment variable is required'); })(),
     adminAccessSecret:
-      process.env.ADMIN_ACCESS_TOKEN_SECRET || 'admin-access-dev',
+      process.env.ADMIN_ACCESS_TOKEN_SECRET || (() => { throw new Error('ADMIN_ACCESS_TOKEN_SECRET environment variable is required'); })(),
     adminRefreshSecret:
-      process.env.ADMIN_REFRESH_TOKEN_SECRET || 'admin-refresh-dev',
+      process.env.ADMIN_REFRESH_TOKEN_SECRET || (() => { throw new Error('ADMIN_REFRESH_TOKEN_SECRET environment variable is required'); })(),
     courseInstructorAccessSecret:
-      process.env.CI_ACCESS_TOKEN_SECRET || 'ci-access-dev',
+      process.env.CI_ACCESS_TOKEN_SECRET || (() => { throw new Error('CI_ACCESS_TOKEN_SECRET environment variable is required'); })(),
     courseInstructorRefreshSecret:
-      process.env.CI_REFRESH_TOKEN_SECRET || 'ci-refresh-dev',
+      process.env.CI_REFRESH_TOKEN_SECRET || (() => { throw new Error('CI_REFRESH_TOKEN_SECRET environment variable is required'); })(),
     franchiseeAccessExpires: process.env.ACCESS_TOKEN_EXPIRATION || '15m',
     franchiseeRefreshExpires: process.env.REFRESH_TOKEN_EXPIRATION || '7d',
     adminAccessExpires: process.env.ADMIN_ACCESS_TOKEN_EXPIRATION || '15m',
@@ -67,18 +67,18 @@ export default () => ({
       process.env.CI_REFRESH_TOKEN_EXPIRATION || '7d',
   },
   razorpay: {
-    keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_RQtg8RZScUjWqM',
-    keySecret: process.env.RAZORPAY_KEY_SECRET || 'lw65cSsAWStl1caj3sKf6TnA',
+    keyId: process.env.RAZORPAY_KEY_ID || (() => { throw new Error('RAZORPAY_KEY_ID environment variable is required'); })(),
+    keySecret: process.env.RAZORPAY_KEY_SECRET || (() => { throw new Error('RAZORPAY_KEY_SECRET environment variable is required'); })(),
   },
   redis: {
     url: process.env.REDIS_URL || 'redis://localhost:6379',
   },
   mail: {
-    host: process.env.MAIL_HOST || 'smtp.gmail.com',
-    port: parseInt(process.env.MAIL_PORT || '587', 10),
-    user: process.env.MAIL_USER || 'ashwinpreyan@gmail.com',
-    pass: process.env.MAIL_PASS || 'tyfckxbkkbultyac',
-    from: process.env.MAIL_FROM || 'noreply@idealplayabacus.com',
+    // host: process.env.MAIL_HOST || 'smtp.gmail.com',
+    // port: parseInt(process.env.MAIL_PORT || '587', 10),
+    // user: process.env.MAIL_USER || (() => { throw new Error('MAIL_USER environment variable is required'); })(),
+    // pass: process.env.MAIL_PASS || (() => { throw new Error('MAIL_PASS environment variable is required'); })(),
+    // from: process.env.MAIL_FROM || 'noreply@idealplayabacus.com',
   },
   /** Franchisee SPA login link (used in approval emails). */
   franchiseeLoginUrl:

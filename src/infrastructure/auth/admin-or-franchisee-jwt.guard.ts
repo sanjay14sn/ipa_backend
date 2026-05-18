@@ -41,6 +41,7 @@ export class AdminOrFranchiseeJwtGuard implements CanActivate {
     try {
       const payload = this.jwt.verify<AdminJwtPayload>(token, {
         secret: adminSecret,
+        algorithms: ['HS256'],
       });
       if (payload.role === 'admin') {
         req['user'] = payload;
@@ -53,6 +54,7 @@ export class AdminOrFranchiseeJwtGuard implements CanActivate {
     try {
       const payload = this.jwt.verify<FranchiseeJwtPayload>(token, {
         secret: franchiseeSecret,
+        algorithms: ['HS256'],
       });
       if (payload.role === 'franchisee') {
         req['user'] = payload;

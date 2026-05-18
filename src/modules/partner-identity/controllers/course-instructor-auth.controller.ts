@@ -7,7 +7,6 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { IsString, MinLength } from 'class-validator';
 import { Request, Response } from 'express';
 import { CourseInstructorJwtGuard } from '@infra/auth/course-instructor-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
@@ -15,16 +14,8 @@ import {
   COOKIE_CI_REFRESH,
   CourseInstructorJwtPayload,
 } from '@infra/auth/auth.types';
+import { ChangeCourseInstructorPasswordDto } from '../application/dto/change-course-instructor-password.dto';
 import { CourseInstructorAuthService } from '../application/services/course-instructor-auth.service';
-
-class ChangePasswordDto {
-  @IsString()
-  currentPassword: string;
-
-  @IsString()
-  @MinLength(8)
-  newPassword: string;
-}
 
 @Controller('ci')
 @UseGuards(CourseInstructorJwtGuard)
@@ -51,7 +42,7 @@ export class PartnerIdentityCourseInstructorAuthController {
   @Post('change-password')
   changePassword(
     @CurrentUser() user: CourseInstructorJwtPayload,
-    @Body() dto: ChangePasswordDto,
+    @Body() dto: ChangeCourseInstructorPasswordDto,
   ) {
     return this.auth.changePassword(
       user.instructorId,
@@ -60,4 +51,3 @@ export class PartnerIdentityCourseInstructorAuthController {
     );
   }
 }
-

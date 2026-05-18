@@ -71,8 +71,14 @@ export class CommunicationsEventListener {
 
   @OnEvent(DomainEvent.FRANCHISEE_CREDENTIALS_ISSUED, { async: true })
   async onCredentialsIssued(event: FranchiseeCredentialsIssuedEvent) {
+    this.log.log(
+      `[FRANCHISEE_CREDENTIALS_ISSUED] event received for franchiseeId ${event.franchiseeId}`,
+    );
     const to = event.franchiseeEmail?.trim();
-    if (!to) return;
+    if (!to) {
+      this.log.warn('[FRANCHISEE_CREDENTIALS_ISSUED] skipped: no email on event');
+      return;
+    }
     const year = new Date().getFullYear();
     const subject = 'Your Ideal Play Abacus franchise portal credentials';
     const html = `
@@ -87,8 +93,11 @@ export class CommunicationsEventListener {
     `.trim();
     try {
       await this.mail.sendMail(to, subject, html);
+      this.log.log(
+        `[FRANCHISEE_CREDENTIALS_ISSUED] credential email sent for franchiseeId ${event.franchiseeId}`,
+      );
     } catch (e) {
-      this.log.warn(`credential email failed: ${e}`);
+      this.log.error(`[FRANCHISEE_CREDENTIALS_ISSUED] credential email failed: ${e}`);
     }
   }
 

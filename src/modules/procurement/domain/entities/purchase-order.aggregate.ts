@@ -98,9 +98,16 @@ export class PurchaseOrderAggregate {
         (item) => item.inventoryItemId === line.inventoryItemId,
       );
       if (!received) return line;
+      const newReceivedQty = line.receivedQty + received.receivedQty;
+      if (newReceivedQty > line.orderedQty) {
+        throw new ErrorException(
+          'INVALID_OPERATION',
+          `Cannot receive ${received.receivedQty} units: would exceed ordered quantity of ${line.orderedQty}`,
+        );
+      }
       return {
         ...line,
-        receivedQty: line.receivedQty + received.receivedQty,
+        receivedQty: newReceivedQty,
       };
     });
     const isComplete = nextLines.every((line) => line.receivedQty >= line.orderedQty);

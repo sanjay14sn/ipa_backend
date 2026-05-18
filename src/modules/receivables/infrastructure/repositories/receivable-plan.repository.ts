@@ -6,6 +6,7 @@ import { ReceivablePlanAggregate } from "../../domain/entities/receivable-plan.a
 import { ReceivablePlanMapper } from "../mappers/receivable-plan.mapper";
 import { ReceivableItem } from "../persistence/receivable-item.model";
 import { ReceivablePlan } from "../persistence/receivable-plan.model";
+import { ErrorException } from "@shared/errors/error-exception";
 
 @Injectable()
 export class ReceivablePlanRepository extends BaseRepository<
@@ -29,10 +30,11 @@ export class ReceivablePlanRepository extends BaseRepository<
     return ReceivablePlanMapper.toDomain(plan, items);
   }
 
-  async findByAgreementId(agreementId: number) {
+  async findByAgreementId(agreementId: number, options?: { transaction?: Transaction }) {
     const plan = await ReceivablePlan.findOne({
       where: { agreementId },
       include: [this.withItems],
+      transaction: options?.transaction,
     });
     return this.hydrate(plan);
   }
@@ -167,7 +169,7 @@ export class ReceivablePlanRepository extends BaseRepository<
       const initialPayableItemId =
         itemRows.find((item) => item.isInitialPayable)?.id ?? null;
       if (initialPayableItemId == null) {
-        throw new Error("Receivable plan is missing an initial payable item");
+        throw new ErrorException('BAD_REQUEST', 'Receivable plan is missing an initial payable item');
       }
 
       // Use Model.update (static) instead of a raw SQL UPDATE
@@ -220,6 +222,6 @@ export class ReceivablePlanRepository extends BaseRepository<
       );
     }
 
-    return this.findByAgreementId(props.agreementId);
+    return this.findByAgreementId(props.agreementId, { transaction: t });
   }
 }

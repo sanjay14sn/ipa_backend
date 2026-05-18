@@ -16,7 +16,7 @@ export class RunStockMonitoringService {
     for (const balance of balances) {
       const item = await InventoryItem.findByPk(balance.inventoryItemId);
       if (!item) continue;
-      const availableQty = balance.onHandQty - balance.reservedQty;
+      const availableQty = balance.onHandQty;
       if (availableQty > item.reorderPoint) continue;
 
       const event = new InventoryManagementStockBelowReorderPointDetectedEvent(

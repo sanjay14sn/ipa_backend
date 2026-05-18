@@ -49,7 +49,7 @@ export class CourseInstructorJwtGuard implements CanActivate {
     if (token) {
       try {
         const secret = this.config.get<string>('jwt.courseInstructorAccessSecret');
-        const payload = this.jwt.verify<CourseInstructorJwtPayload>(token, { secret });
+        const payload = this.jwt.verify<CourseInstructorJwtPayload>(token, { secret, algorithms: ['HS256'] });
         if (payload.role !== 'course-instructor') throw new UnauthorizedException();
         req['user'] = payload;
         return true;

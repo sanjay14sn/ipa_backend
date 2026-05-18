@@ -144,11 +144,12 @@ export class CourseInstructorAuthService {
 
   async login(dto: LoginCourseInstructorDto, res: Response) {
     const identity = await this.identities.findByEmail(dto.email.trim().toLowerCase());
-    if (!identity || !identity.isActive) {
-      throw new ErrorException('INVALID_PASSWORD');
-    }
-    const ok = await bcrypt.compare(dto.password, identity.password);
-    if (!ok) throw new ErrorException('INVALID_PASSWORD');
+    // Use constant-time fake bcrypt when user is missing to prevent timing enumeration
+    const passwordHash = (identity?.isActive && identity?.password)
+      ? identity.password
+      : '$2b$10$invalidhashthatisnevervalidXXXXXXXXXXXXXXXXXXXXXXXXX';
+    const ok = await bcrypt.compare(dto.password, passwordHash);
+    if (!identity || !identity.isActive || !ok) throw new ErrorException('INVALID_CREDENTIALS', 'Invalid credentials');
 
     const ci = await this.instructors.findById(identity.instructorId);
     if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');

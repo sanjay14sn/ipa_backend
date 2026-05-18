@@ -173,9 +173,10 @@ export class AdminAuthService {
 
   async login(dto: LoginAdminDto, res: Response) {
     const admin = await this.adminRepo.findOne({ name: dto.name } as any);
-    if (!admin) throw new ErrorException('ADMIN_NOT_FOUND');
-    const ok = await bcrypt.compare(dto.password, admin.password);
-    if (!ok) throw new ErrorException('INVALID_PASSWORD');
+    // Use constant-time fake bcrypt when user is missing to prevent timing enumeration
+    const passwordHash = admin?.password ?? '$2b$10$invalidhashthatisnevervalidXXXXXXXXXXXXXXXXXXXXXXXXX';
+    const ok = await bcrypt.compare(dto.password, passwordHash);
+    if (!admin || !ok) throw new ErrorException('INVALID_CREDENTIALS', 'Invalid credentials');
     const payload = this.payloadFor(admin);
     const access = this.signAccess(payload);
     const { token: refresh } = this.signRefresh(payload);

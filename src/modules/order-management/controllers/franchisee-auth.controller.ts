@@ -8,12 +8,15 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { Type } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
 import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
+import {
+  AvailableItemsDto,
+  CreateCIOrderDto,
+  PreviewCIInvoiceDto,
+} from '../application/dto/ci-order.dto';
 import { CreateOrderDto } from '../application/dto/create-order.dto';
 import { PreviewInvoiceDto } from '../application/dto/preview-invoice.dto';
 import { CreateCustomOrderDto } from '../application/dto/create-custom-order.dto';
@@ -21,34 +24,6 @@ import { CreateOrderService } from '../application/services/create-order.service
 import { OrderPricingService } from '../application/services/order-pricing.service';
 import { OrderQueryService } from '../application/services/order-query.service';
 import { CancelOrderService } from '../application/services/cancel-order.service';
-
-class PreviewCIInvoiceDto {
-  @IsArray()
-  @ArrayNotEmpty()
-  @Type(() => Number)
-  @IsInt({ each: true })
-  instructorIds: number[];
-}
-
-class CreateCIOrderDto {
-  @IsArray()
-  @ArrayNotEmpty()
-  @Type(() => Number)
-  @IsInt({ each: true })
-  instructorIds: number[];
-
-  @IsOptional()
-  @IsString()
-  notes?: string;
-}
-
-class AvailableItemsDto {
-  @IsArray()
-  @ArrayNotEmpty()
-  @Type(() => Number)
-  @IsInt({ each: true })
-  studentIds: number[];
-}
 
 @Controller('order')
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)

@@ -31,6 +31,7 @@ import {
   instructorIdsFromInvoicePreview,
   studentIdsFromInvoicePreview,
 } from '../utils/invoice-preview-participants';
+import { DispatchOrderItemAdminDto } from '../dto/dispatch-order-item-admin.dto';
 
 type OrderListParams = {
   page?: number;
@@ -48,21 +49,6 @@ export type DispatchEligibleOrderRow = {
   createdAt: Date;
   shipment: { status: string } | null;
   itemCount: number;
-};
-
-export type DispatchOrderItemAdminDto = {
-  id: number;
-  itemType: string;
-  studentId: number;
-  studentName: string;
-  rollNo: string;
-  levelId: number | null;
-  progressionId: number | null;
-  levelCode: string | null;
-  levelName: string | null;
-  marksDisplay: string | null;
-  instructorName: string | null;
-  instructorCode: string | null;
 };
 
 @Injectable()

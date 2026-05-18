@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 
@@ -15,12 +15,16 @@ type SendMailOptions = {
 export class MailService {
   private resend: Resend;
   private readonly apiKey: string;
+  private readonly log = new Logger(MailService.name);
 
   constructor(private readonly config: ConfigService) {
-    this.apiKey =
-      this.config.get<string>('RESEND_API_KEY') ||
-      'REDACTED';
+    this.apiKey = this.config.get<string>('RESEND_API_KEY') ?? '';
     this.resend = new Resend(this.apiKey);
+    this.log.log(
+      `MailService initialized with ${
+        this.apiKey ? 'configured' : 'missing'
+      } Resend credentials`,
+    );
   }
 
   async sendMail(
@@ -32,6 +36,16 @@ export class MailService {
     const from =
       this.config.get<string>('MAIL_FROM') || 'onboarding@resend.dev';
 
+    if (!this.apiKey) {
+      throw new Error('[MailService] RESEND_API_KEY is not configured');
+    }
+
+    this.log.log(
+      `Sending mail via Resend | toDomain: ${this.emailDomain(
+        to,
+      )} | from: ${from} | subject: "${subject}"`,
+    );
+
     const attachments = options?.attachments?.map((a) => ({
       filename: a.filename,
       content: Buffer.isBuffer(a.content)
@@ -39,7 +53,7 @@ export class MailService {
         : Buffer.from(a.content).toString('base64'),
     }));
 
-    const { error } = await this.resend.emails.send({
+    const { data, error } = await this.resend.emails.send({
       from,
       to,
       subject,
@@ -48,7 +62,14 @@ export class MailService {
     });
 
     if (error) {
+      this.log.error(`Resend rejected the email: ${JSON.stringify(error)}`);
       throw new Error(`[MailService] Resend error: ${error.message}`);
     }
+
+    this.log.log(`Mail sent successfully | Resend id: ${data?.id ?? 'unknown'}`);
+  }
+
+  private emailDomain(to: string): string {
+    return to.split('@')[1] ?? 'unknown';
   }
 }

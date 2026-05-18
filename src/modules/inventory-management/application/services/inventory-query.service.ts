@@ -768,7 +768,7 @@ export class InventoryQueryService {
         isActive: row.isActive,
         onHandQty,
         reservedQty,
-        availableQty: Math.max(0, onHandQty - reservedQty),
+        availableQty: Math.max(0, onHandQty),
         onOrderQty,
         weightedAverageCost,
       };

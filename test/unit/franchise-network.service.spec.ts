@@ -55,11 +55,17 @@ describe('FranchiseNetworkService admin program joins', () => {
     findByIdWithProgram: jest.Mock;
   };
   let agreements: {
+    listAgreementsByFranchiseIds?: jest.Mock;
+  };
+  let contractingReads: {
     listAgreementsByFranchiseIds: jest.Mock;
   };
   let franchiseeRepo: {
     findByIds: jest.Mock;
     findById: jest.Mock;
+  };
+  let receivables: {
+    getSummariesForAgreementIds: jest.Mock;
   };
 
   beforeEach(() => {
@@ -68,22 +74,29 @@ describe('FranchiseNetworkService admin program joins', () => {
       findAdminVisiblePaginatedWithProgram: jest.fn(),
       findByIdWithProgram: jest.fn(),
     };
-    agreements = {
+    agreements = {};
+    contractingReads = {
       listAgreementsByFranchiseIds: jest.fn(),
     };
     franchiseeRepo = {
       findByIds: jest.fn(),
       findById: jest.fn(),
     };
+    receivables = {
+      getSummariesForAgreementIds: jest.fn().mockResolvedValue(new Map()),
+    };
 
     service = new FranchiseNetworkService(
       franchiseRepo as any,
       agreements as any,
+      contractingReads as any,
       franchiseeRepo as any,
       { findByIds: jest.fn().mockResolvedValue([]) } as any,
       {} as any,
       {} as any,
       {} as any,
+      {} as any,
+      receivables as any,
       {} as any,
     );
   });
@@ -95,7 +108,7 @@ describe('FranchiseNetworkService admin program joins', () => {
       page: 1,
       limit: 20,
     });
-    agreements.listAgreementsByFranchiseIds.mockResolvedValue([
+    contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([
       { franchiseId: 'fr-1', programId: 7, id: 501 },
     ]);
     franchiseeRepo.findByIds.mockResolvedValue([makeFranchisee()]);
@@ -121,7 +134,7 @@ describe('FranchiseNetworkService admin program joins', () => {
       page: 1,
       limit: 20,
     });
-    agreements.listAgreementsByFranchiseIds.mockResolvedValue([]);
+    contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([]);
     franchiseeRepo.findByIds.mockResolvedValue([makeFranchisee()]);
 
     const allRows = await service.listAllForAdmin({});
@@ -138,7 +151,7 @@ describe('FranchiseNetworkService admin program joins', () => {
 
   it('returns joined program data in application detail', async () => {
     franchiseRepo.findByIdWithProgram.mockResolvedValue(makeFranchise());
-    agreements.listAgreementsByFranchiseIds.mockResolvedValue([]);
+    contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([]);
     franchiseeRepo.findById.mockResolvedValue(makeFranchisee());
 
     const result = await service.getApplicationDetailForAdmin('fr-1');
@@ -154,7 +167,7 @@ describe('FranchiseNetworkService admin program joins', () => {
       page: 1,
       limit: 20,
     });
-    agreements.listAgreementsByFranchiseIds.mockResolvedValue([]);
+    contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([]);
     franchiseeRepo.findByIds.mockResolvedValue([makeFranchisee()]);
 
     const result = await service.listApplicationsForAdmin({});

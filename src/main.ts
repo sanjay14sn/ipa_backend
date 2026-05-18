@@ -13,8 +13,9 @@ import { resolveProjectRoot } from './infrastructure/paths/project-root';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.use(bodyParser.json({ limit: '50mb' }));
-  app.use(bodyParser.urlencoded({ extended: true, limit: '50mb' }));
+  app.use(bodyParser.json({ limit: '1mb' }));
+  app.use(bodyParser.urlencoded({ extended: true, limit: '1mb' }));
+  // TODO: npm install helmet && app.use(helmet()) here
   app.use(cookieParser());
   const requestContext = new RequestContextMiddleware();
   app.use(requestContext.use.bind(requestContext));
@@ -23,8 +24,19 @@ async function bootstrap() {
     next();
   });
 
+  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:3001')
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean);
+
   app.enableCors({
-    origin: true,
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error(`Origin ${origin} not allowed by CORS`));
+      }
+    },
     credentials: true,
     allowedHeaders: [
       'Content-Type',
@@ -43,6 +55,10 @@ async function bootstrap() {
     prefix: '/uploads/',
     index: false,
     fallthrough: true,
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'attachment');
+    },
   });
 
   app.useGlobalPipes(

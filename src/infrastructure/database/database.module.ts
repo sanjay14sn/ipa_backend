@@ -18,11 +18,8 @@ import { allModels } from "./model-pool";
         sequelize.addModels(allModels);
         try {
           await sequelize.authenticate();
-          await sequelize.sync({
-            alter: true,
-          });
           log.log("PostgreSQL connection OK");
-          if (config.get<boolean>("database.sync")) {
+          if (process.env.NODE_ENV !== 'production' && config.get<boolean>("database.sync")) {
             await sequelize.sync({
               alter: config.get<boolean>("database.syncAlter"),
             });

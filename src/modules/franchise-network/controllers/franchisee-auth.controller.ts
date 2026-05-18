@@ -13,6 +13,7 @@ import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { ApplyForFranchiseDto } from '../application/dto/apply-for-franchise.dto';
 import { FranchiseNetworkService } from '../application/services/franchise-network.service';
+import { ErrorException } from '@shared/errors/error-exception';
 
 @Controller('franchise')
 @UseGuards(FranchiseeJwtGuard)
@@ -44,7 +45,10 @@ export class FranchiseNetworkFranchiseeAuthController {
   }
 
   @Get(':id')
-  one(@Param('id') id: string) {
+  one(@Param('id') id: string, @CurrentUser() user: FranchiseeJwtPayload) {
+    if (String(user.franchiseId ?? user.sub) !== String(id)) {
+      throw new ErrorException('FORBIDDEN', 'You do not have access to this franchise');
+    }
     return this.franchise.findById(id);
   }
 }

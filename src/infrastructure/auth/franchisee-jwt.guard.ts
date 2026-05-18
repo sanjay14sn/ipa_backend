@@ -47,7 +47,7 @@ export class FranchiseeJwtGuard implements CanActivate {
     if (token) {
       try {
         const secret = this.config.get<string>('jwt.franchiseeAccessSecret');
-        const payload = this.jwt.verify<FranchiseeJwtPayload>(token, { secret });
+        const payload = this.jwt.verify<FranchiseeJwtPayload>(token, { secret, algorithms: ['HS256'] });
         if (payload.role !== 'franchisee') throw new UnauthorizedException();
         req['user'] = payload;
         return true;

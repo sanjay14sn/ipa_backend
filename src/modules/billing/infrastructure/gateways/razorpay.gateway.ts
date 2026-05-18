@@ -60,12 +60,20 @@ export class RazorpayGateway implements IPaymentGateway {
 
   verifySignature(orderId: string, paymentId: string, signature: string): boolean {
     const secret = this.config.get<string>('razorpay.keySecret') || '';
+    if (!secret) return false;
     const body = `${orderId}|${paymentId}`;
     const expected = crypto
       .createHmac('sha256', secret)
       .update(body)
       .digest('hex');
-    return expected === signature;
+    try {
+      return crypto.timingSafeEqual(
+        Buffer.from(expected, 'hex'),
+        Buffer.from(signature, 'hex'),
+      );
+    } catch {
+      return false;
+    }
   }
 
   async fetchPayment(paymentId: string): Promise<CapturedPaymentDetails & { status: string }> {
@@ -98,10 +106,6 @@ export class RazorpayGateway implements IPaymentGateway {
     if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
       throw new ErrorException('BAD_REQUEST', 'Refund amount must be greater than zero');
     }
-    const mergedNotes =
-      options?.idempotencyKey != null && options.idempotencyKey !== ''
-        ? { ...notes, refund_idempotency_key: options.idempotencyKey }
-        : notes;
     if (!this.client) {
       return {
         id: `mock_refund_${paymentId}`,
@@ -110,10 +114,14 @@ export class RazorpayGateway implements IPaymentGateway {
       };
     }
     try {
-      const refund = await this.client.payments.refund(paymentId, {
+      const refund = await (this.client.payments as any).refund(paymentId, {
         amount: amountPaise,
-        notes: mergedNotes,
-      } as any) as any;
+        notes: notes,
+      }, {
+        headers: options?.idempotencyKey
+          ? { 'X-Razorpay-Idempotency-Key': options.idempotencyKey }
+          : {},
+      }) as any;
       return {
         id: refund.id,
         status: refund.status,

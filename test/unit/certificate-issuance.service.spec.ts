@@ -1,207 +1,123 @@
-jest.mock(
-  '../../src/modules/certification/infrastructure/repositories/certificate-template.repository',
-  () => ({ CertificateTemplateRepository: class {} }),
-);
-jest.mock(
-  '../../src/modules/certification/infrastructure/mappers/certificate.mapper',
-  () => ({
-    CertificateMapper: {
-      toDomain: (record: any) => ({
-        approve: (adminId: number) => ({
-          toApprovalPatch: () => ({
-            status: 'Issued',
-            issueDate: '2026-05-08',
-            certificatePdfPath: null,
-            updatedBy: adminId,
-          }),
-          toProps: () => ({
-            ...record,
-            status: 'Issued',
-            issueDate: '2026-05-08',
-            certificatePdfPath: null,
-            updatedBy: adminId,
-          }),
-        }),
-      }),
-    },
-  }),
-);
-jest.mock(
-  '../../src/modules/partner-identity/infrastructure/repositories/franchisee.repository',
-  () => ({ FranchiseeRepository: class {} }),
-);
-jest.mock(
-  '../../src/modules/academic-catalog/infrastructure/repositories/level.repository',
-  () => ({ LevelRepository: class {} }),
-);
-jest.mock(
-  '../../src/modules/academic-catalog/infrastructure/repositories/stream-transition.repository',
-  () => ({ StreamTransitionRepository: class {} }),
-);
-jest.mock(
-  '../../src/modules/students/infrastructure/repositories/student.repository',
-  () => ({ StudentRepository: class {} }),
-);
-jest.mock(
-  '../../src/modules/students/application/facades/students-read.facade',
-  () => ({ StudentsReadFacade: class {} }),
-);
-jest.mock(
-  '@ci-training/application/services/ci-training-read.facade',
-  () => ({ CITrainingReadFacade: class {} }),
-  { virtual: true },
-);
-
 import { CertificateIssuanceService } from '../../src/modules/certification/application/services/certificate-issuance.service';
 
 describe('CertificateIssuanceService', () => {
-  function makeService(overrides: {
-    currentLevel?: Record<string, unknown> | null;
-    nextLevel?: Record<string, unknown> | null;
-    transition?: Record<string, unknown> | null;
-    transitionLevel?: Record<string, unknown> | null;
-    student?: Record<string, unknown> | null;
-  } = {}) {
-    const record = {
-      id: 101,
-      studentId: 22,
-      instructorId: 8,
-      franchiseId: 'F-1',
-      programId: 3,
-      levelId: 5,
-      requestDate: '2026-05-01',
-      marksObtained: 80,
-      totalMarks: 100,
-      issueDate: null,
-      status: 'Pending',
-      certificatePdfPath: null,
-      rejectionReason: null,
-      createdBy: 44,
-      updatedBy: null,
-    };
-
-    const certificates = {
-      findById: jest.fn().mockResolvedValue(record),
-      update: jest.fn().mockResolvedValue(undefined),
-    };
-    const templates = {
-      findActiveByProgram: jest.fn().mockResolvedValue({
-        id: 1,
-        templatePdfPath: 'templates/base.pdf',
-        fieldCoordinates: {},
-      }),
+  function makeService() {
+    const progression = {
+      listCertificatesForFranchise: jest.fn().mockResolvedValue(['franchise-cert']),
+      listCertificatesForStudent: jest.fn().mockResolvedValue(['student-cert']),
+      listCertificatesForAdmin: jest.fn().mockResolvedValue(['admin-cert']),
+      listCertificateSummariesForAdmin: jest.fn().mockResolvedValue(['summary']),
+      bulkRequestCertificate: jest.fn().mockResolvedValue({ id: 101 }),
+      approveCertificate: jest.fn().mockResolvedValue({ id: 101, status: 'Issued' }),
+      buildCertificatePdfBuffer: jest
+        .fn()
+        .mockResolvedValue(Buffer.from([1, 2, 3])),
+      rejectCertificate: jest.fn().mockResolvedValue({ id: 101, status: 'Rejected' }),
     };
     const students = {
-      findById: jest.fn().mockResolvedValue(
-        Object.prototype.hasOwnProperty.call(overrides, 'student')
-          ? overrides.student
-          : {
-              id: 22,
-              programId: 3,
-              levelId: 5,
-              name: 'Student One',
-              email: 'student@example.test',
-            },
-      ),
-    };
-    const events = { publish: jest.fn().mockResolvedValue(undefined) };
-    const levels = {
-      findById: jest.fn().mockResolvedValue(
-        Object.prototype.hasOwnProperty.call(overrides, 'currentLevel')
-          ? overrides.currentLevel
-          : {
-              id: 5,
-              programId: 3,
-              streamId: 9,
-              displayOrder: 1,
-            },
-      ),
-      findNextAfterDisplayOrder: jest
-        .fn()
-        .mockResolvedValue(
-          Object.prototype.hasOwnProperty.call(overrides, 'nextLevel')
-            ? overrides.nextLevel
-            : { id: 6 },
-        ),
-      findByStreamProgramDisplayOrder: jest
-        .fn()
-        .mockResolvedValue(
-          Object.prototype.hasOwnProperty.call(overrides, 'transitionLevel')
-            ? overrides.transitionLevel
-            : { id: 20 },
-        ),
-    };
-    const streamTransitions = {
-      findOneForProgramFromStream: jest
-        .fn()
-        .mockResolvedValue(overrides.transition ?? null),
-    };
-    const studentRepository = {
-      updateLevel: jest.fn().mockResolvedValue(undefined),
-    };
-
-    const service = new (CertificateIssuanceService as any)(
-      certificates,
-      templates,
-      students,
-      {},
-      events,
-      {},
-      levels,
-      streamTransitions,
-      studentRepository,
-    ) as CertificateIssuanceService;
-    (service as any).buildPdfBytes = jest
-      .fn()
-      .mockResolvedValue(new Uint8Array([1, 2, 3]));
-
-    return { service, certificates, levels, streamTransitions, studentRepository };
-  }
-
-  it('advances the student to the next level in the same stream when a certificate is approved', async () => {
-    const { service, studentRepository } = makeService();
-
-    await service.approveCertificate(101, 7);
-
-    expect(studentRepository.updateLevel).toHaveBeenCalledWith(22, 6, 7);
-  });
-
-  it('uses the configured stream transition when the current stream has no next level', async () => {
-    const { service, levels, streamTransitions, studentRepository } = makeService({
-      nextLevel: null,
-      transition: {
-        id: 99,
-        programId: 3,
-        fromStreamId: 9,
-        toStreamId: 10,
-        toLevelDisplayOrder: 1,
-      },
-      transitionLevel: { id: 20 },
-    });
-
-    await service.approveCertificate(101, 7);
-
-    expect(streamTransitions.findOneForProgramFromStream).toHaveBeenCalledWith(3, 9);
-    expect(levels.findByStreamProgramDisplayOrder).toHaveBeenCalledWith(10, 3, 1);
-    expect(studentRepository.updateLevel).toHaveBeenCalledWith(22, 20, 7);
-  });
-
-  it('rejects approval when the certificate level is not the student current level', async () => {
-    const { service, certificates, studentRepository } = makeService({
-      student: {
+      findByIdForFranchise: jest.fn().mockResolvedValue({
         id: 22,
         programId: 3,
-        levelId: 6,
-        name: 'Student One',
-        email: 'student@example.test',
-      },
+        levelId: 5,
+      }),
+    };
+    const ciTrainingReads = {
+      listEligibleForCertificate: jest.fn().mockResolvedValue([{ id: 8 }]),
+    };
+    const service = new CertificateIssuanceService(
+      progression as any,
+      students as any,
+      ciTrainingReads as any,
+    );
+
+    return { service, progression, students, ciTrainingReads };
+  }
+
+  it('delegates certificate read and admin actions to student progression', async () => {
+    const { service, progression } = makeService();
+
+    await expect(service.listForFranchise('F-1', { page: 2 })).resolves.toEqual([
+      'franchise-cert',
+    ]);
+    await expect(service.approveCertificate(101, 7, 303)).resolves.toEqual({
+      id: 101,
+      status: 'Issued',
+    });
+    await expect(service.rejectCertificate(101, 'bad scan', 7)).resolves.toEqual({
+      id: 101,
+      status: 'Rejected',
     });
 
-    await expect(service.approveCertificate(101, 7)).rejects.toThrow(
+    expect(progression.listCertificatesForFranchise).toHaveBeenCalledWith('F-1', {
+      page: 2,
+    });
+    expect(progression.approveCertificate).toHaveBeenCalledWith(101, 7, 303);
+    expect(progression.rejectCertificate).toHaveBeenCalledWith(101, 'bad scan', 7);
+  });
+
+  it('creates a bulk certificate request after validating instructor and students', async () => {
+    const { service, progression, students, ciTrainingReads } = makeService();
+    const dto = {
+      programId: 3,
+      levelId: 5,
+      courseInstructorId: 8,
+      students: [{ studentId: 22, marksObtained: 80, totalMarks: 100 }],
+    };
+
+    await expect(service.bulkRequestCertificate(44, 'F-1', dto as any)).resolves.toEqual({
+      id: 101,
+    });
+
+    expect(ciTrainingReads.listEligibleForCertificate).toHaveBeenCalledWith(
+      'F-1',
+      [5],
+      3,
+    );
+    expect(students.findByIdForFranchise).toHaveBeenCalledWith(22, 'F-1');
+    expect(progression.bulkRequestCertificate).toHaveBeenCalledWith(
+      44,
+      'F-1',
+      dto,
+    );
+  });
+
+  it('rejects a bulk certificate request when the instructor is not eligible', async () => {
+    const { service, progression, ciTrainingReads } = makeService();
+    ciTrainingReads.listEligibleForCertificate.mockResolvedValue([]);
+
+    await expect(
+      service.bulkRequestCertificate(44, 'F-1', {
+        programId: 3,
+        levelId: 5,
+        courseInstructorId: 8,
+        students: [{ studentId: 22, marksObtained: 80, totalMarks: 100 }],
+      } as any),
+    ).rejects.toThrow(
+      'Selected course instructor is not eligible for this student level',
+    );
+
+    expect(progression.bulkRequestCertificate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a bulk certificate request when a student is on another program or level', async () => {
+    const { service, progression, students } = makeService();
+    students.findByIdForFranchise.mockResolvedValue({
+      id: 22,
+      programId: 3,
+      levelId: 6,
+    });
+
+    await expect(
+      service.bulkRequestCertificate(44, 'F-1', {
+        programId: 3,
+        levelId: 5,
+        courseInstructorId: 8,
+        students: [{ studentId: 22, marksObtained: 80, totalMarks: 100 }],
+      } as any),
+    ).rejects.toThrow(
       'One or more students do not belong to this franchise or are not at the submitted program/level',
     );
 
-    expect(certificates.update).not.toHaveBeenCalled();
-    expect(studentRepository.updateLevel).not.toHaveBeenCalled();
+    expect(progression.bulkRequestCertificate).not.toHaveBeenCalled();
   });
 });

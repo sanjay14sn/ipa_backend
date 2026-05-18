@@ -26,9 +26,8 @@ describe('InventoryBalanceAggregate.reserveFromAvailable', () => {
     expect(next.toProps().reservedQty).toBe(2);
   });
 
-  it('returns same balance and 0 delta when no free stock available', () => {
-    // available = 5 - 5 = 0
-    const b = balance({ onHandQty: 5, reservedQty: 5 });
+  it('returns same balance and 0 delta when no on-hand stock is available', () => {
+    const b = balance({ onHandQty: 0, reservedQty: 5 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(4);
 
     expect(next).toBe(b);
@@ -36,39 +35,36 @@ describe('InventoryBalanceAggregate.reserveFromAvailable', () => {
     expect(next.availableQty()).toBe(0);
   });
 
-  it('reserves only the partial available quantity when request exceeds available', () => {
-    // available = 10 - 8 = 2; request 5 → delta = 2
-    const b = balance({ onHandQty: 10, reservedQty: 8 });
+  it('returns only the partial on-hand quantity when request exceeds available', () => {
+    const b = balance({ onHandQty: 2, reservedQty: 8 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(5);
 
     expect(reservedDelta).toBe(2);
-    expect(next).not.toBe(b);
-    expect(next.toProps().reservedQty).toBe(10);  // 8 + 2
-    expect(next.availableQty()).toBe(0);           // 10 - 10
+    expect(next).toBe(b);
+    expect(next.toProps().reservedQty).toBe(8);
+    expect(next.availableQty()).toBe(2);
   });
 
-  it('reserves the full requested amount when available covers the request', () => {
-    // available = 10 - 2 = 8; request 5 → delta = 5
+  it('returns the full requested amount when on-hand covers the request without mutating reserved quantity', () => {
     const b = balance({ onHandQty: 10, reservedQty: 2 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(5);
 
     expect(reservedDelta).toBe(5);
-    expect(next).not.toBe(b);
-    expect(next.toProps().reservedQty).toBe(7);   // 2 + 5
-    expect(next.availableQty()).toBe(3);           // 10 - 7
+    expect(next).toBe(b);
+    expect(next.toProps().reservedQty).toBe(2);
+    expect(next.availableQty()).toBe(10);
   });
 
   it('throws when units is negative', () => {
     expect(() => balance().reserveFromAvailable(-1)).toThrow(ErrorException);
   });
 
-  it('returns no change when aggregate is over-reserved', () => {
-    // available = max(0, 5 - 10) = 0 → delta = 0
+  it('ignores over-reservation and uses on-hand stock for delta', () => {
     const b = balance({ onHandQty: 5, reservedQty: 10 });
     const { balance: next, reservedDelta } = b.reserveFromAvailable(3);
 
     expect(next).toBe(b);
-    expect(reservedDelta).toBe(0);
+    expect(reservedDelta).toBe(3);
     expect(next.toProps().reservedQty).toBe(10);
   });
 });

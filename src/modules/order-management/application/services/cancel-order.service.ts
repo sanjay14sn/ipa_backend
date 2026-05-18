@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { PaymentService } from '@billing/application/services/payment.service';
-import { OrderPaymentStatus } from '@shared/enums/domain.enums';
+import { OrderLifecycleStatus, OrderPaymentStatus } from '@shared/enums/domain.enums';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import { OrderManagementOrderCancelledEvent } from '@shared/events/domain-events.classes';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
@@ -35,6 +35,9 @@ export class CancelOrderService {
     await this.orderQueries.assertAdminCanAccessOrder(orderId, admin);
     const order = await this.orders.findAggregateById(orderId);
     if (!order) throw new OrderNotFoundError();
+    if (order.toProps().status === OrderLifecycleStatus.CANCELLED) {
+      throw new ErrorException('CONFLICT', 'Order has already been cancelled');
+    }
     const shipment = await this.shipments.findByOrderId(orderId);
     this.assertCancellable(order, shipment);
 
@@ -69,6 +72,9 @@ export class CancelOrderService {
     const props = order.toProps();
     if (props.franchiseId !== franchiseId || props.franchiseeId !== franchiseeId) {
       throw new ErrorException('FORBIDDEN', 'Order belongs to another franchise');
+    }
+    if (props.status === OrderLifecycleStatus.CANCELLED) {
+      throw new ErrorException('CONFLICT', 'Order has already been cancelled');
     }
 
     const shipment = await this.shipments.findByOrderId(orderId);
