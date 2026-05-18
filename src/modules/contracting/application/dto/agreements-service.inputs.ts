@@ -34,6 +34,7 @@ export interface AdminSetDraftAgreementTermsInput {
   gstMaterialCost: boolean;
   installment: boolean;
   tenure: number;
+  totalAmount?: number;
 }
 
 export interface CreateDraftAgreementInput {

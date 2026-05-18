@@ -203,7 +203,7 @@ export class AgreementsService {
       );
     }
     const programId = p.programId ?? dto.programId;
-    const totalAmount = Number(dto.franchiseFee);
+    const totalAmount = dto.totalAmount ?? Number(dto.franchiseFee);
     return this.createOrUpdateDraftWithTerms({
       franchiseId: p.franchiseId,
       franchiseeId: p.franchiseeId,

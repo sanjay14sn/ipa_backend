@@ -8,7 +8,6 @@ import { AgreementType, ProgramRequestStatus } from '@shared/enums/domain.enums'
 import { ErrorException } from '@shared/errors/error-exception';
 import { RequestProgramDto } from '../dto/request-program.dto';
 import { ApproveProgramRequestDto } from '../dto/approve-program-request.dto';
-import { ProgramRequest } from '../../infrastructure/persistence/program-request.model';
 
 const ACTIVE_STATUSES: ProgramRequestStatus[] = [
   ProgramRequestStatus.Requested,
@@ -35,7 +34,7 @@ export interface ProgramRequestRow {
   franchisee?: { id: number; name: string; mail?: string; phone?: string };
 }
 
-function toRow(row: ProgramRequest): ProgramRequestRow {
+function toRow(row: any): ProgramRequestRow {
   const franchise = row.franchise as any;
   const program = row.program as any;
   const franchisee = row.franchisee as any;
@@ -113,12 +112,10 @@ export class ProgramRequestService {
   }
 
   async listForAdmin(params?: {
-    status?: string;
+    status?: ProgramRequestStatus;
     franchiseId?: string;
   }): Promise<ProgramRequestRow[]> {
-    const rows = await this.programRequestRepo.findAllForAdmin(
-      params as any,
-    );
+    const rows = await this.programRequestRepo.findAllForAdmin(params);
     return rows.map(toRow);
   }
 
@@ -130,19 +127,21 @@ export class ProgramRequestService {
     const row = await this.programRequestRepo.findByIdWithIncludes(id);
     if (!row) throw new ErrorException('NOT_FOUND');
 
+    if (row.status !== ProgramRequestStatus.Requested) {
+      throw new ErrorException('INVALID_STATE', 'Program request must be in Requested status to approve');
+    }
+
     const programName =
       (row.program as any)?.name ?? `Program #${row.programId}`;
 
-    const draft = await this.agreementsService.createDraft(
-      {
-        type: AgreementType.NEW_PROGRAM,
-        franchiseId: row.franchiseId,
-        franchiseeId: row.franchiseeId,
-        programId: row.programId,
-        title: `Program Agreement – ${programName}`,
-        createdBy: adminId,
-      },
-    );
+    const draft = await this.agreementsService.createDraft({
+      type: AgreementType.NEW_PROGRAM,
+      franchiseId: row.franchiseId,
+      franchiseeId: row.franchiseeId,
+      programId: row.programId,
+      title: `Program Agreement – ${programName}`,
+      createdBy: adminId,
+    });
 
     await this.agreementsService.adminSetTermsOnDraftAgreement(
       draft.id,
@@ -161,16 +160,14 @@ export class ProgramRequestService {
         gstMaterialCost: termsDto.payroll.gstMaterialCost,
         installment: termsDto.payroll.installment,
         tenure: termsDto.payroll.tenure,
+        totalAmount: termsDto.payroll.totalAmount,
       },
     );
 
     await this.agreementsService.sendForSignature(draft.id, adminId);
 
-    const freshRow = await this.programRequestRepo.findByIdWithIncludes(id);
-    if (!freshRow) throw new ErrorException('NOT_FOUND');
-
     const entity = ProgramRequestEntity.reconstitute(
-      programRequestToDomain(freshRow),
+      programRequestToDomain(row),
     );
     const withAgreement = entity.approveWithAgreement(draft.id, adminId);
     const pendingSignature = withAgreement.sendForSignature(adminId);

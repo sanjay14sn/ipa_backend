@@ -1,4 +1,4 @@
-import { IsInt, IsNotEmpty, IsString } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class RequestProgramDto {
@@ -8,5 +8,6 @@ export class RequestProgramDto {
 
   @Type(() => Number)
   @IsInt()
+  @Min(1)
   programId: number;
 }
