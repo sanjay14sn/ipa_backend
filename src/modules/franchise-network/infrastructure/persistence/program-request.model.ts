@@ -33,21 +33,21 @@ export class ProgramRequest extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId', as: 'franchise' })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: 'programId', as: 'program' })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId', as: 'franchisee' })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.STRING)
@@ -57,7 +57,7 @@ export class ProgramRequest extends Model<
   @Attribute(DataTypes.INTEGER)
   declare agreementId: number | null;
 
-  @BelongsTo(() => Agreement, { foreignKey: 'agreementId' })
+  @BelongsTo(() => Agreement, { foreignKey: 'agreementId', as: 'agreement' })
   declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.DATE)
