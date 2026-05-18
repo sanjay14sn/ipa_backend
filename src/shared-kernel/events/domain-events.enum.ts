@@ -42,4 +42,5 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED = 'receivables.installment-reminder-requested',
   CERTIFICATION_CERTIFICATE_ISSUED = 'certification.certificate-issued',
   ID_CARD_ISSUED = 'student.id-card-issued',
+  PROGRAM_REQUEST_ACTIVATED = 'franchise-network.program-request-activated',
 }

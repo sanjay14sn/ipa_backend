@@ -161,3 +161,12 @@ export enum NotificationRecipientType {
   admin = 'admin',
   franchisee = 'franchisee',
 }
+
+export enum ProgramRequestStatus {
+  Requested = 'Requested',
+  TermsSet = 'TermsSet',
+  PendingSignature = 'PendingSignature',
+  Active = 'Active',
+  Rejected = 'Rejected',
+  Cancelled = 'Cancelled',
+}
