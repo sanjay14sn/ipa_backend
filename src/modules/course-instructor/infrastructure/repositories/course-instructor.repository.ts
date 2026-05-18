@@ -1,10 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
+import { Op, Sequelize, fn, col, literal } from '@sequelize/core';
 import { BaseRepository } from '../../../../shared-kernel/repository/base.repository';
 import { PaginationService } from '../../../../shared-kernel/pagination/pagination.service';
 import { ListQueryDto, PaginatedResult } from '../../../../shared-kernel/pagination/pagination.dto';
 import { CourseInstructor } from '../persistence/course-instructor.model';
 import { CITraining } from '../../../ci-training/infrastructure/persistence/ci-training.model';
+import { Franchise } from '../../../franchise-network/infrastructure/persistence/franchise.model';
+
+export interface CIFranchiseSummaryRow {
+  franchiseId: string;
+  franchiseName: string;
+  totalPending: number;
+  totalApproved: number;
+  totalRejected: number;
+}
 
 @Injectable()
 export class CourseInstructorRepository extends BaseRepository<CourseInstructor, number> {
@@ -55,5 +64,114 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
       searchFields: ['name', 'email', 'phone', 'instructorCode'],
       defaultSortField: 'id',
     });
+  }
+
+  async listCISummariesForAdmin(
+    query: ListQueryDto,
+  ): Promise<PaginatedResult<CIFranchiseSummaryRow>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const offset = (page - 1) * limit;
+
+    const baseWhere: Record<string, unknown> = {
+      status: { [Op.in]: ['Pending', 'Approved', 'Rejected'] },
+    };
+    const fid = query.franchiseId?.trim();
+    if (fid) baseWhere.franchiseId = fid;
+
+    const search = query.search?.trim();
+    const searchOr = search
+      ? {
+          [Op.or]: [
+            { name: { [Op.iLike]: `%${search}%` } },
+            Sequelize.where(Sequelize.col('franchise.name'), {
+              [Op.iLike]: `%${search}%`,
+            }),
+          ],
+        }
+      : null;
+
+    const whereCombined =
+      searchOr != null
+        ? ({ [Op.and]: [baseWhere, searchOr] } as Record<string, unknown>)
+        : baseWhere;
+
+    const idGroups = await CourseInstructor.findAll({
+      attributes: ['franchiseId'],
+      include: [
+        {
+          model: Franchise,
+          attributes: [],
+          required: true,
+        },
+      ],
+      where: whereCombined as any,
+      group: [col('CourseInstructor.franchiseId')],
+    } as any);
+
+    const total = idGroups.length;
+
+    if (total === 0) {
+      return { rows: [], total: 0, page, limit };
+    }
+
+    const groupRows = await CourseInstructor.findAll({
+      attributes: [
+        'franchiseId',
+        [
+          fn(
+            'SUM',
+            literal(
+              `CASE WHEN "CourseInstructor"."status" = 'Pending' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          'totalPending',
+        ],
+        [
+          fn(
+            'SUM',
+            literal(
+              `CASE WHEN "CourseInstructor"."status" = 'Approved' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          'totalApproved',
+        ],
+        [
+          fn(
+            'SUM',
+            literal(
+              `CASE WHEN "CourseInstructor"."status" = 'Rejected' THEN 1 ELSE 0 END`,
+            ),
+          ),
+          'totalRejected',
+        ],
+      ],
+      include: [
+        { model: Franchise, attributes: ['id', 'name'], required: true },
+      ],
+      where: whereCombined as any,
+      group: [
+        col('CourseInstructor.franchiseId'),
+        col('franchise.id'),
+        col('franchise.name'),
+      ],
+      order: [[{ model: Franchise }, 'name', 'ASC']],
+      limit,
+      offset,
+      subQuery: false,
+    } as any);
+
+    const rows: CIFranchiseSummaryRow[] = groupRows.map((r: any) => {
+      const plain = r.get({ plain: true }) as any;
+      return {
+        franchiseId: String(plain.franchiseId ?? ''),
+        franchiseName: String(plain.franchise?.name ?? ''),
+        totalPending: Number(plain.totalPending ?? 0),
+        totalApproved: Number(plain.totalApproved ?? 0),
+        totalRejected: Number(plain.totalRejected ?? 0),
+      };
+    });
+
+    return { rows, total, page, limit };
   }
 }

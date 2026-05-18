@@ -3,24 +3,24 @@ import {
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
-} from '@nestjs/common';
-import { UniqueConstraintError } from '@sequelize/core';
-import { TransactionService } from '@infra/database/transaction.service';
-import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
-import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
-import { CITrainingLevelService } from '@academic-catalog/application/services/ci-training-level.service';
-import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
-import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
-import { InventoryItemRepository } from '../../infrastructure/repositories/inventory-item.repository';
-import { InventoryBalanceRepository } from '../../infrastructure/repositories/inventory-balance.repository';
-import { InventoryCategoryRepository } from '../../infrastructure/repositories/inventory-category.repository';
-import { InventoryLevelTemplateRepository } from '../../infrastructure/repositories/inventory-level-template.repository';
-import { InventoryCITrainingLevelTemplateRepository } from '../../infrastructure/repositories/inventory-ci-training-level-template.repository';
-import { ProgramKitRepository } from '../../infrastructure/repositories/program-kit.repository';
-import { FranchiseProgramKitRepository } from '../../infrastructure/repositories/franchise-program-kit.repository';
-import { AssignProgramKitDto } from '../dto/assign-program-kit.dto';
-import { UpdateProgramKitDto } from '../dto/update-program-kit.dto';
-import { SetFranchiseProgramKitSelectionDto } from '../dto/set-franchise-program-kit-selection.dto';
+} from "@nestjs/common";
+import { UniqueConstraintError } from "@sequelize/core";
+import { TransactionService } from "@infra/database/transaction.service";
+import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
+import { ProgramRepository } from "@academic-catalog/infrastructure/repositories/program.repository";
+import { CITrainingLevelService } from "@academic-catalog/application/services/ci-training-level.service";
+import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { InventoryItemRepository } from "../../infrastructure/repositories/inventory-item.repository";
+import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
+import { InventoryCategoryRepository } from "../../infrastructure/repositories/inventory-category.repository";
+import { InventoryLevelTemplateRepository } from "../../infrastructure/repositories/inventory-level-template.repository";
+import { InventoryCITrainingLevelTemplateRepository } from "../../infrastructure/repositories/inventory-ci-training-level-template.repository";
+import { ProgramKitRepository } from "../../infrastructure/repositories/program-kit.repository";
+import { FranchiseProgramKitRepository } from "../../infrastructure/repositories/franchise-program-kit.repository";
+import { AssignProgramKitDto } from "../dto/assign-program-kit.dto";
+import { UpdateProgramKitDto } from "../dto/update-program-kit.dto";
+import { SetFranchiseProgramKitSelectionDto } from "../dto/set-franchise-program-kit-selection.dto";
 
 type InventoryListParams = {
   page?: number;
@@ -83,7 +83,10 @@ export class InventoryQueryService {
     if (!summary) return null;
 
     const suggestedOrderQty = Math.max(
-      summary.reorderPoint + summary.safetyStock - summary.availableQty - summary.onOrderQty,
+      summary.reorderPoint +
+        summary.safetyStock -
+        summary.availableQty -
+        summary.onOrderQty,
       1,
     );
 
@@ -133,7 +136,8 @@ export class InventoryQueryService {
 
   async listForTrainingLevel(trainingLevelId: number) {
     await this.requireTrainingLevel(trainingLevelId);
-    const templates = await this.ciLevelTemplates.findByTrainingLevelId(trainingLevelId);
+    const templates =
+      await this.ciLevelTemplates.findByTrainingLevelId(trainingLevelId);
     const items = await this.inventoryItems.findByIds(
       templates.map((t) => t.inventoryItemId),
     );
@@ -166,7 +170,9 @@ export class InventoryQueryService {
       dto.inventoryId,
     );
     if (existing) {
-      throw new ConflictException('This item is already assigned to this program');
+      throw new ConflictException(
+        "This item is already assigned to this program",
+      );
     }
 
     try {
@@ -179,7 +185,9 @@ export class InventoryQueryService {
       return (await this.toProgramKitResponse([row]))[0];
     } catch (e) {
       if (e instanceof UniqueConstraintError) {
-        throw new ConflictException('This item is already assigned to this program');
+        throw new ConflictException(
+          "This item is already assigned to this program",
+        );
       }
       throw e;
     }
@@ -198,7 +206,7 @@ export class InventoryQueryService {
       ),
     );
     const failed = results
-      .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
+      .map((r, i) => (r.status === "rejected" ? items[i].inventoryId : null))
       .filter((x): x is number => x !== null);
     return { assigned: items.length - failed.length, failed };
   }
@@ -245,7 +253,8 @@ export class InventoryQueryService {
   async listFranchiseProgramKitItems(franchiseId: string, programId: number) {
     await this.requireFranchiseForProgram(franchiseId, programId);
 
-    const programKitRows = await this.programKits.findActiveProgramKits(programId);
+    const programKitRows =
+      await this.programKits.findActiveProgramKits(programId);
     const programKitIds = programKitRows.map((pk) => pk.id);
     const selections = await this.franchiseProgramKits.findFranchiseSelections(
       franchiseId,
@@ -258,35 +267,48 @@ export class InventoryQueryService {
       selections.map((row) => [row.programKitId, row.quantity]),
     );
 
-    return this.toProgramKitResponse(programKitRows, selectedIds, quantityByProgramKitId);
+    return this.toProgramKitResponse(
+      programKitRows,
+      selectedIds,
+      quantityByProgramKitId,
+    );
   }
 
   async listAgreementKitItems(agreementId: number) {
     const ctx = await this.resolveAgreementKitContext(agreementId);
-    const programKitRows = await this.programKits.findActiveProgramKits(ctx.programId);
-    const programKitIds = programKitRows.map((pk) => pk.id);
-    const selections = await this.franchiseProgramKits.findByFranchiseAndAgreement(
-      ctx.franchiseId,
-      agreementId,
+    const programKitRows = await this.programKits.findActiveProgramKits(
+      ctx.programId,
     );
+    const selections =
+      await this.franchiseProgramKits.findByFranchiseAndAgreement(
+        ctx.franchiseId,
+        agreementId,
+      );
 
     const selectedIds = new Set(selections.map((row) => row.programKitId));
     const quantityByProgramKitId = new Map(
       selections.map((row) => [row.programKitId, row.quantity]),
     );
 
-    return this.toProgramKitResponse(programKitRows, selectedIds, quantityByProgramKitId);
+    return this.toProgramKitResponse(
+      programKitRows,
+      selectedIds,
+      quantityByProgramKitId,
+    );
   }
 
   async listAllFranchiseKitItems(franchiseId: string) {
-    const franchiseKits = await this.franchiseProgramKits.findByFranchiseId(franchiseId);
+    const franchiseKits =
+      await this.franchiseProgramKits.findByFranchiseId(franchiseId);
     if (franchiseKits.length === 0) return [];
 
     const programKitIds = franchiseKits.map((fk) => fk.programKitId);
     const programKits = await this.programKits.findByIds(programKitIds);
 
     const programIds = [...new Set(programKits.map((pk) => pk.programId))];
-    const inventoryItemIds = [...new Set(programKits.map((pk) => pk.inventoryItemId))];
+    const inventoryItemIds = [
+      ...new Set(programKits.map((pk) => pk.inventoryItemId)),
+    ];
 
     const [programs, inventoryItems] = await Promise.all([
       this.programRepo.findByIds(programIds),
@@ -321,7 +343,7 @@ export class InventoryQueryService {
       .filter((row): row is NonNullable<typeof row> => row != null)
       .sort(
         (a, b) =>
-          (a.programName ?? '').localeCompare(b.programName ?? '') ||
+          (a.programName ?? "").localeCompare(b.programName ?? "") ||
           a.itemName.localeCompare(b.itemName),
       );
   }
@@ -336,17 +358,22 @@ export class InventoryQueryService {
     const programKitIds = dto.items.map((item) => item.programKitId);
     const uniqueProgramKitIds = new Set(programKitIds);
     if (uniqueProgramKitIds.size !== programKitIds.length) {
-      throw new UnprocessableEntityException('Duplicate programKitId entries are not allowed');
+      throw new UnprocessableEntityException(
+        "Duplicate programKitId entries are not allowed",
+      );
     }
 
     const selectedProgramKits =
       programKitIds.length === 0
         ? []
-        : await this.programKits.findByIdsAndProgramActive(programKitIds, programId);
+        : await this.programKits.findByIdsAndProgramActive(
+            programKitIds,
+            programId,
+          );
 
     if (selectedProgramKits.length !== programKitIds.length) {
       throw new UnprocessableEntityException(
-        'Each selected program kit must belong to this program and be active',
+        "Each selected program kit must belong to this program and be active",
       );
     }
 
@@ -355,7 +382,8 @@ export class InventoryQueryService {
     );
 
     await this.transactionService.run(async (t) => {
-      const allProgramKitIds = await this.programKits.findIdsByProgramId(programId);
+      const allProgramKitIds =
+        await this.programKits.findIdsByProgramId(programId);
       const existing = await this.franchiseProgramKits.findFranchiseSelections(
         franchiseId,
         allProgramKitIds,
@@ -377,7 +405,7 @@ export class InventoryQueryService {
             programKitId,
             quantity: quantityByProgramKitId.get(programKitId) ?? 1,
             assignedAt: new Date(),
-            status: 'Assigned',
+            status: "Assigned",
             dispatchedAt: null,
           })),
           t,
@@ -397,18 +425,21 @@ export class InventoryQueryService {
     const uniqueProgramKitIds = new Set(programKitIds);
     if (uniqueProgramKitIds.size !== programKitIds.length) {
       throw new UnprocessableEntityException(
-        'Duplicate programKitId entries are not allowed',
+        "Duplicate programKitId entries are not allowed",
       );
     }
 
     const selectedProgramKits =
       programKitIds.length === 0
         ? []
-        : await this.programKits.findByIdsAndProgramActive(programKitIds, ctx.programId);
+        : await this.programKits.findByIdsAndProgramActive(
+            programKitIds,
+            ctx.programId,
+          );
 
     if (selectedProgramKits.length !== programKitIds.length) {
       throw new UnprocessableEntityException(
-        'Each selected program kit must belong to this program and be active',
+        "Each selected program kit must belong to this program and be active",
       );
     }
 
@@ -417,11 +448,12 @@ export class InventoryQueryService {
     );
 
     await this.transactionService.run(async (t) => {
-      const existing = await this.franchiseProgramKits.findByFranchiseAndAgreement(
-        ctx.franchiseId,
-        agreementId,
-        t,
-      );
+      const existing =
+        await this.franchiseProgramKits.findByFranchiseAndAgreement(
+          ctx.franchiseId,
+          agreementId,
+          t,
+        );
       if (existing.length > 0) {
         await this.franchiseProgramKits.deleteByIds(
           existing.map((row) => row.id),
@@ -437,7 +469,7 @@ export class InventoryQueryService {
             programKitId,
             quantity: quantityByProgramKitId.get(programKitId) ?? 1,
             assignedAt: new Date(),
-            status: 'Assigned',
+            status: "Assigned",
             dispatchedAt: null,
           })),
           t,
@@ -471,7 +503,7 @@ export class InventoryQueryService {
           programKitId: kit.id,
           quantity: kit.defaultQuantity ?? 1,
           assignedAt: new Date(),
-          status: 'Assigned',
+          status: "Assigned",
           dispatchedAt: null,
         })),
         t,
@@ -479,10 +511,21 @@ export class InventoryQueryService {
     });
   }
 
-  async replaceLevelTemplate(levelId: number, inventoryItemId: number, defaultQuantity = 1) {
-    const existing = await this.levelTemplates.findByLevelIdAndItemId(levelId, inventoryItemId);
+  async replaceLevelTemplate(
+    levelId: number,
+    inventoryItemId: number,
+    defaultQuantity = 1,
+  ) {
+    const existing = await this.levelTemplates.findByLevelIdAndItemId(
+      levelId,
+      inventoryItemId,
+    );
     if (existing) return existing;
-    return this.levelTemplates.createTemplate(levelId, inventoryItemId, Math.max(1, defaultQuantity));
+    return this.levelTemplates.createTemplate(
+      levelId,
+      inventoryItemId,
+      Math.max(1, defaultQuantity),
+    );
   }
 
   async bulkAssignLevelItems(
@@ -491,11 +534,15 @@ export class InventoryQueryService {
   ): Promise<{ assigned: number; failed: number[] }> {
     const results = await Promise.allSettled(
       items.map((item) =>
-        this.replaceLevelTemplate(levelId, item.inventoryId, item.defaultQuantity ?? 1),
+        this.replaceLevelTemplate(
+          levelId,
+          item.inventoryId,
+          item.defaultQuantity ?? 1,
+        ),
       ),
     );
     const failed = results
-      .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
+      .map((r, i) => (r.status === "rejected" ? items[i].inventoryId : null))
       .filter((x): x is number => x !== null);
     return { assigned: items.length - failed.length, failed };
   }
@@ -536,13 +583,19 @@ export class InventoryQueryService {
       ),
     );
     const failed = results
-      .map((r, i) => (r.status === 'rejected' ? items[i].inventoryId : null))
+      .map((r, i) => (r.status === "rejected" ? items[i].inventoryId : null))
       .filter((x): x is number => x !== null);
     return { assigned: items.length - failed.length, failed };
   }
 
-  async removeTrainingLevelTemplate(trainingLevelId: number, inventoryItemId: number) {
-    await this.ciLevelTemplates.deleteByTrainingLevelAndItem(trainingLevelId, inventoryItemId);
+  async removeTrainingLevelTemplate(
+    trainingLevelId: number,
+    inventoryItemId: number,
+  ) {
+    await this.ciLevelTemplates.deleteByTrainingLevelAndItem(
+      trainingLevelId,
+      inventoryItemId,
+    );
   }
 
   async deleteItem(id: number) {
@@ -555,22 +608,27 @@ export class InventoryQueryService {
     await this.ciLevelTemplates.deleteByItemId(id);
     await this.inventoryBalances.deleteByItemId(id);
     await this.inventoryItems.destroy({ id } as any);
-    return { message: 'Inventory item deleted' };
+    return { message: "Inventory item deleted" };
   }
 
   async getMonitoringSummary() {
-    const rows = await this.toSummaryList(await this.inventoryItems.findAllOrdered());
+    const rows = await this.toSummaryList(
+      await this.inventoryItems.findAllOrdered(),
+    );
 
     const lowStock = rows.filter((row) => row.availableQty <= row.reorderPoint);
     const staleStock = rows.filter(
-      (row) => row.onHandQty > 0 && row.reservedQty === 0 && row.onOrderQty === 0,
+      (row) =>
+        row.onHandQty > 0 && row.reservedQty === 0 && row.onOrderQty === 0,
     );
 
     return { lowStock, staleStock };
   }
 
   private async listFiltered(params: InventoryListParams) {
-    let rows = await this.toSummaryList(await this.inventoryItems.findAllOrdered());
+    let rows = await this.toSummaryList(
+      await this.inventoryItems.findAllOrdered(),
+    );
 
     if (params.search?.trim()) {
       const needle = params.search.trim().toLowerCase();
@@ -584,18 +642,27 @@ export class InventoryQueryService {
     if (params.status?.trim()) {
       const status = params.status.trim().toLowerCase();
       rows = rows.filter((row) =>
-        status === 'active' ? row.isActive : status === 'inactive' ? !row.isActive : true,
+        status === "active"
+          ? row.isActive
+          : status === "inactive"
+            ? !row.isActive
+            : true,
       );
     }
 
     if (params.levelId) {
-      const levelTemplateRows = await this.levelTemplates.findByLevelId(params.levelId);
+      const levelTemplateRows = await this.levelTemplates.findByLevelId(
+        params.levelId,
+      );
       const ids = new Set(levelTemplateRows.map((t) => t.inventoryItemId));
       rows = rows.filter((row) => ids.has(row.id));
     } else if (params.programId) {
-      const levelIds = await this.levelRepo.findIdsByProgramId(params.programId);
+      const levelIds = await this.levelRepo.findIdsByProgramId(
+        params.programId,
+      );
       if (levelIds.length === 0) return [];
-      const levelTemplateRows = await this.levelTemplates.findByLevelIds(levelIds);
+      const levelTemplateRows =
+        await this.levelTemplates.findByLevelIds(levelIds);
       const ids = new Set(levelTemplateRows.map((t) => t.inventoryItemId));
       rows = rows.filter((row) => ids.has(row.id));
     }
@@ -620,7 +687,9 @@ export class InventoryQueryService {
   private async requireActiveInventoryItem(inventoryItemId: number) {
     const item = await this.inventoryItems.findById(inventoryItemId);
     if (!item) {
-      throw new NotFoundException(`Inventory item with ID ${inventoryItemId} not found`);
+      throw new NotFoundException(
+        `Inventory item with ID ${inventoryItemId} not found`,
+      );
     }
     if (!item.isActive) {
       throw new UnprocessableEntityException(
@@ -673,7 +742,10 @@ export class InventoryQueryService {
   }
 
   private async requireProgramKit(programId: number, programKitId: number) {
-    const row = await this.programKits.findByIdAndProgram(programKitId, programId);
+    const row = await this.programKits.findByIdAndProgram(
+      programKitId,
+      programId,
+    );
     if (!row) {
       throw new NotFoundException(
         `Program kit item with ID ${programKitId} was not found for this program`,
@@ -692,7 +764,9 @@ export class InventoryQueryService {
     const itemIds = [...new Set(rows.map((row) => row.inventoryItemId))];
     const items = await this.inventoryItems.findByIds(itemIds);
     const summaries = await this.toSummaryList(items);
-    const summaryById = new Map(summaries.map((summary) => [summary.id, summary]));
+    const summaryById = new Map(
+      summaries.map((summary) => [summary.id, summary]),
+    );
 
     return rows
       .map((row) => {
@@ -755,7 +829,7 @@ export class InventoryQueryService {
           ? {
               id: category.id,
               name: category.name,
-              description: category.description ?? '',
+              description: category.description ?? "",
               isActive: category.isActive,
             }
           : null,

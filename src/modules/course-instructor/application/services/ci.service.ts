@@ -283,6 +283,10 @@ export class CIService {
     return this.listAllForAdminScoped(query, _admin);
   }
 
+  listSummariesForAdmin(query: ListQueryDto = {}) {
+    return this.ciRepo.listCISummariesForAdmin(query);
+  }
+
   private async listAllForAdminScoped(
     query: ListQueryDto = {},
     admin?: AdminJwtPayload,

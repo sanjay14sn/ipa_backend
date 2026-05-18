@@ -621,6 +621,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
         {
           model: Level,
           attributes: ["id", "name", "durationInMonths"],
+          include: [{ model: Stream, attributes: ["id", "name"] }],
         },
       ],
     } as any);

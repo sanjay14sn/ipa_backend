@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { OrderType, PaymentType } from '@shared/enums/domain.enums';
+import { CiStatus, OrderType, PaymentType } from '@shared/enums/domain.enums';
 import {
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
@@ -13,6 +13,7 @@ import { AcademicCatalogReadFacade } from '@academic-catalog/application/service
 import { BillingCommandFacade } from '@billing/application/facades/billing-command.facade';
 import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
 import { CourseInstructorReadFacade } from '@course-instructor/application/services/course-instructor-read.facade';
+import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { CITrainingAssignmentRepository } from '../../infrastructure/repositories/ci-training-assignment.repository';
 import { CITrainingPackageAssignmentRepository } from '../../infrastructure/repositories/ci-training-package-assignment.repository';
@@ -53,6 +54,7 @@ export class CITrainingService {
     private readonly packageAssignments: CITrainingPackageAssignmentRepository,
     private readonly packageLevels: CITrainingPackageLevelRepository,
     private readonly instructors: CourseInstructorReadFacade,
+    private readonly ciRepo: CourseInstructorRepository,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly contracting: ContractingReadFacade,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
@@ -833,6 +835,11 @@ export class CITrainingService {
         if (!purchase) return;
         if (purchase.status === 'PAID') return;
 
+        const existingPaid = await this.purchases.findAll({
+          where: { instructorId: purchase.instructorId, status: 'PAID' } as any,
+        } as any);
+        const isFirstPurchase = existingPaid.length === 0;
+
         const links = await this.purchasePackages.findByPurchaseId(purchase.id);
         const levelIds = [...new Set(
           links.flatMap((row) => (Array.isArray(row.trainingLevelIds) ? row.trainingLevelIds : [])),
@@ -861,6 +868,17 @@ export class CITrainingService {
             updatedBy: purchase.instructorId,
           } as any,
         );
+
+        if (isFirstPurchase) {
+          const ci = await this.ciRepo.findById(purchase.instructorId);
+          const activatableStatuses: string[] = [CiStatus.Approved, CiStatus.Payment, CiStatus.Training];
+          if (ci && activatableStatuses.includes(ci.status)) {
+            await this.ciRepo.update(
+              { id: purchase.instructorId } as any,
+              { status: CiStatus.Active } as any,
+            );
+          }
+        }
 
         instructorId = purchase.instructorId;
       });

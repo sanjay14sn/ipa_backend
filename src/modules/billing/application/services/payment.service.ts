@@ -50,12 +50,12 @@ export class PaymentService {
       if (!row) {
         if (input.requirePayment) {
           throw new ErrorException(
-            'INVALID_STATE',
-            'Completed payment record is required before refund',
+            "INVALID_STATE",
+            "Completed payment record is required before refund",
           );
         }
         return {
-          kind: 'skip' as const,
+          kind: "skip" as const,
           paymentId: null as number | null,
           row: null,
           idempotencyKey: null as string | null,
@@ -66,7 +66,7 @@ export class PaymentService {
 
       if (entity.status === PaymentRecordStatus.Refunded) {
         return {
-          kind: 'skip' as const,
+          kind: "skip" as const,
           paymentId: entity.id,
           row: null,
           idempotencyKey: null as string | null,
@@ -75,19 +75,19 @@ export class PaymentService {
 
       if (!row.razorpayPaymentId) {
         throw new ErrorException(
-          'INVALID_STATE',
-          'Captured payment id is required before refund',
+          "INVALID_STATE",
+          "Captured payment id is required before refund",
         );
       }
 
       let idempotencyKey: string;
       if (entity.status === PaymentRecordStatus.Refunding) {
-        const raw = (entity.acquirerData ?? {})['refundIdempotencyKey'];
-        const existing = typeof raw === 'string' ? raw.trim() : '';
+        const raw = (entity.acquirerData ?? {})["refundIdempotencyKey"];
+        const existing = typeof raw === "string" ? raw.trim() : "";
         if (!existing) {
           throw new ErrorException(
-            'INVALID_STATE',
-            'In-flight refund is missing idempotency key',
+            "INVALID_STATE",
+            "In-flight refund is missing idempotency key",
           );
         }
         idempotencyKey = existing;
@@ -97,15 +97,13 @@ export class PaymentService {
 
       const refunding = entity.markRefunding(idempotencyKey);
       if (refunding !== entity) {
-        await this.payments.updateById(
-          row.id,
-          refunding.toRefundingPatch(),
-          { transaction: t },
-        );
+        await this.payments.updateById(row.id, refunding.toRefundingPatch(), {
+          transaction: t,
+        });
       }
 
       return {
-        kind: 'proceed' as const,
+        kind: "proceed" as const,
         paymentId: row.id,
         idempotencyKey,
         row: {
@@ -116,7 +114,7 @@ export class PaymentService {
       };
     });
 
-    if (phase1.kind === 'skip') {
+    if (phase1.kind === "skip") {
       return { refunded: false, paymentId: phase1.paymentId };
     }
 
@@ -211,7 +209,8 @@ export class PaymentService {
     const rz = await this.gateway.createOrder(amountPaise, currency, receipt, {
       type: input.type,
       payerType: input.payerType,
-      franchiseeId: input.franchiseeId != null ? String(input.franchiseeId) : undefined,
+      franchiseeId:
+        input.franchiseeId != null ? String(input.franchiseeId) : undefined,
       courseInstructorId:
         input.courseInstructorId != null
           ? String(input.courseInstructorId)
@@ -306,11 +305,6 @@ export class PaymentService {
   async initiateReceivableItemPayment(
     input: InitiateReceivableItemPaymentInput,
   ) {
-    const agreement = await this.contracting.requireSignedAgreementForPayment(
-      input.agreementId,
-      input.franchiseeId,
-    );
-
     const item = await this.receivables.getNextPayableItemForAgreement({
       agreementId: input.agreementId,
       franchiseeId: input.franchiseeId,
@@ -342,36 +336,61 @@ export class PaymentService {
 
   async verifyOrderPayment(input: VerifyOrderPaymentInput) {
     // Pre-transaction: ownership checks and gateway calls (no DB writes yet)
-    const initialRow = await this.payments.findOneByRazorpayOrderId(input.razorpayOrderId);
-    if (!initialRow) throw new ErrorException("NOT_FOUND", "Payment record not found");
+    const initialRow = await this.payments.findOneByRazorpayOrderId(
+      input.razorpayOrderId,
+    );
+    if (!initialRow)
+      throw new ErrorException("NOT_FOUND", "Payment record not found");
     const payerType = initialRow.payerType ?? PaymentPayerType.FRANCHISEE;
     if (payerType === PaymentPayerType.FRANCHISEE) {
-      if (initialRow.franchiseeId == null || initialRow.franchiseeId !== input.franchiseeId) {
-        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+      if (
+        initialRow.franchiseeId == null ||
+        initialRow.franchiseeId !== input.franchiseeId
+      ) {
+        throw new ErrorException(
+          "FORBIDDEN",
+          "Payment belongs to another user",
+        );
       }
     } else if (payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
       if (
         initialRow.courseInstructorId == null ||
         initialRow.courseInstructorId !== input.courseInstructorId
       ) {
-        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+        throw new ErrorException(
+          "FORBIDDEN",
+          "Payment belongs to another user",
+        );
       }
     }
-    if (initialRow.status === PaymentRecordStatus.Completed) return { ok: true };
+    if (initialRow.status === PaymentRecordStatus.Completed)
+      return { ok: true };
 
-    const ok = this.gateway.verifySignature(input.razorpayOrderId, input.razorpayPaymentId, input.signature);
+    const ok = this.gateway.verifySignature(
+      input.razorpayOrderId,
+      input.razorpayPaymentId,
+      input.signature,
+    );
     if (!ok) throw new ErrorException("UNAUTHORIZED", "Invalid signature");
     const remote = await this.gateway.fetchPayment(input.razorpayPaymentId);
-    if (remote.status !== "captured") throw new ErrorException("BAD_REQUEST", "Payment not captured");
+    if (remote.status !== "captured")
+      throw new ErrorException("BAD_REQUEST", "Payment not captured");
 
     // Atomic: lock row, re-check status, mark completed
     const fresh = await this.transactions.run(async (t) => {
-      const row = await this.payments.findOneByRazorpayOrderIdForUpdate(input.razorpayOrderId, t);
-      if (!row) throw new ErrorException("NOT_FOUND", "Payment record not found");
-      if (row.status === PaymentRecordStatus.Completed) return this.payments.findById(row.id);
+      const row = await this.payments.findOneByRazorpayOrderIdForUpdate(
+        input.razorpayOrderId,
+        t,
+      );
+      if (!row)
+        throw new ErrorException("NOT_FOUND", "Payment record not found");
+      if (row.status === PaymentRecordStatus.Completed)
+        return this.payments.findById(row.id);
       const entity = FranchiseePaymentMapper.toDomain(row);
       const completed = entity.complete(input.razorpayPaymentId, remote);
-      await this.payments.updateById(row.id, completed.toCompletionPatch(), { transaction: t });
+      await this.payments.updateById(row.id, completed.toCompletionPatch(), {
+        transaction: t,
+      });
       return this.payments.findById(row.id);
     });
     if (fresh) {
@@ -394,8 +413,10 @@ export class PaymentService {
         type === PaymentType.CI_TRAINING_FEE
           ? (acquirer?.ciTrainingPurchaseId ?? null)
           : null;
-      const agreementId = freshEntity.agreementId ?? acquirer?.agreementId ?? null;
-      const receivableItemId = freshEntity.receivableItemId ?? acquirer?.receivableItemId ?? null;
+      const agreementId =
+        freshEntity.agreementId ?? acquirer?.agreementId ?? null;
+      const receivableItemId =
+        freshEntity.receivableItemId ?? acquirer?.receivableItemId ?? null;
       const event = new PaymentVerifiedEvent(
         freshEntity.id,
         freshEntity.franchiseeId ?? null,
@@ -439,11 +460,17 @@ export class PaymentService {
     const payerType = entity.payerType ?? PaymentPayerType.FRANCHISEE;
     if (payerType === PaymentPayerType.FRANCHISEE) {
       if (entity.franchiseeId !== input.franchiseeId) {
-        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+        throw new ErrorException(
+          "FORBIDDEN",
+          "Payment belongs to another user",
+        );
       }
     } else if (payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
       if (entity.courseInstructorId !== input.courseInstructorId) {
-        throw new ErrorException("FORBIDDEN", "Payment belongs to another user");
+        throw new ErrorException(
+          "FORBIDDEN",
+          "Payment belongs to another user",
+        );
       }
     }
     const note =
@@ -484,7 +511,7 @@ export class PaymentService {
         ciTrainingPurchaseId: input.packagePurchaseId,
         ciTrainingPackageIds: input.packageIds,
       },
-      currency: input.currency ?? 'INR',
+      currency: input.currency ?? "INR",
     });
   }
 

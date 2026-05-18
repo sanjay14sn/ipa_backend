@@ -26,6 +26,11 @@ export class CourseInstructorAdminAuthController {
     return this.ci.listAllForAdmin(query, admin);
   }
 
+  @Get('summary')
+  listSummary(@Query() query: ListQueryDto) {
+    return this.ci.listSummariesForAdmin(query);
+  }
+
   @Get(':id')
   getOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() admin: AdminJwtPayload) {
     return this.ci.getForAdmin(id, admin);
