@@ -85,6 +85,9 @@ export class ProgramRequestEntity {
 
   /** Franchisee signed the linked agreement. PendingSignature → Active */
   markSigned(activatedBy: number): ProgramRequestEntity {
+    if (this.props.agreementId == null) {
+      throw new ProgramRequestInvalidTransitionError('markSigned', this.props.status);
+    }
     if (this.props.status !== ProgramRequestStatus.PendingSignature) {
       throw new ProgramRequestInvalidTransitionError('mark signed', this.props.status);
     }
