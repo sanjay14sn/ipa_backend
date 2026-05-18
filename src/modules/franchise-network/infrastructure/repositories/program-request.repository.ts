@@ -84,6 +84,10 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     } as any);
   }
 
+  async findByAgreementId(agreementId: number): Promise<ProgramRequest | null> {
+    return this.findOne({ agreementId } as any);
+  }
+
   async findByFranchiseAndProgram(
     franchiseId: string,
     programId: number,

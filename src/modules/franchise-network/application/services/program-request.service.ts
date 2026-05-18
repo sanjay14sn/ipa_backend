@@ -8,6 +8,8 @@ import { AgreementType, ProgramRequestStatus } from '@shared/enums/domain.enums'
 import { ErrorException } from '@shared/errors/error-exception';
 import { RequestProgramDto } from '../dto/request-program.dto';
 import { ApproveProgramRequestDto } from '../dto/approve-program-request.dto';
+import { ProgramRequestEventEmitter } from '../../events/program-request.emitter';
+import { ProgramRequestActivatedEvent } from '@shared/events/domain-events.classes';
 
 const ACTIVE_STATUSES: ProgramRequestStatus[] = [
   ProgramRequestStatus.Requested,
@@ -73,6 +75,7 @@ export class ProgramRequestService {
     private readonly franchiseRepo: FranchiseRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreementsService: AgreementsService,
+    private readonly emitter: ProgramRequestEventEmitter,
   ) {}
 
   async requestProgram(
@@ -206,5 +209,24 @@ export class ProgramRequestService {
     );
     const cancelled = entity.cancel(franchiseeId);
     await this.programRequestRepo.save(cancelled.toProps());
+  }
+
+  async markSigned(agreementId: number): Promise<void> {
+    const row = await this.programRequestRepo.findByAgreementId(agreementId);
+    if (!row) return;
+
+    const entity = ProgramRequestEntity.reconstitute(programRequestToDomain(row));
+    const activated = entity.markSigned(0);
+    const saved = await this.programRequestRepo.save(activated.toProps());
+
+    await this.emitter.emitProgramRequestActivated(
+      new ProgramRequestActivatedEvent(
+        saved.id,
+        saved.franchiseId,
+        saved.franchiseeId,
+        saved.programId,
+        saved.agreementId!,
+      ),
+    );
   }
 }
