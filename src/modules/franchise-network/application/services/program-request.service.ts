@@ -1,0 +1,213 @@
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import { ProgramRequestRepository } from '../../infrastructure/repositories/program-request.repository';
+import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
+import { ProgramRequestEntity } from '../../domain/entities/program-request.entity';
+import { programRequestToDomain } from '../../infrastructure/mappers/program-request.mapper';
+import { AgreementsService } from '../../../contracting/application/services/agreements.service';
+import { AgreementType, ProgramRequestStatus } from '@shared/enums/domain.enums';
+import { ErrorException } from '@shared/errors/error-exception';
+import { RequestProgramDto } from '../dto/request-program.dto';
+import { ApproveProgramRequestDto } from '../dto/approve-program-request.dto';
+import { ProgramRequest } from '../../infrastructure/persistence/program-request.model';
+
+const ACTIVE_STATUSES: ProgramRequestStatus[] = [
+  ProgramRequestStatus.Requested,
+  ProgramRequestStatus.TermsSet,
+  ProgramRequestStatus.PendingSignature,
+  ProgramRequestStatus.Active,
+];
+
+export interface ProgramRequestRow {
+  id: number;
+  franchiseId: string;
+  programId: number;
+  franchiseeId: number;
+  status: string;
+  agreementId: number | null;
+  requestedAt: Date;
+  approvedAt: Date | null;
+  activatedAt: Date | null;
+  rejectedAt: Date | null;
+  rejectionReason: string | null;
+  cancelledAt: Date | null;
+  franchise?: { id: string; name: string; city?: string };
+  program?: { id: number; name: string };
+  franchisee?: { id: number; name: string; mail?: string; phone?: string };
+}
+
+function toRow(row: ProgramRequest): ProgramRequestRow {
+  const franchise = row.franchise as any;
+  const program = row.program as any;
+  const franchisee = row.franchisee as any;
+  return {
+    id: row.id,
+    franchiseId: row.franchiseId,
+    programId: row.programId,
+    franchiseeId: row.franchiseeId,
+    status: row.status,
+    agreementId: row.agreementId ?? null,
+    requestedAt: row.requestedAt,
+    approvedAt: row.approvedAt ?? null,
+    activatedAt: row.activatedAt ?? null,
+    rejectedAt: row.rejectedAt ?? null,
+    rejectionReason: row.rejectionReason ?? null,
+    cancelledAt: row.cancelledAt ?? null,
+    franchise: franchise
+      ? { id: franchise.id, name: franchise.name, city: franchise.city }
+      : undefined,
+    program: program ? { id: program.id, name: program.name } : undefined,
+    franchisee: franchisee
+      ? {
+          id: franchisee.id,
+          name: franchisee.name,
+          mail: franchisee.email,
+          phone: franchisee.phone,
+        }
+      : undefined,
+  };
+}
+
+@Injectable()
+export class ProgramRequestService {
+  constructor(
+    private readonly programRequestRepo: ProgramRequestRepository,
+    private readonly franchiseRepo: FranchiseRepository,
+    @Inject(forwardRef(() => AgreementsService))
+    private readonly agreementsService: AgreementsService,
+  ) {}
+
+  async requestProgram(
+    dto: RequestProgramDto,
+    franchiseeId: number,
+  ): Promise<{ id: number }> {
+    const franchise = await this.franchiseRepo.findById(dto.franchiseId);
+    if (!franchise || franchise.franchiseeId !== franchiseeId) {
+      throw new ErrorException('FORBIDDEN');
+    }
+
+    const existing = await this.programRequestRepo.findByFranchiseAndProgram(
+      dto.franchiseId,
+      dto.programId,
+    );
+    if (existing && ACTIVE_STATUSES.includes(existing.status)) {
+      throw new ErrorException(
+        'CONFLICT',
+        'An active or pending request already exists for this program',
+      );
+    }
+
+    const entity = ProgramRequestEntity.create({
+      franchiseId: dto.franchiseId,
+      programId: dto.programId,
+      franchiseeId,
+      createdBy: franchiseeId,
+    });
+
+    const saved = await this.programRequestRepo.save(entity.toProps());
+    return { id: saved.id };
+  }
+
+  async listForFranchisee(franchiseeId: number): Promise<ProgramRequestRow[]> {
+    const rows = await this.programRequestRepo.findByFranchisee(franchiseeId);
+    return rows.map(toRow);
+  }
+
+  async listForAdmin(params?: {
+    status?: string;
+    franchiseId?: string;
+  }): Promise<ProgramRequestRow[]> {
+    const rows = await this.programRequestRepo.findAllForAdmin(
+      params as any,
+    );
+    return rows.map(toRow);
+  }
+
+  async approveProgramRequest(
+    id: number,
+    termsDto: ApproveProgramRequestDto,
+    adminId: number,
+  ): Promise<void> {
+    const row = await this.programRequestRepo.findByIdWithIncludes(id);
+    if (!row) throw new ErrorException('NOT_FOUND');
+
+    const programName =
+      (row.program as any)?.name ?? `Program #${row.programId}`;
+
+    const draft = await this.agreementsService.createDraft(
+      {
+        type: AgreementType.NEW_PROGRAM,
+        franchiseId: row.franchiseId,
+        franchiseeId: row.franchiseeId,
+        programId: row.programId,
+        title: `Program Agreement – ${programName}`,
+        createdBy: adminId,
+      },
+    );
+
+    await this.agreementsService.adminSetTermsOnDraftAgreement(
+      draft.id,
+      adminId,
+      {
+        programId: row.programId,
+        franchiseFee: termsDto.payroll.franchiseFee,
+        monthlyFee: termsDto.payroll.monthlyFee,
+        materialCost: termsDto.payroll.materialCost,
+        kitCost: termsDto.payroll.kitCost,
+        royalty: termsDto.payroll.royalty,
+        ciShare: termsDto.payroll.ciShare,
+        franchiseShare: termsDto.payroll.franchiseShare,
+        gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
+        gstRoyalty: termsDto.payroll.gstRoyalty,
+        gstMaterialCost: termsDto.payroll.gstMaterialCost,
+        installment: termsDto.payroll.installment,
+        tenure: termsDto.payroll.tenure,
+      },
+    );
+
+    await this.agreementsService.sendForSignature(draft.id, adminId);
+
+    const freshRow = await this.programRequestRepo.findByIdWithIncludes(id);
+    if (!freshRow) throw new ErrorException('NOT_FOUND');
+
+    const entity = ProgramRequestEntity.reconstitute(
+      programRequestToDomain(freshRow),
+    );
+    const withAgreement = entity.approveWithAgreement(draft.id, adminId);
+    const pendingSignature = withAgreement.sendForSignature(adminId);
+
+    await this.programRequestRepo.save(pendingSignature.toProps());
+  }
+
+  async rejectProgramRequest(
+    id: number,
+    reason: string,
+    adminId: number,
+  ): Promise<void> {
+    const row = await this.programRequestRepo.findByIdWithIncludes(id);
+    if (!row) throw new ErrorException('NOT_FOUND');
+
+    const entity = ProgramRequestEntity.reconstitute(
+      programRequestToDomain(row),
+    );
+    const rejected = entity.reject(reason, adminId);
+    await this.programRequestRepo.save(rejected.toProps());
+  }
+
+  async cancelProgramRequest(
+    id: number,
+    franchiseeId: number,
+  ): Promise<void> {
+    const row = await this.programRequestRepo.findByIdWithIncludes(id);
+    if (!row) throw new ErrorException('NOT_FOUND');
+
+    if (row.franchiseeId !== franchiseeId) {
+      throw new ErrorException('FORBIDDEN');
+    }
+
+    const entity = ProgramRequestEntity.reconstitute(
+      programRequestToDomain(row),
+    );
+    const cancelled = entity.cancel(franchiseeId);
+    await this.programRequestRepo.save(cancelled.toProps());
+  }
+}

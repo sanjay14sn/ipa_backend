@@ -5,6 +5,7 @@ import { AdminRepository } from '../platform-admin/infrastructure/repositories/a
 import { ProgramReadRepository } from './infrastructure/repositories/program-read.repository';
 import { FranchiseNetworkService } from './application/services/franchise-network.service';
 import { FranchiseNetworkReadFacade } from './application/services/franchise-network-read.facade';
+import { ProgramRequestService } from './application/services/program-request.service';
 import { FranchiseNetworkEventEmitter } from './events/franchise-network.emitter';
 import { FranchisePaymentListener } from './application/listeners/franchise-payment.listener';
 import { ContractingModule } from '../contracting/contracting.module';
@@ -28,11 +29,13 @@ import { FranchiseNetworkFranchiseeAuthController } from './controllers/franchis
     FranchisePaymentListener,
     FranchiseNetworkService,
     FranchiseNetworkReadFacade,
+    ProgramRequestService,
   ],
   exports: [
     FranchiseNetworkService,
     FranchiseNetworkReadFacade,
     FranchiseRepository,
+    ProgramRequestService,
   ],
 })
 export class FranchiseNetworkModule {}
