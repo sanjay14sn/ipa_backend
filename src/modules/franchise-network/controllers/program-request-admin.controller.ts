@@ -22,8 +22,11 @@ export class ProgramRequestAdminController {
   constructor(private readonly programRequests: ProgramRequestService) {}
 
   @Get()
-  list(@Query() query: { status?: string; franchiseId?: string }) {
-    return this.programRequests.listForAdmin({
+  list(
+    @Query() query: { status?: string; franchiseId?: string },
+    @CurrentUser() user: AdminJwtPayload,
+  ) {
+    return this.programRequests.listForAdmin(user, {
       status: query.status as ProgramRequestStatus | undefined,
       franchiseId: query.franchiseId,
     });
@@ -35,7 +38,7 @@ export class ProgramRequestAdminController {
     @Body() dto: ApproveProgramRequestDto,
     @CurrentUser() user: AdminJwtPayload,
   ) {
-    return this.programRequests.approveProgramRequest(id, dto, user.sub);
+    return this.programRequests.approveProgramRequest(id, dto, user);
   }
 
   @Post(':id/reject')
@@ -44,6 +47,6 @@ export class ProgramRequestAdminController {
     @Body() dto: RejectProgramRequestDto,
     @CurrentUser() user: AdminJwtPayload,
   ) {
-    return this.programRequests.rejectProgramRequest(id, dto.reason, user.sub);
+    return this.programRequests.rejectProgramRequest(id, dto.reason, user);
   }
 }

@@ -95,7 +95,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     return this.findOne({
       franchiseId,
       programId,
-      status: { [Op.in]: ['Requested', 'TermsSet', 'PendingSignature', 'Active'] },
+      status: { [Op.in]: [ProgramRequestStatus.Requested, ProgramRequestStatus.TermsSet, ProgramRequestStatus.PendingSignature, ProgramRequestStatus.Active] },
     } as any);
   }
 

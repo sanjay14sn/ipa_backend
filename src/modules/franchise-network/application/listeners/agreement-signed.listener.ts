@@ -15,6 +15,6 @@ export class AgreementSignedListener {
   @OnEvent(DomainEvent.AGREEMENT_SIGNED, { async: true })
   async handleAgreementSigned(event: AgreementSignedEvent) {
     if (event.type !== AgreementType.NEW_PROGRAM) return;
-    await this.programRequests.markSigned(event.agreementId);
+    await this.programRequests.markSigned(event.agreementId, event.franchiseeId);
   }
 }

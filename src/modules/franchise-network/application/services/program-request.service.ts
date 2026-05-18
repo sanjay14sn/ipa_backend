@@ -10,6 +10,7 @@ import { RequestProgramDto } from '../dto/request-program.dto';
 import { ApproveProgramRequestDto } from '../dto/approve-program-request.dto';
 import { ProgramRequestEventEmitter } from '../../events/program-request.emitter';
 import { ProgramRequestActivatedEvent } from '@shared/events/domain-events.classes';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 
 const ACTIVE_STATUSES: ProgramRequestStatus[] = [
   ProgramRequestStatus.Requested,
@@ -78,6 +79,21 @@ export class ProgramRequestService {
     private readonly emitter: ProgramRequestEventEmitter,
   ) {}
 
+  private isSuperAdmin(admin: AdminJwtPayload): boolean {
+    return admin.adminRole === 'super';
+  }
+
+  private async assertAdminCanAccessFranchise(
+    franchiseId: string,
+    admin: AdminJwtPayload,
+  ): Promise<void> {
+    if (this.isSuperAdmin(admin)) return;
+    const franchise = await this.franchiseRepo.findById(franchiseId);
+    if (!franchise || franchise.assignedAdminId !== admin.sub) {
+      throw new ErrorException('FORBIDDEN');
+    }
+  }
+
   async requestProgram(
     dto: RequestProgramDto,
     franchiseeId: number,
@@ -114,21 +130,34 @@ export class ProgramRequestService {
     return rows.map(toRow);
   }
 
-  async listForAdmin(params?: {
-    status?: ProgramRequestStatus;
-    franchiseId?: string;
-  }): Promise<ProgramRequestRow[]> {
+  async listForAdmin(
+    admin: AdminJwtPayload,
+    params?: { status?: ProgramRequestStatus; franchiseId?: string },
+  ): Promise<ProgramRequestRow[]> {
+    if (!this.isSuperAdmin(admin) && params?.franchiseId) {
+      await this.assertAdminCanAccessFranchise(params.franchiseId, admin);
+    }
     const rows = await this.programRequestRepo.findAllForAdmin(params);
-    return rows.map(toRow);
+    if (this.isSuperAdmin(admin)) return rows.map(toRow);
+    // Filter to franchises assigned to this admin
+    const assignedPage = await this.franchiseRepo.findAllPaginated(
+      { page: 1, limit: 10_000 },
+      { assignedAdminId: admin.sub },
+    );
+    const assignedIds = new Set(assignedPage.rows.map((f) => f.id));
+    return rows.filter((r) => assignedIds.has(r.franchiseId)).map(toRow);
   }
 
   async approveProgramRequest(
     id: number,
     termsDto: ApproveProgramRequestDto,
-    adminId: number,
+    admin: AdminJwtPayload,
   ): Promise<void> {
+    const adminId = admin.sub;
     const row = await this.programRequestRepo.findByIdWithIncludes(id);
     if (!row) throw new ErrorException('NOT_FOUND');
+
+    await this.assertAdminCanAccessFranchise(row.franchiseId, admin);
 
     if (row.status !== ProgramRequestStatus.Requested) {
       throw new ErrorException('INVALID_STATE', 'Program request must be in Requested status to approve');
@@ -181,10 +210,13 @@ export class ProgramRequestService {
   async rejectProgramRequest(
     id: number,
     reason: string,
-    adminId: number,
+    admin: AdminJwtPayload,
   ): Promise<void> {
+    const adminId = admin.sub;
     const row = await this.programRequestRepo.findByIdWithIncludes(id);
     if (!row) throw new ErrorException('NOT_FOUND');
+
+    await this.assertAdminCanAccessFranchise(row.franchiseId, admin);
 
     const entity = ProgramRequestEntity.reconstitute(
       programRequestToDomain(row),
@@ -211,12 +243,13 @@ export class ProgramRequestService {
     await this.programRequestRepo.save(cancelled.toProps());
   }
 
-  async markSigned(agreementId: number): Promise<void> {
+  async markSigned(agreementId: number, franchiseeId: number): Promise<void> {
     const row = await this.programRequestRepo.findByAgreementId(agreementId);
     if (!row) return;
 
     const entity = ProgramRequestEntity.reconstitute(programRequestToDomain(row));
-    const activated = entity.markSigned(0);
+    if (entity.isActive()) return;
+    const activated = entity.markSigned(franchiseeId);
     const saved = await this.programRequestRepo.save(activated.toProps());
 
     await this.emitter.emitProgramRequestActivated(
