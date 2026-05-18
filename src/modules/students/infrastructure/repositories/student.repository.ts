@@ -14,7 +14,7 @@ import {
 import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
 import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
 import { Stream } from "../../../academic-catalog/infrastructure/persistence/stream.model";
-import { StudentLevelProgression } from '../persistence/student-level-progression.model';
+import { StudentLevelProgression } from "../persistence/student-level-progression.model";
 
 /** Per-franchise ID card queue counts for admin summary table. */
 export interface IdCardFranchiseSummaryRow {
@@ -57,13 +57,23 @@ export class StudentRepository extends BaseRepository<Student, number> {
         idStatusVal === "Not Issued" ? "Not Requested" : idStatusVal;
     }
 
-    const result = await this.pagination.paginateWithQuery<Student>(Student, query, {
-      staticWhere: { franchiseId },
-      extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
-      searchFields: ["name", "rollNo", "email"],
-      defaultSortField: "id",
-      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"], include: [{ model: Stream, attributes: ["id", "name", "code"] }] }],
-    });
+    const result = await this.pagination.paginateWithQuery<Student>(
+      Student,
+      query,
+      {
+        staticWhere: { franchiseId },
+        extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
+        searchFields: ["name", "rollNo", "email"],
+        defaultSortField: "id",
+        include: [
+          {
+            model: Level,
+            attributes: ["id", "name", "code", "streamId", "displayOrder"],
+            include: [{ model: Stream, attributes: ["id", "name"] }],
+          },
+        ],
+      },
+    );
 
     // Attach materialsOrdered from the student's latest progression row.
     // We order by id DESC and take the first match per student so that after
@@ -74,8 +84,8 @@ export class StudentRepository extends BaseRepository<Student, number> {
 
       const progressions = (await StudentLevelProgression.findAll({
         where: { studentId: { [Op.in]: studentIds } } as any,
-        attributes: ['studentId', 'materialsOrdered'],
-        order: [['id', 'DESC']],
+        attributes: ["studentId", "materialsOrdered"],
+        order: [["id", "DESC"]],
       } as any)) as StudentLevelProgression[];
 
       const progressionMap = new Map<number, boolean>();
@@ -86,7 +96,8 @@ export class StudentRepository extends BaseRepository<Student, number> {
       }
 
       for (const student of result.rows) {
-        (student as any).materialsOrdered = progressionMap.get(student.id) ?? false;
+        (student as any).materialsOrdered =
+          progressionMap.get(student.id) ?? false;
       }
     }
 
@@ -119,7 +130,13 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-      include: [{ model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder"], include: [{ model: Stream, attributes: ["id", "name", "code"] }] }],
+      include: [
+        {
+          model: Level,
+          attributes: ["id", "name", "code", "streamId", "displayOrder"],
+          include: [{ model: Stream, attributes: ["id", "name"] }],
+        },
+      ],
     });
   }
 
@@ -128,15 +145,29 @@ export class StudentRepository extends BaseRepository<Student, number> {
     const fid = (query as any).franchiseId?.trim();
     if (fid) staticWhere.franchiseId = fid;
 
-    const result = await this.pagination.paginateWithQuery<Student>(Student, query, {
-      staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
-      searchFields: ["name", "rollNo", "email"],
-      defaultSortField: "id",
-      include: [
-        { model: Franchise, attributes: ["id", "name"] },
-        { model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder", "durationInMonths"] },
-      ],
-    });
+    const result = await this.pagination.paginateWithQuery<Student>(
+      Student,
+      query,
+      {
+        staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
+        searchFields: ["name", "rollNo", "email"],
+        defaultSortField: "id",
+        include: [
+          { model: Franchise, attributes: ["id", "name"] },
+          {
+            model: Level,
+            attributes: [
+              "id",
+              "name",
+              "code",
+              "streamId",
+              "displayOrder",
+              "durationInMonths",
+            ],
+          },
+        ],
+      },
+    );
     await this.attachCurrentProgressions(result.rows);
     return result;
   }
@@ -150,7 +181,17 @@ export class StudentRepository extends BaseRepository<Student, number> {
       where: { id: studentId, franchiseId } as any,
       include: [
         { model: Franchise, attributes: ["id", "name"] },
-        { model: Level, attributes: ["id", "name", "code", "streamId", "displayOrder", "durationInMonths"] },
+        {
+          model: Level,
+          attributes: [
+            "id",
+            "name",
+            "code",
+            "streamId",
+            "displayOrder",
+            "durationInMonths",
+          ],
+        },
       ],
     } as any)) as Student | null;
     if (!student) return null;
@@ -204,7 +245,9 @@ export class StudentRepository extends BaseRepository<Student, number> {
       ];
     }
 
-    const staticWhere: Record<string, unknown> = { idIssued: { [Op.in]: statuses } };
+    const staticWhere: Record<string, unknown> = {
+      idIssued: { [Op.in]: statuses },
+    };
     const fid = query.franchiseId?.trim();
     if (fid) staticWhere.franchiseId = fid;
 
@@ -254,7 +297,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
         : baseWhere;
 
     const idGroups = await Student.findAll({
-      attributes: ['franchiseId'],
+      attributes: ["franchiseId"],
       include: [
         {
           model: Franchise,
@@ -263,7 +306,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
         },
       ],
       where: whereCombined as any,
-      group: [col('Student.franchiseId')],
+      group: [col("Student.franchiseId")],
     } as any);
 
     const total = idGroups.length;
@@ -278,14 +321,18 @@ export class StudentRepository extends BaseRepository<Student, number> {
         [
           fn(
             "SUM",
-            literal(`CASE WHEN "Student"."idIssued" = 'Requested' THEN 1 ELSE 0 END`),
+            literal(
+              `CASE WHEN "Student"."idIssued" = 'Requested' THEN 1 ELSE 0 END`,
+            ),
           ),
           "totalRequested",
         ],
         [
           fn(
             "SUM",
-            literal(`CASE WHEN "Student"."idIssued" = 'Issued' THEN 1 ELSE 0 END`),
+            literal(
+              `CASE WHEN "Student"."idIssued" = 'Issued' THEN 1 ELSE 0 END`,
+            ),
           ),
           "totalIssued",
         ],
@@ -332,7 +379,10 @@ export class StudentRepository extends BaseRepository<Student, number> {
     issuedAt: string | null,
     idRequestedAt?: Date | null,
   ): Promise<void> {
-    const patch: Record<string, unknown> = { idIssued: status, idIssueDate: issuedAt };
+    const patch: Record<string, unknown> = {
+      idIssued: status,
+      idIssueDate: issuedAt,
+    };
     if (idRequestedAt !== undefined) {
       patch.idRequestedAt = idRequestedAt;
     }
@@ -349,11 +399,16 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return n as unknown as number;
   }
 
-  async findLifecycleInvalidationCandidates(): Promise<StudentLifecycleCandidate[]> {
+  async findLifecycleInvalidationCandidates(): Promise<
+    StudentLifecycleCandidate[]
+  > {
     const students = (await Student.findAll({
       where: { isActive: true } as any,
       include: [
-        { model: Level, attributes: ["id", "name", "code", "durationInMonths"] },
+        {
+          model: Level,
+          attributes: ["id", "name", "code", "durationInMonths"],
+        },
       ],
     } as any)) as Student[];
 
@@ -363,9 +418,9 @@ export class StudentRepository extends BaseRepository<Student, number> {
     const progressions = (await StudentLevelProgression.findAll({
       where: {
         studentId: { [Op.in]: studentIds },
-        certificateStatus: { [Op.in]: ['NONE', 'REJECTED'] },
+        certificateStatus: { [Op.in]: ["NONE", "REJECTED"] },
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any)) as StudentLevelProgression[];
     const byStudentLevel = new Map<string, StudentLevelProgression>();
     for (const progression of progressions) {
@@ -375,7 +430,9 @@ export class StudentRepository extends BaseRepository<Student, number> {
 
     return students
       .map((student) => {
-        const progression = byStudentLevel.get(`${student.id}:${student.levelId}`);
+        const progression = byStudentLevel.get(
+          `${student.id}:${student.levelId}`,
+        );
         if (!progression) return null;
         return {
           student,
@@ -399,13 +456,13 @@ export class StudentRepository extends BaseRepository<Student, number> {
     await this.sequelize.transaction(async (transaction) => {
       const students = (await Student.findAll({
         where: { id: { [Op.in]: studentIds }, isActive: true } as any,
-        attributes: ['id', 'levelId'],
+        attributes: ["id", "levelId"],
         transaction,
       } as any)) as Student[];
       for (const student of students) {
         await StudentLevelProgression.update(
           {
-            lifecycleStatus: 'INVALIDATED',
+            lifecycleStatus: "INVALIDATED",
             lifecycleInvalidatedAt: now,
             lifecycleInvalidationReason: input.reason,
             lifecycleManagedBy: input.managedBy,
@@ -415,7 +472,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
             where: {
               studentId: student.id,
               levelId: student.levelId,
-              certificateStatus: { [Op.in]: ['NONE', 'REJECTED'] },
+              certificateStatus: { [Op.in]: ["NONE", "REJECTED"] },
             } as any,
             transaction,
           },
@@ -432,15 +489,19 @@ export class StudentRepository extends BaseRepository<Student, number> {
     });
   }
 
-  async extendLifecycle(studentId: number, extendedUntil: string, adminId: number): Promise<void> {
-    const student = await Student.findOne({
+  async extendLifecycle(
+    studentId: number,
+    extendedUntil: string,
+    adminId: number,
+  ): Promise<void> {
+    const student = (await Student.findOne({
       where: { id: studentId } as any,
-      attributes: ['id', 'levelId'],
-    } as any) as Student | null;
+      attributes: ["id", "levelId"],
+    } as any)) as Student | null;
     if (!student) return;
     await StudentLevelProgression.update(
       {
-        lifecycleStatus: 'EXTENDED',
+        lifecycleStatus: "EXTENDED",
         lifecycleExtendedUntil: extendedUntil,
         lifecycleManagedBy: adminId,
         updatedBy: adminId,
@@ -449,24 +510,31 @@ export class StudentRepository extends BaseRepository<Student, number> {
     );
   }
 
-  async reactivateLifecycle(studentId: number, extendedUntil: string, adminId: number): Promise<void> {
+  async reactivateLifecycle(
+    studentId: number,
+    extendedUntil: string,
+    adminId: number,
+  ): Promise<void> {
     const now = new Date();
     await this.sequelize.transaction(async (transaction) => {
-      const student = await Student.findOne({
+      const student = (await Student.findOne({
         where: { id: studentId } as any,
-        attributes: ['id', 'levelId'],
+        attributes: ["id", "levelId"],
         transaction,
-      } as any) as Student | null;
+      } as any)) as Student | null;
       if (!student) return;
       await StudentLevelProgression.update(
         {
-          lifecycleStatus: 'REACTIVATED',
+          lifecycleStatus: "REACTIVATED",
           lifecycleExtendedUntil: extendedUntil,
           lifecycleReactivatedAt: now,
           lifecycleManagedBy: adminId,
           updatedBy: adminId,
         } as any,
-        { where: { studentId: student.id, levelId: student.levelId } as any, transaction },
+        {
+          where: { studentId: student.id, levelId: student.levelId } as any,
+          transaction,
+        },
       );
       await Student.update(
         {
@@ -484,7 +552,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
     const studentIds = students.map((s) => s.id);
     const progressions = (await StudentLevelProgression.findAll({
       where: { studentId: { [Op.in]: studentIds } } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any)) as StudentLevelProgression[];
     const byStudentLevel = new Map<string, StudentLevelProgression>();
     for (const progression of progressions) {

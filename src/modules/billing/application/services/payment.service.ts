@@ -395,7 +395,7 @@ export class PaymentService {
           ? (acquirer?.ciTrainingPurchaseId ?? null)
           : null;
       const agreementId = freshEntity.agreementId ?? acquirer?.agreementId ?? null;
-      const receivableItemId = freshEntity.receivableItemId ?? null;
+      const receivableItemId = freshEntity.receivableItemId ?? acquirer?.receivableItemId ?? null;
       const event = new PaymentVerifiedEvent(
         freshEntity.id,
         freshEntity.franchiseeId ?? null,

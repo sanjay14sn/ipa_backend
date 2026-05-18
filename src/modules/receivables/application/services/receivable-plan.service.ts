@@ -439,7 +439,11 @@ export class ReceivablePlanService {
       ),
     );
 
-    if (savedPlan.initialPayableItemId === savedItem.id) {
+    const itemIsInitialPayable =
+      savedPlan.initialPayableItemId != null
+        ? savedPlan.initialPayableItemId === savedItem.id
+        : savedItem.isInitialPayable;
+    if (itemIsInitialPayable) {
       await this.events.emitInitialPayableCollected(
         new ReceivablesInitialPayableCollectedEvent(
           savedPlan.id!,
