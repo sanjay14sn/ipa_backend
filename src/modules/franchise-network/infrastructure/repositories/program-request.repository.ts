@@ -35,7 +35,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     super(ProgramRequest, s);
   }
 
-  async findById(id: number): Promise<ProgramRequest | null> {
+  async findByIdWithIncludes(id: number): Promise<ProgramRequest | null> {
     return ProgramRequest.findByPk(id, {
       include: [franchiseInclude, programInclude, franchiseeInclude],
     } as any);
@@ -51,7 +51,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
   async findByFranchisee(franchiseeId: number): Promise<ProgramRequest[]> {
     return this.findAll({
       where: { franchiseeId } as any,
-      include: [franchiseInclude, programInclude],
+      include: [franchiseInclude, programInclude, franchiseeInclude],
       order: [['requestedAt', 'DESC']],
     } as any);
   }
@@ -67,7 +67,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
   }
 
   async findAllForAdmin(params?: {
-    status?: string;
+    status?: ProgramRequestStatus;
     franchiseId?: string;
   }): Promise<ProgramRequest[]> {
     const where: Record<string, unknown> = {};
@@ -99,6 +99,8 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
       return this.create(data as any);
     }
     await this.update({ id: data.id } as any, data as any);
-    return (await this.findById(data.id))!;
+    const updated = await this.findByIdWithIncludes(data.id);
+    if (!updated) throw new Error(`ProgramRequest ${data.id} not found after update`);
+    return updated;
   }
 }

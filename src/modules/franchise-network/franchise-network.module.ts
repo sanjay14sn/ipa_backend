@@ -1,5 +1,6 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { FranchiseRepository } from './infrastructure/repositories/franchise.repository';
+import { ProgramRequestRepository } from './infrastructure/repositories/program-request.repository';
 import { AdminRepository } from '../platform-admin/infrastructure/repositories/admin.repository';
 import { ProgramReadRepository } from './infrastructure/repositories/program-read.repository';
 import { FranchiseNetworkService } from './application/services/franchise-network.service';
@@ -20,6 +21,7 @@ import { FranchiseNetworkFranchiseeAuthController } from './controllers/franchis
   controllers: [FranchiseNetworkFranchiseeAuthController],
   providers: [
     FranchiseRepository,
+    ProgramRequestRepository,
     AdminRepository,
     ProgramReadRepository,
     FranchiseNetworkEventEmitter,
