@@ -2,18 +2,10 @@ import { FranchiseMapper } from '@franchise-network/infrastructure/mappers/franc
 import { FranchiseStatus, FranchiseType } from '@shared/enums/domain.enums';
 
 describe('FranchiseMapper', () => {
-  it('maps joined program details into the franchise read dto', () => {
+  it('maps a franchise model to a read dto', () => {
     const dto = FranchiseMapper.toReadDto({
       id: 'fr-1',
       name: 'Franchise One',
-      programId: 7,
-      program: {
-        id: 7,
-        name: 'Flagship Program',
-        code: 'FP',
-        description: 'Main offering',
-        isActive: true,
-      },
       type: FranchiseType.Regular,
       status: FranchiseStatus.Pending,
       address: '123 Street',
@@ -26,25 +18,26 @@ describe('FranchiseMapper', () => {
       rejectedBy: null,
       rejectedAt: null,
       rejectionReason: null,
+      assignedAdminId: null,
+      assignedAt: null,
+      assignedByAdminId: null,
       createdAt: new Date('2026-01-10T00:00:00.000Z'),
       updatedAt: new Date('2026-01-11T00:00:00.000Z'),
     } as any);
 
-    expect(dto.programId).toBe(7);
-    expect(dto.program).toEqual({
-      id: 7,
-      name: 'Flagship Program',
-      code: 'FP',
-      description: 'Main offering',
-      isActive: true,
-    });
+    expect(dto.id).toBe('fr-1');
+    expect(dto.name).toBe('Franchise One');
+    expect(dto.type).toBe(FranchiseType.Regular);
+    expect(dto.status).toBe(FranchiseStatus.Pending);
+    expect(dto.city).toBe('Kolkata');
+    expect(dto.state).toBe('WB');
+    expect(dto.franchiseeId).toBe(11);
   });
 
-  it('returns program as null when no joined program is present', () => {
+  it('maps nullable fields correctly', () => {
     const dto = FranchiseMapper.toReadDto({
       id: 'fr-2',
       name: 'Franchise Two',
-      programId: null,
       type: FranchiseType.Regular,
       status: FranchiseStatus.Pending,
       address: null,
@@ -57,11 +50,17 @@ describe('FranchiseMapper', () => {
       rejectedBy: null,
       rejectedAt: null,
       rejectionReason: null,
+      assignedAdminId: null,
+      assignedAt: null,
+      assignedByAdminId: null,
       createdAt: undefined,
       updatedAt: undefined,
     } as any);
 
-    expect(dto.programId).toBeNull();
-    expect(dto.program).toBeNull();
+    expect(dto.address).toBeNull();
+    expect(dto.pincode).toBeNull();
+    expect(dto.approvedBy).toBeNull();
+    expect(dto.rejectionReason).toBeNull();
+    expect(dto.assignedAdminId).toBeNull();
   });
 });

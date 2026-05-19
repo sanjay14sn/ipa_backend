@@ -5,14 +5,6 @@ function makeFranchise(overrides: Record<string, unknown> = {}) {
   return {
     id: 'fr-1',
     name: 'Franchise One',
-    programId: 7,
-    program: {
-      id: 7,
-      name: 'Flagship Program',
-      code: 'FP',
-      description: 'Main offering',
-      isActive: true,
-    },
     type: FranchiseType.Regular,
     status: FranchiseStatus.Pending,
     address: '123 Street',
@@ -25,6 +17,9 @@ function makeFranchise(overrides: Record<string, unknown> = {}) {
     rejectedBy: null,
     rejectedAt: null,
     rejectionReason: null,
+    assignedAdminId: null,
+    assignedAt: null,
+    assignedByAdminId: null,
     createdAt: new Date('2026-01-10T00:00:00.000Z'),
     updatedAt: new Date('2026-01-11T00:00:00.000Z'),
     ...overrides,
@@ -101,7 +96,7 @@ describe('FranchiseNetworkService admin program joins', () => {
     );
   });
 
-  it('returns joined program data in pending applications rows', async () => {
+  it('enriches pending application rows with agreement data', async () => {
     franchiseRepo.findApplicationsPaginated.mockResolvedValue({
       rows: [makeFranchise()],
       total: 1,
@@ -115,19 +110,12 @@ describe('FranchiseNetworkService admin program joins', () => {
 
     const result = await service.listApplicationsForAdmin({});
 
-    expect(result.rows[0].franchise.program).toEqual({
-      id: 7,
-      name: 'Flagship Program',
-      code: 'FP',
-      description: 'Main offering',
-      isActive: true,
-    });
     expect(result.rows[0].franchise.agreements).toEqual([
       expect.objectContaining({ programName: 'Program #7' }),
     ]);
   });
 
-  it('returns joined program data in all-admin rows and by-franchisee rows', async () => {
+  it('uses findAdminVisiblePaginated for all-admin and by-franchisee list calls', async () => {
     franchiseRepo.findAdminVisiblePaginated.mockResolvedValue({
       rows: [makeFranchise()],
       total: 1,
@@ -137,32 +125,26 @@ describe('FranchiseNetworkService admin program joins', () => {
     contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([]);
     franchiseeRepo.findByIds.mockResolvedValue([makeFranchisee()]);
 
-    const allRows = await service.listAllForAdmin({});
-    const byFranchiseeRows = await service.listFranchiseesWithFranchises({});
-    const allProgram = allRows.rows[0].franchise.program as { name: string } | null;
-    const byFranchiseeProgram = byFranchiseeRows.rows[0].franchise.program as {
-      name: string;
-    } | null;
+    await service.listAllForAdmin({});
+    await service.listFranchiseesWithFranchises({});
 
-    expect(allProgram?.name).toBe('Flagship Program');
-    expect(byFranchiseeProgram?.name).toBe('Flagship Program');
     expect(franchiseRepo.findAdminVisiblePaginated).toHaveBeenCalledTimes(2);
   });
 
-  it('returns joined program data in application detail', async () => {
+  it('returns franchise detail for admin', async () => {
     franchiseRepo.findById.mockResolvedValue(makeFranchise());
     contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([]);
     franchiseeRepo.findById.mockResolvedValue(makeFranchisee());
 
     const result = await service.getApplicationDetailForAdmin('fr-1');
-    const program = result.franchise.program as { name: string } | null;
 
-    expect(program?.name).toBe('Flagship Program');
+    expect(result.franchise.id).toBe('fr-1');
+    expect(result.franchise.name).toBe('Franchise One');
   });
 
-  it('returns null program when the franchise has no program relation', async () => {
+  it('returns empty agreements array when franchise has no agreements', async () => {
     franchiseRepo.findApplicationsPaginated.mockResolvedValue({
-      rows: [makeFranchise({ id: 'fr-2', programId: null, program: null })],
+      rows: [makeFranchise({ id: 'fr-2' })],
       total: 1,
       page: 1,
       limit: 20,
@@ -172,7 +154,6 @@ describe('FranchiseNetworkService admin program joins', () => {
 
     const result = await service.listApplicationsForAdmin({});
 
-    expect(result.rows[0].franchise.programId).toBeNull();
-    expect(result.rows[0].franchise.program).toBeNull();
+    expect(result.rows[0].franchise.agreements).toEqual([]);
   });
 });
