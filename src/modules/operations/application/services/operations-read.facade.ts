@@ -19,13 +19,8 @@ export class OperationsReadFacade {
     return this.catalog.findProgramById(id);
   }
 
-  async findProgramsByIds(ids: number[]) {
-    if (!ids.length) return [];
-    const unique = [...new Set(ids)];
-    const rows = await Promise.all(
-      unique.map((i) => this.programs.findById(i)),
-    );
-    return rows.filter((r): r is NonNullable<typeof r> => r != null);
+  findProgramsByIds(ids: number[]) {
+    return this.programs.findByIds([...new Set(ids)]);
   }
 
   findStudentById(id: number) {

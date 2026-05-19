@@ -237,6 +237,14 @@ export class ReceivablePlanService {
     return this.buildFranchiseeSummary(this.buildAgreementPaymentSummary(plan));
   }
 
+  async getAgreementPaymentSummaryFull(agreementId: number, franchiseeId: number) {
+    const plan = await this.plans.findByFranchiseeAndAgreement(
+      agreementId,
+      franchiseeId,
+    );
+    return this.buildAgreementPaymentSummary(plan);
+  }
+
   async getAgreementPaymentSummaryForAdmin(agreementId: number) {
     const plan = await this.plans.findByAgreementId(agreementId);
     return this.buildAgreementPaymentSummary(plan);

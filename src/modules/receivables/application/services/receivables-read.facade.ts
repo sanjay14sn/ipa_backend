@@ -21,6 +21,10 @@ export class ReceivablesReadFacade {
     return this.plans.getAgreementPaymentSummary(agreementId, franchiseeId);
   }
 
+  getAgreementPaymentSummaryFull(agreementId: number, franchiseeId: number) {
+    return this.plans.getAgreementPaymentSummaryFull(agreementId, franchiseeId);
+  }
+
   getAgreementPaymentSummaryForAdmin(agreementId: number) {
     return this.plans.getAgreementPaymentSummaryForAdmin(agreementId);
   }

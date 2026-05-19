@@ -54,29 +54,46 @@ export class AgreementDetailViewService {
     page: T,
   ) {
     const agreementIds = page.rows.map((row) => row.id);
-    const summaries =
-      await this.receivables.getCompactSummariesForAgreementIds(agreementIds);
+    const programIds = page.rows
+      .map((row) => row.programId)
+      .filter((id): id is number => id != null);
+
+    const [summaries, programs] = await Promise.all([
+      this.receivables.getCompactSummariesForAgreementIds(agreementIds),
+      this.operations.findProgramsByIds(programIds),
+    ]);
+
+    const programMap = new Map(programs.map((p) => [p.id, p]));
+
     return {
       ...page,
-      rows: page.rows.map((agreement) => ({
-        ...agreement,
-        receivables: {
-          installmentSummary: summaries.get(agreement.id) ?? {
-            hasPlan: false,
-            planId: null,
-            agreementId: agreement.id,
-            franchiseId: agreement.franchiseId,
-            standing: null,
-            holdReason: null,
-            paidAmount: 0,
-            outstandingAmount: 0,
-            overdueAmount: 0,
-            nextDueAt: null,
-            nextDueAmount: null,
-            initialPayableLabel: null,
+      rows: page.rows.map((agreement) => {
+        const program =
+          agreement.programId != null
+            ? (programMap.get(agreement.programId) ?? null)
+            : null;
+        return {
+          ...agreement,
+          program: program != null ? { id: program.id, name: program.name } : null,
+          programName: program?.name ?? null,
+          receivables: {
+            installmentSummary: summaries.get(agreement.id) ?? {
+              hasPlan: false,
+              planId: null,
+              agreementId: agreement.id,
+              franchiseId: agreement.franchiseId,
+              standing: null,
+              holdReason: null,
+              paidAmount: 0,
+              outstandingAmount: 0,
+              overdueAmount: 0,
+              nextDueAt: null,
+              nextDueAmount: null,
+              initialPayableLabel: null,
+            },
           },
-        },
-      })),
+        };
+      }),
     };
   }
 
@@ -126,7 +143,7 @@ export class AgreementDetailViewService {
         this.scheduleB.build(agreement),
         viewer === 'admin'
           ? this.receivables.getAgreementPaymentSummaryForAdmin(agreement.id)
-          : this.receivables.getAgreementPaymentSummary(
+          : this.receivables.getAgreementPaymentSummaryFull(
               agreement.id,
               agreement.franchiseeId,
             ),
