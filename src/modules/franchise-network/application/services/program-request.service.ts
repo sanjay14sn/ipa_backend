@@ -6,6 +6,7 @@ import { programRequestToDomain } from '../../infrastructure/mappers/program-req
 import { AgreementsService } from '../../../contracting/application/services/agreements.service';
 import { AgreementType, ProgramRequestStatus } from '@shared/enums/domain.enums';
 import { ErrorException } from '@shared/errors/error-exception';
+import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
 import { RequestProgramDto } from '../dto/request-program.dto';
 import { ApproveProgramRequestDto } from '../dto/approve-program-request.dto';
 import { ProgramRequestEventEmitter } from '../../events/program-request.emitter';
@@ -32,7 +33,7 @@ export interface ProgramRequestRow {
   rejectedAt: Date | null;
   rejectionReason: string | null;
   cancelledAt: Date | null;
-  franchise?: { id: string; name: string; city?: string };
+  franchise?: { id: string; name: string; city?: string; state?: string };
   program?: { id: number; name: string };
   franchisee?: { id: number; name: string; mail?: string; phone?: string };
 }
@@ -55,7 +56,7 @@ function toRow(row: any): ProgramRequestRow {
     rejectionReason: row.rejectionReason ?? null,
     cancelledAt: row.cancelledAt ?? null,
     franchise: franchise
-      ? { id: franchise.id, name: franchise.name, city: franchise.city }
+      ? { id: franchise.id, name: franchise.name, city: franchise.city, state: franchise.state }
       : undefined,
     program: program ? { id: program.id, name: program.name } : undefined,
     franchisee: franchisee
@@ -139,13 +140,42 @@ export class ProgramRequestService {
     }
     const rows = await this.programRequestRepo.findAllForAdmin(params);
     if (this.isSuperAdmin(admin)) return rows.map(toRow);
-    // Filter to franchises assigned to this admin
     const assignedPage = await this.franchiseRepo.findAllPaginated(
       { page: 1, limit: 10_000 },
       { assignedAdminId: admin.sub },
     );
     const assignedIds = new Set(assignedPage.rows.map((f) => f.id));
     return rows.filter((r) => assignedIds.has(r.franchiseId)).map(toRow);
+  }
+
+  async listForAdminPaginated(
+    admin: AdminJwtPayload,
+    query: ListQueryDto,
+  ): Promise<PaginatedResult<ProgramRequestRow>> {
+    let allowedFranchiseIds: string[] | undefined;
+    if (!this.isSuperAdmin(admin)) {
+      if (query.franchiseId) {
+        await this.assertAdminCanAccessFranchise(query.franchiseId, admin);
+      } else {
+        const assignedPage = await this.franchiseRepo.findAllPaginated(
+          { page: 1, limit: 10_000 },
+          { assignedAdminId: admin.sub },
+        );
+        allowedFranchiseIds = assignedPage.rows.map((f) => f.id);
+      }
+    }
+
+    const result = await this.programRequestRepo.findAllForAdminPaginated(
+      query,
+      allowedFranchiseIds,
+    );
+
+    return {
+      rows: result.rows.map(toRow),
+      total: result.total,
+      page: result.page,
+      limit: result.limit,
+    };
   }
 
   async approveProgramRequest(

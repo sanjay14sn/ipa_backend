@@ -11,10 +11,10 @@ import {
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
 import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { ProgramRequestStatus } from '@shared/enums/domain.enums';
 import { ProgramRequestService } from '../application/services/program-request.service';
 import { ApproveProgramRequestDto } from '../application/dto/approve-program-request.dto';
 import { RejectProgramRequestDto } from '../application/dto/reject-program-request.dto';
+import { ListQueryDto } from '@shared/pagination/pagination.dto';
 
 @Controller('admin/program-requests')
 @UseGuards(AdminJwtGuard)
@@ -23,13 +23,10 @@ export class ProgramRequestAdminController {
 
   @Get()
   list(
-    @Query() query: { status?: string; franchiseId?: string },
+    @Query() query: ListQueryDto,
     @CurrentUser() user: AdminJwtPayload,
   ) {
-    return this.programRequests.listForAdmin(user, {
-      status: query.status as ProgramRequestStatus | undefined,
-      franchiseId: query.franchiseId,
-    });
+    return this.programRequests.listForAdminPaginated(user, query);
   }
 
   @Post(':id/approve')

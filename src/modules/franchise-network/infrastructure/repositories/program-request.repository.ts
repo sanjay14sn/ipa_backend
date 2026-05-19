@@ -4,10 +4,12 @@ import { BaseRepository } from '@shared/repository/base.repository';
 import { ProgramRequest } from '../persistence/program-request.model';
 import { ProgramRequestStatus } from '@shared/enums/domain.enums';
 import { ProgramRequestProps } from '../../domain/entities/program-request.entity';
+import { buildListOptions } from '@shared/pagination/filter.builder';
+import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
 
 const franchiseInclude = {
   association: 'franchise' as const,
-  attributes: ['id', 'name'],
+  attributes: ['id', 'name', 'city', 'state'],
   required: false,
 };
 
@@ -19,7 +21,7 @@ const programInclude = {
 
 const franchiseeInclude = {
   association: 'franchisee' as const,
-  attributes: ['id', 'name'],
+  attributes: ['id', 'name', 'email', 'phone'],
   required: false,
 };
 
@@ -81,6 +83,32 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
       where: where as any,
       include: [franchiseInclude, programInclude, franchiseeInclude],
       order: [['requestedAt', 'DESC']],
+    } as any);
+  }
+
+  async findAllForAdminPaginated(
+    query: ListQueryDto,
+    allowedFranchiseIds?: string[],
+  ): Promise<PaginatedResult<ProgramRequest>> {
+    const extraWhere: Record<string, unknown> = {};
+    if (query.status && query.status !== 'all') {
+      extraWhere['status'] = query.status;
+    }
+    if (query.franchiseId) {
+      extraWhere['franchiseId'] = query.franchiseId;
+    } else if (allowedFranchiseIds) {
+      extraWhere['franchiseId'] = { [Op.in]: allowedFranchiseIds };
+    }
+
+    const options = buildListOptions<ProgramRequest>(query, {
+      searchFields: ['franchiseId'],
+      extraWhere,
+      defaultSortField: 'requestedAt',
+    });
+
+    return this.findPaginated(query, {
+      ...options,
+      include: [franchiseInclude, programInclude, franchiseeInclude],
     } as any);
   }
 
