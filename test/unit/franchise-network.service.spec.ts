@@ -50,9 +50,9 @@ function makeFranchisee(overrides: Record<string, unknown> = {}) {
 describe('FranchiseNetworkService admin program joins', () => {
   let service: FranchiseNetworkService;
   let franchiseRepo: {
-    findApplicationsPaginatedWithProgram: jest.Mock;
-    findAdminVisiblePaginatedWithProgram: jest.Mock;
-    findByIdWithProgram: jest.Mock;
+    findApplicationsPaginated: jest.Mock;
+    findAdminVisiblePaginated: jest.Mock;
+    findById: jest.Mock;
   };
   let agreements: {
     listAgreementsByFranchiseIds?: jest.Mock;
@@ -70,9 +70,9 @@ describe('FranchiseNetworkService admin program joins', () => {
 
   beforeEach(() => {
     franchiseRepo = {
-      findApplicationsPaginatedWithProgram: jest.fn(),
-      findAdminVisiblePaginatedWithProgram: jest.fn(),
-      findByIdWithProgram: jest.fn(),
+      findApplicationsPaginated: jest.fn(),
+      findAdminVisiblePaginated: jest.fn(),
+      findById: jest.fn(),
     };
     agreements = {};
     contractingReads = {
@@ -102,7 +102,7 @@ describe('FranchiseNetworkService admin program joins', () => {
   });
 
   it('returns joined program data in pending applications rows', async () => {
-    franchiseRepo.findApplicationsPaginatedWithProgram.mockResolvedValue({
+    franchiseRepo.findApplicationsPaginated.mockResolvedValue({
       rows: [makeFranchise()],
       total: 1,
       page: 1,
@@ -128,7 +128,7 @@ describe('FranchiseNetworkService admin program joins', () => {
   });
 
   it('returns joined program data in all-admin rows and by-franchisee rows', async () => {
-    franchiseRepo.findAdminVisiblePaginatedWithProgram.mockResolvedValue({
+    franchiseRepo.findAdminVisiblePaginated.mockResolvedValue({
       rows: [makeFranchise()],
       total: 1,
       page: 1,
@@ -146,11 +146,11 @@ describe('FranchiseNetworkService admin program joins', () => {
 
     expect(allProgram?.name).toBe('Flagship Program');
     expect(byFranchiseeProgram?.name).toBe('Flagship Program');
-    expect(franchiseRepo.findAdminVisiblePaginatedWithProgram).toHaveBeenCalledTimes(2);
+    expect(franchiseRepo.findAdminVisiblePaginated).toHaveBeenCalledTimes(2);
   });
 
   it('returns joined program data in application detail', async () => {
-    franchiseRepo.findByIdWithProgram.mockResolvedValue(makeFranchise());
+    franchiseRepo.findById.mockResolvedValue(makeFranchise());
     contractingReads.listAgreementsByFranchiseIds.mockResolvedValue([]);
     franchiseeRepo.findById.mockResolvedValue(makeFranchisee());
 
@@ -161,7 +161,7 @@ describe('FranchiseNetworkService admin program joins', () => {
   });
 
   it('returns null program when the franchise has no program relation', async () => {
-    franchiseRepo.findApplicationsPaginatedWithProgram.mockResolvedValue({
+    franchiseRepo.findApplicationsPaginated.mockResolvedValue({
       rows: [makeFranchise({ id: 'fr-2', programId: null, program: null })],
       total: 1,
       page: 1,

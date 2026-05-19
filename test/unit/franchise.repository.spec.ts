@@ -18,12 +18,11 @@ describe('FranchiseRepository admin status scoping', () => {
   });
 
   it('defaults admin-visible franchise rows to approved lifecycle statuses', async () => {
-    await repository.findAdminVisiblePaginatedWithProgram({});
+    await repository.findAdminVisiblePaginated({});
 
     expect(findPaginatedSpy).toHaveBeenCalledWith(
       {},
       expect.objectContaining({
-        distinct: true,
         where: {
           status: {
             [Op.in]: [
@@ -39,7 +38,7 @@ describe('FranchiseRepository admin status scoping', () => {
   });
 
   it('narrows admin-visible franchise rows to a valid status', async () => {
-    await repository.findAdminVisiblePaginatedWithProgram({
+    await repository.findAdminVisiblePaginated({
       status: FranchiseStatus.Active,
     });
 
@@ -54,7 +53,7 @@ describe('FranchiseRepository admin status scoping', () => {
   });
 
   it('ignores pending when filtering admin-visible franchise rows', async () => {
-    await repository.findAdminVisiblePaginatedWithProgram({
+    await repository.findAdminVisiblePaginated({
       status: FranchiseStatus.Pending,
     });
 
@@ -76,12 +75,11 @@ describe('FranchiseRepository admin status scoping', () => {
   });
 
   it('defaults application rows to pending and rejected statuses', async () => {
-    await repository.findApplicationsPaginatedWithProgram({});
+    await repository.findApplicationsPaginated({});
 
     expect(findPaginatedSpy).toHaveBeenCalledWith(
       {},
       expect.objectContaining({
-        distinct: true,
         where: {
           status: {
             [Op.in]: [FranchiseStatus.Pending, FranchiseStatus.Rejected],
@@ -92,7 +90,7 @@ describe('FranchiseRepository admin status scoping', () => {
   });
 
   it('narrows application rows to pending when requested', async () => {
-    await repository.findApplicationsPaginatedWithProgram({
+    await repository.findApplicationsPaginated({
       status: FranchiseStatus.Pending,
     });
 
@@ -107,7 +105,7 @@ describe('FranchiseRepository admin status scoping', () => {
   });
 
   it('ignores approved when filtering application rows', async () => {
-    await repository.findApplicationsPaginatedWithProgram({
+    await repository.findApplicationsPaginated({
       status: FranchiseStatus.Approved,
     });
 
