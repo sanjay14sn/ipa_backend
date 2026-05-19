@@ -703,10 +703,14 @@ export class InventoryQueryService {
     franchiseId: string,
     programId: number,
   ): Promise<void> {
-    const franchise = await this.requireFranchise(franchiseId);
-    if (franchise.programId !== programId) {
+    await this.requireFranchise(franchiseId);
+    const signed = await this.contracting.getLatestSignedForFranchiseProgram(
+      franchiseId,
+      programId,
+    );
+    if (!signed) {
       throw new UnprocessableEntityException(
-        `Franchise ${franchiseId} is not assigned to program ${programId}`,
+        `Franchise ${franchiseId} is not authorised for program ${programId}`,
       );
     }
   }
