@@ -105,12 +105,14 @@ export class CITrainingSessionRepository extends BaseRepository<
       where.trainingLevelId = filter.trainingLevelId;
     }
 
-    if (filter.fromDate || filter.toDate) {
-      const range: Record<string, string> = {};
-      if (filter.fromDate) range[Op.gte as unknown as string] = filter.fromDate;
-      if (filter.toDate) range[Op.lte as unknown as string] = filter.toDate;
-      where.sessionDate = range;
-    }
+    const today = new Date().toISOString().slice(0, 10);
+    const effectiveFrom =
+      filter.fromDate && filter.fromDate > today ? filter.fromDate : today;
+    const range: Record<string, string> = {
+      [Op.gte as unknown as string]: effectiveFrom,
+    };
+    if (filter.toDate) range[Op.lte as unknown as string] = filter.toDate;
+    where.sessionDate = range;
 
     return this.findAll({
       where: where as any,
