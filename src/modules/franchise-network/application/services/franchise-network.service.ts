@@ -206,7 +206,6 @@ export class FranchiseNetworkService {
             state: dto.state,
             pincode: dto.pincode ?? null,
             franchiseeId,
-            programId: dto.programId,
             assignedAdminId,
             assignedAt: assignedAdminId ? new Date() : null,
             assignedByAdminId: null,
@@ -244,10 +243,6 @@ export class FranchiseNetworkService {
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
     FranchiseEntity.reconstitute({ id: f.id, status: f.status, franchiseeId: f.franchiseeId ?? null, approvedBy: null, approvedAt: null }).assertCanSetTerms();
-    await this.franchiseRepo.update(
-      { id: franchiseId } as any,
-      { programId: dto.programId } as any,
-    );
     const totalAmount = Number(dto.franchiseFee);
     const draft = await this.agreements.createOrUpdateDraftWithTerms({
       franchiseId,
@@ -534,7 +529,7 @@ export class FranchiseNetworkService {
     });
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
 
-    let resolvedProgramId = programId ?? f.programId ?? undefined;
+    let resolvedProgramId = programId ?? undefined;
     if (resolvedProgramId == null) {
       const draft = await this.contractingReads.findLatestDraftPropsForFranchise(franchiseId);
       resolvedProgramId = draft?.programId ?? undefined;
@@ -581,7 +576,6 @@ export class FranchiseNetworkService {
       status: FranchiseStatus.Approved,
       approvedBy: adminId,
       approvedAt: new Date(),
-      programId: resolvedProgramId,
     } as any);
 
     const franchisee = await this.franchiseeRepo.findById(f.franchiseeId);

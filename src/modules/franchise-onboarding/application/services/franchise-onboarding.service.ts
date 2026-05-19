@@ -145,7 +145,6 @@ export class FranchiseOnboardingService {
             state: f.state.trim(),
             pincode: f.pincode?.trim() || null,
             franchiseeId: createdFe.id,
-            programId,
             assignedAdminId,
             assignedAt: assignedAdminId ? new Date() : null,
             assignedByAdminId: null,
