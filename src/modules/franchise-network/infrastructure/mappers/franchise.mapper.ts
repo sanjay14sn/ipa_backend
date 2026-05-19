@@ -2,19 +2,9 @@ import { Franchise } from '../persistence/franchise.model';
 import { FranchiseEntity, FranchiseProps } from '../../domain/entities/franchise.entity';
 import { FranchiseStatus, FranchiseType } from '@shared/enums/domain.enums';
 
-export interface FranchiseProgramReadDto {
-  id: number;
-  name: string;
-  code: string | null;
-  description: string | null;
-  isActive: boolean;
-}
-
 export interface FranchiseReadDto {
   id: string;
   name: string;
-  programId: number | null;
-  program: FranchiseProgramReadDto | null;
   type: FranchiseType;
   status: FranchiseStatus;
   address: string | null;
@@ -60,20 +50,9 @@ export class FranchiseMapper {
   }
 
   static toReadDto(model: Franchise): FranchiseReadDto {
-    const program = model.program;
     return {
       id: model.id,
       name: model.name,
-      programId: model.programId ?? null,
-      program: program
-        ? {
-            id: program.id,
-            name: program.name,
-            code: program.code ?? null,
-            description: program.description ?? null,
-            isActive: program.isActive,
-          }
-        : null,
       type: model.type,
       status: model.status,
       address: model.address ?? null,
