@@ -17,7 +17,10 @@ import {
   VerifyOrderPaymentInput,
 } from "../dto/payment-service.inputs";
 import { FranchiseePaymentMapper } from "../../infrastructure/mappers/franchisee-payment.mapper";
-import { PaymentVerifiedEvent } from "@shared/events/domain-events.classes";
+import {
+  PaymentAbandonedEvent,
+  PaymentVerifiedEvent,
+} from "@shared/events/domain-events.classes";
 import { BillingEventEmitter } from "../../events/billing.emitter";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
@@ -487,6 +490,29 @@ export class PaymentService {
     this.logger.log(
       `Payment ${entity.id} marked Failed — client abandon: ${note}`,
     );
+
+    const acquirer = (entity.acquirerData ?? null) as {
+      ciTrainingPurchaseId?: number;
+      orderId?: number;
+    } | null;
+    const ciTrainingPurchaseId =
+      entity.type === PaymentType.CI_TRAINING_FEE
+        ? (acquirer?.ciTrainingPurchaseId ?? null)
+        : null;
+    const orderId = entity.orderId ?? acquirer?.orderId ?? null;
+    await this.billingEmitter.emitPaymentAbandoned(
+      new PaymentAbandonedEvent(
+        entity.id,
+        entity.type,
+        entity.franchiseeId ?? null,
+        entity.courseInstructorId ?? null,
+        orderId,
+        ciTrainingPurchaseId,
+        note,
+        entity.payerType ?? null,
+      ),
+    );
+
     return { ok: true, updated: true };
   }
 

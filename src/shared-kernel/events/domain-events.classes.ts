@@ -170,6 +170,23 @@ export class PaymentVerifiedEvent {
   ) {}
 }
 
+/**
+ * Emitted when a payment was abandoned/cancelled/failed at the gateway before capture.
+ * Downstream contexts (CI training, orders) react to release/cancel any pending aggregate.
+ */
+export class PaymentAbandonedEvent {
+  constructor(
+    readonly paymentId: number,
+    readonly paymentType: PaymentType,
+    readonly franchiseeId: number | null,
+    readonly courseInstructorId: number | null,
+    readonly orderId: number | null,
+    readonly ciTrainingPurchaseId: number | null,
+    readonly note: string,
+    readonly payerType: PaymentPayerType | null,
+  ) {}
+}
+
 export class ReceivablesInitialPayableCollectedEvent {
   constructor(
     readonly planId: number,

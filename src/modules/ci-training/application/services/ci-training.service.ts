@@ -6,6 +6,7 @@ import { CiStatus, OrderType, PaymentType } from '@shared/enums/domain.enums';
 import {
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
+  PaymentAbandonedEvent,
   PaymentVerifiedEvent,
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
@@ -886,6 +887,37 @@ export class CITrainingService {
       if (instructorId != null) await this.evaluateProgressAndAssign(instructorId);
       return;
     }
+  }
+
+  /**
+   * When a CI training payment is abandoned/cancelled/failed at the gateway,
+   * release the linked purchase row so the CI can retry from the packages page.
+   */
+  async onPaymentAbandoned(event: PaymentAbandonedEvent) {
+    if (event.paymentType !== PaymentType.CI_TRAINING_FEE) return;
+    if (event.ciTrainingPurchaseId == null) return;
+
+    await this.transactions.run(async (t) => {
+      const purchase = await this.purchases.findByIdForUpdate(
+        event.ciTrainingPurchaseId!,
+        t,
+      );
+      if (!purchase) return;
+      if (purchase.status !== 'PENDING') return;
+
+      await this.purchases.update(
+        { id: purchase.id } as any,
+        {
+          status: 'FAILED',
+          metadata: {
+            ...(purchase.metadata ?? {}),
+            abandonedPaymentId: event.paymentId,
+            abandonedAt: new Date().toISOString(),
+            abandonNote: event.note,
+          },
+        } as any,
+      );
+    });
   }
 
   async createSession(input: {

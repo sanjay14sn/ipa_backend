@@ -6,6 +6,7 @@ export enum DomainEvent {
   FRANCHISEE_CREDENTIALS_ISSUED = 'franchisee.credentials-issued',
   AGREEMENT_ISSUED = 'contracting.agreement-issued',
   PAYMENT_VERIFIED = 'payment.verified',
+  PAYMENT_ABANDONED = 'payment.abandoned',
   BILLING_PAYMENT_CAPTURED = 'billing.payment-captured',
   ORDER_PAID = 'order.paid',
   ORDER_CANCELLED = 'order.cancelled',

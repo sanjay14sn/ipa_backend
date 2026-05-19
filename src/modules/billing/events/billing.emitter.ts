@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
 import { DomainEvent } from '@shared/events/domain-events.enum';
-import { PaymentVerifiedEvent } from '@shared/events/domain-events.classes';
+import {
+  PaymentAbandonedEvent,
+  PaymentVerifiedEvent,
+} from '@shared/events/domain-events.classes';
 
 @Injectable()
 export class BillingEventEmitter {
@@ -23,5 +26,9 @@ export class BillingEventEmitter {
 
   emitPaymentVerified(event: PaymentVerifiedEvent) {
     return this.emitter.emitAsync(DomainEvent.PAYMENT_VERIFIED, event);
+  }
+
+  emitPaymentAbandoned(event: PaymentAbandonedEvent) {
+    return this.emitter.emitAsync(DomainEvent.PAYMENT_ABANDONED, event);
   }
 }

@@ -4,6 +4,7 @@ import { DomainEvent } from '@shared/events/domain-events.enum';
 import {
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
+  PaymentAbandonedEvent,
   PaymentVerifiedEvent,
 } from '@shared/events/domain-events.classes';
 import { CITrainingService } from '../application/services/ci-training.service';
@@ -15,6 +16,11 @@ export class CITrainingEventListener {
   @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true })
   handlePaymentVerified(event: PaymentVerifiedEvent) {
     return this.training.onPaymentCaptured(event);
+  }
+
+  @OnEvent(DomainEvent.PAYMENT_ABANDONED, { async: true })
+  handlePaymentAbandoned(event: PaymentAbandonedEvent) {
+    return this.training.onPaymentAbandoned(event);
   }
 
   @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true })
