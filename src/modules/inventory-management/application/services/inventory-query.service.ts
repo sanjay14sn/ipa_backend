@@ -710,7 +710,7 @@ export class InventoryQueryService {
     );
     if (!signed) {
       throw new UnprocessableEntityException(
-        `Franchise ${franchiseId} is not authorised for program ${programId}`,
+        `Franchise ${franchiseId} is not authorized for program ${programId}`,
       );
     }
   }
