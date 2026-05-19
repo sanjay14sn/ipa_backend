@@ -6,12 +6,6 @@ import { FranchiseStatus } from '@shared/enums/domain.enums';
 import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
 import { buildListOptions } from '@shared/pagination/filter.builder';
 
-const programInclude = {
-  association: 'program' as const,
-  attributes: ['id', 'name', 'code', 'description', 'isActive'],
-  required: false,
-};
-
 const ADMIN_VISIBLE_STATUSES = [
   FranchiseStatus.Approved,
   FranchiseStatus.Active,
@@ -77,12 +71,6 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     return this.findOne({ id: franchiseId, franchiseeId } as any);
   }
 
-  async findByIdWithProgram(id: string): Promise<Franchise | null> {
-    return Franchise.findByPk(id, {
-      include: [programInclude],
-    } as any);
-  }
-
   async findOtherActiveOrApprovedForFranchisee(
     franchiseeId: number,
     excludeFranchiseId: string,
@@ -110,21 +98,6 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       defaultSortField: 'createdAt',
     });
     return this.findPaginated(query, options);
-  }
-
-  async findPendingPaginatedWithProgram(
-    query: ListQueryDto,
-  ): Promise<PaginatedResult<Franchise>> {
-    const options = buildListOptions<Franchise>(query, {
-      staticWhere: { status: FranchiseStatus.Pending },
-      searchFields: ['name', 'city', 'state'],
-      defaultSortField: 'createdAt',
-    });
-    return this.findPaginated(query, {
-      ...options,
-      include: [programInclude],
-      distinct: true,
-    } as any);
   }
 
   private buildScopedStatusFilter(
@@ -156,14 +129,10 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       defaultSortField: 'createdAt',
     });
 
-    return {
-      ...options,
-      include: [programInclude],
-      distinct: true,
-    } as Omit<FindOptions<Franchise>, 'limit' | 'offset'>;
+    return { ...options } as Omit<FindOptions<Franchise>, 'limit' | 'offset'>;
   }
 
-  async findApplicationsPaginatedWithProgram(
+  async findApplicationsPaginated(
     query: ListQueryDto,
     extraWhere: Record<string, unknown> = {},
   ): Promise<PaginatedResult<Franchise>> {
@@ -173,7 +142,7 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     );
   }
 
-  async findAdminVisiblePaginatedWithProgram(
+  async findAdminVisiblePaginated(
     query: ListQueryDto,
     extraWhere: Record<string, unknown> = {},
   ): Promise<PaginatedResult<Franchise>> {
@@ -193,22 +162,6 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       defaultSortField: 'createdAt',
     });
     return this.findPaginated(query, options);
-  }
-
-  async findAllPaginatedWithProgram(
-    query: ListQueryDto,
-    extraWhere: Record<string, unknown> = {},
-  ): Promise<PaginatedResult<Franchise>> {
-    const options = buildListOptions<Franchise>(query, {
-      searchFields: ['name', 'city', 'state'],
-      extraWhere,
-      defaultSortField: 'createdAt',
-    });
-    return this.findPaginated(query, {
-      ...options,
-      include: [programInclude],
-      distinct: true,
-    } as any);
   }
 
   async findByFranchiseeIdPaginated(

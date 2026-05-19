@@ -285,7 +285,7 @@ export class FranchiseNetworkService {
     admin?: AdminJwtPayload,
   ) {
     const page =
-      await this.franchiseRepo.findApplicationsPaginatedWithProgram(
+      await this.franchiseRepo.findApplicationsPaginated(
         query,
         this.adminAssignmentWhere(admin),
       );
@@ -295,7 +295,7 @@ export class FranchiseNetworkService {
 
   async listAllForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
     const page =
-      await this.franchiseRepo.findAdminVisiblePaginatedWithProgram(
+      await this.franchiseRepo.findAdminVisiblePaginated(
         query,
         this.adminAssignmentWhere(admin),
       );
@@ -457,7 +457,7 @@ export class FranchiseNetworkService {
     franchiseId: string,
     admin?: AdminJwtPayload,
   ) {
-    const f = await this.franchiseRepo.findByIdWithProgram(franchiseId);
+    const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
     if (admin) this.assertAdminCanAccessFranchise(f, admin);
 
