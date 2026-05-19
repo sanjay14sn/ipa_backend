@@ -15,7 +15,6 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
@@ -67,18 +66,6 @@ export class Franchise extends Model<
 
   @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
-
-  @Attribute(DataTypes.INTEGER)
-  declare programId: number | null;
-
-  @BelongsTo(() => Program, {
-    foreignKey: {
-      name: "programId",
-      onDelete: "SET NULL",
-      onUpdate: "CASCADE",
-    },
-  })
-  declare program?: Program | null;
 
   @Attribute(DataTypes.INTEGER)
   declare approvedBy: number | null;

@@ -18,7 +18,6 @@ import {
 import { Stream } from './stream.model';
 import { Level } from './level.model';
 import { StreamTransition } from './stream-transition.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Student } from '../../../students/infrastructure/persistence/student.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
 import { CertificateTemplate } from '../../../certification/infrastructure/persistence/certificate-template.model';
@@ -64,15 +63,6 @@ export class Program extends Model<
 
   @HasMany(() => StreamTransition, { foreignKey: 'programId' })
   declare streamTransitions?: NonAttribute<StreamTransition[]>;
-
-  @HasMany(() => Franchise, {
-    foreignKey: {
-      name: 'programId',
-      onDelete: 'SET NULL',
-      onUpdate: 'CASCADE',
-    },
-  })
-  declare franchises?: NonAttribute<Franchise[]>;
 
   @HasMany(() => Student, { foreignKey: 'programId' })
   declare students?: NonAttribute<Student[]>;
