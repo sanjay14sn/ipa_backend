@@ -128,6 +128,28 @@ export class AgreementRepository
     return AgreementMapper.toDomain(row as Agreement);
   }
 
+  /**
+   * Returns the latest NEW_FRANCHISE agreement for a franchise, regardless
+   * of status — used by the operational-access guard to determine whether
+   * the franchisee can use the portal. Post-refactor the agreement IS the
+   * lifecycle: `Approved` means "issued, not yet activated"; `Valid` means
+   * in-force. The receivable plan tracks installment progress but no longer
+   * gates portal access.
+   */
+  async findMainAgreementForFranchise(
+    franchiseId: string,
+  ): Promise<AgreementProps | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        franchiseId,
+        type: AgreementType.NEW_FRANCHISE,
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    if (!row) return null;
+    return this.rowToProps(row as Agreement);
+  }
+
   async save(
     entity: AgreementEntity,
     options?: { transaction?: Transaction },

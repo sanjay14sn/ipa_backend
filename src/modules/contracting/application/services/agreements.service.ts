@@ -685,6 +685,17 @@ export class AgreementsService {
     return this.agreementRepo.findSignedAgreementsForFranchiseDesc(franchiseId);
   }
 
+  /**
+   * Latest NEW_FRANCHISE agreement (regardless of status). Used by the
+   * operational-access guard — the agreement IS the lifecycle, so its status
+   * tells us whether to gate the portal.
+   */
+  async getMainAgreementForFranchise(
+    franchiseId: string,
+  ): Promise<AgreementProps | null> {
+    return this.agreementRepo.findMainAgreementForFranchise(franchiseId);
+  }
+
   async getLatestSignedForFranchiseProgram(
     franchiseId: string,
     programId: number,

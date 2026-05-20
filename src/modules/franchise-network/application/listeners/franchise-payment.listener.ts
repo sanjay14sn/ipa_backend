@@ -75,35 +75,49 @@ export class FranchisePaymentListener {
   async handleReceivableInitialPayableCollected(
     event: ReceivablesInitialPayableCollectedEvent,
   ) {
-    // Franchise onboarding path: activates the franchise (and the
-    // agreement, indirectly).
+    // Franchise onboarding path: activates the franchise.
     await this.franchiseNetwork.activateFromInitialPayableCollection(event);
 
-    // Program installment path: lump-sum program payments come through
-    // `handleAgreementFeePaymentAfterSign` above. Installment program
-    // payments land here instead (receivableItemId is set), and the
-    // franchise-onboarding listener short-circuits them on type. Flip the
-    // program agreement to Valid + mark the historical program request
-    // Active so the franchisee sees the program activated.
+    // Installment payments — both franchise and program — never reach
+    // `handleAgreementFeePaymentAfterSign` because the receivableItemId is
+    // set on the PaymentVerified event, so that listener short-circuits.
+    // The agreement therefore needs to be flipped here, using the
+    // installment-aware activation method (no agreement-level paymentId).
     const agreement = await this.agreements.getAgreementForPayment(
       event.agreementId,
       event.franchiseeId,
     );
     if (!agreement) return;
-    if (agreement.type !== AgreementType.NEW_PROGRAM) return;
     if (
-      agreement.status !== AgreementStatus.Valid &&
-      !(agreement.status === AgreementStatus.Approved && agreement.signed)
-    )
+      agreement.type !== AgreementType.NEW_FRANCHISE &&
+      agreement.type !== AgreementType.NEW_PROGRAM
+    ) {
       return;
+    }
+    if (agreement.status === AgreementStatus.Valid) {
+      // Already flipped by an earlier handler or a manual override — only
+      // the program-request bookkeeping still needs the event.
+      if (agreement.type === AgreementType.NEW_PROGRAM) {
+        await this.programRequests.markActiveOnPaymentVerified(
+          agreement.id,
+          agreement.franchiseeId,
+        );
+      }
+      return;
+    }
+    if (!(agreement.status === AgreementStatus.Approved && agreement.signed)) {
+      return;
+    }
     await this.agreements.activateAgreementOnInstallmentInitialPayment({
       agreementId: agreement.id,
       franchiseId: agreement.franchiseId,
       franchiseeId: agreement.franchiseeId,
     });
-    await this.programRequests.markActiveOnPaymentVerified(
-      agreement.id,
-      agreement.franchiseeId,
-    );
+    if (agreement.type === AgreementType.NEW_PROGRAM) {
+      await this.programRequests.markActiveOnPaymentVerified(
+        agreement.id,
+        agreement.franchiseeId,
+      );
+    }
   }
 }

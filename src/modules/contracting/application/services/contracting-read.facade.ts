@@ -73,6 +73,17 @@ export class ContractingReadFacade {
     return this.agreements.getAgreementForAdmin(agreementId);
   }
 
+  /**
+   * Returns the latest NEW_FRANCHISE agreement (any status) — drives the
+   * operational-access guard. Post-refactor the agreement's status is the
+   * authoritative signal for whether the franchisee can use the portal:
+   * `Approved` = onboarding in progress (sign/pay required); `Valid` = in
+   * force; anything else handled per-case.
+   */
+  getMainAgreementForFranchise(franchiseId: string) {
+    return this.agreements.getMainAgreementForFranchise(franchiseId);
+  }
+
   private toDateOnly(date: Date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');

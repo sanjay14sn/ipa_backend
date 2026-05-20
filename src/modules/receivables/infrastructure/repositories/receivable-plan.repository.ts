@@ -6,8 +6,6 @@ import { ReceivablePlanAggregate } from "../../domain/entities/receivable-plan.a
 import { ReceivablePlanMapper } from "../mappers/receivable-plan.mapper";
 import { ReceivableItem } from "../persistence/receivable-item.model";
 import { ReceivablePlan } from "../persistence/receivable-plan.model";
-import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
-import { AgreementType } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
 
 @Injectable()
@@ -52,14 +50,6 @@ export class ReceivablePlanRepository extends BaseRepository<
     return rows.map((row) => this.hydrate(row));
   }
 
-  /**
-   * Returns the franchise-onboarding plan (the one tied to the NEW_FRANCHISE
-   * agreement). Used by `getOperationalStandingForFranchise` — only the
-   * onboarding plan should gate the franchisee's portal access. Per-program
-   * installment plans (NEW_PROGRAM) live alongside it but must NOT restrict
-   * operational access; otherwise approving a new program agreement would
-   * lock the franchisee out of every existing program.
-   */
   async findByFranchiseId(franchiseId: string) {
     const plan = await ReceivablePlan.findOne({
       where: {
@@ -67,16 +57,7 @@ export class ReceivablePlanRepository extends BaseRepository<
         standing: { [Op.ne]: "completed" },
       },
       order: [["createdAt", "DESC"]],
-      include: [
-        this.withItems,
-        {
-          model: Agreement,
-          as: "agreement",
-          attributes: ["id", "type"],
-          required: true,
-          where: { type: AgreementType.NEW_FRANCHISE } as any,
-        },
-      ],
+      include: [this.withItems],
     });
     return this.hydrate(plan);
   }
@@ -224,20 +205,25 @@ export class ReceivablePlanRepository extends BaseRepository<
     });
     await row.save({ transaction: t });
 
+    // Per-row UPDATE. We can't use `bulkCreate` + `updateOnDuplicate` here
+    // because the table has multiple NOT NULL columns
+    // (planId, kind, label, amount, isInitialPayable, sortOrder) and
+    // Postgres evaluates NOT NULL constraints on the INSERT row BEFORE the
+    // ON CONFLICT DO UPDATE branch fires — so the statement errors out on a
+    // null violation every time, the surrounding transaction rolls back,
+    // and the receivable item is never marked paid (even though Razorpay
+    // captured the money in a prior transaction). That's the root cause
+    // of the "payment captured but receivable item still due" bug.
     const itemsToUpdate = props.items.filter((item) => item.id);
-    if (itemsToUpdate.length > 0) {
-      await ReceivableItem.bulkCreate(
-        itemsToUpdate.map((item) => ({
-          id: item.id!,
+    for (const item of itemsToUpdate) {
+      await ReceivableItem.update(
+        {
           status: item.status,
           dueAt: item.dueAt,
           paidAt: item.paidAt,
           paymentId: item.paymentId,
-        })) as any,
-        {
-          updateOnDuplicate: ['status', 'dueAt', 'paidAt', 'paymentId'],
-          transaction: t,
-        } as any,
+        },
+        { where: { id: item.id! }, transaction: t },
       );
     }
 
