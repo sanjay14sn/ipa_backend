@@ -100,7 +100,7 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
     } as any);
   }
 
-  async findPaidBackorderedLinesForInventoryItems(
+  async findActiveBackorderedLinesForInventoryItems(
     inventoryItemIds: number[],
     transaction?: Transaction,
   ): Promise<OrderLineRecord[]> {
@@ -115,7 +115,9 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
           association: 'order',
           required: true,
           where: {
-            paymentStatus: OrderPaymentStatus.PAID,
+            paymentStatus: {
+              [Op.in]: [OrderPaymentStatus.PAID, OrderPaymentStatus.FREE],
+            },
             status: OrderLifecycleStatus.ACTIVE,
             allocationStatus: OrderAllocationStatus.BACKORDERED,
           } as any,

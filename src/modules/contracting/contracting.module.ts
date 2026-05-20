@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { AgreementRepository } from './infrastructure/repositories/agreement.repository';
 import { CIAgreementRepository } from './infrastructure/repositories/ci-agreement.repository';
 import { AgreementsService } from './application/services/agreements.service';
+import { AgreementSwitcherService } from './application/services/agreement-switcher.service';
 import { CIAgreementsService } from './application/services/ci-agreements.service';
 import { AgreementsEventEmitter } from './events/agreements.emitter';
 import { BillingModule } from '../billing/billing.module';
@@ -10,6 +11,7 @@ import { FranchiseOnboardingModule } from '../franchise-onboarding/franchise-onb
 import { OperationsModule } from '../operations/operations.module';
 import { ReceivablesModule } from '../receivables/receivables.module';
 import { CITrainingModule } from '@ci-training/ci-training.module';
+import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
 import { ContractingAdminAuthController } from './controllers/admin-auth.controller';
 import { ContractingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
 import { ContractingFranchiseeCiAgreementController } from './controllers/franchisee-ci-agreement.controller';
@@ -29,6 +31,7 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
     forwardRef(() => OperationsModule),
     forwardRef(() => ReceivablesModule),
     forwardRef(() => CITrainingModule),
+    forwardRef(() => PartnerIdentityModule),
   ],
   controllers: [
     ContractingAdminAuthController,
@@ -41,6 +44,7 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
     CIAgreementRepository,
     AgreementsEventEmitter,
     AgreementsService,
+    AgreementSwitcherService,
     CIAgreementsService,
     AgreementDetailViewService,
     AgreementScheduleBDataService,
@@ -51,6 +55,7 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
   ],
   exports: [
     AgreementsService,
+    AgreementSwitcherService,
     CIAgreementsService,
     AgreementsEventEmitter,
     AgreementDetailViewService,

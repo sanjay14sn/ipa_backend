@@ -92,6 +92,9 @@ export class Franchisee extends Model<
   @NotNull
   declare mustChangePassword: boolean;
 
+  @Attribute(DataTypes.STRING)
+  declare franchiseeSignature: string | null;
+
   @HasMany(() => Franchise, { foreignKey: 'franchiseeId' })
   declare franchises?: NonAttribute<Franchise[]>;
 

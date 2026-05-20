@@ -23,7 +23,6 @@ function rowToProps(row: CIAgreementModel): CIAgreementProps {
     ciShare: row.ciShare != null ? Number(row.ciShare) : null,
     ciSignature: row.ciSignature,
     ciSignedAt: row.ciSignedAt,
-    franchiseeSignature: row.franchiseeSignature,
     franchiseeSignedAt: row.franchiseeSignedAt,
     dateOfSigning: row.dateOfSigning,
     status: row.status,
@@ -177,7 +176,6 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       {
         ciSignature: p.ciSignature,
         ciSignedAt: p.ciSignedAt,
-        franchiseeSignature: p.franchiseeSignature,
         franchiseeSignedAt: p.franchiseeSignedAt,
         dateOfSigning: p.dateOfSigning,
         status: p.status,

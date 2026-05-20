@@ -268,8 +268,16 @@ export class CIService {
     return { ok: true };
   }
 
-  async listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
-    const result = await this.ciRepo.listForFranchise(franchiseId, query);
+  async listForFranchise(
+    franchiseId: string,
+    query: ListQueryDto = {},
+    agreementId?: number,
+  ) {
+    const programId =
+      agreementId != null
+        ? await this.contracting.resolveProgramIdForFranchise(franchiseId, agreementId)
+        : undefined;
+    const result = await this.ciRepo.listForFranchise(franchiseId, query, programId);
     const rows = result.rows.map((ci) => {
       const activeTraining = (ci as any).trainings?.[0] as any;
       const json = (ci as any).toJSON();

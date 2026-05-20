@@ -51,7 +51,7 @@ export class ReplenishBackordersAfterStockReceivedService {
             { transaction: t },
           ));
 
-        const lines = await this.orderLines.findPaidBackorderedLinesForInventoryItems(
+        const lines = await this.orderLines.findActiveBackorderedLinesForInventoryItems(
           [inventoryItemId],
           t,
         );

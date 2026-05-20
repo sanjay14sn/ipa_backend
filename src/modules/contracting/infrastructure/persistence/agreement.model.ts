@@ -43,6 +43,19 @@ export class Agreement extends Model<
   @Default(AgreementStatus.Draft)
   declare status: AgreementStatus;
 
+  /**
+   * True once the franchisee has applied a signature (either via the
+   * "Use existing signature" button — reusing `franchisee.franchiseeSignature`
+   * — or by uploading a new one). Independent of `status`: an agreement can
+   * be `signed=true, status=Approved` while awaiting payment, and only
+   * becomes `Valid` once payment is also linked. See migration
+   * `20260522120000-agreement-add-signed-flag.sql`.
+   */
+  @Attribute(DataTypes.BOOLEAN)
+  @NotNull
+  @Default(false)
+  declare signed: boolean;
+
   @Attribute(DataTypes.STRING)
   @NotNull
   declare franchiseId: string;
@@ -132,9 +145,6 @@ export class Agreement extends Model<
 
   @BelongsTo(() => CourseInstructor, { foreignKey: 'courseInstructorId' })
   declare courseInstructor?: NonAttribute<CourseInstructor | null>;
-
-  @Attribute(DataTypes.STRING)
-  declare franchiseeSignature: string | null;
 
   @Attribute(DataTypes.DATE)
   declare franchiseeSignedAt: Date | null;

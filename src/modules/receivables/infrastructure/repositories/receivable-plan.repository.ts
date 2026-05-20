@@ -6,6 +6,8 @@ import { ReceivablePlanAggregate } from "../../domain/entities/receivable-plan.a
 import { ReceivablePlanMapper } from "../mappers/receivable-plan.mapper";
 import { ReceivableItem } from "../persistence/receivable-item.model";
 import { ReceivablePlan } from "../persistence/receivable-plan.model";
+import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { AgreementType } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
 
 @Injectable()
@@ -50,6 +52,14 @@ export class ReceivablePlanRepository extends BaseRepository<
     return rows.map((row) => this.hydrate(row));
   }
 
+  /**
+   * Returns the franchise-onboarding plan (the one tied to the NEW_FRANCHISE
+   * agreement). Used by `getOperationalStandingForFranchise` — only the
+   * onboarding plan should gate the franchisee's portal access. Per-program
+   * installment plans (NEW_PROGRAM) live alongside it but must NOT restrict
+   * operational access; otherwise approving a new program agreement would
+   * lock the franchisee out of every existing program.
+   */
   async findByFranchiseId(franchiseId: string) {
     const plan = await ReceivablePlan.findOne({
       where: {
@@ -57,7 +67,16 @@ export class ReceivablePlanRepository extends BaseRepository<
         standing: { [Op.ne]: "completed" },
       },
       order: [["createdAt", "DESC"]],
-      include: [this.withItems],
+      include: [
+        this.withItems,
+        {
+          model: Agreement,
+          as: "agreement",
+          attributes: ["id", "type"],
+          required: true,
+          where: { type: AgreementType.NEW_FRANCHISE } as any,
+        },
+      ],
     });
     return this.hydrate(plan);
   }

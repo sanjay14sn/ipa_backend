@@ -26,6 +26,7 @@ import {
 } from '@shared/enums/domain.enums';
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { OrderLineRecord } from './order-line.model';
 import { DispatchOrderItemRecord } from './dispatch-order-item.model';
 import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
@@ -60,6 +61,13 @@ export class OrderRecord extends Model<
 
   @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
   declare franchisee?: NonAttribute<Franchisee | null>;
+
+  /** Program this order belongs to. Nullable for legacy rows that pre-date program scoping. */
+  @Attribute(DataTypes.INTEGER)
+  declare programId: number | null;
+
+  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.STRING)
   @NotNull

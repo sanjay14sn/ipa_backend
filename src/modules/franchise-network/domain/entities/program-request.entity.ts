@@ -10,9 +10,14 @@ export interface ProgramRequestProps {
   agreementId: number | null;
   requestedAt: Date;
   approvedAt: Date | null;
+  /**
+   * Post-refactor, "activation" lives entirely on the agreement
+   * (status=Valid). This column is kept for historical / audit purposes only.
+   */
   activatedAt: Date | null;
   rejectedAt: Date | null;
   rejectionReason: string | null;
+  /** Kept for legacy data; new cancellations are recorded as Rejected. */
   cancelledAt: Date | null;
   createdBy: number;
   updatedBy: number | null;
@@ -20,10 +25,20 @@ export interface ProgramRequestProps {
   updatedAt?: Date | null;
 }
 
+/**
+ * ProgramRequest is now a HISTORICAL RECORD ONLY. It tracks who asked for
+ * what, when, and what the admin decided — but it doesn't drive any UI
+ * state. The linked Agreement's status is the single source of truth.
+ *
+ * Statuses (3-value collapse):
+ *   - Pending  : franchisee submitted, awaiting admin
+ *   - Approved : admin approved → spawned an Agreement(status=Approved)
+ *                in the same transaction
+ *   - Rejected : admin rejected; no Agreement exists
+ */
 const TERMINAL_STATUSES: ProgramRequestStatus[] = [
-  ProgramRequestStatus.Active,
+  ProgramRequestStatus.Approved,
   ProgramRequestStatus.Rejected,
-  ProgramRequestStatus.Cancelled,
 ];
 
 export class ProgramRequestEntity {
@@ -40,7 +55,7 @@ export class ProgramRequestEntity {
       franchiseId: input.franchiseId,
       programId: input.programId,
       franchiseeId: input.franchiseeId,
-      status: ProgramRequestStatus.Requested,
+      status: ProgramRequestStatus.Pending,
       agreementId: null,
       requestedAt: new Date(),
       approvedAt: null,
@@ -57,54 +72,31 @@ export class ProgramRequestEntity {
     return new ProgramRequestEntity(props);
   }
 
-  /** Admin sets terms and links an agreement. Requested → TermsSet */
-  approveWithAgreement(agreementId: number, approvedBy: number): ProgramRequestEntity {
-    if (this.props.status !== ProgramRequestStatus.Requested) {
-      throw new ProgramRequestInvalidTransitionError('approve with agreement', this.props.status);
+  /**
+   * Admin approves the request. Pending → Approved.
+   *
+   * The agreement is created in the SAME transaction (with status=Approved
+   * and all mandatory terms filled in), and its id is linked here. This is a
+   * one-way terminal-ish state: the request itself doesn't transition further;
+   * everything that happens after (signing, payment, suspension) is reflected
+   * on the linked agreement.
+   */
+  approve(agreementId: number, approvedBy: number): ProgramRequestEntity {
+    if (this.props.status !== ProgramRequestStatus.Pending) {
+      throw new ProgramRequestInvalidTransitionError('approve', this.props.status);
     }
     return new ProgramRequestEntity({
       ...this.props,
-      status: ProgramRequestStatus.TermsSet,
+      status: ProgramRequestStatus.Approved,
       agreementId,
       approvedAt: new Date(),
       updatedBy: approvedBy,
     });
   }
 
-  /** Agreement is sent to franchisee for signature. TermsSet → PendingSignature */
-  sendForSignature(updatedBy: number): ProgramRequestEntity {
-    if (this.props.status !== ProgramRequestStatus.TermsSet) {
-      throw new ProgramRequestInvalidTransitionError('send for signature', this.props.status);
-    }
-    return new ProgramRequestEntity({
-      ...this.props,
-      status: ProgramRequestStatus.PendingSignature,
-      updatedBy,
-    });
-  }
-
-  /** Franchisee signed the linked agreement. PendingSignature → Active */
-  markSigned(activatedBy: number): ProgramRequestEntity {
-    if (this.props.agreementId == null) {
-      throw new ProgramRequestInvalidTransitionError('markSigned', this.props.status);
-    }
-    if (this.props.status !== ProgramRequestStatus.PendingSignature) {
-      throw new ProgramRequestInvalidTransitionError('mark signed', this.props.status);
-    }
-    return new ProgramRequestEntity({
-      ...this.props,
-      status: ProgramRequestStatus.Active,
-      activatedAt: new Date(),
-      updatedBy: activatedBy,
-    });
-  }
-
-  /** Admin rejects the request. Requested | TermsSet → Rejected */
+  /** Admin rejects the request. Pending → Rejected. */
   reject(reason: string, rejectedBy: number): ProgramRequestEntity {
-    if (
-      this.props.status !== ProgramRequestStatus.Requested &&
-      this.props.status !== ProgramRequestStatus.TermsSet
-    ) {
+    if (this.props.status !== ProgramRequestStatus.Pending) {
       throw new ProgramRequestInvalidTransitionError('reject', this.props.status);
     }
     return new ProgramRequestEntity({
@@ -116,15 +108,22 @@ export class ProgramRequestEntity {
     });
   }
 
-  /** Franchisee or admin cancels. Requested | TermsSet | PendingSignature → Cancelled */
-  cancel(cancelledBy: number): ProgramRequestEntity {
+  /**
+   * Legacy entry point — pre-refactor this performed a Pending→Cancelled
+   * transition. Post-refactor cancellation is recorded as Rejected (the
+   * historical record only distinguishes admin-action terminal states).
+   * Kept for callers that haven't been updated yet.
+   */
+  cancel(cancelledBy: number, reason = 'cancelled'): ProgramRequestEntity {
     if (TERMINAL_STATUSES.includes(this.props.status)) {
       throw new ProgramRequestInvalidTransitionError('cancel', this.props.status);
     }
     return new ProgramRequestEntity({
       ...this.props,
-      status: ProgramRequestStatus.Cancelled,
+      status: ProgramRequestStatus.Rejected,
+      rejectedAt: new Date(),
       cancelledAt: new Date(),
+      rejectionReason: reason,
       updatedBy: cancelledBy,
     });
   }
@@ -153,8 +152,14 @@ export class ProgramRequestEntity {
     return this.props.agreementId;
   }
 
+  /**
+   * Post-refactor "isActive" no longer has meaning on a program request — the
+   * agreement is the source of truth. Returns true iff the request was
+   * approved (so an agreement exists). Callers that care about the agreement
+   * being Valid should check `agreement.status` instead.
+   */
   isActive(): boolean {
-    return this.props.status === ProgramRequestStatus.Active;
+    return this.props.status === ProgramRequestStatus.Approved;
   }
 
   toProps(): ProgramRequestProps {

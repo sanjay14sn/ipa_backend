@@ -47,6 +47,11 @@ export class ContractingReadFacade {
     return this.agreements.getLatestSignedForFranchiseProgram(franchiseId, programId);
   }
 
+  /** Translate the UI's "active agreement" into a programId filter for list endpoints. */
+  resolveProgramIdForFranchise(franchiseId: string, agreementId: number) {
+    return this.agreements.resolveProgramIdForFranchise(franchiseId, agreementId);
+  }
+
   listAgreementsByFranchiseIds(franchiseIds: string[]) {
     return this.agreements.listAgreementsByFranchiseIds(franchiseIds);
   }

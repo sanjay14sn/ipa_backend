@@ -3,13 +3,18 @@ import {
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
   AgreementPaymentAlreadyLinkedError,
-  CannotVoidSignedAgreementError,
 } from '../../contracting.errors';
 
 export interface AgreementProps {
   id: number;
   type: AgreementType;
   status: AgreementStatus;
+  /**
+   * True once the franchisee has applied a signature. Independent of
+   * `status` — see the model column documentation. Defaults to false on a
+   * freshly created agreement.
+   */
+  signed: boolean;
   franchiseId: string;
   franchiseeId: number;
   courseInstructorId: number | null;
@@ -35,14 +40,13 @@ export interface AgreementProps {
   validUntil: string | null;
   ciSignature: string | null;
   ciSignedAt: Date | null;
-  franchiseeSignature: string | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
   createdAt?: Date | null;
   paymentId: number | null;
   createdBy: number | null;
   updatedBy: number | null;
-  /** Row `updatedAt` when loaded from DB â€” used for fee resolution after send-for-signature. */
+  /** Row `updatedAt` when loaded from DB — used for fee resolution after approval. */
   pendingSince?: Date | null;
 }
 
@@ -64,15 +68,44 @@ export type AgreementTermsUpdateInput = {
   totalAmount: number;
 };
 
+/**
+ * Domain entity for a franchise / program / renewal / CI agreement.
+ *
+ * State machine (post-refactor):
+ *
+ *     Draft ──(approve)──> Approved ──(sign)──> Approved/signed=true
+ *                                                    │
+ *                                                    └─(linkPayment)──> Valid
+ *                                                                       ⇅ (suspend/reactivate)
+ *                                                                     Suspended
+ *
+ *   Draft | Approved | Valid | Suspended  ──(voidAgreement)──>  Void
+ *
+ * Notes:
+ * - The standard program-request flow creates the agreement directly as
+ *   `Approved` (skipping `Draft`); see `createApproved`.
+ * - `Draft` remains valid for admin work-in-progress or manual creation paths.
+ * - `signed` is an independent boolean — a Draft cannot be signed; an
+ *   Approved agreement can be signed before payment lands.
+ */
 export class AgreementEntity {
-  private constructor(private readonly props: AgreementProps) {}
+  private constructor(private readonly props: AgreementProps) {
+    if (props.type === AgreementType.NEW_PROGRAM && props.programId == null) {
+      throw new AgreementInvalidTransitionError(
+        'NEW_PROGRAM agreement missing programId',
+        props.status,
+      );
+    }
+  }
 
   static reconstitute(props: AgreementProps): AgreementEntity {
     return new AgreementEntity(props);
   }
 
   /**
-   * New draft not yet persisted. Use `id: 0` until `createWithProgram` assigns a real id.
+   * Draft agreement (admin work-in-progress, not yet approved).
+   * Most production paths use `createApproved` directly; this is reserved
+   * for legacy flows and manual admin drafting.
    */
   static create(input: {
     type: AgreementType;
@@ -102,6 +135,7 @@ export class AgreementEntity {
       id: 0,
       type: input.type,
       status: AgreementStatus.Draft,
+      signed: false,
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       courseInstructorId: null,
@@ -127,7 +161,6 @@ export class AgreementEntity {
       validUntil: null,
       ciSignature: null,
       ciSignedAt: null,
-      franchiseeSignature: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -138,7 +171,76 @@ export class AgreementEntity {
   }
 
   /**
-   * Admin updates payroll / terms on a Draft agreement.
+   * Direct creation as `Approved` — the standard program-request approval
+   * flow. Admin fills all mandatory terms in one transaction and the
+   * agreement is born ready for franchisee signing.
+   */
+  static createApproved(input: {
+    type: AgreementType;
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    title: string;
+    notes?: string | null;
+    metadata?: Record<string, unknown> | null;
+    tenure: number;
+    expiresAt: Date | null;
+    franchiseFee: number;
+    monthlyFee: number;
+    materialCost: number;
+    kitCost: number;
+    royalty: number;
+    ciShare: number;
+    franchiseShare: number;
+    gstFranchiseFee: boolean;
+    gstRoyalty: boolean;
+    gstMaterialCost: boolean;
+    installment: boolean;
+    totalAmount: number;
+    createdBy: number | null;
+  }): AgreementEntity {
+    return new AgreementEntity({
+      id: 0,
+      type: input.type,
+      status: AgreementStatus.Approved,
+      signed: false,
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      courseInstructorId: null,
+      programId: input.programId,
+      title: input.title,
+      notes: input.notes ?? null,
+      metadata: input.metadata ?? null,
+      tenure: input.tenure,
+      expiresAt: input.expiresAt,
+      franchiseFee: input.franchiseFee,
+      monthlyFee: input.monthlyFee,
+      materialCost: input.materialCost,
+      kitCost: input.kitCost,
+      royalty: input.royalty,
+      ciShare: input.ciShare,
+      franchiseShare: input.franchiseShare,
+      gstFranchiseFee: input.gstFranchiseFee,
+      gstRoyalty: input.gstRoyalty,
+      gstMaterialCost: input.gstMaterialCost,
+      installment: input.installment,
+      totalAmount: input.totalAmount,
+      validFrom: null,
+      validUntil: null,
+      ciSignature: null,
+      ciSignedAt: null,
+      franchiseeSignedAt: null,
+      dateOfSigning: null,
+      paymentId: null,
+      createdBy: input.createdBy,
+      updatedBy: null,
+      pendingSince: null,
+    });
+  }
+
+  /**
+   * Admin updates payroll / terms on a Draft agreement (legacy path —
+   * production flow uses `createApproved` directly).
    */
   updateTerms(terms: AgreementTermsUpdateInput, updatedBy: number): AgreementEntity {
     if (this.props.status !== AgreementStatus.Draft) {
@@ -165,42 +267,63 @@ export class AgreementEntity {
     });
   }
 
-  /** Link fee payment after signature (pay-after-sign path). */
-  linkPayment(paymentId: number): AgreementEntity {
-    if (this.props.status !== AgreementStatus.Signed) {
-      throw new AgreementInvalidTransitionError('linkPayment', this.props.status);
-    }
-    if (this.props.paymentId != null) {
-      throw new AgreementPaymentAlreadyLinkedError();
-    }
-    return new AgreementEntity({ ...this.props, paymentId });
-  }
-
-  sendForSignature(updatedBy: number): AgreementEntity {
+  /**
+   * Admin promotes a Draft agreement to Approved by filling all terms.
+   * Used by legacy paths that already created a Draft row.
+   */
+  approve(terms: AgreementTermsUpdateInput, updatedBy: number): AgreementEntity {
     if (this.props.status !== AgreementStatus.Draft) {
-      throw new AgreementInvalidTransitionError('sendForSignature', this.props.status);
+      throw new AgreementInvalidTransitionError('approve', this.props.status);
     }
     return new AgreementEntity({
       ...this.props,
-      status: AgreementStatus.PendingSignature,
+      status: AgreementStatus.Approved,
+      programId: terms.programId,
+      franchiseFee: terms.franchiseFee,
+      monthlyFee: terms.monthlyFee,
+      materialCost: terms.materialCost,
+      kitCost: terms.kitCost,
+      royalty: terms.royalty,
+      ciShare: terms.ciShare,
+      franchiseShare: terms.franchiseShare,
+      gstFranchiseFee: terms.gstFranchiseFee,
+      gstRoyalty: terms.gstRoyalty,
+      gstMaterialCost: terms.gstMaterialCost,
+      installment: terms.installment,
+      tenure: terms.tenure,
+      expiresAt: terms.expiresAt,
+      totalAmount: terms.totalAmount,
       updatedBy,
     });
   }
 
-  sign(
-    signaturePath: string,
+  /**
+   * Franchisee signs using the signature already on file at
+   * `franchisee.franchiseeSignature`. Caller must verify the signature
+   * exists before invoking.
+   */
+  useExistingSignature(franchiseeId: number, updatedBy: number): AgreementEntity {
+    return this.markSignedInternal(franchiseeId, updatedBy);
+  }
+
+  /**
+   * Franchisee uploads a new signature and signs in the same step. Caller is
+   * responsible for persisting the uploaded signature to
+   * `franchisee.franchiseeSignature` before/around this call.
+   */
+  uploadAndSign(franchiseeId: number, updatedBy: number): AgreementEntity {
+    return this.markSignedInternal(franchiseeId, updatedBy);
+  }
+
+  private markSignedInternal(
     franchiseeId: number,
-    paymentId: number | null,
     updatedBy: number,
   ): AgreementEntity {
-    if (this.props.status !== AgreementStatus.PendingSignature) {
+    if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError('sign', this.props.status);
     }
-    if (
-      this.props.type === AgreementType.CI_AGREEMENT &&
-      this.props.ciSignedAt == null
-    ) {
-      throw new AgreementInvalidTransitionError('sign-before-ci-signature', this.props.status);
+    if (this.props.signed) {
+      throw new AgreementInvalidTransitionError('sign (already signed)', this.props.status);
     }
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
@@ -208,15 +331,71 @@ export class AgreementEntity {
     const signedAt = new Date();
     return new AgreementEntity({
       ...this.props,
-      status: AgreementStatus.Signed,
-      franchiseeSignature: signaturePath,
+      signed: true,
       franchiseeSignedAt: signedAt,
       dateOfSigning: signedAt,
-      paymentId,
       updatedBy,
     });
   }
 
+  /**
+   * Pay-after-sign path. Links the verified fee payment and transitions
+   * `Approved → Valid`. Requires `signed=true`.
+   */
+  linkPayment(paymentId: number): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Approved) {
+      throw new AgreementInvalidTransitionError('linkPayment', this.props.status);
+    }
+    if (!this.props.signed) {
+      throw new AgreementInvalidTransitionError(
+        'linkPayment before signing',
+        this.props.status,
+      );
+    }
+    if (this.props.paymentId != null) {
+      throw new AgreementPaymentAlreadyLinkedError();
+    }
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Valid,
+      paymentId,
+    });
+  }
+
+  /**
+   * Installment activation path. Lump-sum agreements are activated via
+   * `linkPayment(paymentId)` — a single Razorpay charge maps 1:1 to the
+   * agreement. Installment agreements don't have a single agreement-level
+   * paymentId (each receivable item carries its own paymentId), so once the
+   * initial payable is collected the agreement transitions
+   * `Approved → Valid` without setting `paymentId`. Requires `signed=true`.
+   */
+  activateOnInstallmentInitialPayment(): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Approved) {
+      throw new AgreementInvalidTransitionError(
+        'activateOnInstallmentInitialPayment',
+        this.props.status,
+      );
+    }
+    if (!this.props.signed) {
+      throw new AgreementInvalidTransitionError(
+        'activateOnInstallmentInitialPayment before signing',
+        this.props.status,
+      );
+    }
+    if (this.props.installment !== true) {
+      throw new AgreementInvalidTransitionError(
+        'activateOnInstallmentInitialPayment on non-installment',
+        this.props.status,
+      );
+    }
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Valid,
+    });
+  }
+
+  /** CI signs a CI_AGREEMENT row. CI flow keeps its own conventions. */
   ciSign(
     signaturePath: string,
     instructorId: number,
@@ -225,7 +404,7 @@ export class AgreementEntity {
     if (this.props.type !== AgreementType.CI_AGREEMENT) {
       throw new AgreementInvalidTransitionError('ciSign', this.props.status);
     }
-    if (this.props.status !== AgreementStatus.PendingSignature) {
+    if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError('ciSign', this.props.status);
     }
     if (this.props.courseInstructorId !== instructorId) {
@@ -240,63 +419,70 @@ export class AgreementEntity {
     });
   }
 
+  /** Admin temporarily suspends a Valid agreement. */
+  suspend(updatedBy: number, reason?: string | null): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Valid) {
+      throw new AgreementInvalidTransitionError('suspend', this.props.status);
+    }
+    const metadata = reason
+      ? { ...(this.props.metadata ?? {}), suspendReason: reason }
+      : this.props.metadata;
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Suspended,
+      metadata,
+      updatedBy,
+    });
+  }
+
+  /** Admin reactivates a Suspended agreement back to Valid. */
+  reactivate(updatedBy: number): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Suspended) {
+      throw new AgreementInvalidTransitionError('reactivate', this.props.status);
+    }
+    const metadata = { ...(this.props.metadata ?? {}) };
+    delete (metadata as Record<string, unknown>).suspendReason;
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Valid,
+      metadata: Object.keys(metadata).length === 0 ? null : metadata,
+      updatedBy,
+    });
+  }
+
   /**
-   * New signature image while already Signed (e.g. franchisee replaces scan).
-   * Does not change status or paymentId; does not re-trigger domain side effects.
+   * Admin voids an agreement (permanent). Allowed from any non-terminal
+   * status. Captures the void reason in metadata for audit.
    */
-  replaceSignature(
-    signaturePath: string,
-    franchiseeId: number,
-    updatedBy: number,
-  ): AgreementEntity {
-    if (this.props.status !== AgreementStatus.Signed) {
+  voidAgreement(updatedBy?: number, reason?: string | null): AgreementEntity {
+    if (this.props.status === AgreementStatus.Void) {
+      throw new AgreementInvalidTransitionError('void (already void)', this.props.status);
+    }
+    const metadata = reason
+      ? { ...(this.props.metadata ?? {}), voidReason: reason }
+      : this.props.metadata;
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Void,
+      metadata,
+      updatedBy: updatedBy ?? this.props.updatedBy,
+    });
+  }
+
+  /**
+   * Guard used by billing before initiating a fee payment — payment is only
+   * allowed once the franchisee has signed and the agreement is still in
+   * `Approved` (waiting for payment to transition to Valid).
+   */
+  assertSignedForPayment(): void {
+    if (this.props.status !== AgreementStatus.Approved) {
+      throw new AgreementInvalidTransitionError('initiate payment for', this.props.status);
+    }
+    if (!this.props.signed) {
       throw new AgreementInvalidTransitionError(
-        'replaceSignature',
+        'initiate payment before signing',
         this.props.status,
       );
-    }
-    if (this.props.franchiseeId !== franchiseeId) {
-      throw new AgreementForbiddenError();
-    }
-    const signedAt = new Date();
-    return new AgreementEntity({
-      ...this.props,
-      franchiseeSignature: signaturePath,
-      franchiseeSignedAt: signedAt,
-      dateOfSigning: signedAt,
-      updatedBy,
-    });
-  }
-
-  voidAgreement(): AgreementEntity {
-    if (
-      this.props.status === AgreementStatus.Signed ||
-      this.props.status === AgreementStatus.Expired
-    ) {
-      throw new CannotVoidSignedAgreementError();
-    }
-    return new AgreementEntity({ ...this.props, status: AgreementStatus.Void });
-  }
-
-  /** Mark agreement as expired (e.g. tenure lapsed or admin action). */
-  markExpired(updatedBy: number): AgreementEntity {
-    if (
-      this.props.status !== AgreementStatus.Draft &&
-      this.props.status !== AgreementStatus.PendingSignature &&
-      this.props.status !== AgreementStatus.Signed
-    ) {
-      throw new AgreementInvalidTransitionError('markExpired', this.props.status);
-    }
-    return new AgreementEntity({
-      ...this.props,
-      status: AgreementStatus.Expired,
-      updatedBy,
-    });
-  }
-
-  assertSignedForPayment(): void {
-    if (this.props.status !== AgreementStatus.Signed) {
-      throw new AgreementInvalidTransitionError('initiate payment for', this.props.status);
     }
   }
 

@@ -39,7 +39,11 @@ export class StudentRepository extends BaseRepository<Student, number> {
     super(Student, s);
   }
 
-  async listByFranchise(franchiseId: string, query: ListQueryDto) {
+  async listByFranchise(
+    franchiseId: string,
+    query: ListQueryDto,
+    programId?: number,
+  ) {
     const extraWhere: Record<string, unknown> = {};
 
     const statusVal = (query as any).status?.trim().toLowerCase();
@@ -57,11 +61,14 @@ export class StudentRepository extends BaseRepository<Student, number> {
         idStatusVal === "Not Issued" ? "Not Requested" : idStatusVal;
     }
 
+    const staticWhere: Record<string, unknown> = { franchiseId };
+    if (programId != null) staticWhere.programId = programId;
+
     const result = await this.pagination.paginateWithQuery<Student>(
       Student,
       query,
       {
-        staticWhere: { franchiseId },
+        staticWhere,
         extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
         searchFields: ["name", "rollNo", "email"],
         defaultSortField: "id",

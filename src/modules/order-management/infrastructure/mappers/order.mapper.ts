@@ -9,6 +9,7 @@ export class OrderMapper {
       referenceId: record.referenceId,
       franchiseId: record.franchiseId,
       franchiseeId: record.franchiseeId,
+      programId: record.programId ?? null,
       orderType: record.orderType,
       paymentStatus: record.paymentStatus,
       status: record.status,

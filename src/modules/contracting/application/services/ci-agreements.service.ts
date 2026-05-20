@@ -4,6 +4,7 @@ import { AgreementRepository } from '../../infrastructure/repositories/agreement
 import { AgreementsEventEmitter } from '../../events/agreements.emitter';
 import { AgreementNotFoundError } from '../../contracting.errors';
 import { assertSignaturePath } from '../../domain/validators/agreement.validator';
+import { FranchiseeSignatureService } from '../../../partner-identity/application/services/franchisee-signature.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { CIAgreementPhase } from '../../domain/entities/ci-agreement.entity';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
@@ -81,6 +82,7 @@ export class CIAgreementsService {
     private readonly ciAgreements: CIAgreementRepository,
     private readonly agreements: AgreementRepository,
     private readonly agreementsEmitter: AgreementsEventEmitter,
+    private readonly franchiseeSignature: FranchiseeSignatureService,
     @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
   ) {}
@@ -158,24 +160,20 @@ export class CIAgreementsService {
   async signAsFranchisee(input: {
     agreementId: number;
     franchiseeId: number;
-    signaturePath?: string;
+    uploadedPath?: string;
   }) {
+    await this.franchiseeSignature.resolveOrCaptureSignature(
+      input.franchiseeId,
+      input.uploadedPath,
+    );
+
     const entity = await this.ciAgreements.findEntityByIdForFranchisee(
       input.agreementId,
       input.franchiseeId,
     );
     if (!entity) throw new AgreementNotFoundError();
 
-    let signaturePath = input.signaturePath?.trim() || null;
-    if (!signaturePath) {
-      const franchiseAgreement = await this.agreements.findLatestSignedAgreementForFranchise(
-        entity.toProps().franchiseId,
-      );
-      signaturePath = franchiseAgreement?.toProps().franchiseeSignature ?? null;
-    }
-    assertSignaturePath(signaturePath ?? '');
-
-    const signed = entity.franchiseeSign(signaturePath!, input.franchiseeId);
+    const signed = entity.franchiseeSign(input.franchiseeId);
     const saved = await this.ciAgreements.saveEntity(signed);
     this.agreementsEmitter
       .emitCiAgreementFullySigned(

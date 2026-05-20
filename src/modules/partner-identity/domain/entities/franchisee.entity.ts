@@ -4,13 +4,14 @@ export interface FranchiseeProps {
   id: number;
   isActive: boolean;
   refreshToken: string | null;
+  franchiseeSignature: string | null;
 }
 
 export class FranchiseeEntity {
   private constructor(private readonly props: FranchiseeProps) {}
 
   static create(): FranchiseeEntity {
-    return new FranchiseeEntity({ id: 0, isActive: true, refreshToken: null });
+    return new FranchiseeEntity({ id: 0, isActive: true, refreshToken: null, franchiseeSignature: null });
   }
 
   static reconstitute(props: FranchiseeProps): FranchiseeEntity {
@@ -24,6 +25,14 @@ export class FranchiseeEntity {
 
   storeRefreshToken(hashed: string | null): FranchiseeEntity {
     return new FranchiseeEntity({ ...this.props, refreshToken: hashed });
+  }
+
+  setSignature(path: string): FranchiseeEntity {
+    return new FranchiseeEntity({ ...this.props, franchiseeSignature: path });
+  }
+
+  hasSignature(): boolean {
+    return this.props.franchiseeSignature != null;
   }
 
   toProps(): FranchiseeProps {

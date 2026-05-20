@@ -42,12 +42,18 @@ export class OrderManagementFranchiseeAuthController {
     @Query('limit') limit?: number,
     @Query('search') search?: string,
     @Query('status') status?: string,
+    @Query('agreementId') agreementIdRaw?: string,
   ) {
+    const agreementId =
+      agreementIdRaw != null && agreementIdRaw !== ''
+        ? Number(agreementIdRaw)
+        : undefined;
     return this.queries.listForFranchise(user.franchiseId, {
       page,
       limit,
       search,
       status,
+      agreementId: Number.isFinite(agreementId) ? agreementId : undefined,
     });
   }
 

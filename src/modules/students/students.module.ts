@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
+import { ContractingModule } from '../contracting/contracting.module';
 import { StudentRepository } from './infrastructure/repositories/student.repository';
 import { StudentLevelProgressionRepository } from './infrastructure/repositories/student-level-progression.repository';
 import { StudentEnrollmentService } from './application/services/student-enrollment.service';
@@ -23,7 +24,7 @@ import { StreamTransitionRepository } from '../academic-catalog/infrastructure/r
 import { ProgramRepository } from '../academic-catalog/infrastructure/repositories/program.repository';
 
 @Module({
-  imports: [],
+  imports: [forwardRef(() => ContractingModule)],
   controllers: [
     StudentFranchiseeController,
     IdCardFranchiseeController,

@@ -21,6 +21,7 @@ import { CreateAgreementDto } from '../application/dto/create-agreement.dto';
 import { AgreementDetailViewService } from '../application/services/agreement-detail-view.service';
 import { AgreementScheduleBPdfService } from '../application/services/agreement-schedule-b-pdf.service';
 import { AgreementsService } from '../application/services/agreements.service';
+import { AgreementSwitcherService } from '../application/services/agreement-switcher.service';
 
 @Controller('admin/agreement')
 @UseGuards(AdminJwtGuard)
@@ -29,11 +30,25 @@ export class ContractingAdminAuthController {
     private readonly agreements: AgreementsService,
     private readonly detailView: AgreementDetailViewService,
     private readonly scheduleB: AgreementScheduleBPdfService,
+    private readonly switcher: AgreementSwitcherService,
   ) {}
 
   @Get()
   list(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
     return this.detailView.listForAdmin(query, admin);
+  }
+
+  /**
+   * Agreement switcher feed for an admin viewing a specific franchise.
+   * Returns one item per program-scope (incl. requests with no agreement yet)
+   * with a derived lifecycle status — admin parallel of `/agreement/switcher`.
+   */
+  @Get('franchise/:franchiseId/switcher')
+  switcherFeed(
+    @Param('franchiseId') franchiseId: string,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.switcher.listForAdmin(franchiseId, admin);
   }
 
   @Get(':id')
@@ -105,5 +120,40 @@ export class ContractingAdminAuthController {
       body?.tenure,
       admin,
     );
+  }
+
+  /**
+   * Suspend a Valid agreement. Reversible via `/reactivate`.
+   * Records the reason in `agreement.metadata.suspendReason` for audit.
+   */
+  @Post(':id/suspend')
+  suspend(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() body: { reason?: string } = {},
+  ) {
+    return this.agreements.suspendAgreement(id, admin.sub, body?.reason, admin);
+  }
+
+  /** Reactivate a Suspended agreement back to Valid. */
+  @Post(':id/reactivate')
+  reactivate(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.agreements.reactivateAgreement(id, admin.sub, admin);
+  }
+
+  /**
+   * Permanently void an agreement. Allowed from any non-terminal status.
+   * Records the reason in `agreement.metadata.voidReason` for audit.
+   */
+  @Post(':id/void')
+  void(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() body: { reason?: string } = {},
+  ) {
+    return this.agreements.voidAgreement(id, admin.sub, body?.reason, admin);
   }
 }

@@ -34,8 +34,20 @@ export class StudentFranchiseeController {
   }
 
   @Get()
-  list(@CurrentUser() user: FranchiseeJwtPayload, @Query() query: ListQueryDto) {
-    return this.enrollment.listByFranchise(user.franchiseId, query);
+  list(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Query() query: ListQueryDto,
+    @Query('agreementId') agreementIdRaw?: string,
+  ) {
+    const agreementId =
+      agreementIdRaw != null && agreementIdRaw !== ''
+        ? Number(agreementIdRaw)
+        : undefined;
+    return this.enrollment.listByFranchise(
+      user.franchiseId,
+      query,
+      Number.isFinite(agreementId) ? agreementId : undefined,
+    );
   }
 
   @Get('eligible')

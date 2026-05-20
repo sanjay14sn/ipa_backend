@@ -25,6 +25,8 @@ export type OrderProps = {
   referenceId: string;
   franchiseId: string;
   franchiseeId: number;
+  /** Program this order is scoped to. Optional for legacy rows / dispatch flows where no program can be derived. */
+  programId?: number | null;
   orderType: OrderType;
   paymentStatus: OrderPaymentStatus;
   status: OrderLifecycleStatus;

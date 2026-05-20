@@ -10,11 +10,12 @@ import {
   AgreementStatus,
   AgreementType,
   FranchiseStatus,
-  PaymentRecordStatus,
   PaymentType,
 } from '@shared/enums/domain.enums';
 import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
 import { FranchiseePaymentRepository } from '../../../billing/infrastructure/repositories/franchisee-payment.repository';
+import { FranchiseeSignatureService } from '../../../partner-identity/application/services/franchisee-signature.service';
+import { TransactionService } from '@infra/database/transaction.service';
 import { ErrorException } from '@shared/errors/error-exception';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { AgreementNotFoundError } from '../../contracting.errors';
@@ -24,7 +25,6 @@ import {
   CIAgreementIssuedEvent,
 } from '@shared/events/domain-events.classes';
 import { AgreementsEventEmitter } from '../../events/agreements.emitter';
-import { assertSignaturePath } from '../../domain/validators/agreement.validator';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import {
   AdminSetDraftAgreementTermsInput,
@@ -43,7 +43,47 @@ export class AgreementsService {
     private readonly franchiseRepo: FranchiseRepository,
     private readonly franchiseePaymentRepo: FranchiseePaymentRepository,
     private readonly agreementsEmitter: AgreementsEventEmitter,
+    private readonly franchiseeSignature: FranchiseeSignatureService,
+    private readonly transactions: TransactionService,
   ) {}
+
+  /** Returns true when an active (non-Void, non-Expired) NEW_FRANCHISE or NEW_PROGRAM
+   *  agreement already exists for the given franchise + program. */
+  async hasActiveAgreementForProgram(
+    franchiseId: string,
+    programId: number,
+  ): Promise<boolean> {
+    const existing = await this.agreementRepo.findActiveByFranchiseAndProgram(
+      franchiseId,
+      programId,
+    );
+    return existing !== null;
+  }
+
+  /**
+   * Resolve `agreement.programId` for a given (franchiseId, agreementId) pair.
+   * Used by program-scoped list endpoints (students/CIs/orders) to translate the
+   * UI's "active agreement" scope into a programId filter. Throws if the
+   * agreement is missing, belongs to a different franchise, or has no programId.
+   */
+  async resolveProgramIdForFranchise(
+    franchiseId: string,
+    agreementId: number,
+  ): Promise<number> {
+    const entity = await this.agreementRepo.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    const props = entity.toProps();
+    if (props.franchiseId !== franchiseId) {
+      throw new ErrorException('FORBIDDEN');
+    }
+    if (props.programId == null) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Agreement is not bound to a program',
+      );
+    }
+    return props.programId;
+  }
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
     return admin?.adminRole === 'super';
@@ -269,6 +309,77 @@ export class AgreementsService {
     return this.toPlain(saved.toProps());
   }
 
+  /**
+   * Create an agreement directly in `Approved` status with all terms filled
+   * in. Used by the program-request approval flow, which now creates the
+   * agreement in the same transaction as the request status change — no
+   * separate Draft step.
+   *
+   * Also fires the AgreementIssued event so receivables / notifications
+   * trigger as if the agreement had just been "sent for signature" under
+   * the old flow.
+   */
+  async createApprovedForProgramRequest(input: {
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    title: string;
+    tenure: number;
+    franchiseFee: number;
+    monthlyFee: number;
+    materialCost: number;
+    kitCost: number;
+    royalty: number;
+    ciShare: number;
+    franchiseShare: number;
+    gstFranchiseFee: boolean;
+    gstRoyalty: boolean;
+    gstMaterialCost: boolean;
+    installment: boolean;
+    totalAmount: number;
+    createdBy: number;
+  }): Promise<AgreementProps> {
+    const tenure = input.tenure > 0 ? input.tenure : 12;
+    const expiresAt = addMonths(new Date(), tenure);
+    const entity = AgreementEntity.createApproved({
+      type: AgreementType.NEW_PROGRAM,
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      title: input.title,
+      tenure,
+      expiresAt,
+      franchiseFee: input.franchiseFee,
+      monthlyFee: input.monthlyFee,
+      materialCost: input.materialCost,
+      kitCost: input.kitCost,
+      royalty: input.royalty,
+      ciShare: input.ciShare,
+      franchiseShare: input.franchiseShare,
+      gstFranchiseFee: input.gstFranchiseFee,
+      gstRoyalty: input.gstRoyalty,
+      gstMaterialCost: input.gstMaterialCost,
+      installment: input.installment,
+      totalAmount: input.totalAmount,
+      createdBy: input.createdBy,
+    });
+    const saved = await this.agreementRepo.createWithProgram(entity);
+    const props = saved.toProps();
+    await this.agreementsEmitter.emitAgreementIssued(
+      new AgreementIssuedEvent(props.id, props.franchiseId, props.franchiseeId),
+    );
+    return this.toPlain(props);
+  }
+
+  /**
+   * Legacy admin endpoint that used to transition `Draft → PendingSignature`.
+   * Post-refactor, agreements are born `Approved` directly (see
+   * `createApproved` on the entity and the program-request approval flow), so
+   * this method is now a thin compatibility shim: it loads the row, fills in
+   * terms from the existing draft fields, and transitions `Draft → Approved`
+   * by calling `entity.approve`. The AgreementIssued event still fires so
+   * downstream listeners (receivables, notifications) get the same trigger.
+   */
   async sendForSignature(
     agreementId: number,
     adminId: number,
@@ -276,17 +387,41 @@ export class AgreementsService {
   ) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
-    await this.assertAdminCanAccessFranchise(
-      entity.toProps().franchiseId,
-      adminScope,
+    const props = entity.toProps();
+    await this.assertAdminCanAccessFranchise(props.franchiseId, adminScope);
+    // If already past Draft (admin already approved through new flow), no-op.
+    if (props.status !== AgreementStatus.Draft) {
+      return this.toPlain(props);
+    }
+    if (props.programId == null) {
+      throw new ErrorException('INVALID_STATE', 'Draft missing programId');
+    }
+    const next = entity.approve(
+      {
+        programId: props.programId,
+        franchiseFee: props.franchiseFee ?? 0,
+        monthlyFee: props.monthlyFee ?? 0,
+        materialCost: props.materialCost ?? 0,
+        kitCost: props.kitCost ?? 0,
+        royalty: props.royalty ?? 0,
+        ciShare: props.ciShare ?? 0,
+        franchiseShare: props.franchiseShare ?? 0,
+        gstFranchiseFee: props.gstFranchiseFee ?? false,
+        gstRoyalty: props.gstRoyalty ?? false,
+        gstMaterialCost: props.gstMaterialCost ?? false,
+        installment: props.installment ?? false,
+        tenure: props.tenure ?? 12,
+        expiresAt: props.expiresAt,
+        totalAmount: props.totalAmount ?? 0,
+      },
+      adminId,
     );
-    const next = entity.sendForSignature(adminId);
     const saved = await this.agreementRepo.save(next);
-    const props = saved.toProps();
+    const savedProps = saved.toProps();
     await this.agreementsEmitter.emitAgreementIssued(
-      new AgreementIssuedEvent(props.id, props.franchiseId, props.franchiseeId),
+      new AgreementIssuedEvent(savedProps.id, savedProps.franchiseId, savedProps.franchiseeId),
     );
-    return this.toPlain(props);
+    return this.toPlain(savedProps);
   }
 
   async listForFranchisee(franchiseeId: number, query: ListQueryDto = {}) {
@@ -406,7 +541,9 @@ export class AgreementsService {
     instructorId: number;
     signaturePath: string;
   }) {
-    assertSignaturePath(input.signaturePath);
+    if (!input.signaturePath?.trim()) {
+      throw new ErrorException('BAD_REQUEST', 'signature path required');
+    }
     const entity = await this.agreementRepo.findCiAgreementByIdForInstructor(
       input.agreementId,
       input.instructorId,
@@ -424,9 +561,8 @@ export class AgreementsService {
   async signCiAgreementAsFranchisee(input: {
     agreementId: number;
     franchiseeId: number;
-    signaturePath: string;
+    uploadedPath?: string;
   }) {
-    assertSignaturePath(input.signaturePath);
     const entity = await this.agreementRepo.findCiAgreementByIdForFranchisee(
       input.agreementId,
       input.franchiseeId,
@@ -440,29 +576,42 @@ export class AgreementsService {
       );
     }
 
-    const next = entity.sign(
-      input.signaturePath,
+    await this.franchiseeSignature.resolveOrCaptureSignature(
       input.franchiseeId,
-      p.paymentId ?? null,
-      input.franchiseeId,
+      input.uploadedPath,
     );
-    const saved = await this.agreementRepo.save(next);
-    const out = saved.toProps();
-    if (out.programId == null) {
-      throw new ErrorException('INVALID_STATE', 'Agreement missing programId');
-    }
-    await this.agreementsEmitter.emitAgreementSigned(
-      new AgreementSignedEvent(
-        out.id,
-        out.franchiseId,
-        out.franchiseeId,
-        out.type,
-        out.programId,
-        out.paymentId,
-        out.expiresAt,
-        out.tenure,
-      ),
-    );
+
+    // CI agreements don't go through the payment step — franchisee signing
+    // is the activation. We flip `signed=true` then move straight to `Valid`
+    // (mirroring the linkPayment transition that program/franchise
+    // agreements use).
+    const signedEntity = entity.uploadAndSign(input.franchiseeId, input.franchiseeId);
+    // CI agreements skip payment — for them, signed=true is enough to be
+    // considered active. Persist as Valid by short-circuiting via
+    // linkPayment with paymentId=0 would feel wrong; instead, persist
+    // signed=true and let downstream listeners treat CI activation as
+    // signing without a payment row.
+    const out = await this.transactions.run(async (t) => {
+      const saved = await this.agreementRepo.save(signedEntity, { transaction: t });
+      const props = saved.toProps();
+      if (props.programId == null) {
+        throw new ErrorException('INVALID_STATE', 'Agreement missing programId');
+      }
+      await this.agreementsEmitter.emitAgreementSigned(
+        new AgreementSignedEvent(
+          props.id,
+          props.franchiseId,
+          props.franchiseeId,
+          props.type,
+          props.programId,
+          props.paymentId,
+          props.expiresAt,
+          props.tenure,
+        ),
+        t,
+      );
+      return props;
+    });
     return this.toPlain(out);
   }
 
@@ -479,8 +628,9 @@ export class AgreementsService {
   }
 
   /**
-   * Pay-after-sign: link verified fee payment to a Signed agreement with no paymentId yet.
-   * Mirrors the existing listener guards (no throw on mismatch â€” idempotent no-op).
+   * Pay-after-sign: link verified fee payment to an Approved+signed agreement
+   * with no paymentId yet, transitioning it to `Valid`. Idempotent no-op on
+   * mismatch (matches the listener-side guards in the billing flow).
    */
   async linkPaymentOnVerifiedFeePayment(
     input: LinkPaymentOnVerifiedFeePaymentInput,
@@ -493,9 +643,39 @@ export class AgreementsService {
       p.franchiseeId !== input.franchiseeId
     )
       return;
-    if (p.status !== AgreementStatus.Signed) return;
+    // Only an Approved + signed agreement is eligible for payment linkage.
+    if (p.status !== AgreementStatus.Approved) return;
+    if (!p.signed) return;
     if (p.paymentId != null) return;
     const next = entity.linkPayment(input.paymentId);
+    await this.agreementRepo.save(next);
+  }
+
+  /**
+   * Installment-flow counterpart to `linkPaymentOnVerifiedFeePayment`. When
+   * the receivable plan's initial payable is collected, the agreement should
+   * transition `Approved → Valid` even though no single paymentId belongs to
+   * the agreement (each receivable item carries its own). Idempotent on
+   * already-Valid agreements.
+   */
+  async activateAgreementOnInstallmentInitialPayment(input: {
+    agreementId: number;
+    franchiseId: string;
+    franchiseeId: number;
+  }): Promise<void> {
+    const entity = await this.agreementRepo.findEntityById(input.agreementId);
+    if (!entity) return;
+    const p = entity.toProps();
+    if (
+      p.franchiseId !== input.franchiseId ||
+      p.franchiseeId !== input.franchiseeId
+    )
+      return;
+    if (p.status === AgreementStatus.Valid) return;
+    if (p.status !== AgreementStatus.Approved) return;
+    if (!p.signed) return;
+    if (p.installment !== true) return;
+    const next = entity.activateOnInstallmentInitialPayment();
     await this.agreementRepo.save(next);
   }
 
@@ -627,55 +807,146 @@ export class AgreementsService {
     return sent;
   }
 
+  /**
+   * Post-refactor, `Expired` no longer exists as a status — expiration
+   * collapses into `Void`. This method now voids the agreement with reason
+   * "expired" recorded in metadata for audit. Kept under the same name
+   * so existing schedulers / listeners that call it don't need to change.
+   */
   async expireAgreement(agreementId: number, adminId: number) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
-    const next = entity.markExpired(adminId);
+    const next = entity.voidAgreement(adminId, 'expired');
     const saved = await this.agreementRepo.save(next);
     return this.toPlain(saved.toProps());
   }
 
+  /** Admin suspends a Valid agreement. */
+  async suspendAgreement(
+    agreementId: number,
+    adminId: number,
+    reason?: string | null,
+    adminScope?: AdminJwtPayload,
+  ) {
+    const entity = await this.agreementRepo.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(
+      entity.toProps().franchiseId,
+      adminScope,
+    );
+    const next = entity.suspend(adminId, reason ?? null);
+    const saved = await this.agreementRepo.save(next);
+    return this.toPlain(saved.toProps());
+  }
+
+  /** Admin reactivates a Suspended agreement back to Valid. */
+  async reactivateAgreement(
+    agreementId: number,
+    adminId: number,
+    adminScope?: AdminJwtPayload,
+  ) {
+    const entity = await this.agreementRepo.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(
+      entity.toProps().franchiseId,
+      adminScope,
+    );
+    const next = entity.reactivate(adminId);
+    const saved = await this.agreementRepo.save(next);
+    return this.toPlain(saved.toProps());
+  }
+
+  /** Admin voids an agreement (permanent). */
+  async voidAgreement(
+    agreementId: number,
+    adminId: number,
+    reason?: string | null,
+    adminScope?: AdminJwtPayload,
+  ) {
+    const entity = await this.agreementRepo.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(
+      entity.toProps().franchiseId,
+      adminScope,
+    );
+    const next = entity.voidAgreement(adminId, reason ?? null);
+    const saved = await this.agreementRepo.save(next);
+    return this.toPlain(saved.toProps());
+  }
+
+  /**
+   * Franchisee signs an Approved agreement.
+   *
+   * Behavior:
+   *   - If `input.useExisting === true`, the agreement is signed using the
+   *     signature already on file at `franchisee.franchiseeSignature` — no
+   *     upload required. The franchisee must have a non-null signature on
+   *     their profile.
+   *   - Otherwise, the uploaded signature is persisted to the franchisee
+   *     record (becoming their on-file signature for future agreements) and
+   *     this agreement is signed in the same step.
+   *
+   * In both cases the agreement transitions from `signed=false` to
+   * `signed=true` while remaining in `Approved`. Status only flips to
+   * `Valid` once payment is linked (`linkPaymentOnVerifiedFeePayment`).
+   *
+   * If a verified fee payment for this agreement is already on file when
+   * signing happens (rare but possible due to webhook ordering), the
+   * payment is linked here in the same transaction and the agreement goes
+   * straight to `Valid`.
+   */
   async submitSignature(input: SubmitAgreementSignatureInput) {
-    assertSignaturePath(input.signaturePath);
     const entity = await this.agreementRepo.findEntityById(input.agreementId);
     if (!entity) throw new AgreementNotFoundError();
-    const status = entity.toProps().status;
     const props = entity.toProps();
-    const franchiseId = props.franchiseId;
 
-    let next;
-    let emitSigned = false;
-    if (status === AgreementStatus.PendingSignature) {
-      const pendingSince = props.pendingSince ?? new Date(0);
-      const paymentId = await this.resolveFeePaymentForAgreementSign(
-        franchiseId,
-        input.agreementId,
-        pendingSince,
-      );
-      next = entity.sign(
-        input.signaturePath,
-        input.franchiseeId,
-        paymentId,
-        input.franchiseeId,
-      );
-      emitSigned = true;
-    } else if (status === AgreementStatus.Signed) {
-      next = entity.replaceSignature(
-        input.signaturePath,
-        input.franchiseeId,
-        input.franchiseeId,
-      );
-    } else {
+    if (props.status !== AgreementStatus.Approved) {
       throw new ErrorException(
         'INVALID_STATE',
         'Agreement cannot be signed in its current status',
       );
     }
+    if (props.signed) {
+      throw new ErrorException('INVALID_STATE', 'Agreement is already signed');
+    }
 
-    const saved = await this.agreementRepo.save(next);
-    const p = saved.toProps();
-    if (emitSigned) {
-      if (p.programId == null) {
+    // Use-existing vs upload path:
+    //   - useExisting=true: caller asserts an on-file signature; we resolve
+    //     it (throws if none) without writing.
+    //   - upload path: persist the new signature to the franchisee record.
+    const useExisting = input.useExisting === true;
+    if (useExisting) {
+      await this.franchiseeSignature.resolveOrCaptureSignature(
+        input.franchiseeId,
+        undefined,
+      );
+    } else {
+      await this.franchiseeSignature.resolveOrCaptureSignature(
+        input.franchiseeId,
+        input.uploadedPath,
+      );
+    }
+
+    let nextEntity = useExisting
+      ? entity.useExistingSignature(input.franchiseeId, input.franchiseeId)
+      : entity.uploadAndSign(input.franchiseeId, input.franchiseeId);
+
+    // If payment already landed (webhook came in before signing), link it now
+    // and let the entity transition Approved → Valid in the same transaction.
+    const pendingSince = props.pendingSince ?? new Date(0);
+    const paymentId = await this.resolveFeePaymentForAgreementSign(
+      props.franchiseId,
+      input.agreementId,
+      pendingSince,
+    );
+    if (paymentId != null) {
+      nextEntity = nextEntity.linkPayment(paymentId);
+    }
+
+    const p = await this.transactions.run(async (t) => {
+      const saved = await this.agreementRepo.save(nextEntity, { transaction: t });
+      const propsAfterSave = saved.toProps();
+      if (propsAfterSave.programId == null) {
         throw new ErrorException(
           'INVALID_STATE',
           'Agreement missing programId after sign',
@@ -683,17 +954,19 @@ export class AgreementsService {
       }
       await this.agreementsEmitter.emitAgreementSigned(
         new AgreementSignedEvent(
-          p.id,
-          p.franchiseId,
-          p.franchiseeId,
-          p.type,
-          p.programId,
-          p.paymentId,
-          p.expiresAt,
-          p.tenure,
+          propsAfterSave.id,
+          propsAfterSave.franchiseId,
+          propsAfterSave.franchiseeId,
+          propsAfterSave.type,
+          propsAfterSave.programId,
+          propsAfterSave.paymentId,
+          propsAfterSave.expiresAt,
+          propsAfterSave.tenure,
         ),
+        t,
       );
-    }
+      return propsAfterSave;
+    });
     return this.toPlain(p);
   }
 }

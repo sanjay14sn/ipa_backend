@@ -35,11 +35,14 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
   async listForFranchise(
     franchiseId: string,
     query: ListQueryDto,
+    programId?: number,
   ): Promise<PaginatedResult<CourseInstructor>> {
     const extraWhere: Record<string, unknown> = {};
     if (query.status != null && query.status !== '') extraWhere.status = query.status;
+    const staticWhere: Record<string, unknown> = { franchiseId };
+    if (programId != null) staticWhere.programId = programId;
     return this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
-      staticWhere: { franchiseId },
+      staticWhere,
       extraWhere,
       searchFields: ['name', 'email', 'phone', 'instructorCode'],
       defaultSortField: 'id',

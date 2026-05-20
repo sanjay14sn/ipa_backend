@@ -136,13 +136,26 @@ export class FranchiseNetworkService {
       for (const p of programs) programNameById.set(p.id, p.name);
     }
 
-    const seenProgramIds = new Set<number>();
-    const activePrograms: Record<string, unknown>[] = [];
+    // `signedAgreements` now mixes Valid + Approved (post-refactor the
+    // switcher reads from this list). Prefer Valid when both exist for the
+    // same program so a fresh Approved sibling never shadows the active one.
+    const byProgramId = new Map<number, (typeof signedAgreements)[number]>();
     for (const row of signedAgreements) {
       const pid = row.programId;
       if (pid == null) continue;
-      if (seenProgramIds.has(pid)) continue;
-      seenProgramIds.add(pid);
+      const current = byProgramId.get(pid);
+      if (!current) {
+        byProgramId.set(pid, row);
+        continue;
+      }
+      const currentIsValid = current.status === AgreementStatus.Valid;
+      const rowIsValid = row.status === AgreementStatus.Valid;
+      if (!currentIsValid && rowIsValid) {
+        byProgramId.set(pid, row);
+      }
+    }
+    const activePrograms: Record<string, unknown>[] = [];
+    for (const [pid, row] of byProgramId) {
       activePrograms.push({
         ...(row as unknown as Record<string, unknown>),
         programId: pid,
@@ -638,7 +651,14 @@ export class FranchiseNetworkService {
     );
     if (!agreement) return;
     if (agreement.franchiseId !== event.franchiseId) return;
-    if (agreement.status !== AgreementStatus.Signed) return;
+    // Post-refactor "Signed" is now `Valid`. We also accept a still-Approved
+    // agreement that has `signed=true`, since the activation listener may
+    // race with the linkPayment transition.
+    if (
+      agreement.status !== AgreementStatus.Valid &&
+      !(agreement.status === AgreementStatus.Approved && agreement.signed)
+    )
+      return;
     if (agreement.type !== AgreementType.NEW_FRANCHISE) return;
     await this.activateFranchise(event.franchiseId);
   }

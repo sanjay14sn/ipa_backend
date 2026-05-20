@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -47,6 +48,21 @@ export class ProgramPayrollDto {
 
   @IsBoolean()
   installment: boolean;
+
+  // Required when installment === true — mirrors set-franchise-terms.dto so the
+  // approval payload carries everything ReceivableTemplateService needs to
+  // materialize the onboarding installment plan.
+  @ValidateIf((dto: ProgramPayrollDto) => dto.installment === true)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  installmentMonths?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  downPaymentAmount?: number | null;
 
   @Type(() => Number)
   @IsInt()

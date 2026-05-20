@@ -22,7 +22,6 @@ export interface CIAgreementProps {
   ciShare: number | null;
   ciSignature: string | null;
   ciSignedAt: Date | null;
-  franchiseeSignature: string | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
   status: CIAgreementStatus;
@@ -62,7 +61,6 @@ export class CIAgreementEntity {
       ciShare: input.ciShare ?? null,
       ciSignature: null,
       ciSignedAt: null,
-      franchiseeSignature: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       status: CIAgreementStatus.PendingCISignature,
@@ -86,7 +84,7 @@ export class CIAgreementEntity {
     });
   }
 
-  franchiseeSign(signature: string, franchiseeId: number): CIAgreementEntity {
+  franchiseeSign(franchiseeId: number): CIAgreementEntity {
     if (this.props.status !== CIAgreementStatus.PendingFranchiseeSignature) {
       throw new AgreementInvalidTransitionError('franchiseeSign', this.props.status);
     }
@@ -96,7 +94,6 @@ export class CIAgreementEntity {
     const signedAt = new Date();
     return new CIAgreementEntity({
       ...this.props,
-      franchiseeSignature: signature,
       franchiseeSignedAt: signedAt,
       dateOfSigning: signedAt,
       status: CIAgreementStatus.Signed,

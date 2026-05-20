@@ -87,8 +87,20 @@ export class CourseInstructorFranchiseeAuthController {
   ) {}
 
   @Get()
-  list(@CurrentUser() user: FranchiseeJwtPayload, @Query() query: ListQueryDto) {
-    return this.ci.listForFranchise(user.franchiseId, query);
+  list(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Query() query: ListQueryDto,
+    @Query('agreementId') agreementIdRaw?: string,
+  ) {
+    const agreementId =
+      agreementIdRaw != null && agreementIdRaw !== ''
+        ? Number(agreementIdRaw)
+        : undefined;
+    return this.ci.listForFranchise(
+      user.franchiseId,
+      query,
+      Number.isFinite(agreementId) ? agreementId : undefined,
+    );
   }
 
   @Post()

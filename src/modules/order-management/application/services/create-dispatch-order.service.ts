@@ -45,6 +45,7 @@ export class CreateDispatchOrderService {
         event.franchiseId,
         event.franchiseeId,
         OrderType.CERTIFICATE_DISPATCH,
+        event.programId,
       );
     }
 
@@ -73,6 +74,7 @@ export class CreateDispatchOrderService {
         event.franchiseId,
         event.franchiseeId,
         OrderType.ID_CARD_DISPATCH,
+        event.programId,
       );
     }
 
@@ -110,11 +112,13 @@ export class CreateDispatchOrderService {
     franchiseId: string,
     franchiseeId: number,
     orderType: OrderType,
+    programId: number | null,
   ): Promise<number> {
     const aggregate = OrderAggregate.createDispatch({
       referenceId: `DSP-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       franchiseId,
       franchiseeId,
+      programId,
       orderType,
       paymentStatus: OrderPaymentStatus.FREE,
       status: OrderLifecycleStatus.ACTIVE,

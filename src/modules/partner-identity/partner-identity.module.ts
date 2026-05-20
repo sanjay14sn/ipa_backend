@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { FranchiseeRepository } from './infrastructure/repositories/franchisee.repository';
 import { FranchiseeAuthService } from './application/services/franchisee-auth.service';
 import { FranchiseeService } from './application/services/franchisee.service';
+import { FranchiseeSignatureService } from './application/services/franchisee-signature.service';
 import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
 import { IssueFranchiseeCredentialsListener } from './application/listeners/issue-franchisee-credentials.listener';
 import { IssueCourseInstructorCredentialsListener } from './application/listeners/issue-course-instructor-credentials.listener';
@@ -30,6 +31,7 @@ import { CourseInstructorModule } from '../course-instructor/course-instructor.m
     CourseInstructorIdentityRepository,
     FranchiseeAuthService,
     FranchiseeService,
+    FranchiseeSignatureService,
     PartnerIdentityReadFacade,
     IssueFranchiseeCredentialsListener,
     IssueCourseInstructorCredentialsListener,
@@ -40,6 +42,7 @@ import { CourseInstructorModule } from '../course-instructor/course-instructor.m
     CourseInstructorIdentityRepository,
     FranchiseeService,
     FranchiseeAuthService,
+    FranchiseeSignatureService,
     CourseInstructorAuthService,
     PartnerIdentityReadFacade,
   ],

@@ -6,6 +6,7 @@ import type { AgreementProps } from '@contracting/domain/entities/agreement.enti
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import type { AgreementScheduleBView } from '../dto/agreement-schedule-b-view.dto';
 import { AgreementScheduleBDataService } from './agreement-schedule-b-data.service';
+import { FranchiseeRepository } from '../../../partner-identity/infrastructure/repositories/franchisee.repository';
 
 type ScheduleBHtmlModel = AgreementScheduleBView & {
   signatureDataUrl: string | null;
@@ -305,12 +306,16 @@ function buildScheduleHtml(m: ScheduleBHtmlModel): string {
 
 @Injectable()
 export class AgreementScheduleBPdfService {
-  constructor(private readonly scheduleB: AgreementScheduleBDataService) {}
+  constructor(
+    private readonly scheduleB: AgreementScheduleBDataService,
+    private readonly franchiseeRepo: FranchiseeRepository,
+  ) {}
 
   async buildBuffer(agreement: AgreementProps): Promise<Uint8Array> {
+    const franchisee = await this.franchiseeRepo.findById(agreement.franchiseeId);
     const model: ScheduleBHtmlModel = {
       ...(await this.scheduleB.build(agreement)),
-      signatureDataUrl: signatureToDataUrl(agreement.franchiseeSignature),
+      signatureDataUrl: signatureToDataUrl(franchisee?.franchiseeSignature),
     };
 
     const html = buildScheduleHtml(model);

@@ -122,6 +122,20 @@ export const ERROR_CATALOG = {
     severity: 'warning',
     logLevel: 'warn',
   },
+  PROGRAM_REQUEST_EXISTS: {
+    status: 409,
+    title: 'Request already submitted',
+    message: 'You already have a pending or active request for this program. Please wait for it to be reviewed.',
+    severity: 'warning',
+    logLevel: 'warn',
+  },
+  PROGRAM_AGREEMENT_EXISTS: {
+    status: 409,
+    title: 'Program already active',
+    message: 'This program is already active for your franchise — no new request is needed.',
+    severity: 'warning',
+    logLevel: 'warn',
+  },
 } as const satisfies Record<string, ErrorDefinition>;
 
 export type ErrorCode = keyof typeof ERROR_CATALOG;

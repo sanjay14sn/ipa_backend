@@ -71,5 +71,12 @@ export interface CreateDraftAgreementApplicationInput {
 export interface SubmitAgreementSignatureInput {
   agreementId: number;
   franchiseeId: number;
-  signaturePath: string;
+  /**
+   * When true, sign using the franchisee's on-file signature
+   * (`franchisee.franchiseeSignature`) — no `uploadedPath` required.
+   * When false / omitted, the uploaded file at `uploadedPath` is persisted
+   * to the franchisee record AND applied to this agreement.
+   */
+  useExisting?: boolean;
+  uploadedPath?: string;
 }

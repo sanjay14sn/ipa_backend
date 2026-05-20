@@ -1,5 +1,5 @@
 // ipa-new/src/modules/students/application/services/student-enrollment.service.ts
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import { StudentMapper } from "../../infrastructure/mappers/student.mapper";
 import { StudentNotFoundError } from "../../students.errors";
@@ -8,6 +8,7 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { EnrollStudentDto } from "../dto/enroll-student.dto";
 import { StudentLevelProgressionService } from "./student-level-progression.service";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { AgreementsService } from "@contracting/application/services/agreements.service";
 import {
   generateStudentRollNo,
   normalizeFranchiseGeo,
@@ -19,10 +20,20 @@ export class StudentEnrollmentService {
     private readonly repo: StudentRepository,
     private readonly progression: StudentLevelProgressionService,
     private readonly franchises: FranchiseRepository,
+    @Inject(forwardRef(() => AgreementsService))
+    private readonly agreements: AgreementsService,
   ) {}
 
-  listByFranchise(franchiseId: string, query: ListQueryDto = {}) {
-    return this.repo.listByFranchise(franchiseId, query);
+  async listByFranchise(
+    franchiseId: string,
+    query: ListQueryDto = {},
+    agreementId?: number,
+  ) {
+    const programId =
+      agreementId != null
+        ? await this.agreements.resolveProgramIdForFranchise(franchiseId, agreementId)
+        : undefined;
+    return this.repo.listByFranchise(franchiseId, query, programId);
   }
 
   listForAdmin(query: ListQueryDto = {}) {

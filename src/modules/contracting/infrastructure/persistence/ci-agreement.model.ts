@@ -80,9 +80,6 @@ export class CIAgreementModel extends Model<
   @Attribute(DataTypes.DATE)
   declare ciSignedAt: Date | null;
 
-  @Attribute(DataTypes.STRING)
-  declare franchiseeSignature: string | null;
-
   @Attribute(DataTypes.DATE)
   declare franchiseeSignedAt: Date | null;
 

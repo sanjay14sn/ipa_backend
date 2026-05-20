@@ -25,10 +25,14 @@ const franchiseeInclude = {
   required: false,
 };
 
+/**
+ * Statuses considered "open" in the admin queue — only `Pending` rows are
+ * awaiting an admin decision. Approved/Rejected are terminal historical states.
+ * Approved rows still surface in some admin lists, so include both here.
+ */
 const PENDING_STATUSES = [
-  ProgramRequestStatus.Requested,
-  ProgramRequestStatus.TermsSet,
-  ProgramRequestStatus.PendingSignature,
+  ProgramRequestStatus.Pending,
+  ProgramRequestStatus.Approved,
 ];
 
 @Injectable()
@@ -123,13 +127,19 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     return this.findOne({
       franchiseId,
       programId,
-      status: { [Op.in]: [ProgramRequestStatus.Requested, ProgramRequestStatus.TermsSet, ProgramRequestStatus.PendingSignature, ProgramRequestStatus.Active] },
+      // "Live" requests block duplicate submissions: Pending awaits admin,
+      // Approved has a non-terminal agreement attached (the agreement itself
+      // determines whether the program is currently active / valid / etc).
+      status: { [Op.in]: [ProgramRequestStatus.Pending, ProgramRequestStatus.Approved] },
     } as any);
   }
 
   async save(data: Partial<ProgramRequestProps>): Promise<ProgramRequest> {
+    // id === 0 means "new entity not yet persisted" (sentinel from ProgramRequestEntity.create())
+    // Strip id so the DB auto-generates it; never pass id=0 to Sequelize's create.
     if (!data.id) {
-      return this.create(data as any);
+      const { id: _id, ...rest } = data;
+      return this.create(rest as any);
     }
     await this.update({ id: data.id } as any, data as any);
     const updated = await this.findByIdWithIncludes(data.id);

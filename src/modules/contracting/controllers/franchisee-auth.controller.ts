@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -21,10 +20,10 @@ import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { SignAgreementDto } from '../application/dto/sign-agreement.dto';
 import { AgreementDetailViewService } from '../application/services/agreement-detail-view.service';
 import { AgreementScheduleBPdfService } from '../application/services/agreement-schedule-b-pdf.service';
 import { AgreementsService } from '../application/services/agreements.service';
+import { AgreementSwitcherService } from '../application/services/agreement-switcher.service';
 
 type UploadedSignatureFile = {
   buffer?: Buffer;
@@ -38,6 +37,7 @@ export class ContractingFranchiseeAuthController {
     private readonly agreements: AgreementsService,
     private readonly detailView: AgreementDetailViewService,
     private readonly scheduleB: AgreementScheduleBPdfService,
+    private readonly switcher: AgreementSwitcherService,
   ) {}
 
   @Get()
@@ -46,6 +46,16 @@ export class ContractingFranchiseeAuthController {
     @Query() query: ListQueryDto,
   ) {
     return this.detailView.listForFranchisee(user.sub, query);
+  }
+
+  /**
+   * Agreement switcher feed for the current active franchise. Returns one item
+   * per program-scope the franchisee can act on, with a derived lifecycle status.
+   * Drives the second-level switcher below the franchise picker on the frontend.
+   */
+  @Get('switcher')
+  switcherFeed(@CurrentUser() user: FranchiseeJwtPayload) {
+    return this.switcher.listForFranchisee(user.franchiseId, user.sub);
   }
 
   @Get(':id')
@@ -75,15 +85,35 @@ export class ContractingFranchiseeAuthController {
     res.send(Buffer.from(pdf));
   }
 
+  /**
+   * Franchisee signs an Approved agreement.
+   *
+   * Two paths share this endpoint:
+   *   1. Upload path: multipart upload with a `signature` file. The file is
+   *      persisted under `uploads/agreement-signatures/` and recorded against
+   *      this agreement.
+   *   2. Use-existing path: pass `useExisting=true` as a form field (or query
+   *      param) with no file. The franchisee's on-file signature
+   *      (`franchisee.franchiseeSignature`) is reused — no upload needed.
+   *
+   * Both paths flip `agreement.signed = true`. The status remains `Approved`
+   * until payment is linked (separate flow), at which point it transitions
+   * to `Valid`.
+   */
   @Post(':id/sign')
   @UseInterceptors(FileInterceptor('signature'))
   sign(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Body() dto: SignAgreementDto,
     @UploadedFile() file?: UploadedSignatureFile,
+    @Body() body?: { useExisting?: boolean | string },
   ) {
-    let signaturePath = dto?.signaturePath?.trim();
+    // Frontend may send `useExisting` as a form-data string ('true') or
+    // boolean — normalize both.
+    const useExisting =
+      body?.useExisting === true || body?.useExisting === 'true';
+
+    let uploadedPath: string | undefined;
     if (file?.buffer?.length) {
       const dir = path.join(
         resolveProjectRoot(),
@@ -95,17 +125,13 @@ export class ContractingFranchiseeAuthController {
       const name = `ag-${id}-${Date.now()}${ext}`;
       const full = path.join(dir, name);
       fs.writeFileSync(full, file.buffer);
-      signaturePath = `agreement-signatures/${name}`;
-    }
-    if (!signaturePath) {
-      throw new BadRequestException(
-        'signature file or signaturePath is required',
-      );
+      uploadedPath = `agreement-signatures/${name}`;
     }
     return this.agreements.submitSignature({
       agreementId: id,
       franchiseeId: user.sub,
-      signaturePath,
+      useExisting,
+      uploadedPath,
     });
   }
 }

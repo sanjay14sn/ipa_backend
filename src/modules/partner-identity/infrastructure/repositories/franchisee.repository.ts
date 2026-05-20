@@ -64,6 +64,10 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
   async updatePassword(id: number, passwordHash: string): Promise<void> {
     await this.update({ id } as any, { password: passwordHash } as any);
   }
+
+  async updateSignature(id: number, signaturePath: string): Promise<void> {
+    await this.update({ id } as any, { franchiseeSignature: signaturePath } as any);
+  }
 }
 
 

@@ -10,6 +10,29 @@ import {
   AgreementStatus,
   AgreementType,
 } from '@shared/enums/domain.enums';
+
+/** Lean projection used for the switcher feed — avoids domain-entity reconstitution. */
+export type SwitcherAgreementRow = {
+  agreementId: number;
+  franchiseId: string;
+  franchiseeId: number;
+  type: AgreementType;
+  status: AgreementStatus;
+  /** True once the franchisee has signed (independent of status). */
+  signed: boolean;
+  programId: number | null;
+  programName: string | null;
+  programCode: string | null;
+  title: string;
+  tenure: number | null;
+  expiresAt: Date | null;
+  franchiseeSignedAt: Date | null;
+  createdAt: Date | null;
+  /** True when `agreement.paymentId` is non-null. Post-refactor, agreement
+   *  status `Valid` already implies payment is linked — kept for read-side
+   *  compatibility with consumers that key off the boolean directly. */
+  paymentLinked: boolean;
+};
 import { PaginationService } from '@shared/pagination/pagination.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 
@@ -95,7 +118,7 @@ export class AgreementRepository
     const row = await (this.model as typeof Agreement).findOne({
       where: {
         franchiseId,
-        status: AgreementStatus.Signed,
+        status: AgreementStatus.Valid,
         type: { [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.RENEWAL] },
       } as any,
       order: [['id', 'DESC']],
@@ -105,7 +128,10 @@ export class AgreementRepository
     return AgreementMapper.toDomain(row as Agreement);
   }
 
-  async save(entity: AgreementEntity): Promise<AgreementEntity> {
+  async save(
+    entity: AgreementEntity,
+    options?: { transaction?: Transaction },
+  ): Promise<AgreementEntity> {
     const p = entity.toProps();
     if (!p.id) {
       throw new ErrorException('BAD_REQUEST', 'Cannot save agreement without id');
@@ -113,12 +139,29 @@ export class AgreementRepository
     await this.update(
       { id: p.id } as any,
       AgreementMapper.toPersistence(entity) as any,
+      options?.transaction ? { transaction: options.transaction } : undefined,
     );
-    const reloaded = await this.findEntityById(p.id);
+    const reloaded = await this.findEntityByIdInTransaction(
+      p.id,
+      options?.transaction,
+    );
     if (!reloaded) {
       throw new ErrorException('NOT_FOUND', 'Agreement missing after save');
     }
     return reloaded;
+  }
+
+  private async findEntityByIdInTransaction(
+    id: number,
+    transaction?: Transaction,
+  ): Promise<AgreementEntity | null> {
+    const row = await (this.model as typeof Agreement).findByPk(
+      id,
+      transaction ? ({ transaction } as any) : undefined,
+    );
+    if (!row) return null;
+    this.assertProgramId(row as Agreement, String(id));
+    return AgreementMapper.toDomain(row as Agreement);
   }
 
   async createWithProgram(entity: AgreementEntity): Promise<AgreementEntity> {
@@ -158,7 +201,6 @@ export class AgreementRepository
       ciSignature: p.ciSignature,
       ciSignedAt: p.ciSignedAt,
       paymentId: p.paymentId,
-      franchiseeSignature: p.franchiseeSignature,
       franchiseeSignedAt: p.franchiseeSignedAt,
       dateOfSigning: p.dateOfSigning,
       createdBy: p.createdBy,
@@ -179,7 +221,7 @@ export class AgreementRepository
     const row = await Agreement.create(
       {
         type: AgreementType.CI_AGREEMENT,
-        status: AgreementStatus.PendingSignature,
+        status: AgreementStatus.Approved,
         franchiseId: input.franchiseId,
         franchiseeId: input.franchiseeId,
         programId: input.programId,
@@ -273,8 +315,17 @@ export class AgreementRepository
   async findSignedAgreementsForFranchiseDesc(
     franchiseId: string,
   ): Promise<AgreementProps[]> {
+    // Surfaces both `Valid` and `Approved` agreements so the franchisee
+    // profile's `activePrograms` field covers in-force programs AND ones
+    // the admin has approved that still need sign+pay. The switcher reads
+    // this list directly, so Approved-unsigned program agreements must be
+    // visible here too — without them the franchisee can't navigate to
+    // sign+pay via the switcher.
     const rows = await (this.model as typeof Agreement).findAll({
-      where: { franchiseId, status: AgreementStatus.Signed } as any,
+      where: {
+        franchiseId,
+        status: { [Op.in]: [AgreementStatus.Valid, AgreementStatus.Approved] },
+      } as any,
       order: [['id', 'DESC']],
     } as any);
     return (rows as Agreement[]).map((r) => this.rowToProps(r));
@@ -287,12 +338,59 @@ export class AgreementRepository
     const row = await (this.model as typeof Agreement).findOne({
       where: {
         franchiseId,
-        status: AgreementStatus.Signed,
+        status: AgreementStatus.Valid,
         programId,
       } as any,
       order: [['id', 'DESC']],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  /**
+   * Switcher feed: all agreements for one franchise, joined with their program,
+   * newest first. Caller scopes by franchiseeId if the consumer is a franchisee.
+   * Builds raw rows (does not reconstitute the entity) so legacy rows with
+   * unusual state cannot trip domain invariants on a read-only path.
+   */
+  async findAllForFranchiseSwitcher(
+    franchiseId: string,
+    franchiseeId?: number,
+  ): Promise<SwitcherAgreementRow[]> {
+    const where: Record<string, unknown> = { franchiseId };
+    if (franchiseeId != null) where.franchiseeId = franchiseeId;
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: where as any,
+      include: [
+        {
+          association: 'program' as const,
+          attributes: ['id', 'name', 'code'],
+          required: false,
+        },
+      ],
+      order: [['createdAt', 'DESC']],
+    } as any);
+    return (rows as Agreement[]).map((row) => {
+      const program = (row as any).program as
+        | { id?: number; name?: string; code?: string }
+        | null;
+      return {
+        agreementId: row.id,
+        franchiseId: row.franchiseId,
+        franchiseeId: row.franchiseeId,
+        type: row.type,
+        status: row.status,
+        signed: row.signed ?? false,
+        programId: row.programId ?? null,
+        programName: program?.name ?? null,
+        programCode: program?.code ?? null,
+        title: row.title,
+        tenure: row.tenure ?? null,
+        expiresAt: row.expiresAt ?? null,
+        franchiseeSignedAt: row.franchiseeSignedAt ?? null,
+        createdAt: (row as { createdAt?: Date | null }).createdAt ?? null,
+        paymentLinked: row.paymentId != null,
+      };
+    });
   }
 
   async findAllByFranchiseIdsForAdmin(
@@ -319,7 +417,7 @@ export class AgreementRepository
         franchiseId,
         franchiseeId,
         status: {
-          [Op.in]: [AgreementStatus.Draft, AgreementStatus.PendingSignature],
+          [Op.in]: [AgreementStatus.Draft, AgreementStatus.Approved],
         },
       } as any,
       order: [['id', 'DESC']],
@@ -399,6 +497,25 @@ export class AgreementRepository
     );
   }
 
+  /** Returns the first active (non-Void, non-Expired) NEW_FRANCHISE or NEW_PROGRAM agreement
+   *  for a given franchise + program combo, or null if none exists.
+   *  Used to block duplicate program requests. */
+  async findActiveByFranchiseAndProgram(
+    franchiseId: string,
+    programId: number,
+  ): Promise<AgreementProps | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        franchiseId,
+        programId,
+        type: { [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.NEW_PROGRAM] },
+        status: { [Op.notIn]: [AgreementStatus.Void] },
+      } as any,
+      order: [['id', 'DESC']],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
   async findLatestDraftEntityForFranchise(
     franchiseId: string,
     programId?: number,
@@ -437,7 +554,7 @@ export class AgreementRepository
       where: {
         type: AgreementType.CI_AGREEMENT,
         courseInstructorId: instructorId,
-        status: AgreementStatus.Signed,
+        status: AgreementStatus.Valid,
       } as any,
       order: [['id', 'DESC']],
     } as any);

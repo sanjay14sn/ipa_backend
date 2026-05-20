@@ -7,10 +7,12 @@ import {
   ReceivablesInitialPayableCollectedEvent,
 } from '@shared/events/domain-events.classes';
 import {
+  AgreementStatus,
   AgreementType,
   PaymentType,
 } from '@shared/enums/domain.enums';
 import { FranchiseNetworkService } from '../services/franchise-network.service';
+import { ProgramRequestService } from '../services/program-request.service';
 
 @Injectable()
 export class FranchisePaymentListener {
@@ -18,6 +20,7 @@ export class FranchisePaymentListener {
     private readonly franchiseNetwork: FranchiseNetworkService,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
+    private readonly programRequests: ProgramRequestService,
   ) {}
 
   /**
@@ -58,6 +61,13 @@ export class FranchisePaymentListener {
 
     if (row.type === AgreementType.NEW_FRANCHISE) {
       await this.franchiseNetwork.activateFranchise(row.franchiseId);
+    } else if (row.type === AgreementType.NEW_PROGRAM) {
+      // Mirror the franchise activation rule for program agreements: only after
+      // payment is verified does the program request flip to Active.
+      await this.programRequests.markActiveOnPaymentVerified(
+        row.id,
+        row.franchiseeId,
+      );
     }
   }
 
@@ -65,6 +75,35 @@ export class FranchisePaymentListener {
   async handleReceivableInitialPayableCollected(
     event: ReceivablesInitialPayableCollectedEvent,
   ) {
+    // Franchise onboarding path: activates the franchise (and the
+    // agreement, indirectly).
     await this.franchiseNetwork.activateFromInitialPayableCollection(event);
+
+    // Program installment path: lump-sum program payments come through
+    // `handleAgreementFeePaymentAfterSign` above. Installment program
+    // payments land here instead (receivableItemId is set), and the
+    // franchise-onboarding listener short-circuits them on type. Flip the
+    // program agreement to Valid + mark the historical program request
+    // Active so the franchisee sees the program activated.
+    const agreement = await this.agreements.getAgreementForPayment(
+      event.agreementId,
+      event.franchiseeId,
+    );
+    if (!agreement) return;
+    if (agreement.type !== AgreementType.NEW_PROGRAM) return;
+    if (
+      agreement.status !== AgreementStatus.Valid &&
+      !(agreement.status === AgreementStatus.Approved && agreement.signed)
+    )
+      return;
+    await this.agreements.activateAgreementOnInstallmentInitialPayment({
+      agreementId: agreement.id,
+      franchiseId: agreement.franchiseId,
+      franchiseeId: agreement.franchiseeId,
+    });
+    await this.programRequests.markActiveOnPaymentVerified(
+      agreement.id,
+      agreement.franchiseeId,
+    );
   }
 }

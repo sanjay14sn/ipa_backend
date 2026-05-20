@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { Op, literal } from '@sequelize/core';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { ErrorException } from '@shared/errors/error-exception';
@@ -21,6 +21,7 @@ import { LevelRepository } from '@academic-catalog/infrastructure/repositories/l
 import {
   BillingReadFacade,
 } from '@billing/application/services/billing-read.facade';
+import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
 import { OrderRepository } from '../../infrastructure/repositories/order.repository';
 import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
 import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
@@ -40,6 +41,8 @@ type OrderListParams = {
   status?: string;
   phase?: 'orders' | 'shipping';
   franchiseId?: string;
+  /** Active agreement scope from the franchisee switcher; resolved to a programId filter. */
+  agreementId?: number;
 };
 
 export type DispatchEligibleOrderRow = {
@@ -67,6 +70,8 @@ export class OrderQueryService {
     private readonly levels: LevelRepository,
     private readonly progressions: StudentLevelProgressionRepository,
     private readonly billingReadFacade: BillingReadFacade,
+    @Inject(forwardRef(() => ContractingReadFacade))
+    private readonly contracting: ContractingReadFacade,
   ) {}
 
   private async loadEnrichedDispatchByOrderIds(
@@ -179,10 +184,18 @@ export class OrderQueryService {
   }
 
   async listForFranchise(franchiseId: string, params: OrderListParams = {}) {
+    const programId =
+      params.agreementId != null
+        ? await this.contracting.resolveProgramIdForFranchise(
+            franchiseId,
+            params.agreementId,
+          )
+        : undefined;
     const all = await this.listInternal({
       ...params,
       franchiseId,
       audience: 'franchisee',
+      programId,
     });
     return this.paginate(all, params.page, params.limit ?? 10_000);
   }
@@ -239,6 +252,7 @@ export class OrderQueryService {
     search?: string;
     status?: string;
     phase?: 'orders' | 'shipping';
+    programId?: number;
   }) {
     /** Load `invoice_preview` for all rows so participant counts stay correct when `order_items` rows are clubbed (unified); response still omits full preview on list. */
     const includeInvoicePreview = params.orderId != null;
@@ -250,6 +264,7 @@ export class OrderQueryService {
     }
     if (params.franchiseId) where.franchiseId = params.franchiseId;
     if (params.orderId) where.id = params.orderId;
+    if (params.programId != null) where.programId = params.programId;
 
     const rows = await this.orders.findFiltered(where, {
       omitInvoicePreview: false,

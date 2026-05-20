@@ -129,12 +129,30 @@ export enum CiStatus {
   Inactive = 'Inactive',
 }
 
+/**
+ * Agreement lifecycle (post-refactor). The agreement is the SOLE determiner
+ * of program scope state.
+ *
+ * - `Draft`     reserved (not used in the standard request-approval flow;
+ *               kept for admin work-in-progress drafts)
+ * - `Approved`  admin filled all mandatory terms and approved; awaiting
+ *               franchisee signature + payment
+ * - `Valid`     signed=true AND payment linked (the agreement is in force)
+ * - `Suspended` admin paused a Valid agreement (can be reactivated)
+ * - `Void`      permanently cancelled (also the terminal state for a
+ *               rejected initial request)
+ *
+ * Legacy values that previously existed (`PendingSignature`, `Signed`,
+ * `Expired`) are intentionally NOT present here — the migration
+ * `20260522120100-agreement-status-refactor.sql` remaps any existing rows
+ * to the new values before this enum is consulted at runtime.
+ */
 export enum AgreementStatus {
   Draft = 'Draft',
-  PendingSignature = 'PendingSignature',
-  Signed = 'Signed',
+  Approved = 'Approved',
+  Valid = 'Valid',
+  Suspended = 'Suspended',
   Void = 'Void',
-  Expired = 'Expired',
 }
 
 export enum CIAgreementStatus {
@@ -162,11 +180,21 @@ export enum NotificationRecipientType {
   franchisee = 'franchisee',
 }
 
+/**
+ * Program request lifecycle — purely historical record.
+ *
+ * After the agreement-status refactor, the `program_requests` table no longer
+ * drives UI state. The linked Agreement's `status` is the single source of
+ * truth. ProgramRequest only records: who asked for what, when, and what the
+ * admin decided.
+ *
+ * - `Pending`  franchisee submitted; admin has not yet approved or rejected
+ * - `Approved` admin approved; an Agreement (status=Approved) was spawned
+ *              in the same transaction
+ * - `Rejected` admin rejected the request; no Agreement was created
+ */
 export enum ProgramRequestStatus {
-  Requested = 'Requested',
-  TermsSet = 'TermsSet',
-  PendingSignature = 'PendingSignature',
-  Active = 'Active',
+  Pending = 'Pending',
+  Approved = 'Approved',
   Rejected = 'Rejected',
-  Cancelled = 'Cancelled',
 }

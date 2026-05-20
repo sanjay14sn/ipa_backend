@@ -31,6 +31,25 @@ import { LevelRepository } from '@academic-catalog/infrastructure/repositories/l
 import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
 import { studentIdsFromInvoicePreview } from '../utils/invoice-preview-participants';
 
+/** Pick the most-common programId (MODE) from a list, deterministic tiebreak on lowest id. */
+function pickDominantProgramId(programIds: ReadonlyArray<number | null | undefined>): number | null {
+  const counts = new Map<number, number>();
+  for (const id of programIds) {
+    if (id == null) continue;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  if (counts.size === 0) return null;
+  let bestId: number | null = null;
+  let bestCount = -1;
+  for (const [id, count] of counts) {
+    if (count > bestCount || (count === bestCount && bestId != null && id < bestId)) {
+      bestCount = count;
+      bestId = id;
+    }
+  }
+  return bestId;
+}
+
 @Injectable()
 export class CreateOrderService {
   constructor(
@@ -260,11 +279,15 @@ export class CreateOrderService {
       preview.students.map((s) => [s.studentId, s.totalPrice]),
     );
 
+    const programId = pickDominantProgramId(
+      preview.students.map((row) => row.programId),
+    );
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
         franchiseId,
         franchiseeId,
+        programId,
         orderType: OrderType.STUDENT_LEVEL_REQUEST,
         paymentStatus,
         status: OrderLifecycleStatus.ACTIVE,
@@ -434,11 +457,13 @@ export class CreateOrderService {
       }));
     });
 
+    const programId = pickDominantProgramId(instructors.map((ci) => ci.programId));
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
         franchiseId,
         franchiseeId,
+        programId,
         orderType: OrderType.CI_TRAINING,
         paymentStatus: OrderPaymentStatus.FREE,
         status: OrderLifecycleStatus.ACTIVE,
@@ -520,6 +545,7 @@ export class CreateOrderService {
 
     let studentLines: any[] = [];
     let studentMeta: { studentIds: number[]; levelIds: number[] } | null = null;
+    let studentProgramIds: number[] = [];
     if (hasStudents) {
       const result = await this._buildStudentLines(
         dto.studentIds!,
@@ -529,20 +555,32 @@ export class CreateOrderService {
       );
       studentLines = result.lines;
       studentMeta = { studentIds: result.studentIds, levelIds: result.levelIds };
+      studentProgramIds = result.programIds;
     }
 
     let ciLines: any[] = [];
     let eligibleTrainingIds: number[] = [];
+    let ciProgramIds: number[] = [];
     if (hasCIs) {
       const result = await this._buildCILines(dto.instructorIds!, franchiseId);
       ciLines = result.lines;
       eligibleTrainingIds = result.trainingIds;
+      ciProgramIds = result.programIds;
     }
 
     let kitLines: any[] = [];
+    let kitProgramIds: number[] = [];
     if (hasKits) {
-      kitLines = await this._buildStartingKitLines(dto.startingKitItems!, franchiseId);
+      const result = await this._buildStartingKitLines(dto.startingKitItems!, franchiseId);
+      kitLines = result.lines;
+      kitProgramIds = result.programIds;
     }
+
+    // Student program dominates; fall back to CI then kit when there are no students.
+    const programId =
+      pickDominantProgramId(studentProgramIds) ??
+      pickDominantProgramId(ciProgramIds) ??
+      pickDominantProgramId(kitProgramIds);
 
     const allLines = [...studentLines, ...ciLines, ...kitLines];
     const persistedLines = clubOrderLinesForUnifiedPersistence(allLines);
@@ -579,6 +617,7 @@ export class CreateOrderService {
         referenceId: `ORD-${Date.now()}`,
         franchiseId,
         franchiseeId,
+        programId,
         orderType,
         paymentStatus,
         status: OrderLifecycleStatus.ACTIVE,
@@ -831,6 +870,10 @@ export class CreateOrderService {
       lines,
       studentIds: students.map((s) => s.id),
       levelIds: [...new Set(students.map((s) => s.levelId))],
+      programIds: students.map((s) => {
+        const programId = programIdByLevelId.get(s.levelId);
+        return typeof programId === 'number' ? programId : null;
+      }).filter((id): id is number => id != null),
     };
   }
 
@@ -891,7 +934,11 @@ export class CreateOrderService {
       }));
     });
 
-    return { lines, trainingIds: eligibleTrainings.map((t) => t.id) };
+    return {
+      lines,
+      trainingIds: eligibleTrainings.map((t) => t.id),
+      programIds: instructors.map((ci) => ci.programId),
+    };
   }
 
   private async _buildStartingKitLines(
@@ -961,7 +1008,7 @@ export class CreateOrderService {
       }
     }
 
-    return [...quantityByInventoryItemId.entries()].map(([inventoryItemId, quantity]) => ({
+    const lines = [...quantityByInventoryItemId.entries()].map(([inventoryItemId, quantity]) => ({
       inventoryItemId,
       quantity,
       unitPrice: 0,
@@ -972,6 +1019,7 @@ export class CreateOrderService {
       backorderedQty: 0,
       fulfilledQty: 0,
     }));
+    return { lines, programIds };
   }
 
   async executeCustom(
@@ -1001,11 +1049,14 @@ export class CreateOrderService {
     const paymentStatus =
       Number(preview.totalAmount) <= 0 ? OrderPaymentStatus.FREE : OrderPaymentStatus.PENDING;
 
+    const programId = pickDominantProgramId(students.map((s) => s.programId));
+
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
         franchiseId,
         franchiseeId,
+        programId,
         orderType: OrderType.STUDENT_CUSTOM_ORDER,
         paymentStatus,
         status: OrderLifecycleStatus.ACTIVE,

@@ -4,6 +4,7 @@ import { FranchiseNetworkModule } from '@franchise-network/franchise-network.mod
 import { InventoryManagementModule } from '@inventory-management/inventory-management.module';
 import { StudentsModule } from '@students/students.module';
 import { BillingModule } from '@billing/billing.module';
+import { ContractingModule } from '@contracting/contracting.module';
 import { CourseInstructorModule } from '@course-instructor/course-instructor.module';
 import { CITrainingModule } from '@ci-training/ci-training.module';
 import { OrderManagementSharedController } from './controllers/shared.controller';
@@ -19,6 +20,7 @@ import { ApplyOrderAllocationService } from './application/services/apply-order-
 import { ApplyOrderBackorderService } from './application/services/apply-order-backorder.service';
 import { ApplyStockReleaseService } from './application/services/apply-stock-release.service';
 import { ReplenishBackordersAfterStockReceivedService } from './application/services/replenish-backorders-after-stock-received.service';
+import { RefreshOrderAllocationService } from './application/services/refresh-order-allocation.service';
 import { OrderAllocatedListener } from './application/listeners/order-allocated.listener';
 import { OrderBackorderedListener } from './application/listeners/order-backordered.listener';
 import { StockReleasedListener } from './application/listeners/stock-released.listener';
@@ -43,6 +45,7 @@ import { OrderCancelledStudentMaterialsListener } from './application/listeners/
     InventoryManagementModule,
     StudentsModule,
     forwardRef(() => BillingModule),
+    forwardRef(() => ContractingModule),
     forwardRef(() => CourseInstructorModule),
     forwardRef(() => CITrainingModule),
   ],
@@ -65,6 +68,7 @@ import { OrderCancelledStudentMaterialsListener } from './application/listeners/
     ApplyOrderBackorderService,
     ApplyStockReleaseService,
     ReplenishBackordersAfterStockReceivedService,
+    RefreshOrderAllocationService,
     OrderPricingService,
     OrderQueryService,
     OrderAllocatedListener,

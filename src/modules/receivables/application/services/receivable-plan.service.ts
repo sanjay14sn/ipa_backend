@@ -190,16 +190,30 @@ export class ReceivablePlanService {
     }
 
     const agreement = await this.contracting.getAgreementById(agreementId);
+    // Both onboarding and program agreements can carry installment plans.
+    // The template lookup key differs: NEW_FRANCHISE is keyed by `franchiseId`
+    // (one onboarding plan per franchise), NEW_PROGRAM is scoped further to
+    // `(franchiseId, programId)` because a single franchise can hold multiple
+    // program agreements concurrently.
+    const isFranchiseOnboarding = agreement.type === AgreementType.NEW_FRANCHISE;
+    const isProgramAgreement = agreement.type === AgreementType.NEW_PROGRAM;
     if (
-      agreement.type !== AgreementType.NEW_FRANCHISE ||
+      (!isFranchiseOnboarding && !isProgramAgreement) ||
       agreement.installment !== true ||
       agreement.franchiseFee == null
     ) {
       return null;
     }
+    if (isProgramAgreement && agreement.programId == null) {
+      return null;
+    }
+
+    const templateKey = isFranchiseOnboarding
+      ? agreement.franchiseId
+      : `program:${agreement.franchiseId}:${agreement.programId}`;
 
     const readiness = await this.templates.getApprovalReadiness({
-      sourceDraftId: agreement.franchiseId,
+      sourceDraftId: templateKey,
       franchiseeId: agreement.franchiseeId,
       franchiseFeePrincipal: Number(agreement.franchiseFee),
     });
@@ -207,9 +221,7 @@ export class ReceivablePlanService {
       return null;
     }
 
-    const template = await this.templates.getOnboardingTemplate(
-      agreement.franchiseId,
-    );
+    const template = await this.templates.getOnboardingTemplate(templateKey);
     if (!template) return null;
 
     const plan = await this.plans.createPlan(

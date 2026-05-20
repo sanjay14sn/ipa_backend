@@ -4,7 +4,8 @@ import { FranchiseRepository } from '../../infrastructure/repositories/franchise
 import { ProgramRequestEntity } from '../../domain/entities/program-request.entity';
 import { programRequestToDomain } from '../../infrastructure/mappers/program-request.mapper';
 import { AgreementsService } from '../../../contracting/application/services/agreements.service';
-import { AgreementType, ProgramRequestStatus } from '@shared/enums/domain.enums';
+import { ReceivableTemplateService } from '../../../receivables/application/services/receivable-template.service';
+import { ProgramRequestStatus } from '@shared/enums/domain.enums';
 import { ErrorException } from '@shared/errors/error-exception';
 import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
 import { RequestProgramDto } from '../dto/request-program.dto';
@@ -13,11 +14,35 @@ import { ProgramRequestEventEmitter } from '../../events/program-request.emitter
 import { ProgramRequestActivatedEvent } from '@shared/events/domain-events.classes';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 
-const ACTIVE_STATUSES: ProgramRequestStatus[] = [
-  ProgramRequestStatus.Requested,
-  ProgramRequestStatus.TermsSet,
-  ProgramRequestStatus.PendingSignature,
-  ProgramRequestStatus.Active,
+/**
+ * Builds the `sourceDraftId` used to key a program agreement's onboarding
+ * receivable template. The franchise onboarding flow keys templates by
+ * `franchiseId`; program agreements share the same franchise so they need a
+ * distinct scope — `(franchiseId, programId)` uniquely identifies one
+ * program agreement per franchise, which is exactly the granularity the
+ * receivables aggregate cares about.
+ *
+ * Kept exported so `ReceivablePlanService.ensurePlanForIssuedAgreement` can
+ * derive the same key when looking up the template for a NEW_PROGRAM
+ * agreement.
+ */
+export function programReceivableTemplateKey(
+  franchiseId: string,
+  programId: number,
+): string {
+  return `program:${franchiseId}:${programId}`;
+}
+
+/**
+ * Statuses that block a new request for the same (franchise, program) pair:
+ *   - Pending  : awaiting admin decision
+ *   - Approved : has a non-terminal agreement attached (active or being signed)
+ * After the agreement-status refactor the agreement is the source of truth
+ * for activation; the request is a one-shot historical record.
+ */
+const BLOCKING_REQUEST_STATUSES: ProgramRequestStatus[] = [
+  ProgramRequestStatus.Pending,
+  ProgramRequestStatus.Approved,
 ];
 
 export interface ProgramRequestRow {
@@ -77,6 +102,7 @@ export class ProgramRequestService {
     private readonly franchiseRepo: FranchiseRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreementsService: AgreementsService,
+    private readonly receivableTemplates: ReceivableTemplateService,
     private readonly emitter: ProgramRequestEventEmitter,
   ) {}
 
@@ -104,15 +130,22 @@ export class ProgramRequestService {
       throw new ErrorException('FORBIDDEN');
     }
 
+    // Block if a program request is already pending/approved for this franchise + program.
     const existing = await this.programRequestRepo.findByFranchiseAndProgram(
       dto.franchiseId,
       dto.programId,
     );
-    if (existing && ACTIVE_STATUSES.includes(existing.status)) {
-      throw new ErrorException(
-        'CONFLICT',
-        'An active or pending request already exists for this program',
-      );
+    if (existing && BLOCKING_REQUEST_STATUSES.includes(existing.status)) {
+      throw new ErrorException('PROGRAM_REQUEST_EXISTS');
+    }
+
+    // Block if a non-void/non-expired agreement already covers this franchise + program
+    const hasAgreement = await this.agreementsService.hasActiveAgreementForProgram(
+      dto.franchiseId,
+      dto.programId,
+    );
+    if (hasAgreement) {
+      throw new ErrorException('PROGRAM_AGREEMENT_EXISTS');
     }
 
     const entity = ProgramRequestEntity.create({
@@ -129,6 +162,24 @@ export class ProgramRequestService {
   async listForFranchisee(franchiseeId: number): Promise<ProgramRequestRow[]> {
     const rows = await this.programRequestRepo.findByFranchisee(franchiseeId);
     return rows.map(toRow);
+  }
+
+  /**
+   * For the agreement switcher: program requests that don't yet have an
+   * agreement (i.e. `Pending` state). Once approved, the request gets an
+   * `agreementId` and the switcher reads the agreement row instead — so this
+   * method intentionally filters out anything past `Pending`.
+   */
+  async listPendingWithoutAgreementForFranchise(
+    franchiseId: string,
+  ): Promise<ProgramRequestRow[]> {
+    const rows = await this.programRequestRepo.findByFranchise(franchiseId);
+    return rows
+      .filter(
+        (row) =>
+          row.status === ProgramRequestStatus.Pending && row.agreementId == null,
+      )
+      .map(toRow);
   }
 
   async listForAdmin(
@@ -178,6 +229,17 @@ export class ProgramRequestService {
     };
   }
 
+  /**
+   * Admin approves a Pending program request. In ONE flow:
+   *   1. Validates the request is Pending and admin has access
+   *   2. Creates an Agreement (status=Approved, signed=false) with all terms
+   *      filled in
+   *   3. Transitions ProgramRequest to Approved with `agreementId` linked
+   *
+   * After this, the agreement is the source of truth — the request row is
+   * purely historical. The franchisee can now navigate to
+   * `/franchisee/agreement?agreementId=<id>` to sign and pay.
+   */
   async approveProgramRequest(
     id: number,
     termsDto: ApproveProgramRequestDto,
@@ -189,52 +251,96 @@ export class ProgramRequestService {
 
     await this.assertAdminCanAccessFranchise(row.franchiseId, admin);
 
-    if (row.status !== ProgramRequestStatus.Requested) {
-      throw new ErrorException('INVALID_STATE', 'Program request must be in Requested status to approve');
+    if (row.status !== ProgramRequestStatus.Pending) {
+      throw new ErrorException(
+        'INVALID_STATE',
+        'Program request must be in Pending status to approve',
+      );
     }
 
     const programName =
       (row.program as any)?.name ?? `Program #${row.programId}`;
 
-    const draft = await this.agreementsService.createDraft({
-      type: AgreementType.NEW_PROGRAM,
+    // Backfill totalAmount if the admin client didn't compute one — the
+    // amount paid at signing to flip Approved → Valid is the one-time
+    // franchise fee. Matches the convention in
+    // `agreements.service.ts::setAgreementTerms` (`totalAmount ?? franchiseFee`).
+    // Without this, the payment step blocks with "Agreement has no payable
+    // amount" because the program-requests admin form posts totalAmount=0.
+    const franchiseFee = Number(termsDto.payroll.franchiseFee) || 0;
+    const submittedTotal = Number(termsDto.payroll.totalAmount) || 0;
+    const effectiveTotal = submittedTotal > 0 ? submittedTotal : franchiseFee;
+
+    // Mirror the franchise approval flow: when the admin opts into
+    // installments, set up the receivable template BEFORE the agreement is
+    // created. `AgreementsService.createApprovedForProgramRequest` emits
+    // `AgreementIssued`, which `ReceivablesAgreementIssuedListener` consumes
+    // to materialize the plan. The listener looks up the template by
+    // `sourceDraftId`, so it has to exist by the time the event fires.
+    //
+    // For NEW_FRANCHISE the key is `franchiseId` (one franchise → one
+    // onboarding plan). Program agreements share a franchise, so we scope
+    // the key with `(franchiseId, programId)`.
+    if (termsDto.payroll.installment) {
+      if (
+        termsDto.payroll.installmentMonths == null ||
+        termsDto.payroll.installmentMonths < 1
+      ) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          'installmentMonths is required when installment is true',
+        );
+      }
+      await this.receivableTemplates.upsertOnboardingTemplate({
+        sourceDraftId: programReceivableTemplateKey(
+          row.franchiseId,
+          row.programId,
+        ),
+        franchiseId: row.franchiseId,
+        franchiseeId: row.franchiseeId,
+        franchiseFeePrincipal: franchiseFee,
+        downPaymentAmount: termsDto.payroll.downPaymentAmount ?? null,
+        installmentMonths: termsDto.payroll.installmentMonths,
+      });
+    } else {
+      // Lump-sum approval: nuke any stale template from a prior installment
+      // approval attempt for the same (franchise, program), otherwise the
+      // listener would happily build a plan we no longer want.
+      await this.receivableTemplates.clearOnboardingTemplate(
+        programReceivableTemplateKey(row.franchiseId, row.programId),
+      );
+    }
+
+    // Create the agreement directly as Approved with all terms — no
+    // intermediate Draft step. Emits AgreementIssued for downstream
+    // listeners (receivables, notifications).
+    const agreement = await this.agreementsService.createApprovedForProgramRequest({
       franchiseId: row.franchiseId,
       franchiseeId: row.franchiseeId,
       programId: row.programId,
       title: `Program Agreement – ${programName}`,
+      tenure: termsDto.payroll.tenure,
+      franchiseFee: termsDto.payroll.franchiseFee,
+      monthlyFee: termsDto.payroll.monthlyFee,
+      materialCost: termsDto.payroll.materialCost,
+      kitCost: termsDto.payroll.kitCost,
+      royalty: termsDto.payroll.royalty,
+      ciShare: termsDto.payroll.ciShare,
+      franchiseShare: termsDto.payroll.franchiseShare,
+      gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
+      gstRoyalty: termsDto.payroll.gstRoyalty,
+      gstMaterialCost: termsDto.payroll.gstMaterialCost,
+      installment: termsDto.payroll.installment,
+      totalAmount: effectiveTotal,
       createdBy: adminId,
     });
 
-    await this.agreementsService.adminSetTermsOnDraftAgreement(
-      draft.id,
-      adminId,
-      {
-        programId: row.programId,
-        franchiseFee: termsDto.payroll.franchiseFee,
-        monthlyFee: termsDto.payroll.monthlyFee,
-        materialCost: termsDto.payroll.materialCost,
-        kitCost: termsDto.payroll.kitCost,
-        royalty: termsDto.payroll.royalty,
-        ciShare: termsDto.payroll.ciShare,
-        franchiseShare: termsDto.payroll.franchiseShare,
-        gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
-        gstRoyalty: termsDto.payroll.gstRoyalty,
-        gstMaterialCost: termsDto.payroll.gstMaterialCost,
-        installment: termsDto.payroll.installment,
-        tenure: termsDto.payroll.tenure,
-        totalAmount: termsDto.payroll.totalAmount,
-      },
-    );
-
-    await this.agreementsService.sendForSignature(draft.id, adminId);
-
+    // Link the new agreement to the request and flip request → Approved.
     const entity = ProgramRequestEntity.reconstitute(
       programRequestToDomain(row),
     );
-    const withAgreement = entity.approveWithAgreement(draft.id, adminId);
-    const pendingSignature = withAgreement.sendForSignature(adminId);
-
-    await this.programRequestRepo.save(pendingSignature.toProps());
+    const approved = entity.approve(agreement.id, adminId);
+    await this.programRequestRepo.save(approved.toProps());
   }
 
   async rejectProgramRequest(
@@ -273,22 +379,32 @@ export class ProgramRequestService {
     await this.programRequestRepo.save(cancelled.toProps());
   }
 
-  async markSigned(agreementId: number, franchiseeId: number): Promise<void> {
+  /**
+   * Legacy hook — pre-refactor this transitioned the request to `Active` on
+   * payment verification. After the agreement-status refactor the agreement
+   * itself becomes `Valid` (status), and there's no "Active" state on the
+   * request anymore. The method is kept as a no-op (with the activation
+   * event still firing for downstream listeners) so existing
+   * `FranchisePaymentListener` wiring continues to work.
+   */
+  async markActiveOnPaymentVerified(
+    agreementId: number,
+    _franchiseeId: number,
+  ): Promise<void> {
     const row = await this.programRequestRepo.findByAgreementId(agreementId);
     if (!row) return;
+    if (row.status !== ProgramRequestStatus.Approved) return;
+    if (row.agreementId == null) return;
 
-    const entity = ProgramRequestEntity.reconstitute(programRequestToDomain(row));
-    if (entity.isActive()) return;
-    const activated = entity.markSigned(franchiseeId);
-    const saved = await this.programRequestRepo.save(activated.toProps());
-
+    // Emit the activation event for downstream consumers — request status
+    // does not change (agreement.status === Valid is the new "activated").
     await this.emitter.emitProgramRequestActivated(
       new ProgramRequestActivatedEvent(
-        saved.id,
-        saved.franchiseId,
-        saved.franchiseeId,
-        saved.programId,
-        saved.agreementId!,
+        row.id,
+        row.franchiseId,
+        row.franchiseeId,
+        row.programId,
+        row.agreementId,
       ),
     );
   }

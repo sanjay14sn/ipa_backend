@@ -17,6 +17,7 @@ import { CancelOrderService } from '../application/services/cancel-order.service
 import { AdminCancelOrderBodyDto } from '../application/dto/admin-cancel-order.dto';
 import { OrderQueryService } from '../application/services/order-query.service';
 import { AttachDispatchItemToOrderService } from '../application/services/attach-dispatch-item-to-order.service';
+import { RefreshOrderAllocationService } from '../application/services/refresh-order-allocation.service';
 
 @Controller('admin/order')
 @UseGuards(AdminJwtGuard)
@@ -26,6 +27,7 @@ export class OrderManagementAdminAuthController {
     private readonly cancelOrder: CancelOrderService,
     private readonly queries: OrderQueryService,
     private readonly attachItem: AttachDispatchItemToOrderService,
+    private readonly refreshAllocation: RefreshOrderAllocationService,
   ) {}
 
   @Get()
@@ -127,5 +129,10 @@ export class OrderManagementAdminAuthController {
     return this.cancelOrder.execute(id, admin.sub, admin, {
       refund: body.refund === true,
     });
+  }
+
+  @Post(':id/refresh-allocation')
+  refreshAllocationForOrder(@Param('id', ParseIntPipe) id: number) {
+    return this.refreshAllocation.execute(id);
   }
 }

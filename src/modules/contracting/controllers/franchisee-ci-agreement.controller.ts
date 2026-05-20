@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   Param,
@@ -18,7 +17,6 @@ import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { resolveProjectRoot } from '@infra/paths/project-root';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { SignAgreementDto } from '../application/dto/sign-agreement.dto';
 import { CIAgreementsService } from '../application/services/ci-agreements.service';
 
 type UploadedSignatureFile = {
@@ -52,10 +50,9 @@ export class ContractingFranchiseeCiAgreementController {
   signFranchisee(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Body() dto: SignAgreementDto,
     @UploadedFile() file?: UploadedSignatureFile,
   ) {
-    let signaturePath = dto?.signaturePath?.trim();
+    let uploadedPath: string | undefined;
     if (file?.buffer?.length) {
       const dir = path.join(
         resolveProjectRoot(),
@@ -67,12 +64,12 @@ export class ContractingFranchiseeCiAgreementController {
       const name = `ci-ag-${id}-${Date.now()}${ext}`;
       const full = path.join(dir, name);
       fs.writeFileSync(full, file.buffer);
-      signaturePath = `agreement-signatures/${name}`;
+      uploadedPath = `agreement-signatures/${name}`;
     }
     return this.ciAgreements.signAsFranchisee({
       agreementId: id,
       franchiseeId: user.sub,
-      signaturePath: signaturePath || undefined,
+      uploadedPath,
     });
   }
 }
