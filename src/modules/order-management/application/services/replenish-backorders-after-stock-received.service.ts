@@ -34,8 +34,20 @@ export class ReplenishBackordersAfterStockReceivedService {
       distinctIds.push(item.inventoryItemId);
     }
     if (!distinctIds.length) return;
+    await this.replenishForItems(distinctIds);
+  }
 
-    for (const inventoryItemId of distinctIds) {
+  /**
+   * Public reusable entry point — runs the same FIFO backorder
+   * replenishment that runs after a PO receipt, but takes raw inventory
+   * item IDs so any context (PO receipt, manual stock adjustment, etc.)
+   * can drive it. Caller is responsible for filtering out adjustments
+   * that should not trigger replenishment (e.g. negative stock deltas).
+   */
+  async replenishForItems(inventoryItemIds: number[]): Promise<void> {
+    if (!inventoryItemIds.length) return;
+
+    for (const inventoryItemId of inventoryItemIds) {
       await this.transactions.run(async (t) => {
         let currentBalance =
           (await this.balances.findByItemAndLocationForUpdate(inventoryItemId, 1, t)) ??

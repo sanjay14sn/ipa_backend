@@ -397,6 +397,23 @@ export class InventoryManagementStockBelowReorderPointDetectedEvent {
   ) {}
 }
 
+/**
+ * Emitted after an admin posts a manual stock adjustment. Order-management
+ * subscribes to positive adjustments to run the same FIFO backorder
+ * replenishment that runs after a PO receipt. Negative adjustments
+ * still emit (for audit/observability) but the replenish listener
+ * skips them.
+ */
+export class InventoryManagementStockAdjustedEvent {
+  constructor(
+    readonly stockAdjustmentId: number,
+    readonly inventoryItemId: number,
+    readonly locationId: number,
+    readonly deltaQty: number,
+    readonly adjustedBy: number,
+  ) {}
+}
+
 export class CertificateIssuedEvent {
   constructor(
     readonly certificateId: number,

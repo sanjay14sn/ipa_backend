@@ -120,6 +120,59 @@ export class InventoryBalanceAggregate {
     });
   }
 
+  /**
+   * Apply a manual stock adjustment (positive or negative).
+   *
+   * - `deltaQty > 0` with `unitCost` defined: blends the supplied cost into
+   *   the weighted average like `receive()` does.
+   * - `deltaQty > 0` with `unitCost` undefined: pure quantity add; WAC unchanged.
+   * - `deltaQty < 0`: reduces `onHandQty`; throws BAD_REQUEST if the result
+   *   would be negative.
+   * - `deltaQty === 0`: throws BAD_REQUEST.
+   *
+   * Never touches `onOrderQty` or `reservedQty` — those are owned by the
+   * procurement / order-allocation flows.
+   */
+  adjust(deltaQty: number, unitCost?: number): InventoryBalanceAggregate {
+    if (deltaQty === 0) {
+      throw new ErrorException('BAD_REQUEST', 'deltaQty must be non-zero');
+    }
+    if (deltaQty > 0) {
+      const nextOnHand = this.props.onHandQty + deltaQty;
+      if (unitCost !== undefined) {
+        InventoryBalanceValidator.assertNonNegative(unitCost, 'unitCost');
+        const currentInventoryCost =
+          this.props.onHandQty * this.props.weightedAverageCost;
+        const incomingInventoryCost = deltaQty * unitCost;
+        const nextWeightedAverageCost =
+          nextOnHand === 0
+            ? 0
+            : (currentInventoryCost + incomingInventoryCost) / nextOnHand;
+        return new InventoryBalanceAggregate({
+          ...this.props,
+          onHandQty: nextOnHand,
+          weightedAverageCost: Number(nextWeightedAverageCost.toFixed(2)),
+        });
+      }
+      return new InventoryBalanceAggregate({
+        ...this.props,
+        onHandQty: nextOnHand,
+      });
+    }
+    // deltaQty < 0
+    const nextOnHand = this.props.onHandQty + deltaQty;
+    if (nextOnHand < 0) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'Adjustment would push onHandQty below zero',
+      );
+    }
+    return new InventoryBalanceAggregate({
+      ...this.props,
+      onHandQty: nextOnHand,
+    });
+  }
+
   toProps(): InventoryBalanceProps {
     return { ...this.props };
   }

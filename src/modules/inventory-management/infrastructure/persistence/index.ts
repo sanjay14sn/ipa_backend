@@ -7,6 +7,7 @@ export { InventoryLevelTemplate } from './inventory-level-template.model';
 export { InventoryLocation } from './inventory-location.model';
 export { InventoryReservation } from './inventory-reservation.model';
 export { ProgramKit } from './program-kit.model';
+export { StockAdjustment } from './stock-adjustment.model';
 
 import { FranchiseProgramKit } from './franchise-program-kit.model';
 import { InventoryBalance } from './inventory-balance.model';
@@ -17,6 +18,7 @@ import { InventoryLevelTemplate } from './inventory-level-template.model';
 import { InventoryLocation } from './inventory-location.model';
 import { InventoryReservation } from './inventory-reservation.model';
 import { ProgramKit } from './program-kit.model';
+import { StockAdjustment } from './stock-adjustment.model';
 
 export const inventoryManagementPersistenceModels = [
   InventoryCategoryRecord,
@@ -28,4 +30,5 @@ export const inventoryManagementPersistenceModels = [
   InventoryLevelTemplate,
   ProgramKit,
   FranchiseProgramKit,
+  StockAdjustment,
 ];

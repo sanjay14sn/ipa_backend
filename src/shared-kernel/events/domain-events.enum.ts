@@ -22,6 +22,7 @@ export enum DomainEvent {
   INVENTORY_MANAGEMENT_ORDER_BACKORDERED = 'inventory-management.order-backordered',
   INVENTORY_MANAGEMENT_STOCK_RELEASED = 'inventory-management.stock-released',
   INVENTORY_MANAGEMENT_STOCK_RECEIVED = 'inventory-management.stock-received',
+  INVENTORY_MANAGEMENT_STOCK_ADJUSTED = 'inventory-management.stock-adjusted',
   INVENTORY_MANAGEMENT_STOCK_BELOW_REORDER_POINT_DETECTED = 'inventory-management.stock-below-reorder-point-detected',
 PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   PROCUREMENT_REPLENISHMENT_DRAFT_CREATED = 'procurement.replenishment-draft-created',

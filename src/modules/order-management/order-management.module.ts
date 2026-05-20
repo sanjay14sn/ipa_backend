@@ -25,6 +25,7 @@ import { OrderAllocatedListener } from './application/listeners/order-allocated.
 import { OrderBackorderedListener } from './application/listeners/order-backordered.listener';
 import { StockReleasedListener } from './application/listeners/stock-released.listener';
 import { StockReceivedReplenishListener } from './application/listeners/stock-received-replenish.listener';
+import { StockAdjustedReplenishListener } from './application/listeners/stock-adjusted-replenish.listener';
 import { PaymentVerifiedListener } from './application/listeners/payment-verified.listener';
 import { ShipmentCancelledListener } from './application/listeners/shipment-cancelled.listener';
 import { OrderPricingService } from './application/services/order-pricing.service';
@@ -75,6 +76,7 @@ import { OrderCancelledStudentMaterialsListener } from './application/listeners/
     OrderBackorderedListener,
     StockReleasedListener,
     StockReceivedReplenishListener,
+    StockAdjustedReplenishListener,
     PaymentVerifiedListener,
     ApplyShipmentCancellationService,
     ShipmentCancelledListener,

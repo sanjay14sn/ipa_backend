@@ -12,9 +12,12 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
+import { CurrentUser } from '@infra/auth/current-user.decorator';
+import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CreateInventoryItemDto } from '../application/dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from '../application/dto/update-inventory-item.dto';
 import { CreateInventoryCategoryDto } from '../application/dto/create-inventory-category.dto';
+import { CreateStockAdjustmentDto } from '../application/dto/create-stock-adjustment.dto';
 import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
 import { AssignCiTrainingLevelItemDto } from '../application/dto/assign-ci-training-level-item.dto';
 import { BulkAssignProgramKitDto } from '../application/dto/bulk-assign-program-kit.dto';
@@ -24,6 +27,7 @@ import { UpdateProgramKitDto } from '../application/dto/update-program-kit.dto';
 import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franchise-program-kit-selection.dto';
 import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
 import { UpdateInventoryItemService } from '../application/services/update-inventory-item.service';
+import { ApplyStockAdjustmentService } from '../application/services/apply-stock-adjustment.service';
 import { InventoryCategoryService } from '../application/services/inventory-category.service';
 import { InventoryQueryService } from '../application/services/inventory-query.service';
 
@@ -32,6 +36,7 @@ export class InventoryManagementAdminAuthController {
   constructor(
     private readonly createInventoryItem: CreateInventoryItemService,
     private readonly updateInventoryItem: UpdateInventoryItemService,
+    private readonly applyStockAdjustment: ApplyStockAdjustmentService,
     private readonly categories: InventoryCategoryService,
     private readonly queries: InventoryQueryService,
   ) {}
@@ -278,5 +283,29 @@ export class InventoryManagementAdminAuthController {
   @UseGuards(AdminJwtGuard)
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.queries.deleteItem(id);
+  }
+
+  /**
+   * Manually adjust the on-hand quantity for an inventory item. A positive
+   * `deltaQty` adds stock and triggers the same FIFO backorder
+   * replenishment that runs after a PO receipt. A negative `deltaQty`
+   * reduces stock and is rejected if it would push `onHandQty` below
+   * zero. Every adjustment is persisted in `stock_adjustments` with the
+   * supplied reason.
+   */
+  @Post('inventory/stock-adjustments')
+  @UseGuards(AdminJwtGuard)
+  adjustStock(
+    @Body() dto: CreateStockAdjustmentDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.applyStockAdjustment.execute({
+      inventoryItemId: dto.inventoryItemId,
+      locationId: dto.locationId ?? 1,
+      deltaQty: dto.deltaQty,
+      reason: dto.reason,
+      unitCost: dto.unitCost ?? null,
+      adjustedBy: admin.sub,
+    });
   }
 }

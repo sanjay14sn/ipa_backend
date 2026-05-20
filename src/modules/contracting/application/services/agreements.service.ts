@@ -132,13 +132,30 @@ export class AgreementsService {
         this.feePaymentTypes(),
       );
 
+    // Installment payments are tied to a `receivable_items` row (their own
+    // paymentId column lives on the item). They must NEVER be linked to the
+    // agreement's `paymentId` — doing so would flip the agreement to `Valid`
+    // here, before sign-and-pay is actually complete, blocking the franchisee
+    // from completing the payment step. Lump-sum fee payments have a null
+    // `receivableItemId` on the row AND in the acquirer JSON.
+    const isLumpSumFeeRow = (row: (typeof rows)[number]): boolean => {
+      if ((row as { receivableItemId?: number | null }).receivableItemId != null) {
+        return false;
+      }
+      const d = row.acquirerData as { receivableItemId?: number } | null;
+      if (d?.receivableItemId != null) return false;
+      return true;
+    };
+
     for (const row of rows) {
+      if (!isLumpSumFeeRow(row)) continue;
       const d = row.acquirerData as { agreementId?: number } | null;
       if (d?.agreementId === agreementId) return row.id;
     }
 
     const sinceMs = pendingSince.getTime();
     for (const row of rows) {
+      if (!isLumpSumFeeRow(row)) continue;
       const d = row.acquirerData as {
         agreementId?: number;
         payrollId?: number;

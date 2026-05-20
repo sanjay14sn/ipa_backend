@@ -12,11 +12,13 @@ import { InventoryCITrainingLevelTemplateRepository } from './infrastructure/rep
 import { ProgramKitRepository } from './infrastructure/repositories/program-kit.repository';
 import { FranchiseProgramKitRepository } from './infrastructure/repositories/franchise-program-kit.repository';
 import { InventoryReservationRepository } from './infrastructure/repositories/inventory-reservation.repository';
+import { StockAdjustmentRepository } from './infrastructure/repositories/stock-adjustment.repository';
 import { CreateInventoryItemService } from './application/services/create-inventory-item.service';
 import { UpdateInventoryItemService } from './application/services/update-inventory-item.service';
 import { AllocatePaidOrderService } from './application/services/allocate-paid-order.service';
 import { ReleaseCancelledOrderService } from './application/services/release-cancelled-order.service';
 import { ApplyProcurementReceiptService } from './application/services/apply-procurement-receipt.service';
+import { ApplyStockAdjustmentService } from './application/services/apply-stock-adjustment.service';
 import { RunStockMonitoringService } from './application/services/run-stock-monitoring.service';
 import { InventoryCategoryService } from './application/services/inventory-category.service';
 import { InventoryQueryService } from './application/services/inventory-query.service';
@@ -39,11 +41,13 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
     ProgramKitRepository,
     FranchiseProgramKitRepository,
     InventoryReservationRepository,
+    StockAdjustmentRepository,
     CreateInventoryItemService,
     UpdateInventoryItemService,
     AllocatePaidOrderService,
     ReleaseCancelledOrderService,
     ApplyProcurementReceiptService,
+    ApplyStockAdjustmentService,
     RunStockMonitoringService,
     InventoryCategoryService,
     InventoryQueryService,

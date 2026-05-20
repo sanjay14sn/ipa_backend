@@ -1,0 +1,113 @@
+import { Injectable } from '@nestjs/common';
+import { DomainEvent } from '@shared/events/domain-events.enum';
+import { InventoryManagementStockAdjustedEvent } from '@shared/events/domain-events.classes';
+import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
+import { TransactionService } from '@infra/database/transaction.service';
+import { ErrorException } from '@shared/errors/error-exception';
+import { InventoryBalanceAggregate } from '../../domain/entities/inventory-balance.aggregate';
+import { StockAdjustmentAggregate } from '../../domain/entities/stock-adjustment.aggregate';
+import { InventoryBalanceRepository } from '../../infrastructure/repositories/inventory-balance.repository';
+import { StockAdjustmentRepository } from '../../infrastructure/repositories/stock-adjustment.repository';
+
+export type ApplyStockAdjustmentInput = {
+  inventoryItemId: number;
+  locationId: number;
+  deltaQty: number;
+  reason: string;
+  unitCost?: number | null;
+  adjustedBy: number;
+};
+
+@Injectable()
+export class ApplyStockAdjustmentService {
+  constructor(
+    private readonly balances: InventoryBalanceRepository,
+    private readonly stockAdjustments: StockAdjustmentRepository,
+    private readonly outbox: OutboxPublisherService,
+    private readonly transactions: TransactionService,
+  ) {}
+
+  async execute(
+    input: ApplyStockAdjustmentInput,
+  ): Promise<{ stockAdjustmentId: number }> {
+    const unitCost =
+      input.unitCost === undefined || input.unitCost === null
+        ? null
+        : input.unitCost;
+
+    // Validate the audit-row invariants up front so we fail fast before
+    // any DB work. The aggregate also enforces these.
+    const adjustmentDraft = StockAdjustmentAggregate.create({
+      inventoryItemId: input.inventoryItemId,
+      locationId: input.locationId,
+      deltaQty: input.deltaQty,
+      reason: input.reason,
+      unitCost,
+      adjustedBy: input.adjustedBy,
+    });
+
+    const savedId = await this.transactions.run(async (t) => {
+      let current = await this.balances.findByItemAndLocationForUpdate(
+        input.inventoryItemId,
+        input.locationId,
+        t,
+      );
+
+      if (current === null) {
+        if (input.deltaQty < 0) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            'No inventory balance exists to adjust negatively',
+          );
+        }
+        current = await this.balances.createAggregate(
+          InventoryBalanceAggregate.create({
+            inventoryItemId: input.inventoryItemId,
+            locationId: input.locationId,
+            onHandQty: 0,
+            reservedQty: 0,
+            onOrderQty: 0,
+            weightedAverageCost: 0,
+          }),
+          { transaction: t },
+        );
+      }
+
+      // Entity enforces non-negative onHand invariant on negative deltas
+      // and the deltaQty !== 0 invariant.
+      const next = current.adjust(
+        input.deltaQty,
+        unitCost === null ? undefined : unitCost,
+      );
+
+      await this.balances.updateAggregate(next, { transaction: t });
+
+      const saved = await this.stockAdjustments.createAggregate(
+        adjustmentDraft,
+        { transaction: t },
+      );
+      const stockAdjustmentId = saved.toProps().id!;
+
+      if (input.deltaQty > 0) {
+        const payload = new InventoryManagementStockAdjustedEvent(
+          stockAdjustmentId,
+          input.inventoryItemId,
+          input.locationId,
+          input.deltaQty,
+          input.adjustedBy,
+        );
+        await this.outbox.publish({
+          eventName: DomainEvent.INVENTORY_MANAGEMENT_STOCK_ADJUSTED,
+          aggregateName: 'stock-adjustment',
+          aggregateId: stockAdjustmentId,
+          payload: payload as any,
+          transaction: t,
+        });
+      }
+
+      return stockAdjustmentId;
+    });
+
+    return { stockAdjustmentId: savedId };
+  }
+}
