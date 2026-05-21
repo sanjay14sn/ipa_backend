@@ -271,12 +271,13 @@ export class CIService {
   async listForFranchise(
     franchiseId: string,
     query: ListQueryDto = {},
-    agreementId?: number,
+    scope: { programId?: number; agreementId?: number } = {},
   ) {
     const programId =
-      agreementId != null
-        ? await this.contracting.resolveProgramIdForFranchise(franchiseId, agreementId)
-        : undefined;
+      (await this.contracting.resolveProgramScopeForFranchise(franchiseId, {
+        programId: scope.programId,
+        agreementId: scope.agreementId,
+      })) ?? undefined;
     const result = await this.ciRepo.listForFranchise(franchiseId, query, programId);
     const rows = result.rows.map((ci) => {
       const activeTraining = (ci as any).trainings?.[0] as any;

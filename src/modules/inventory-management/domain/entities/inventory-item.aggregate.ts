@@ -11,7 +11,7 @@ export type InventoryItemProps = {
   isoCode?: string | null;
   name: string;
   description?: string | null;
-  categoryId?: number | null;
+  category?: string | null;
   lifecycleStatus: InventoryLifecycleStatus;
   inventoryType: InventoryType;
   unitOfMeasurement?: string | null;

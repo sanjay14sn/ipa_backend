@@ -8,7 +8,6 @@ import {
 import {
   Attribute,
   AutoIncrement,
-  BelongsTo,
   Default,
   HasMany,
   NotNull,
@@ -20,7 +19,6 @@ import {
   InventoryLifecycleStatus,
   InventoryType,
 } from '@shared/enums/domain.enums';
-import { InventoryCategoryRecord } from './inventory-category.model';
 import { InventoryBalance } from './inventory-balance.model';
 import { InventoryReservation } from './inventory-reservation.model';
 import { InventoryLevelTemplate } from './inventory-level-template.model';
@@ -58,8 +56,8 @@ export class InventoryItem extends Model<
   @Attribute(DataTypes.TEXT)
   declare description: string | null;
 
-  @Attribute(DataTypes.INTEGER)
-  declare categoryId: number | null;
+  @Attribute(DataTypes.STRING)
+  declare category: string | null;
 
   @Attribute(DataTypes.STRING)
   @Default(InventoryLifecycleStatus.ACTIVE)
@@ -91,9 +89,6 @@ export class InventoryItem extends Model<
   @Attribute(DataTypes.DECIMAL(10, 2))
   @Default(0)
   declare unitPrice: number;
-
-  @BelongsTo(() => InventoryCategoryRecord, { foreignKey: 'categoryId' })
-  declare category?: NonAttribute<InventoryCategoryRecord | null>;
 
   @HasMany(() => InventoryBalance, { foreignKey: 'inventoryItemId' })
   declare balances?: NonAttribute<InventoryBalance[]>;

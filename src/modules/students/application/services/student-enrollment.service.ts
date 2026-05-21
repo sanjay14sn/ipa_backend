@@ -27,12 +27,13 @@ export class StudentEnrollmentService {
   async listByFranchise(
     franchiseId: string,
     query: ListQueryDto = {},
-    agreementId?: number,
+    scope: { programId?: number; agreementId?: number } = {},
   ) {
     const programId =
-      agreementId != null
-        ? await this.agreements.resolveProgramIdForFranchise(franchiseId, agreementId)
-        : undefined;
+      (await this.agreements.resolveProgramScopeForFranchise(franchiseId, {
+        programId: scope.programId,
+        agreementId: scope.agreementId,
+      })) ?? undefined;
     return this.repo.listByFranchise(franchiseId, query, programId);
   }
 

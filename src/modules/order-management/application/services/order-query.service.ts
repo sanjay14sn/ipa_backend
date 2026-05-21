@@ -41,7 +41,9 @@ type OrderListParams = {
   status?: string;
   phase?: 'orders' | 'shipping';
   franchiseId?: string;
-  /** Active agreement scope from the franchisee switcher; resolved to a programId filter. */
+  /** Direct program scope from the frontend store (preferred). */
+  programId?: number;
+  /** Legacy: active agreement scope from the switcher; resolved to programId. */
   agreementId?: number;
 };
 
@@ -185,12 +187,10 @@ export class OrderQueryService {
 
   async listForFranchise(franchiseId: string, params: OrderListParams = {}) {
     const programId =
-      params.agreementId != null
-        ? await this.contracting.resolveProgramIdForFranchise(
-            franchiseId,
-            params.agreementId,
-          )
-        : undefined;
+      (await this.contracting.resolveProgramScopeForFranchise(franchiseId, {
+        programId: params.programId,
+        agreementId: params.agreementId,
+      })) ?? undefined;
     const all = await this.listInternal({
       ...params,
       franchiseId,

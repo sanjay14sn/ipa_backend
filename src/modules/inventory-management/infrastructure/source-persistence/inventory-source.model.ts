@@ -16,7 +16,6 @@ import {
   BelongsTo,
   HasMany,
 } from '@sequelize/core/decorators-legacy';
-import { InventoryCategoryRecord } from '../persistence/inventory-category.model';
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
 import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
 import { LevelInventoryItemSourceRecord } from './level-inventory-item-source.model';
@@ -43,18 +42,8 @@ export class InventorySourceRecord extends Model<
   @Attribute(DataTypes.TEXT)
   declare description: string | null;
 
-  @Attribute(DataTypes.INTEGER)
-  @NotNull
-  declare categoryId: number;
-
-  @BelongsTo(() => InventoryCategoryRecord, {
-    foreignKey: {
-      name: 'categoryId',
-      onDelete: 'RESTRICT',
-      onUpdate: 'CASCADE',
-    },
-  })
-  declare category?: NonAttribute<InventoryCategoryRecord | null>;
+  @Attribute(DataTypes.STRING)
+  declare category: string | null;
 
   @Attribute(DataTypes.INTEGER)
   declare levelId: number | null;

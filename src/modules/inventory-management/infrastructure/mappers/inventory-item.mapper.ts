@@ -10,7 +10,7 @@ export class InventoryItemMapper {
       isoCode: model.isoCode,
       name: model.name,
       description: model.description,
-      categoryId: model.categoryId,
+      category: model.category,
       lifecycleStatus: model.lifecycleStatus,
       inventoryType: model.inventoryType,
       unitOfMeasurement: model.unitOfMeasurement,

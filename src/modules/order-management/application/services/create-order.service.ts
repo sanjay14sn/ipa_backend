@@ -942,7 +942,7 @@ export class CreateOrderService {
   }
 
   private async _buildStartingKitLines(
-    items: Array<{ streamId: number; quantity: number }>,
+    items: Array<{ streamId: number; tshirtItemId: number | null; quantity: number }>,
     franchiseId: string,
   ) {
     const uniqueStreamIds = [...new Set(items.map((i) => i.streamId))];
@@ -950,7 +950,13 @@ export class CreateOrderService {
     if (streams.length !== uniqueStreamIds.length) {
       throw new ErrorException('NOT_FOUND', 'One or more streams not found');
     }
-    const qtyByStreamId = new Map(items.map((i) => [i.streamId, i.quantity]));
+    const qtyByStreamId = new Map<number, number>();
+    for (const item of items) {
+      qtyByStreamId.set(
+        item.streamId,
+        (qtyByStreamId.get(item.streamId) ?? 0) + item.quantity,
+      );
+    }
 
     const firstLevels = await Promise.all(
       streams.map((s) =>
@@ -1006,6 +1012,15 @@ export class CreateOrderService {
           (quantityByInventoryItemId.get(item.inventoryItemId) ?? 0) + lineQty,
         );
       }
+    }
+
+    // Per-row t-shirt selection becomes an extra order line so the t-shirt is fulfilled at checkout.
+    for (const row of items) {
+      if (row.tshirtItemId == null) continue;
+      quantityByInventoryItemId.set(
+        row.tshirtItemId,
+        (quantityByInventoryItemId.get(row.tshirtItemId) ?? 0) + row.quantity,
+      );
     }
 
     const lines = [...quantityByInventoryItemId.entries()].map(([inventoryItemId, quantity]) => ({

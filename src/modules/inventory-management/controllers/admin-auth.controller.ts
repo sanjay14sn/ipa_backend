@@ -16,7 +16,6 @@ import { CurrentUser } from '@infra/auth/current-user.decorator';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CreateInventoryItemDto } from '../application/dto/create-inventory-item.dto';
 import { UpdateInventoryItemDto } from '../application/dto/update-inventory-item.dto';
-import { CreateInventoryCategoryDto } from '../application/dto/create-inventory-category.dto';
 import { CreateStockAdjustmentDto } from '../application/dto/create-stock-adjustment.dto';
 import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
 import { AssignCiTrainingLevelItemDto } from '../application/dto/assign-ci-training-level-item.dto';
@@ -28,7 +27,6 @@ import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franc
 import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
 import { UpdateInventoryItemService } from '../application/services/update-inventory-item.service';
 import { ApplyStockAdjustmentService } from '../application/services/apply-stock-adjustment.service';
-import { InventoryCategoryService } from '../application/services/inventory-category.service';
 import { InventoryQueryService } from '../application/services/inventory-query.service';
 
 @Controller()
@@ -37,21 +35,8 @@ export class InventoryManagementAdminAuthController {
     private readonly createInventoryItem: CreateInventoryItemService,
     private readonly updateInventoryItem: UpdateInventoryItemService,
     private readonly applyStockAdjustment: ApplyStockAdjustmentService,
-    private readonly categories: InventoryCategoryService,
     private readonly queries: InventoryQueryService,
   ) {}
-
-  @Get('inventory-category')
-  @UseGuards(AdminJwtGuard)
-  listCategories() {
-    return this.categories.listActive();
-  }
-
-  @Post('inventory-category')
-  @UseGuards(AdminJwtGuard)
-  createCategory(@Body() dto: CreateInventoryCategoryDto) {
-    return this.categories.create(dto);
-  }
 
   @Get('inventory')
   @UseGuards(AdminJwtGuard)

@@ -46,7 +46,7 @@ export class ApplyStockAdjustmentService {
       adjustedBy: input.adjustedBy,
     });
 
-    const savedId = await this.transactions.run(async (t) => {
+    const stockAdjustmentId = await this.transactions.run(async (t) => {
       let current = await this.balances.findByItemAndLocationForUpdate(
         input.inventoryItemId,
         input.locationId,
@@ -86,28 +86,32 @@ export class ApplyStockAdjustmentService {
         adjustmentDraft,
         { transaction: t },
       );
-      const stockAdjustmentId = saved.toProps().id!;
-
-      if (input.deltaQty > 0) {
-        const payload = new InventoryManagementStockAdjustedEvent(
-          stockAdjustmentId,
-          input.inventoryItemId,
-          input.locationId,
-          input.deltaQty,
-          input.adjustedBy,
-        );
-        await this.outbox.publish({
-          eventName: DomainEvent.INVENTORY_MANAGEMENT_STOCK_ADJUSTED,
-          aggregateName: 'stock-adjustment',
-          aggregateId: stockAdjustmentId,
-          payload: payload as any,
-          transaction: t,
-        });
-      }
-
-      return stockAdjustmentId;
+      return saved.toProps().id!;
     });
 
-    return { stockAdjustmentId: savedId };
+    // Publish OUTSIDE the transaction. The backorder-replenish listener
+    // opens its own transaction and locks the same balance row with
+    // `findByItemAndLocationForUpdate`; if we publish while still
+    // holding our lock, `emitAsync` waits for the listener and the
+    // listener waits for our lock to release — a logical deadlock that
+    // ends with the listener never running. Matches the pattern in
+    // ApplyProcurementReceiptService.
+    if (input.deltaQty > 0) {
+      const payload = new InventoryManagementStockAdjustedEvent(
+        stockAdjustmentId,
+        input.inventoryItemId,
+        input.locationId,
+        input.deltaQty,
+        input.adjustedBy,
+      );
+      await this.outbox.publish({
+        eventName: DomainEvent.INVENTORY_MANAGEMENT_STOCK_ADJUSTED,
+        aggregateName: 'stock-adjustment',
+        aggregateId: stockAdjustmentId,
+        payload: payload as any,
+      });
+    }
+
+    return { stockAdjustmentId };
   }
 }

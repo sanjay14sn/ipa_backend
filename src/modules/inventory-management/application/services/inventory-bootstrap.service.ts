@@ -35,7 +35,7 @@ export class InventoryBootstrapService implements OnModuleInit {
         isoCode: null,
         name: row.name,
         description: row.description ?? null,
-        categoryId: row.categoryId ?? null,
+        category: row.category ?? null,
         lifecycleStatus: 'ACTIVE',
         inventoryType: 'SALEABLE',
         unitOfMeasurement: 'Numbers',

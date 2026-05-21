@@ -48,6 +48,14 @@ export class InventoryItemRepository
     } as any);
   }
 
+  async findActiveByCategoryName(categoryName: string): Promise<InventoryItem[]> {
+    return this.findAll({
+      where: { isActive: true, category: categoryName } as any,
+      attributes: ['id', 'sku', 'name', 'unitPrice'],
+      order: [['name', 'ASC']],
+    } as any);
+  }
+
   async findBySku(sku: string): Promise<InventoryItemAggregate | null> {
     const row = await super.findOne({ sku } as any);
     return row ? InventoryItemMapper.toDomain(row) : null;

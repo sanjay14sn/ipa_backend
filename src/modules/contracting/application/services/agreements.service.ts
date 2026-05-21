@@ -85,6 +85,51 @@ export class AgreementsService {
     return props.programId;
   }
 
+  /**
+   * Confirm the given programId is one this franchise has an active
+   * (NEW_FRANCHISE or NEW_PROGRAM, non-Void) agreement for. Use this when the
+   * client sends `programId` directly (post-Zustand migration) — we still must
+   * verify the franchise actually owns access to it, otherwise any franchisee
+   * could read another franchise's data by guessing programIds.
+   *
+   * Throws FORBIDDEN if no such agreement exists.
+   */
+  async assertProgramAccessForFranchise(
+    franchiseId: string,
+    programId: number,
+  ): Promise<void> {
+    const existing = await this.agreementRepo.findActiveByFranchiseAndProgram(
+      franchiseId,
+      programId,
+    );
+    if (!existing) {
+      throw new ErrorException('FORBIDDEN');
+    }
+  }
+
+  /**
+   * Single helper for franchise list endpoints in the transition window:
+   * accepts whichever the frontend sent — programId (new) or agreementId
+   * (legacy) — and returns the validated programId.
+   *
+   * - If `programId` is provided, validate franchise access and return it.
+   * - Else if `agreementId` is provided, resolve to programId.
+   * - Else returns null (caller decides whether to reject or list-all).
+   */
+  async resolveProgramScopeForFranchise(
+    franchiseId: string,
+    input: { programId?: number | null; agreementId?: number | null },
+  ): Promise<number | null> {
+    if (input.programId != null && Number.isFinite(input.programId)) {
+      await this.assertProgramAccessForFranchise(franchiseId, input.programId);
+      return input.programId;
+    }
+    if (input.agreementId != null && Number.isFinite(input.agreementId)) {
+      return this.resolveProgramIdForFranchise(franchiseId, input.agreementId);
+    }
+    return null;
+  }
+
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
     return admin?.adminRole === 'super';
   }

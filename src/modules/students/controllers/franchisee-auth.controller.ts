@@ -37,17 +37,21 @@ export class StudentFranchiseeController {
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: ListQueryDto,
+    @Query('programId') programIdRaw?: string,
     @Query('agreementId') agreementIdRaw?: string,
   ) {
+    const programId =
+      programIdRaw != null && programIdRaw !== ''
+        ? Number(programIdRaw)
+        : undefined;
     const agreementId =
       agreementIdRaw != null && agreementIdRaw !== ''
         ? Number(agreementIdRaw)
         : undefined;
-    return this.enrollment.listByFranchise(
-      user.franchiseId,
-      query,
-      Number.isFinite(agreementId) ? agreementId : undefined,
-    );
+    return this.enrollment.listByFranchise(user.franchiseId, query, {
+      programId: Number.isFinite(programId) ? programId : undefined,
+      agreementId: Number.isFinite(agreementId) ? agreementId : undefined,
+    });
   }
 
   @Get('eligible')

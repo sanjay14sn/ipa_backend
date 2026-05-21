@@ -13,7 +13,6 @@ import { ContractingReadFacade } from "@contracting/application/services/contrac
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
 import { InventoryItemRepository } from "../../infrastructure/repositories/inventory-item.repository";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
-import { InventoryCategoryRepository } from "../../infrastructure/repositories/inventory-category.repository";
 import { InventoryLevelTemplateRepository } from "../../infrastructure/repositories/inventory-level-template.repository";
 import { InventoryCITrainingLevelTemplateRepository } from "../../infrastructure/repositories/inventory-ci-training-level-template.repository";
 import { ProgramKitRepository } from "../../infrastructure/repositories/program-kit.repository";
@@ -42,7 +41,6 @@ export class InventoryQueryService {
     private readonly contracting: ContractingReadFacade,
     private readonly inventoryItems: InventoryItemRepository,
     private readonly inventoryBalances: InventoryBalanceRepository,
-    private readonly inventoryCategories: InventoryCategoryRepository,
     private readonly levelTemplates: InventoryLevelTemplateRepository,
     private readonly ciLevelTemplates: InventoryCITrainingLevelTemplateRepository,
     private readonly programKits: ProgramKitRepository,
@@ -52,6 +50,18 @@ export class InventoryQueryService {
   async listAll() {
     const rows = await this.inventoryItems.findAllOrdered();
     return this.toSummaryList(rows);
+  }
+
+  async listByCategoryName(
+    name: string,
+  ): Promise<Array<{ id: number; sku: string; name: string; unitPrice: number }>> {
+    const rows = await this.inventoryItems.findActiveByCategoryName(name);
+    return rows.map((row) => ({
+      id: row.id,
+      sku: row.sku,
+      name: row.name,
+      unitPrice: Number(row.unitPrice),
+    }));
   }
 
   async getInventoryItemSummary(inventoryItemId: number) {
@@ -799,23 +809,14 @@ export class InventoryQueryService {
     if (rows.length === 0) return [];
 
     const itemIds = rows.map((row) => row.id);
-    const [balances, categories] = await Promise.all([
-      this.inventoryBalances.findByItemIds(itemIds),
-      this.inventoryCategories.findByIds(
-        rows.map((row) => row.categoryId).filter((id): id is number => !!id),
-      ),
-    ]);
+    const balances = await this.inventoryBalances.findByItemIds(itemIds);
 
     const balanceByItemId = new Map(
       balances.map((balance) => [balance.inventoryItemId, balance]),
     );
-    const categoryById = new Map(
-      categories.map((category) => [category.id, category]),
-    );
 
     return rows.map((row) => {
       const balance = balanceByItemId.get(row.id);
-      const category = row.categoryId ? categoryById.get(row.categoryId) : null;
       const onHandQty = balance?.onHandQty ?? 0;
       const reservedQty = balance?.reservedQty ?? 0;
       const onOrderQty = balance?.onOrderQty ?? 0;
@@ -828,15 +829,7 @@ export class InventoryQueryService {
         isoCode: row.isoCode ?? null,
         name: row.name,
         description: row.description ?? null,
-        categoryId: row.categoryId ?? null,
-        category: category
-          ? {
-              id: category.id,
-              name: category.name,
-              description: category.description ?? "",
-              isActive: category.isActive,
-            }
-          : null,
+        category: row.category ?? null,
         inventoryType: row.inventoryType,
         lifecycleStatus: row.lifecycleStatus,
         unitOfMeasurement: row.unitOfMeasurement ?? null,

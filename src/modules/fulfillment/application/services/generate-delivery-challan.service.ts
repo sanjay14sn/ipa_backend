@@ -34,7 +34,8 @@ function roundMoney(n: number): number {
  *
  * Priority of sources (highest → lowest):
  *  1. `studentGroups[]`  — unified preview rows; each carries royalty, materialCost, kitCost.
- *  2. `startingKitGroups[]` — standalone kit rows; each carries royaltyUnit, materialUnit, kitUnit × qty.
+ *  2. `startingKitGroups[]` — standalone kit rows; each carries royaltyUnit and kitUnit × qty.
+ *     Legacy snapshots also carry materialUnit; read defensively with `?? 0` (post-2026, kits no longer charge materialCost).
  *  3. `students[]` (legacy flat breakdown) — older orders that stored the legacy preview shape.
  *  4. Fallback — no usable breakdown; entire order total goes to materialCost.
  *

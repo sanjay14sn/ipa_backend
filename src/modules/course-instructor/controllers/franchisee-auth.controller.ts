@@ -90,17 +90,21 @@ export class CourseInstructorFranchiseeAuthController {
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: ListQueryDto,
+    @Query('programId') programIdRaw?: string,
     @Query('agreementId') agreementIdRaw?: string,
   ) {
+    const programId =
+      programIdRaw != null && programIdRaw !== ''
+        ? Number(programIdRaw)
+        : undefined;
     const agreementId =
       agreementIdRaw != null && agreementIdRaw !== ''
         ? Number(agreementIdRaw)
         : undefined;
-    return this.ci.listForFranchise(
-      user.franchiseId,
-      query,
-      Number.isFinite(agreementId) ? agreementId : undefined,
-    );
+    return this.ci.listForFranchise(user.franchiseId, query, {
+      programId: Number.isFinite(programId) ? programId : undefined,
+      agreementId: Number.isFinite(agreementId) ? agreementId : undefined,
+    });
   }
 
   @Post()

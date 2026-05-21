@@ -461,7 +461,7 @@ export class OrderPricingService {
   }
 
   private async _previewStartingKits(
-    items: Array<{ streamId: number; quantity: number }>,
+    items: Array<{ streamId: number; tshirtItemId: number | null; quantity: number }>,
     franchiseId: string,
   ) {
     const uniqueStreamIds = [...new Set(items.map((i) => i.streamId))];
@@ -469,7 +469,32 @@ export class OrderPricingService {
     if (streams.length !== uniqueStreamIds.length) {
       throw new ErrorException('NOT_FOUND', 'One or more streams not found');
     }
-    const qtyByStreamId = new Map(items.map((i) => [i.streamId, i.quantity]));
+
+    // Group rows by streamId — multiple rows per stream accumulate qty + tshirtBreakdown.
+    const rowsByStreamId = new Map<
+      number,
+      Array<{ tshirtItemId: number | null; quantity: number }>
+    >();
+    for (const row of items) {
+      const bucket = rowsByStreamId.get(row.streamId) ?? [];
+      bucket.push({ tshirtItemId: row.tshirtItemId ?? null, quantity: row.quantity });
+      rowsByStreamId.set(row.streamId, bucket);
+    }
+
+    // Batched t-shirt name lookup — one repo call for all unique non-null ids.
+    const uniqueTshirtIds = [
+      ...new Set(
+        items
+          .map((i) => i.tshirtItemId)
+          .filter((id): id is number => id != null),
+      ),
+    ];
+    const tshirtRows = uniqueTshirtIds.length
+      ? await this.inventoryItems.findByIds(uniqueTshirtIds)
+      : [];
+    const tshirtNameById = new Map<number, string>(
+      tshirtRows.map((r) => [r.id, r.name]),
+    );
 
     const firstLevels = await Promise.all(
       streams.map((s) =>
@@ -524,30 +549,35 @@ export class OrderPricingService {
       streamId: number;
       streamName: string;
       quantity: number;
-      materialUnit: number;
       kitUnit: number;
       royaltyUnit: number;
       items: Array<{ name: string; quantity: number }>;
+      tshirtBreakdown: Array<{
+        tshirtItemId: number | null;
+        tshirtName: string | null;
+        quantity: number;
+      }>;
     }> = [];
 
     for (const stream of streams) {
       const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
-      const qty = qtyByStreamId.get(stream.id) ?? 1;
+      const rows = rowsByStreamId.get(stream.id) ?? [];
+      const totalQty = rows.reduce((sum, r) => sum + r.quantity, 0);
       const terms = termsByProgramId.get(firstLevel.programId)!;
 
       const durationInMonths = Math.max(1, Number(firstLevel.durationInMonths ?? 1));
       let royalty = Number(terms.royalty ?? 0) * durationInMonths;
-      let materialCost = Number(terms.materialCost ?? 0);
       let kitCost = Number(terms.kitCost ?? 0);
 
       if (terms.gstRoyalty === false) royalty *= 1.18;
+      // Note: `gstMaterialCost` is a legacy flag that historically also gated kitCost;
+      // since materialCost was dropped from the kit formula, the flag now only gates kitCost.
       if (terms.gstMaterialCost === false) {
-        materialCost *= 1.18;
         kitCost *= 1.18;
       }
 
-      const unitPrice = royalty + materialCost + kitCost;
-      const lineTotal = unitPrice * qty;
+      const unitPrice = royalty + kitCost;
+      const lineTotal = unitPrice * totalQty;
       totalAmount += lineTotal;
 
       const levelTemplatesForGroup = templatesByLevelId.get(firstLevel.id) ?? [];
@@ -555,20 +585,30 @@ export class OrderPricingService {
       startingKitGroups.push({
         streamId: stream.id,
         streamName: stream.name,
-        quantity: qty,
-        materialUnit: materialCost,
+        quantity: totalQty,
         kitUnit: kitCost,
         royaltyUnit: royalty,
         items: [
           ...levelTemplatesForGroup.map((t) => ({
             name: (t as any).inventoryItem?.name ?? `Item ${t.inventoryItemId}`,
-            quantity: Math.max(1, Number(t.defaultQuantity ?? 1)) * qty,
+            quantity: Math.max(1, Number(t.defaultQuantity ?? 1)) * totalQty,
           })),
           ...kitRowsForGroup.map((k) => ({
             name: k.name,
-            quantity: Math.max(1, Number(k.quantity ?? 1)) * qty,
+            quantity: Math.max(1, Number(k.quantity ?? 1)) * totalQty,
           })),
         ],
+        tshirtBreakdown: rows.map((r) => ({
+          tshirtItemId: r.tshirtItemId,
+          // null name means "no t-shirt selected" ONLY when tshirtItemId is also null;
+          // if an id is set but the lookup missed (e.g. soft-deleted), surface a sentinel
+          // so callers can distinguish the two cases.
+          tshirtName:
+            r.tshirtItemId == null
+              ? null
+              : tshirtNameById.get(r.tshirtItemId) ?? 'Unknown t-shirt',
+          quantity: r.quantity,
+        })),
       });
     }
 
@@ -579,7 +619,7 @@ export class OrderPricingService {
     dto: {
       studentIds?: number[];
       instructorIds?: number[];
-      startingKitItems?: Array<{ streamId: number; quantity: number }>;
+      startingKitItems?: Array<{ streamId: number; tshirtItemId: number | null; quantity: number }>;
     },
     franchiseId: string,
   ) {
@@ -629,10 +669,14 @@ export class OrderPricingService {
       streamId: number;
       streamName: string;
       quantity: number;
-      materialUnit: number;
       kitUnit: number;
       royaltyUnit: number;
       items: Array<{ name: string; quantity: number }>;
+      tshirtBreakdown: Array<{
+        tshirtItemId: number | null;
+        tshirtName: string | null;
+        quantity: number;
+      }>;
     }> = [];
 
     if (hasStudents) {

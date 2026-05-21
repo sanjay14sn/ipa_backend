@@ -42,8 +42,13 @@ export class OrderManagementFranchiseeAuthController {
     @Query('limit') limit?: number,
     @Query('search') search?: string,
     @Query('status') status?: string,
+    @Query('programId') programIdRaw?: string,
     @Query('agreementId') agreementIdRaw?: string,
   ) {
+    const programId =
+      programIdRaw != null && programIdRaw !== ''
+        ? Number(programIdRaw)
+        : undefined;
     const agreementId =
       agreementIdRaw != null && agreementIdRaw !== ''
         ? Number(agreementIdRaw)
@@ -53,6 +58,7 @@ export class OrderManagementFranchiseeAuthController {
       limit,
       search,
       status,
+      programId: Number.isFinite(programId) ? programId : undefined,
       agreementId: Number.isFinite(agreementId) ? agreementId : undefined,
     });
   }

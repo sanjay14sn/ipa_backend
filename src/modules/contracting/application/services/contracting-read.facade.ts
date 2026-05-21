@@ -62,6 +62,18 @@ export class ContractingReadFacade {
     return this.agreements.resolveProgramIdForFranchise(franchiseId, agreementId);
   }
 
+  /** Validate-or-resolve helper for list endpoints during the agreementId→programId migration. */
+  resolveProgramScopeForFranchise(
+    franchiseId: string,
+    input: { programId?: number | null; agreementId?: number | null },
+  ) {
+    return this.agreements.resolveProgramScopeForFranchise(franchiseId, input);
+  }
+
+  assertProgramAccessForFranchise(franchiseId: string, programId: number) {
+    return this.agreements.assertProgramAccessForFranchise(franchiseId, programId);
+  }
+
   listAgreementsByFranchiseIds(franchiseIds: string[]) {
     return this.agreements.listAgreementsByFranchiseIds(franchiseIds);
   }

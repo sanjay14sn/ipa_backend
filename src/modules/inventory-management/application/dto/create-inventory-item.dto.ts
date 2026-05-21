@@ -10,6 +10,7 @@ import {
   InventoryLifecycleStatus,
   InventoryType,
 } from '@shared/enums/domain.enums';
+import { InventoryCategory } from '@shared/enums/inventory-category.enum';
 
 export class CreateInventoryItemDto {
   @IsOptional()
@@ -32,8 +33,8 @@ export class CreateInventoryItemDto {
   description?: string;
 
   @IsOptional()
-  @IsInt()
-  categoryId?: number;
+  @IsEnum(InventoryCategory)
+  category?: InventoryCategory;
 
   @IsEnum(InventoryLifecycleStatus)
   lifecycleStatus: InventoryLifecycleStatus;

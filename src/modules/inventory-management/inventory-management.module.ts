@@ -3,10 +3,10 @@ import { AcademicCatalogModule } from '@academic-catalog/academic-catalog.module
 import { ContractingModule } from '@contracting/contracting.module';
 import { FranchiseNetworkModule } from '@franchise-network/franchise-network.module';
 import { InventoryManagementAdminAuthController } from './controllers/admin-auth.controller';
+import { InventoryManagementFranchiseeAuthController } from './controllers/franchisee-auth.controller';
 import { InventoryItemRepository } from './infrastructure/repositories/inventory-item.repository';
 import { InventoryBalanceRepository } from './infrastructure/repositories/inventory-balance.repository';
 import { InventoryBootstrapRepository } from './infrastructure/repositories/inventory-bootstrap.repository';
-import { InventoryCategoryRepository } from './infrastructure/repositories/inventory-category.repository';
 import { InventoryLevelTemplateRepository } from './infrastructure/repositories/inventory-level-template.repository';
 import { InventoryCITrainingLevelTemplateRepository } from './infrastructure/repositories/inventory-ci-training-level-template.repository';
 import { ProgramKitRepository } from './infrastructure/repositories/program-kit.repository';
@@ -20,7 +20,6 @@ import { ReleaseCancelledOrderService } from './application/services/release-can
 import { ApplyProcurementReceiptService } from './application/services/apply-procurement-receipt.service';
 import { ApplyStockAdjustmentService } from './application/services/apply-stock-adjustment.service';
 import { RunStockMonitoringService } from './application/services/run-stock-monitoring.service';
-import { InventoryCategoryService } from './application/services/inventory-category.service';
 import { InventoryQueryService } from './application/services/inventory-query.service';
 import { InventoryBootstrapService } from './application/services/inventory-bootstrap.service';
 import { OrderPaidListener } from './application/listeners/order-paid.listener';
@@ -30,12 +29,11 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
 
 @Module({
   imports: [AcademicCatalogModule, FranchiseNetworkModule, ContractingModule],
-  controllers: [InventoryManagementAdminAuthController],
+  controllers: [InventoryManagementAdminAuthController, InventoryManagementFranchiseeAuthController],
   providers: [
     InventoryItemRepository,
     InventoryBalanceRepository,
     InventoryBootstrapRepository,
-    InventoryCategoryRepository,
     InventoryLevelTemplateRepository,
     InventoryCITrainingLevelTemplateRepository,
     ProgramKitRepository,
@@ -49,7 +47,6 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
     ApplyProcurementReceiptService,
     ApplyStockAdjustmentService,
     RunStockMonitoringService,
-    InventoryCategoryService,
     InventoryQueryService,
     InventoryBootstrapService,
     OrderPaidListener,
