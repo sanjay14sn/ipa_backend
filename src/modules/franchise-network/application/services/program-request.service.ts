@@ -261,15 +261,7 @@ export class ProgramRequestService {
     const programName =
       (row.program as any)?.name ?? `Program #${row.programId}`;
 
-    // Backfill totalAmount if the admin client didn't compute one — the
-    // amount paid at signing to flip Approved → Valid is the one-time
-    // franchise fee. Matches the convention in
-    // `agreements.service.ts::setAgreementTerms` (`totalAmount ?? franchiseFee`).
-    // Without this, the payment step blocks with "Agreement has no payable
-    // amount" because the program-requests admin form posts totalAmount=0.
     const franchiseFee = Number(termsDto.payroll.franchiseFee) || 0;
-    const submittedTotal = Number(termsDto.payroll.totalAmount) || 0;
-    const effectiveTotal = submittedTotal > 0 ? submittedTotal : franchiseFee;
 
     // Mirror the franchise approval flow: when the admin opts into
     // installments, set up the receivable template BEFORE the agreement is
@@ -331,7 +323,6 @@ export class ProgramRequestService {
       gstRoyalty: termsDto.payroll.gstRoyalty,
       gstMaterialCost: termsDto.payroll.gstMaterialCost,
       installment: termsDto.payroll.installment,
-      totalAmount: effectiveTotal,
       createdBy: adminId,
     });
 

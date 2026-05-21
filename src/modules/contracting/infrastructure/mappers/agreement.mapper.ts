@@ -32,8 +32,6 @@ export class AgreementMapper {
       gstRoyalty: model.gstRoyalty ?? null,
       gstMaterialCost: model.gstMaterialCost ?? null,
       installment: model.installment ?? null,
-      totalAmount:
-        model.totalAmount != null ? Number(model.totalAmount) : null,
       validFrom: model.validFrom ?? null,
       validUntil: model.validUntil ?? null,
       ciSignature: model.ciSignature ?? null,
@@ -76,7 +74,6 @@ export class AgreementMapper {
       gstRoyalty: p.gstRoyalty,
       gstMaterialCost: p.gstMaterialCost,
       installment: p.installment,
-      totalAmount: p.totalAmount,
       validFrom: p.validFrom,
       validUntil: p.validUntil,
       ciSignature: p.ciSignature,

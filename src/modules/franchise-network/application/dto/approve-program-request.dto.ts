@@ -69,11 +69,6 @@ export class ProgramPayrollDto {
   @Min(1)
   tenure: number;
 
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  totalAmount: number;
-
   @IsBoolean()
   gstFranchiseFee: boolean;
 

@@ -24,6 +24,7 @@ import {
 import { BillingEventEmitter } from "../../events/billing.emitter";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
+import { applyGstToFranchiseFee } from "./gst.util";
 
 @Injectable()
 export class PaymentService {
@@ -269,13 +270,14 @@ export class PaymentService {
       );
     }
 
-    const total = row.totalAmount != null ? Number(row.totalAmount) : NaN;
-    if (!Number.isFinite(total) || total <= 0) {
+    const fee = row.franchiseFee != null ? Number(row.franchiseFee) : NaN;
+    if (!Number.isFinite(fee) || fee <= 0) {
       throw new ErrorException(
         "BAD_REQUEST",
         "Agreement has no payable amount",
       );
     }
+    const total = applyGstToFranchiseFee(fee, row.gstFranchiseFee).payable;
     let paymentType: PaymentType;
     switch (row.type as AgreementType) {
       case AgreementType.NEW_FRANCHISE:
@@ -319,12 +321,30 @@ export class PaymentService {
       );
     }
 
+    // Receivable items (down payment + monthly installments) are slices of the
+    // franchise fee, so they inherit its GST treatment. When the agreement's
+    // franchiseFee is NOT GST-inclusive, the +18% is added at the moment of
+    // payment so the Razorpay order matches what the franchisee sees as the
+    // payable total.
+    // Uses the receivable-item guard which accepts both `Approved` (first
+    // installment / down payment) and `Valid` (subsequent installments after
+    // the agreement was activated by `activateOnInstallmentInitialPayment`).
+    const agreement =
+      await this.contracting.requireSignedAgreementForReceivableItemPayment(
+        input.agreementId,
+        input.franchiseeId,
+      );
+    const payable = applyGstToFranchiseFee(
+      Number(item.amount),
+      agreement.gstFranchiseFee,
+    ).payable;
+
     return this.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: input.franchiseeId,
       franchiseId: item.franchiseId,
       type: PaymentType.FRANCHISE_FEE,
-      amount: item.amount,
+      amount: payable,
       orderId: null,
       agreementId: item.agreementId,
       receivableItemId: item.receivableItemId,

@@ -130,9 +130,6 @@ export class Agreement extends Model<
   @Attribute(DataTypes.BOOLEAN)
   declare installment: boolean | null;
 
-  @Attribute(DataTypes.DECIMAL(10, 2))
-  declare totalAmount: number | null;
-
   @Attribute(DataTypes.JSONB)
   declare metadata: Record<string, unknown> | null;
 

@@ -217,7 +217,6 @@ export class AgreementRepository
       gstRoyalty: p.gstRoyalty,
       gstMaterialCost: p.gstMaterialCost,
       installment: p.installment,
-      totalAmount: p.totalAmount,
       validFrom: p.validFrom,
       validUntil: p.validUntil,
       ciSignature: p.ciSignature,

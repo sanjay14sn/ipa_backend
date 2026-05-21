@@ -384,7 +384,6 @@ export class AdminFranchiseSetupService {
       gstRoyalty: program.terms.gstRoyalty,
       gstMaterialCost: program.terms.gstMaterialCost,
       installment,
-      totalAmount: program.terms.totalAmount,
       createdBy: adminId,
     });
     const signed = approved.useExistingSignature(franchiseeId, adminId);

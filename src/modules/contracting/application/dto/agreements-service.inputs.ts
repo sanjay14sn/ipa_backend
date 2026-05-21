@@ -16,7 +16,6 @@ export interface CreateOrUpdateDraftWithTermsInput {
   gstMaterialCost: boolean;
   installment: boolean;
   tenure: number;
-  totalAmount: number;
   adminId: number;
 }
 
@@ -34,7 +33,6 @@ export interface AdminSetDraftAgreementTermsInput {
   gstMaterialCost: boolean;
   installment: boolean;
   tenure: number;
-  totalAmount?: number;
 }
 
 export interface CreateDraftAgreementInput {

@@ -35,7 +35,6 @@ export interface AgreementProps {
   gstRoyalty: boolean | null;
   gstMaterialCost: boolean | null;
   installment: boolean | null;
-  totalAmount: number | null;
   validFrom: string | null;
   validUntil: string | null;
   ciSignature: string | null;
@@ -65,7 +64,6 @@ export type AgreementTermsUpdateInput = {
   installment: boolean;
   tenure: number;
   expiresAt: Date | null;
-  totalAmount: number;
 };
 
 /**
@@ -128,7 +126,6 @@ export class AgreementEntity {
     gstRoyalty?: boolean | null;
     gstMaterialCost?: boolean | null;
     installment?: boolean | null;
-    totalAmount?: number | null;
     createdBy: number | null;
   }): AgreementEntity {
     return new AgreementEntity({
@@ -156,7 +153,6 @@ export class AgreementEntity {
       gstRoyalty: input.gstRoyalty ?? null,
       gstMaterialCost: input.gstMaterialCost ?? null,
       installment: input.installment ?? null,
-      totalAmount: input.totalAmount ?? null,
       validFrom: null,
       validUntil: null,
       ciSignature: null,
@@ -196,7 +192,6 @@ export class AgreementEntity {
     gstRoyalty: boolean;
     gstMaterialCost: boolean;
     installment: boolean;
-    totalAmount: number;
     createdBy: number | null;
   }): AgreementEntity {
     return new AgreementEntity({
@@ -224,7 +219,6 @@ export class AgreementEntity {
       gstRoyalty: input.gstRoyalty,
       gstMaterialCost: input.gstMaterialCost,
       installment: input.installment,
-      totalAmount: input.totalAmount,
       validFrom: null,
       validUntil: null,
       ciSignature: null,
@@ -262,7 +256,6 @@ export class AgreementEntity {
       installment: terms.installment,
       tenure: terms.tenure,
       expiresAt: terms.expiresAt,
-      totalAmount: terms.totalAmount,
       updatedBy,
     });
   }
@@ -292,7 +285,6 @@ export class AgreementEntity {
       installment: terms.installment,
       tenure: terms.tenure,
       expiresAt: terms.expiresAt,
-      totalAmount: terms.totalAmount,
       updatedBy,
     });
   }
@@ -481,6 +473,39 @@ export class AgreementEntity {
     if (!this.props.signed) {
       throw new AgreementInvalidTransitionError(
         'initiate payment before signing',
+        this.props.status,
+      );
+    }
+  }
+
+  /**
+   * Guard used by billing before initiating a receivable-item (down payment
+   * or monthly installment) payment. The first installment is collected
+   * while the agreement is still `Approved`; once paid, the agreement
+   * transitions to `Valid` via {@link activateOnInstallmentInitialPayment}
+   * and subsequent installments must be collectable in that state — so both
+   * `Approved` and `Valid` are accepted here. Non-installment agreements
+   * must go through {@link assertSignedForPayment} instead.
+   */
+  assertSignedForReceivableItemPayment(): void {
+    if (this.props.installment !== true) {
+      throw new AgreementInvalidTransitionError(
+        'initiate installment payment on non-installment',
+        this.props.status,
+      );
+    }
+    if (
+      this.props.status !== AgreementStatus.Approved &&
+      this.props.status !== AgreementStatus.Valid
+    ) {
+      throw new AgreementInvalidTransitionError(
+        'initiate installment payment for',
+        this.props.status,
+      );
+    }
+    if (!this.props.signed) {
+      throw new AgreementInvalidTransitionError(
+        'initiate installment payment before signing',
         this.props.status,
       );
     }

@@ -39,6 +39,16 @@ export class ContractingReadFacade {
     return props;
   }
 
+  async requireSignedAgreementForReceivableItemPayment(
+    agreementId: number,
+    franchiseeId: number,
+  ) {
+    const props = await this.agreements.getAgreementForPayment(agreementId, franchiseeId);
+    if (!props) throw new ErrorException('NOT_FOUND', 'Agreement not found');
+    AgreementEntity.reconstitute(props).assertSignedForReceivableItemPayment();
+    return props;
+  }
+
   getSignedAgreementsDescForFranchise(franchiseId: string) {
     return this.agreements.getSignedAgreementsDescForFranchise(franchiseId);
   }

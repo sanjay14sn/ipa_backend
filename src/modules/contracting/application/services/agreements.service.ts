@@ -204,7 +204,6 @@ export class AgreementsService {
           installment: input.installment,
           tenure,
           expiresAt,
-          totalAmount: input.totalAmount,
         },
         input.adminId,
       );
@@ -233,7 +232,6 @@ export class AgreementsService {
       gstRoyalty: input.gstRoyalty,
       gstMaterialCost: input.gstMaterialCost,
       installment: input.installment,
-      totalAmount: input.totalAmount,
       createdBy: input.adminId,
     });
     const saved = await this.agreementRepo.createWithProgram(entity);
@@ -260,7 +258,6 @@ export class AgreementsService {
       );
     }
     const programId = p.programId ?? dto.programId;
-    const totalAmount = dto.totalAmount ?? Number(dto.franchiseFee);
     return this.createOrUpdateDraftWithTerms({
       franchiseId: p.franchiseId,
       franchiseeId: p.franchiseeId,
@@ -277,7 +274,6 @@ export class AgreementsService {
       gstMaterialCost: dto.gstMaterialCost,
       installment: dto.installment,
       tenure: dto.tenure,
-      totalAmount,
       adminId,
     });
   }
@@ -292,7 +288,7 @@ export class AgreementsService {
     );
     if (!draft) return null;
     const p = draft.toProps();
-    if (p.totalAmount == null || Number(p.totalAmount) <= 0) return null;
+    if (p.franchiseFee == null || Number(p.franchiseFee) <= 0) return null;
     return this.toPlain(p);
   }
 
@@ -353,7 +349,6 @@ export class AgreementsService {
     gstRoyalty: boolean;
     gstMaterialCost: boolean;
     installment: boolean;
-    totalAmount: number;
     createdBy: number;
   }): Promise<AgreementProps> {
     const tenure = input.tenure > 0 ? input.tenure : 12;
@@ -377,7 +372,6 @@ export class AgreementsService {
       gstRoyalty: input.gstRoyalty,
       gstMaterialCost: input.gstMaterialCost,
       installment: input.installment,
-      totalAmount: input.totalAmount,
       createdBy: input.createdBy,
     });
     const saved = await this.agreementRepo.createWithProgram(entity);
@@ -429,7 +423,6 @@ export class AgreementsService {
         installment: props.installment ?? false,
         tenure: props.tenure ?? 12,
         expiresAt: props.expiresAt,
-        totalAmount: props.totalAmount ?? 0,
       },
       adminId,
     );
@@ -827,7 +820,6 @@ export class AgreementsService {
       gstRoyalty: prev.gstRoyalty,
       gstMaterialCost: prev.gstMaterialCost,
       installment: prev.installment,
-      totalAmount: prev.totalAmount,
       createdBy: adminId,
     });
     const saved = await this.agreementRepo.createWithProgram(entity);

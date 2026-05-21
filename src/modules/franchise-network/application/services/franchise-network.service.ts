@@ -256,7 +256,6 @@ export class FranchiseNetworkService {
     if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
     FranchiseEntity.reconstitute({ id: f.id, status: f.status, franchiseeId: f.franchiseeId ?? null, approvedBy: null, approvedAt: null }).assertCanSetTerms();
-    const totalAmount = Number(dto.franchiseFee);
     const draft = await this.agreements.createOrUpdateDraftWithTerms({
       franchiseId,
       franchiseeId: f.franchiseeId,
@@ -273,7 +272,6 @@ export class FranchiseNetworkService {
       gstMaterialCost: dto.gstMaterialCost,
       installment: dto.installment,
       tenure: dto.tenure,
-      totalAmount,
       adminId,
     });
 
@@ -563,8 +561,8 @@ export class FranchiseNetworkService {
     if (
       !draftRow ||
       draftRow.id == null ||
-      draftRow.totalAmount == null ||
-      Number(draftRow.totalAmount) <= 0
+      draftRow.franchiseFee == null ||
+      Number(draftRow.franchiseFee) <= 0
     ) {
       throw new ErrorException(
         'INVALID_STATE',

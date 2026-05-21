@@ -73,7 +73,6 @@ export class ProgramTermsDto {
   @IsNumber() @Min(0) ciShare: number;
   @IsNumber() @Min(0) franchiseShare: number;
   @IsNumber() @Min(0) royalty: number;
-  @IsNumber() @Min(0) totalAmount: number;
   @IsBoolean() gstFranchiseFee: boolean;
   @IsBoolean() gstRoyalty: boolean;
   @IsBoolean() gstMaterialCost: boolean;

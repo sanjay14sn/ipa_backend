@@ -135,7 +135,6 @@ export async function seedPayroll(input: {
     gstRoyalty: false,
     gstMaterialCost: false,
     installment: false,
-    totalAmount: 1000,
     metadata: null,
     paymentId: null,
     franchiseeSignature: 'e2e',
