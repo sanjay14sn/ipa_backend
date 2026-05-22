@@ -1,5 +1,46 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+export class PreviousLevelProgressionDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  levelId: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  marks: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  theoryMarks: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  totalMarks: number;
+
+  @IsDateString()
+  completedAt: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  instructorId: number;
+}
 
 export class EnrollStudentDto {
   @Type(() => Number)
@@ -69,4 +110,21 @@ export class EnrollStudentDto {
   @IsOptional()
   @IsDateString()
   dateOfJoining?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  existing?: boolean;
+
+  @IsOptional()
+  @IsIn(['Not Requested', 'Not Issued', 'Requested', 'Issued'])
+  idIssued?: string;
+
+  @IsOptional()
+  @IsDateString()
+  idIssueDate?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PreviousLevelProgressionDto)
+  previousLevel?: PreviousLevelProgressionDto;
 }

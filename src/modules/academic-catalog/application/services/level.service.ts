@@ -40,6 +40,7 @@ export class LevelService {
   async levelFindByStream(streamId: number): Promise<LevelProps[]> {
     const rows = await this.levelRepo.findAll({
       where: { streamId } as any,
+      order: [['displayOrder', 'ASC']],
     } as any);
     return rows.map((r) => LevelMapper.toDomain(r).toProps());
   }

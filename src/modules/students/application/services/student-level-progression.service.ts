@@ -72,6 +72,96 @@ export class StudentLevelProgressionService {
     } as any);
   }
 
+  /**
+   * Create a historical COMPLETED progression row for a student transferring in with
+   * prior level history, and immediately issue the certificate PDF for it.
+   *
+   * Used by the existing-student enrollment flow. Does NOT advance the student's
+   * current level — the caller is responsible for setting `student.levelId` to the
+   * new current level and creating its ENROLLED progression row separately.
+   */
+  async createCompletedWithCertificate(
+    studentId: number,
+    programId: number,
+    franchiseId: string,
+    prev: {
+      levelId: number;
+      marks: number;
+      theoryMarks: number;
+      totalMarks: number;
+      completedAt: string;
+      instructorId: number;
+    },
+    createdBy: number,
+  ) {
+    const duplicate = await this.repo.findByStudentAndLevel(studentId, prev.levelId);
+    if (duplicate) {
+      throw new ErrorException(
+        'CONFLICT',
+        `Progression already exists for student ${studentId} at level ${prev.levelId}`,
+      );
+    }
+
+    const completedAtDate = new Date(prev.completedAt);
+    const row = await this.repo.create({
+      studentId,
+      levelId: prev.levelId,
+      status: 'COMPLETED',
+      marks: prev.marks,
+      theoryMarks: prev.theoryMarks,
+      totalMarks: prev.totalMarks,
+      instructorId: prev.instructorId,
+      materialsOrdered: false,
+      materialsOrderedAt: null,
+      completedAt: completedAtDate,
+      certificateStatus: 'NONE',
+      certificateRequestDate: null,
+      certificateIssuedAt: null,
+      certificatePdfPath: null,
+      rejectionReason: null,
+      createdBy,
+      updatedBy: null,
+    } as any);
+
+    const student = await this.studentsFacade.findById(studentId);
+    if (!student) {
+      await this.repo.destroy({ id: row.id } as any);
+      throw new ErrorException('NOT_FOUND', 'Student not found');
+    }
+
+    const template = await this.certTemplates.findActiveByProgram(programId);
+    if (!template) {
+      await this.repo.destroy({ id: row.id } as any);
+      throw new ErrorException('NOT_FOUND', 'Certificate template not found');
+    }
+
+    const reloaded = await this.repo.findById(row.id);
+    const pdfBytes = await this.buildPdfBytesForProgression(reloaded, student, template);
+    if (!pdfBytes) {
+      await this.repo.destroy({ id: row.id } as any);
+      throw new ErrorException('INTERNAL', 'PDF generation failed');
+    }
+
+    const pdfRelPath = `certificates/progression-${row.id}.pdf`;
+    const absPath = path.join(resolveProjectRoot(), 'uploads', pdfRelPath);
+    try {
+      fs.mkdirSync(path.dirname(absPath), { recursive: true });
+      fs.writeFileSync(absPath, pdfBytes);
+    } catch (e) {
+      await this.repo.destroy({ id: row.id } as any);
+      this.log.warn(`PDF write failed for progression ${row.id}: ${e}`);
+      throw new ErrorException('INTERNAL', 'PDF write failed');
+    }
+
+    await this.repo.setCertificateIssued(
+      row.id,
+      pdfRelPath,
+      createdBy,
+      completedAtDate,
+    );
+    return this.repo.findById(row.id);
+  }
+
   async updateMarksAndStatus(
     progressionId: number,
     dto: {

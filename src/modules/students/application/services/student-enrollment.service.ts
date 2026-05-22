@@ -8,6 +8,7 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { EnrollStudentDto } from "../dto/enroll-student.dto";
 import { StudentLevelProgressionService } from "./student-level-progression.service";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
 import {
   generateStudentRollNo,
@@ -20,6 +21,7 @@ export class StudentEnrollmentService {
     private readonly repo: StudentRepository,
     private readonly progression: StudentLevelProgressionService,
     private readonly franchises: FranchiseRepository,
+    private readonly levels: LevelRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
   ) {}
@@ -74,12 +76,51 @@ export class StudentEnrollmentService {
     if (!franchise) {
       throw new ErrorException("NOT_FOUND", "Franchise not found");
     }
+
+    const isExisting = dto.existing === true;
+
+    if (isExisting) {
+      if (!dto.previousLevel) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "previousLevel is required for existing students",
+        );
+      }
+      await this.assertPreviousLevelIsBeforeCurrent(
+        dto.previousLevel.levelId,
+        dto.levelId,
+      );
+      if (dto.previousLevel.marks > dto.previousLevel.totalMarks) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "marks cannot exceed totalMarks",
+        );
+      }
+      if (dto.previousLevel.theoryMarks > dto.previousLevel.totalMarks) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "theoryMarks cannot exceed totalMarks",
+        );
+      }
+    }
+
     const geo = normalizeFranchiseGeo({
       type: franchise.type,
       state: franchise.state,
       pincode: franchise.pincode,
     });
     const rollNo = generateStudentRollNo(geo);
+
+    const idIssuedNormalized = this.normalizeIdIssued(dto.idIssued);
+    const idIssueDate =
+      idIssuedNormalized === "Issued" ? (dto.idIssueDate ?? null) : null;
+    if (idIssuedNormalized === "Issued" && !idIssueDate) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "idIssueDate is required when idIssued is Issued",
+      );
+    }
+
     const student = await this.repo.create({
       franchiseId,
       programId: dto.programId,
@@ -88,6 +129,7 @@ export class StudentEnrollmentService {
       rollNo,
       sex: dto.sex,
       dateOfBirth: dto.dateOfBirth,
+      existing: isExisting,
       fatherName: dto.fatherName ?? null,
       fatherOccupation: dto.fatherOccupation ?? null,
       fatherQualification: dto.fatherQualification ?? null,
@@ -99,11 +141,64 @@ export class StudentEnrollmentService {
       motherContactNo: dto.motherContactNo ?? null,
       email: dto.email ?? null,
       standard: dto.standard ?? null,
+      idIssued: idIssuedNormalized,
+      idIssueDate,
       dateOfJoining: dto.dateOfJoining ?? new Date().toISOString().slice(0, 10),
       createdBy: franchiseeId,
     } as any);
-    // Create initial progression row for starting level
+
+    if (isExisting && dto.previousLevel) {
+      await this.progression.createCompletedWithCertificate(
+        student.id,
+        dto.programId,
+        franchiseId,
+        dto.previousLevel,
+        franchiseeId,
+      );
+    }
+
+    // Create initial progression row for the current/starting level
     await this.progression.createForLevel(student.id, dto.levelId, franchiseeId);
     return student;
+  }
+
+  private normalizeIdIssued(input?: string): string {
+    if (!input) return "Not Requested";
+    if (input === "Not Issued") return "Not Requested";
+    return input;
+  }
+
+  private async assertPreviousLevelIsBeforeCurrent(
+    previousLevelId: number,
+    currentLevelId: number,
+  ): Promise<void> {
+    if (previousLevelId === currentLevelId) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "previousLevel must be different from current level",
+      );
+    }
+    const [prev, curr] = await Promise.all([
+      this.levels.findById(previousLevelId),
+      this.levels.findById(currentLevelId),
+    ]);
+    if (!prev) {
+      throw new ErrorException("NOT_FOUND", "Previous level not found");
+    }
+    if (!curr) {
+      throw new ErrorException("NOT_FOUND", "Current level not found");
+    }
+    if (prev.streamId !== curr.streamId) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "previousLevel must belong to the same stream as the current level",
+      );
+    }
+    if (prev.displayOrder >= curr.displayOrder) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "previousLevel must come before the current level",
+      );
+    }
   }
 }

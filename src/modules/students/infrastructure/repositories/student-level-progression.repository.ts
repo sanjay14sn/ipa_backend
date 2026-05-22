@@ -251,11 +251,12 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     id: number,
     pdfPath: string,
     adminId: number,
+    issuedAt?: Date,
   ): Promise<void> {
     await StudentLevelProgression.update(
       {
         certificateStatus: 'ISSUED',
-        certificateIssuedAt: new Date(),
+        certificateIssuedAt: issuedAt ?? new Date(),
         certificatePdfPath: pdfPath,
         updatedBy: adminId,
       } as any,
