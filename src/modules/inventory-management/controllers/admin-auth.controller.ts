@@ -53,6 +53,10 @@ export class InventoryManagementAdminAuthController {
     @Query('programId') programId?: number,
     @Query('levelId') levelId?: number,
     @Query('status') status?: string,
+    @Query('category') category?: string,
+    @Query('lowStock') lowStock?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortOrder') sortOrder?: string,
   ) {
     return this.queries.listPaginated({
       page,
@@ -61,6 +65,10 @@ export class InventoryManagementAdminAuthController {
       programId,
       levelId,
       status,
+      category,
+      lowStock: lowStock === 'true' || lowStock === '1',
+      sortBy,
+      sortOrder,
     });
   }
 

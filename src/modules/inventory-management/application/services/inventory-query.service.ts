@@ -28,6 +28,10 @@ type InventoryListParams = {
   programId?: number;
   levelId?: number;
   status?: string;
+  category?: string;
+  lowStock?: boolean;
+  sortBy?: string;
+  sortOrder?: string;
 };
 
 @Injectable()
@@ -660,6 +664,21 @@ export class InventoryQueryService {
       );
     }
 
+    if (params.category?.trim()) {
+      const target = params.category.trim().toLowerCase();
+      rows = rows.filter((row) => {
+        const value =
+          typeof row.category === "string"
+            ? row.category
+            : (row.category as { name?: string } | null)?.name;
+        return value?.toLowerCase() === target;
+      });
+    }
+
+    if (params.lowStock) {
+      rows = rows.filter((row) => row.availableQty <= row.reorderPoint);
+    }
+
     if (params.levelId) {
       const levelTemplateRows = await this.levelTemplates.findByLevelId(
         params.levelId,
@@ -675,6 +694,28 @@ export class InventoryQueryService {
         await this.levelTemplates.findByLevelIds(levelIds);
       const ids = new Set(levelTemplateRows.map((t) => t.inventoryItemId));
       rows = rows.filter((row) => ids.has(row.id));
+    }
+
+    const sortBy = params.sortBy?.trim();
+    if (sortBy) {
+      const dir = params.sortOrder?.toUpperCase() === "DESC" ? -1 : 1;
+      const numericKeys = new Set([
+        "availableQty",
+        "onHandQty",
+        "reservedQty",
+        "onOrderQty",
+        "reorderPoint",
+        "safetyStock",
+        "weightedAverageCost",
+      ]);
+      rows = [...rows].sort((a, b) => {
+        const av = (a as any)[sortBy];
+        const bv = (b as any)[sortBy];
+        if (numericKeys.has(sortBy)) {
+          return ((Number(av) || 0) - (Number(bv) || 0)) * dir;
+        }
+        return String(av ?? "").localeCompare(String(bv ?? "")) * dir;
+      });
     }
 
     return rows;
