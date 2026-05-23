@@ -77,9 +77,6 @@ export class ProgramPayrollDto {
 
   @IsBoolean()
   gstMaterialCost: boolean;
-
-  @IsBoolean()
-  freeload: boolean;
 }
 
 export class ApproveProgramRequestDto {
