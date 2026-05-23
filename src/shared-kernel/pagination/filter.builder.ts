@@ -28,10 +28,25 @@ export function buildListOptions<M>(
   query: ListQueryDto,
   config: BuildListOptionsConfig = {},
 ): FindOptions<M> {
-  const baseWhere: Record<string, unknown> = {
+  // Use a merge that preserves Symbol keys. `{...a, ...b}` already does this,
+  // but the subsequent emptiness check must too — Object.keys() ignores
+  // Symbol keys, so an extraWhere like `{ [Op.or]: [...] }` would
+  // silently report "empty" and the WHERE clause would be dropped entirely.
+  // Reflect.ownKeys() enumerates both string and symbol keys.
+  const baseWhere: Record<string | symbol, unknown> = {
     ...(config.staticWhere ?? {}),
     ...(config.extraWhere ?? {}),
   };
+  // Copy any symbol-keyed entries that spread doesn't carry (older TS targets
+  // pre-ES2018 don't spread symbol keys; the project targets ES2021 so this
+  // is belt-and-suspenders, but explicit so the intent is documented).
+  for (const src of [config.staticWhere, config.extraWhere]) {
+    if (!src) continue;
+    for (const k of Object.getOwnPropertySymbols(src)) {
+      (baseWhere as any)[k] = (src as any)[k];
+    }
+  }
+  const baseHasKeys = Reflect.ownKeys(baseWhere).length > 0;
 
   const search = query.search?.trim();
   const searchFields = config.searchFields?.filter(Boolean) ?? [];
@@ -42,7 +57,7 @@ export function buildListOptions<M>(
       [field]: { [Op.iLike]: `%${search}%` },
     }));
     const parts: unknown[] = [];
-    if (Object.keys(baseWhere).length > 0) {
+    if (baseHasKeys) {
       parts.push(baseWhere);
     }
     parts.push({ [Op.or]: orClause });
@@ -50,8 +65,8 @@ export function buildListOptions<M>(
       parts.length === 1
         ? (parts[0] as Record<string, unknown>)
         : ({ [Op.and]: parts } as Record<string, unknown>);
-  } else if (Object.keys(baseWhere).length > 0) {
-    where = baseWhere;
+  } else if (baseHasKeys) {
+    where = baseWhere as Record<string, unknown>;
   }
 
   const defaultSort = config.defaultSortField ?? 'id';
