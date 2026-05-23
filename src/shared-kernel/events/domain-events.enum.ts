@@ -50,6 +50,13 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
    * for future consumers (notifications, audit log).
    */
   CERTIFICATION_CERTIFICATE_DISPATCHED = 'certification.certificate-dispatched',
+  /**
+   * Fired when a previously DISPATCHED certificate is reverted to
+   * NOT_DISPATCHED because its dispatch order was cancelled. One event per
+   * progression. No listeners yet — contract for future mail-on-revert or
+   * audit-log consumers.
+   */
+  CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED = 'certification.certificate-dispatch-reverted',
   ID_CARD_ISSUED = 'student.id-card-issued',
   PROGRAM_REQUEST_ACTIVATED = 'franchise-network.program-request-activated',
 }

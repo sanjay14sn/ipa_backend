@@ -20,6 +20,7 @@ import { ShipmentReadRepository } from '@order-management/infrastructure/reposit
 import { OrderAggregate } from '@order-management/domain/entities/order.aggregate';
 import { OrderNotFoundError } from '@order-management/order-management.errors';
 import { CertificatePdfMergeService } from './certificate-pdf-merge.service';
+import { CertificateIssuanceService } from './certificate-issuance.service';
 
 const BLOCKED_SHIPMENT = new Set(['SHIPPED', 'DELIVERED', 'CANCELLED']);
 
@@ -60,10 +61,60 @@ export class CertificateDispatchService {
     private readonly merge: CertificatePdfMergeService,
     private readonly transactions: TransactionService,
     private readonly events: EventPublisher,
+    // Used by the combined Approve-and-Dispatch flow to reuse the existing
+    // per-cert approval pipeline (which fires CERTIFICATION_CERTIFICATE_ISSUED
+    // and triggers the CertificateIssuedListener mailing).
+    private readonly issuance: CertificateIssuanceService,
   ) {}
 
   listEligible(query: ListQueryDto) {
     return this.progressions.listDispatchEligibleForAdmin(query);
+  }
+
+  /** Widened eligibility (PENDING ∪ ISSUED+NOT_DISPATCHED) for the combined modal. */
+  listApproveAndDispatchEligible(query: ListQueryDto) {
+    return this.progressions.listApproveAndDispatchEligibleForAdmin(query);
+  }
+
+  /** Read-only classifier used by the combined modal for its summary panel. */
+  classifyForApproveAndDispatch(ids: number[]) {
+    return this.progressions.classifyForApproveAndDispatch(ids);
+  }
+
+  /**
+   * Approve any PENDING ids in the input (no-op for already-ISSUED rows).
+   * Reuses `CertificateIssuanceService.approveCertificate` per cert so the
+   * existing `CertificateIssuedListener` mail pipeline runs unchanged.
+   * Throws BAD_REQUEST upfront if any id is REJECTED / NONE / already DISPATCHED
+   * — partial approval across an ineligible set is a foot-gun.
+   */
+  async approveSubset(
+    ids: number[],
+    adminId: number,
+  ): Promise<{ approved: number[]; alreadyIssued: number[]; failed: number[] }> {
+    if (!ids?.length) {
+      throw new ErrorException('BAD_REQUEST', 'No certificate ids provided');
+    }
+    const { approveIds, alreadyIssuedIds, ineligible } =
+      await this.progressions.classifyForApproveAndDispatch(ids);
+    if (ineligible.length) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Ineligible for approve-and-dispatch: ${JSON.stringify(ineligible)}`,
+      );
+    }
+    const approved: number[] = [];
+    const failed: number[] = [];
+    for (const id of approveIds) {
+      try {
+        await this.issuance.approveCertificate(id, adminId);
+        approved.push(id);
+      } catch (e) {
+        this.log.warn(`Approval failed for ${id} in combined flow: ${e}`);
+        failed.push(id);
+      }
+    }
+    return { approved, alreadyIssued: alreadyIssuedIds, failed };
   }
 
   async previewMergedPdf(ids: number[]): Promise<Uint8Array> {

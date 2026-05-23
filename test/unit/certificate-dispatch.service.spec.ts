@@ -48,6 +48,10 @@ function makeDeps() {
     run: jest.fn(async (fn: any) => fn({ /* txn stub */ })),
   };
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
+  // Unused by the dispatch-only flows tested here; present to satisfy the
+  // constructor signature added for the combined Approve-and-Dispatch flow
+  // (covered separately in certificate-dispatch.approve-subset.spec.ts).
+  const issuance = { approveCertificate: jest.fn() };
 
   const service = new CertificateDispatchService(
     progressions as any,
@@ -57,9 +61,10 @@ function makeDeps() {
     merge as any,
     transactions as any,
     events as any,
+    issuance as any,
   );
 
-  return { service, progressions, students, orders, shipments, merge, transactions, events };
+  return { service, progressions, students, orders, shipments, merge, transactions, events, issuance };
 }
 
 describe('CertificateDispatchService', () => {

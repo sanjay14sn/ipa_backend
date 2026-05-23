@@ -7,6 +7,7 @@ import { CertificateIssuanceService } from './application/services/certificate-i
 import { CertificateTemplateService } from './application/services/certificate-template.service';
 import { CertificateDispatchService } from './application/services/certificate-dispatch.service';
 import { CertificatePdfMergeService } from './application/services/certificate-pdf-merge.service';
+import { DispatchOrderCancelledListener } from './application/listeners/dispatch-order-cancelled.listener';
 import { CertificationFranchiseeController } from './controllers/franchisee-auth.controller';
 import { CertificationAdminController } from './controllers/admin-auth.controller';
 
@@ -22,6 +23,9 @@ import { CertificationAdminController } from './controllers/admin-auth.controlle
     CertificateTemplateService,
     CertificatePdfMergeService,
     CertificateDispatchService,
+    // Listens for ORDER_MANAGEMENT_ORDER_CANCELLED and reverts SLP dispatch
+    // state for cancelled CERTIFICATE_DISPATCH orders.
+    DispatchOrderCancelledListener,
   ],
   exports: [CertificateIssuanceService, CertificateDispatchService],
 })

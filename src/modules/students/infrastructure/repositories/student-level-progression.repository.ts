@@ -327,6 +327,93 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     } as any)) as StudentLevelProgression[];
   }
 
+  /**
+   * Find SLP rows currently attached to a specific dispatch order header,
+   * regardless of dispatch state. Used by the order-cancel revert listener.
+   */
+  async findByDispatchOrderId(orderId: number): Promise<StudentLevelProgression[]> {
+    return (await StudentLevelProgression.findAll({
+      where: { dispatchOrderId: orderId } as any,
+    } as any)) as StudentLevelProgression[];
+  }
+
+  /**
+   * Revert every SLP that's currently DISPATCHED via `orderId` back to
+   * NOT_DISPATCHED (clears timestamp + FK). Status remains ISSUED — the PDF
+   * still exists; only the physical hand-off is undone.
+   *
+   * Idempotent: the WHERE clause only matches DISPATCHED rows, so a replay
+   * affects 0 rows. Returns the affected count so the caller can decide
+   * whether to emit per-row events.
+   */
+  async revertDispatchByOrderId(
+    orderId: number,
+    txn?: Transaction,
+  ): Promise<number> {
+    const [affected] = (await StudentLevelProgression.update(
+      {
+        certificateDispatchStatus: 'NOT_DISPATCHED',
+        certificateDispatchedAt: null,
+        dispatchOrderId: null,
+      } as any,
+      {
+        where: {
+          dispatchOrderId: orderId,
+          certificateDispatchStatus: 'DISPATCHED',
+        } as any,
+        ...(txn ? { transaction: txn } : {}),
+      } as any,
+    )) as unknown as [number];
+    return affected;
+  }
+
+  /**
+   * Bucket input ids for the combined Approve-and-Dispatch flow:
+   *  - approveIds: PENDING rows (will be approved before merging)
+   *  - alreadyIssuedIds: ISSUED + NOT_DISPATCHED (will be merged as-is)
+   *  - ineligible: REJECTED / NONE / already-DISPATCHED / not-found (with reason)
+   *
+   * Preserves input order in each bucket so the UI can map back to selections.
+   */
+  async classifyForApproveAndDispatch(ids: number[]): Promise<{
+    approveIds: number[];
+    alreadyIssuedIds: number[];
+    ineligible: Array<{ id: number; reason: string }>;
+  }> {
+    const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
+    if (!uniq.length) {
+      return { approveIds: [], alreadyIssuedIds: [], ineligible: [] };
+    }
+    const rows = (await StudentLevelProgression.findAll({
+      where: { id: { [Op.in]: uniq } } as any,
+    } as any)) as StudentLevelProgression[];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const approveIds: number[] = [];
+    const alreadyIssuedIds: number[] = [];
+    const ineligible: Array<{ id: number; reason: string }> = [];
+    for (const id of ids) {
+      const r = byId.get(id);
+      if (!r) {
+        ineligible.push({ id, reason: 'NOT_FOUND' });
+        continue;
+      }
+      if (r.certificateStatus === 'PENDING') {
+        approveIds.push(id);
+      } else if (
+        r.certificateStatus === 'ISSUED' &&
+        r.certificateDispatchStatus === 'NOT_DISPATCHED'
+      ) {
+        alreadyIssuedIds.push(id);
+      } else {
+        ineligible.push({
+          id,
+          reason: `status=${r.certificateStatus}, dispatch=${r.certificateDispatchStatus}`,
+        });
+      }
+    }
+    return { approveIds, alreadyIssuedIds, ineligible };
+  }
+
   /** Admin list of dispatch-eligible certificates, paginated, filterable. */
   async listDispatchEligibleForAdmin(query: ListQueryDto) {
     const fid = query.franchiseId?.trim();
@@ -362,6 +449,67 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const extraWhere: Record<string, unknown> = {
       certificateStatus: 'ISSUED',
       certificateDispatchStatus: 'NOT_DISPATCHED',
+    };
+
+    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
+      StudentLevelProgression,
+      query,
+      {
+        extraWhere,
+        searchFields: [],
+        defaultSortField: 'id',
+        include,
+      },
+    );
+    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+  }
+
+  /**
+   * Like `listDispatchEligibleForAdmin` but widened to include PENDING rows
+   * so the combined Approve-and-Dispatch modal can show certs that aren't
+   * yet issued. Eligibility = PENDING OR (ISSUED + NOT_DISPATCHED).
+   */
+  async listApproveAndDispatchEligibleForAdmin(query: ListQueryDto) {
+    const fid = query.franchiseId?.trim();
+    const studentWhere: Record<string, unknown> = {};
+    if (fid) studentWhere.franchiseId = fid;
+
+    const studentInclude = {
+      model: Student,
+      attributes: [
+        'id',
+        'name',
+        'rollNo',
+        'dateOfBirth',
+        'sex',
+        'standard',
+        'isActive',
+        'dateOfJoining',
+        'idIssued',
+        'idIssueDate',
+        'franchiseId',
+      ],
+      required: true,
+      ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
+      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+    };
+
+    const include = [
+      studentInclude,
+      StudentLevelProgressionRepository.certIncludes[1],
+      StudentLevelProgressionRepository.certIncludes[2],
+    ];
+
+    // PENDING is eligible regardless of dispatch state (dispatch is meaningless
+    // before issuance). ISSUED is only eligible if not already dispatched.
+    const extraWhere: Record<string, unknown> = {
+      [Op.or]: [
+        { certificateStatus: 'PENDING' },
+        {
+          certificateStatus: 'ISSUED',
+          certificateDispatchStatus: 'NOT_DISPATCHED',
+        },
+      ],
     };
 
     const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(

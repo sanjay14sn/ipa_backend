@@ -80,6 +80,38 @@ export class CertificationAdminController {
   }
 
   /**
+   * Widened eligibility list (PENDING ∪ ISSUED+NOT_DISPATCHED) — backs the
+   * combined Approve-and-Dispatch modal picker so the admin can select PENDING
+   * certs alongside already-issued ones and approve+dispatch in one flow.
+   */
+  @Get('certificates/approve-and-dispatch-eligible')
+  listApproveAndDispatchEligible(@Query() query: ListQueryDto) {
+    return this.dispatch.listApproveAndDispatchEligible(query);
+  }
+
+  /**
+   * Classify ids into approve-now vs already-issued vs ineligible buckets.
+   * Pure read; used by the modal's step-2 summary preview.
+   */
+  @Post('certificates/dispatch-eligible/classify')
+  classifyForApproveAndDispatch(@Body() dto: { ids: number[] }) {
+    return this.dispatch.classifyForApproveAndDispatch(dto.ids ?? []);
+  }
+
+  /**
+   * Approve any PENDING ids in the input (no-op for already-ISSUED).
+   * Throws 400 if any id is REJECTED/NONE/already-DISPATCHED. The combined
+   * frontend flow calls this immediately before `bulk-dispatch/preview`.
+   */
+  @Post('certificates/approve-and-dispatch/approve')
+  approveSubsetForDispatch(
+    @Body() dto: { ids: number[] },
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.dispatch.approveSubset(dto.ids ?? [], admin.sub);
+  }
+
+  /**
    * Step 1 of bulk dispatch: returns a single merged PDF with one cert per
    * page, suitable for download + printing. Throws 400 if any id is not
    * dispatch-eligible. Pure read; no state change.

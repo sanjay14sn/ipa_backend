@@ -444,6 +444,16 @@ export class CertificateDispatchedEvent {
   ) {}
 }
 
+export class CertificateDispatchRevertedEvent {
+  constructor(
+    readonly progressionId: number,
+    readonly studentId: number,
+    readonly previousDispatchOrderId: number,
+    readonly revertedAt: Date,
+    readonly reason: 'ORDER_CANCELLED',
+  ) {}
+}
+
 export class IdCardIssuedEvent {
   constructor(
     readonly studentId: number,
