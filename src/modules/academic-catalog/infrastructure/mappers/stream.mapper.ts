@@ -12,6 +12,7 @@ export class StreamMapper {
       displayOrder: model.displayOrder,
       description: model.description ?? null,
       isActive: model.isActive,
+      hasStartingKit: model.hasStartingKit,
       createdBy: model.createdBy,
       updatedBy: model.updatedBy,
     };
@@ -28,6 +29,7 @@ export class StreamMapper {
       displayOrder: p.displayOrder,
       description: p.description,
       isActive: p.isActive,
+      hasStartingKit: p.hasStartingKit,
       createdBy: p.createdBy,
       updatedBy: p.updatedBy,
     };
@@ -43,6 +45,7 @@ export class StreamMapper {
       displayOrder: p.displayOrder,
       description: p.description,
       isActive: p.isActive,
+      hasStartingKit: p.hasStartingKit,
       updatedBy: p.updatedBy,
     };
   }

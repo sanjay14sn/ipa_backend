@@ -75,6 +75,7 @@ export class StreamService {
       displayOrder: dto.displayOrder,
       description: dto.description ?? null,
       isActive: dto.isActive,
+      hasStartingKit: dto.hasStartingKit,
       createdBy: adminId,
       updatedBy: adminId,
     });
@@ -100,6 +101,7 @@ export class StreamService {
     if (dto.displayOrder !== undefined) patch.displayOrder = dto.displayOrder;
     if (dto.description !== undefined) patch.description = dto.description;
     if (dto.isActive !== undefined) patch.isActive = dto.isActive;
+    if (dto.hasStartingKit !== undefined) patch.hasStartingKit = dto.hasStartingKit;
     const entity = StreamMapper.toDomain(row).update(patch, adminId);
     const [n] = await this.streamRepo.update(
       { id } as any,

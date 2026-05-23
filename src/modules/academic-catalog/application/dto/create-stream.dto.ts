@@ -36,4 +36,8 @@ export class CreateStreamDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  hasStartingKit?: boolean;
 }

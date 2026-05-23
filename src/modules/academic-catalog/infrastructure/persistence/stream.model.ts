@@ -54,6 +54,10 @@ export class Stream extends Model<
   @Default(true)
   declare isActive: boolean;
 
+  @Attribute(DataTypes.BOOLEAN)
+  @Default(true)
+  declare hasStartingKit: boolean;
+
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number;
 

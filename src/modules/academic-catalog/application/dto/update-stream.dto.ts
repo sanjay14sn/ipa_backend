@@ -36,4 +36,8 @@ export class UpdateStreamDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  hasStartingKit?: boolean;
 }

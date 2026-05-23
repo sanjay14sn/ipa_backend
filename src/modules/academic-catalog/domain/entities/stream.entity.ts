@@ -10,6 +10,7 @@ export interface StreamProps {
   displayOrder: number;
   description: string | null;
   isActive: boolean;
+  hasStartingKit: boolean;
   createdBy: number;
   updatedBy: number;
 }
@@ -24,6 +25,7 @@ export type StreamUpdatePatch = Partial<
     | 'displayOrder'
     | 'description'
     | 'isActive'
+    | 'hasStartingKit'
   >
 >;
 
@@ -38,6 +40,7 @@ export class StreamEntity {
     displayOrder?: number;
     description?: string | null;
     isActive?: boolean;
+    hasStartingKit?: boolean;
     createdBy: number;
     updatedBy: number;
   }): StreamEntity {
@@ -51,6 +54,7 @@ export class StreamEntity {
       displayOrder: input.displayOrder ?? 0,
       description: input.description ?? null,
       isActive: input.isActive ?? true,
+      hasStartingKit: input.hasStartingKit ?? true,
       createdBy: input.createdBy,
       updatedBy: input.updatedBy,
     });
