@@ -111,9 +111,8 @@ export class ProgramSetupDto {
   @Type(() => ProgramTermsDto)
   terms: ProgramTermsDto;
 
-  @IsOptional()
   @IsDateString()
-  signedAt?: string;
+  signedAt: string;
 
   @IsBoolean()
   installmentEnabled: boolean;

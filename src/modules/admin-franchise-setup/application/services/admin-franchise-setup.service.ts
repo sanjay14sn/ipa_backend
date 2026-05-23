@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
+import { addMonths } from 'date-fns';
 import { Transaction } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { EventPublisher } from '@shared/events/event-publisher';
@@ -361,6 +362,12 @@ export class AdminFranchiseSetupService {
       ? AgreementType.NEW_FRANCHISE
       : AgreementType.NEW_PROGRAM;
 
+    // Back-fill scenario: admin provides the historical signing date per
+    // program, and expiry is anchored to that date — mirroring the new
+    // franchise flow where expiry is anchored to the creation date.
+    const signedAt = new Date(program.signedAt);
+    const expiresAt = addMonths(signedAt, program.terms.tenure);
+
     // Domain-valid construction: Approved -> sign. Final transition to Valid
     // happens AFTER we know the payment id (lump-sum) or after the initial
     // receivable item is paid (installment), so we set it explicitly on the
@@ -372,7 +379,7 @@ export class AdminFranchiseSetupService {
       programId: program.programId,
       title: `Agreement for program ${program.programId}`,
       tenure: program.terms.tenure,
-      expiresAt: null,
+      expiresAt,
       franchiseFee: program.terms.franchiseFee,
       monthlyFee: program.terms.monthlyFee,
       materialCost: program.terms.materialCost,
@@ -386,7 +393,7 @@ export class AdminFranchiseSetupService {
       installment,
       createdBy: adminId,
     });
-    const signed = approved.useExistingSignature(franchiseeId, adminId);
+    const signed = approved.useExistingSignature(franchiseeId, adminId, signedAt);
 
     // Insert as Approved+signed=true; we'll update status to Valid below when
     // the payment(s) are linked. This keeps the entity transitions legal at

@@ -292,10 +292,15 @@ export class AgreementEntity {
   /**
    * Franchisee signs using the signature already on file at
    * `franchisee.franchiseeSignature`. Caller must verify the signature
-   * exists before invoking.
+   * exists before invoking. `signedAt` lets admin back-fill flows record
+   * the historical signing date; defaults to now for live signing.
    */
-  useExistingSignature(franchiseeId: number, updatedBy: number): AgreementEntity {
-    return this.markSignedInternal(franchiseeId, updatedBy);
+  useExistingSignature(
+    franchiseeId: number,
+    updatedBy: number,
+    signedAt?: Date,
+  ): AgreementEntity {
+    return this.markSignedInternal(franchiseeId, updatedBy, signedAt);
   }
 
   /**
@@ -303,13 +308,18 @@ export class AgreementEntity {
    * responsible for persisting the uploaded signature to
    * `franchisee.franchiseeSignature` before/around this call.
    */
-  uploadAndSign(franchiseeId: number, updatedBy: number): AgreementEntity {
-    return this.markSignedInternal(franchiseeId, updatedBy);
+  uploadAndSign(
+    franchiseeId: number,
+    updatedBy: number,
+    signedAt?: Date,
+  ): AgreementEntity {
+    return this.markSignedInternal(franchiseeId, updatedBy, signedAt);
   }
 
   private markSignedInternal(
     franchiseeId: number,
     updatedBy: number,
+    signedAtOverride?: Date,
   ): AgreementEntity {
     if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError('sign', this.props.status);
@@ -320,7 +330,7 @@ export class AgreementEntity {
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
     }
-    const signedAt = new Date();
+    const signedAt = signedAtOverride ?? new Date();
     return new AgreementEntity({
       ...this.props,
       signed: true,
