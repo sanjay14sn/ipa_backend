@@ -25,6 +25,7 @@ export type StudentLevelProgressionStatus =
   | 'FAILED';
 
 export type CertificateStatus = 'NONE' | 'PENDING' | 'ISSUED' | 'REJECTED';
+export type CertificateDispatchStatus = 'NOT_DISPATCHED' | 'DISPATCHED';
 export type StudentProgressionLifecycleStatus =
   | 'ACTIVE'
   | 'EXTENDED'
@@ -90,6 +91,20 @@ export class StudentLevelProgression extends Model<
 
   @Attribute(DataTypes.STRING)
   declare rejectionReason: string | null;
+
+  // ── Certificate dispatch lifecycle ──────────────────────────────────────────
+  // The SLP row IS the dispatch line item; `dispatchOrderId` FKs the dispatch
+  // order header. Once `certificateDispatchStatus === 'DISPATCHED'`, the row
+  // is locked from re-dispatch (idempotency guard enforced in the entity).
+  @Attribute(DataTypes.STRING)
+  @Default('NOT_DISPATCHED')
+  declare certificateDispatchStatus: CertificateDispatchStatus;
+
+  @Attribute(DataTypes.DATE)
+  declare certificateDispatchedAt: Date | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare dispatchOrderId: number | null;
 
   @Attribute(DataTypes.STRING)
   @Default('ACTIVE')

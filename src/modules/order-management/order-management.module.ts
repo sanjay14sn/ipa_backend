@@ -34,7 +34,12 @@ import { ApplyShipmentCancellationService } from './application/services/apply-s
 import { DispatchOrderItemRepository } from './infrastructure/repositories/dispatch-order-item.repository';
 import { CreateDispatchOrderService } from './application/services/create-dispatch-order.service';
 import { AttachDispatchItemToOrderService } from './application/services/attach-dispatch-item-to-order.service';
-import { CertificateDispatchListener } from './application/listeners/certificate-dispatch.listener';
+// CertificateDispatchListener was removed: it auto-created dispatch_order_items
+// on every CERTIFICATION_CERTIFICATE_ISSUED, with no idempotency guard, which
+// caused duplicate dispatch rows when admins re-approved. Certificate dispatch
+// is now an explicit two-step admin action in CertificateDispatchService
+// (preview merged PDF → confirm with chosen order), and the SLP row itself
+// stands in as the dispatch line item. ID-card dispatch is unchanged.
 import { IdCardDispatchListener } from './application/listeners/id-card-dispatch.listener';
 import { ClearStudentMaterialsOnCancelService } from './application/services/clear-student-materials-on-cancel.service';
 import { OrderCancelledStudentMaterialsListener } from './application/listeners/order-cancelled-student-materials.listener';
@@ -80,7 +85,6 @@ import { OrderCancelledStudentMaterialsListener } from './application/listeners/
     PaymentVerifiedListener,
     ApplyShipmentCancellationService,
     ShipmentCancelledListener,
-    CertificateDispatchListener,
     IdCardDispatchListener,
     ClearStudentMaterialsOnCancelService,
     OrderCancelledStudentMaterialsListener,
@@ -93,6 +97,9 @@ import { OrderCancelledStudentMaterialsListener } from './application/listeners/
     CreateDispatchOrderService,
     AttachDispatchItemToOrderService,
     DispatchOrderItemRepository,
+    // Re-exported so CertificationModule's CertificateDispatchService can
+    // assert target-order shipment state before attaching certs.
+    ShipmentReadRepository,
   ],
 })
 export class OrderManagementModule {}

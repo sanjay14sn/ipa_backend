@@ -431,6 +431,19 @@ export class CertificateIssuedEvent {
   ) {}
 }
 
+export class CertificateDispatchedEvent {
+  constructor(
+    readonly progressionId: number,
+    readonly studentId: number,
+    readonly dispatchOrderId: number,
+    readonly dispatchedAt: Date,
+    readonly adminId: number,
+    readonly franchiseId: string,
+    readonly programId: number,
+    readonly levelId: number,
+  ) {}
+}
+
 export class IdCardIssuedEvent {
   constructor(
     readonly studentId: number,

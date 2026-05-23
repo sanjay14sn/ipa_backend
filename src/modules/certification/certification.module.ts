@@ -1,20 +1,28 @@
 import { Module } from '@nestjs/common';
 import { CITrainingModule } from '../ci-training/ci-training.module';
 import { StudentsModule } from '../students/students.module';
+import { OrderManagementModule } from '../order-management/order-management.module';
 import { CertificateTemplateRepository } from './infrastructure/repositories/certificate-template.repository';
 import { CertificateIssuanceService } from './application/services/certificate-issuance.service';
 import { CertificateTemplateService } from './application/services/certificate-template.service';
+import { CertificateDispatchService } from './application/services/certificate-dispatch.service';
+import { CertificatePdfMergeService } from './application/services/certificate-pdf-merge.service';
 import { CertificationFranchiseeController } from './controllers/franchisee-auth.controller';
 import { CertificationAdminController } from './controllers/admin-auth.controller';
 
 @Module({
-  imports: [StudentsModule, CITrainingModule],
+  // OrderManagementModule imports StudentsModule (not Certification), so adding
+  // it here is non-circular. The dispatch service needs OrderRepository and
+  // ShipmentReadRepository — both exported by OrderManagementModule.
+  imports: [StudentsModule, CITrainingModule, OrderManagementModule],
   controllers: [CertificationFranchiseeController, CertificationAdminController],
   providers: [
     CertificateTemplateRepository,
     CertificateIssuanceService,
     CertificateTemplateService,
+    CertificatePdfMergeService,
+    CertificateDispatchService,
   ],
-  exports: [CertificateIssuanceService],
+  exports: [CertificateIssuanceService, CertificateDispatchService],
 })
 export class CertificationModule {}

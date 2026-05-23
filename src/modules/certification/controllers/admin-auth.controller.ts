@@ -23,6 +23,7 @@ import {
   CertificateTemplateService,
   type CertificateTemplateUploadFile,
 } from '../application/services/certificate-template.service';
+import { CertificateDispatchService } from '../application/services/certificate-dispatch.service';
 import { RejectCertificateDto } from '../application/dto/reject-certificate.dto';
 import { SetCertificateTemplateDto } from '../application/dto/set-certificate-template.dto';
 
@@ -32,6 +33,7 @@ export class CertificationAdminController {
   constructor(
     private readonly issuance: CertificateIssuanceService,
     private readonly templateService: CertificateTemplateService,
+    private readonly dispatch: CertificateDispatchService,
   ) {}
 
   @Get('summary')
@@ -55,12 +57,59 @@ export class CertificationAdminController {
     res.send(Buffer.from(pdfBytes));
   }
 
-  @Post('certificates/bulk-dispatch')
-  bulkDispatchCertificates(
+  /**
+   * RENAMED from `POST certificates/bulk-dispatch` which only did bulk-APPROVE
+   * (issue PDFs). The true bulk-dispatch flow lives at
+   * `POST certificates/bulk-dispatch/preview` and
+   * `POST certificates/bulk-dispatch/confirm`.
+   */
+  @Post('certificates/bulk-approve')
+  bulkApproveCertificates(
+    @Body() dto: { ids: number[] },
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.issuance.bulkApproveCertificates(dto.ids ?? [], admin.sub);
+  }
+
+  // ── True bulk-dispatch lifecycle ────────────────────────────────────────────
+
+  /** List ISSUED + NOT_DISPATCHED certificates — input for the bulk-dispatch UI. */
+  @Get('certificates/dispatch-eligible')
+  listDispatchEligible(@Query() query: ListQueryDto) {
+    return this.dispatch.listEligible(query);
+  }
+
+  /**
+   * Step 1 of bulk dispatch: returns a single merged PDF with one cert per
+   * page, suitable for download + printing. Throws 400 if any id is not
+   * dispatch-eligible. Pure read; no state change.
+   */
+  @Post('certificates/bulk-dispatch/preview')
+  async previewBulkDispatch(
+    @Body() dto: { ids: number[] },
+    @Res() res: Response,
+  ) {
+    const bytes = await this.dispatch.previewMergedPdf(dto.ids ?? []);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="certificates-bulk-${Date.now()}.pdf"`,
+    );
+    res.send(Buffer.from(bytes));
+  }
+
+  /**
+   * Step 2 of bulk dispatch: idempotently flips eligible SLP rows to
+   * DISPATCHED, attaching them to either a new dispatch order or an
+   * `orderId` the admin selected. Returns which ids were dispatched vs
+   * skipped (already-dispatched) and the order id.
+   */
+  @Post('certificates/bulk-dispatch/confirm')
+  confirmBulkDispatch(
     @Body() dto: { ids: number[]; orderId?: number },
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.issuance.bulkDispatchCertificates(dto.ids ?? [], admin.sub, dto.orderId);
+    return this.dispatch.confirmDispatch(dto.ids ?? [], admin.sub, dto.orderId);
   }
 
   @Patch('certificate/:id/approve')

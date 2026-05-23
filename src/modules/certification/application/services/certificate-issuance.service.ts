@@ -64,16 +64,24 @@ export class CertificateIssuanceService {
     return this.progression.approveCertificate(id, adminId, targetOrderId);
   }
 
-  async bulkDispatchCertificates(
+  /**
+   * Bulk-approve PENDING certificates. RENAMED from `bulkDispatchCertificates`,
+   * which was a misnomer — this method only ISSUES certificates (generates the
+   * PDF + emits `CERTIFICATION_CERTIFICATE_ISSUED`). True bulk DISPATCH (mark
+   * physically sent + attach to a dispatch order) now lives in
+   * `CertificateDispatchService.previewMergedPdf` and `confirmDispatch`.
+   * The `orderId` parameter that previously coupled approve-with-target-order
+   * has been dropped — approval no longer targets an order.
+   */
+  async bulkApproveCertificates(
     ids: number[],
     adminId: number,
-    orderId?: number,
   ): Promise<{ succeeded: number[]; failed: number[] }> {
     const succeeded: number[] = [];
     const failed: number[] = [];
     for (const id of ids) {
       try {
-        await this.approveCertificate(id, adminId, orderId);
+        await this.approveCertificate(id, adminId);
         succeeded.push(id);
       } catch {
         failed.push(id);

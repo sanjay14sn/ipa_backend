@@ -43,6 +43,13 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   RECEIVABLES_AGREEMENT_HOLD_CLEARED = 'receivables.agreement-hold-cleared',
   RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED = 'receivables.installment-reminder-requested',
   CERTIFICATION_CERTIFICATE_ISSUED = 'certification.certificate-issued',
+  /**
+   * Fired when an admin confirms bulk-dispatch of issued certificates and the
+   * SLP row(s) flip to `certificateDispatchStatus = 'DISPATCHED'`. One event
+   * per progression (per-aggregate granularity). No listeners yet — contract
+   * for future consumers (notifications, audit log).
+   */
+  CERTIFICATION_CERTIFICATE_DISPATCHED = 'certification.certificate-dispatched',
   ID_CARD_ISSUED = 'student.id-card-issued',
   PROGRAM_REQUEST_ACTIVATED = 'franchise-network.program-request-activated',
 }

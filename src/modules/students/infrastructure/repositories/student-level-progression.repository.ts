@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Op, Sequelize, literal, fn, col } from '@sequelize/core';
 import { BaseRepository } from '../../../../shared-kernel/repository/base.repository';
+import { Transaction } from '@sequelize/core';
 import {
   StudentLevelProgression,
   StudentLevelProgressionStatus,
@@ -148,6 +149,11 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     NONE: 'None',
   };
 
+  private static readonly dispatchStatusLabel: Record<string, string> = {
+    NOT_DISPATCHED: 'Not dispatched',
+    DISPATCHED: 'Dispatched',
+  };
+
   private serializeCertRow(row: StudentLevelProgression): Record<string, unknown> {
     const p = row.get({ plain: true }) as any;
     const student = p.student ?? {};
@@ -155,6 +161,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const franchise = student.franchise ?? {};
     const level = p.level ?? {};
     const stream = level.stream ?? {};
+    const rawDispatch = p.certificateDispatchStatus ?? 'NOT_DISPATCHED';
     return {
       id: p.id,
       studentId: p.studentId,
@@ -167,6 +174,10 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       issueDate: p.certificateIssuedAt ?? null,
       certificatePdfPath: p.certificatePdfPath ?? null,
       rejectionReason: p.rejectionReason ?? null,
+      dispatchStatus:
+        StudentLevelProgressionRepository.dispatchStatusLabel[rawDispatch] ?? rawDispatch,
+      dispatchedAt: p.certificateDispatchedAt ?? null,
+      dispatchOrderId: p.dispatchOrderId ?? null,
       student: {
         id: student.id,
         name: student.name ?? '',
@@ -277,6 +288,126 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       } as any,
       { where: { id } as any },
     );
+  }
+
+  // ── Dispatch helpers ────────────────────────────────────────────────────────
+
+  /** Eligibility filter: only ISSUED+NOT_DISPATCHED rows can be bulk-dispatched. */
+  async findDispatchEligibleByIds(ids: number[]): Promise<StudentLevelProgression[]> {
+    const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
+    if (!uniq.length) return [];
+    return (await StudentLevelProgression.findAll({
+      where: {
+        id: { [Op.in]: uniq },
+        certificateStatus: 'ISSUED',
+        certificateDispatchStatus: 'NOT_DISPATCHED',
+      } as any,
+    } as any)) as StudentLevelProgression[];
+  }
+
+  /** Load rows by id with student details — used by the merge service to read PDF paths. */
+  async findByIdsForDispatch(ids: number[]): Promise<StudentLevelProgression[]> {
+    const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
+    if (!uniq.length) return [];
+    return (await StudentLevelProgression.findAll({
+      where: { id: { [Op.in]: uniq } } as any,
+      include: [
+        {
+          model: Student,
+          attributes: [
+            'id',
+            'name',
+            'rollNo',
+            'dateOfBirth',
+            'franchiseId',
+            'programId',
+          ],
+        },
+      ],
+    } as any)) as StudentLevelProgression[];
+  }
+
+  /** Admin list of dispatch-eligible certificates, paginated, filterable. */
+  async listDispatchEligibleForAdmin(query: ListQueryDto) {
+    const fid = query.franchiseId?.trim();
+    const studentWhere: Record<string, unknown> = {};
+    if (fid) studentWhere.franchiseId = fid;
+
+    const studentInclude = {
+      model: Student,
+      attributes: [
+        'id',
+        'name',
+        'rollNo',
+        'dateOfBirth',
+        'sex',
+        'standard',
+        'isActive',
+        'dateOfJoining',
+        'idIssued',
+        'idIssueDate',
+        'franchiseId',
+      ],
+      required: true,
+      ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
+      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+    };
+
+    const include = [
+      studentInclude,
+      StudentLevelProgressionRepository.certIncludes[1],
+      StudentLevelProgressionRepository.certIncludes[2],
+    ];
+
+    const extraWhere: Record<string, unknown> = {
+      certificateStatus: 'ISSUED',
+      certificateDispatchStatus: 'NOT_DISPATCHED',
+    };
+
+    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
+      StudentLevelProgression,
+      query,
+      {
+        extraWhere,
+        searchFields: [],
+        defaultSortField: 'id',
+        include,
+      },
+    );
+    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+  }
+
+  /**
+   * Atomically flip many SLP rows to DISPATCHED with the same dispatchOrderId.
+   * All rows in one dispatch share the same order header, so this is a single
+   * UPDATE — not a loop. Caller is responsible for re-fetching eligibility
+   * BEFORE this call to guarantee idempotency.
+   */
+  async markManyDispatched(
+    ids: number[],
+    dispatchOrderId: number,
+    dispatchedAt: Date,
+    adminId: number,
+    transaction: Transaction,
+  ): Promise<number> {
+    if (!ids.length) return 0;
+    const [affected] = (await StudentLevelProgression.update(
+      {
+        certificateDispatchStatus: 'DISPATCHED',
+        certificateDispatchedAt: dispatchedAt,
+        dispatchOrderId,
+        updatedBy: adminId,
+      } as any,
+      {
+        where: {
+          id: { [Op.in]: ids },
+          certificateStatus: 'ISSUED',
+          certificateDispatchStatus: 'NOT_DISPATCHED',
+        } as any,
+        transaction,
+      } as any,
+    )) as unknown as [number];
+    return affected;
   }
 
   /** List certificate-related SLP rows for a franchise (joins through students). */
