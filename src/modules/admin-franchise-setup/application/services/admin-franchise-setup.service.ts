@@ -576,6 +576,33 @@ export class AdminFranchiseSetupService {
       if (isInitial && !anchorPaidAt) anchorPaidAt = new Date(pp.paidAt);
     }
 
+    // Optional explicit due-date schedule. When the admin provides a
+    // firstDueDate, set every unpaid installment's dueAt to
+    // firstDueDate + i months (i = 0 for the first installment) and
+    // override anchorPaidAt to signedAt so the aggregate's auto-anchor on
+    // first payment doesn't overwrite our explicit dates. Plan standing
+    // stays "awaiting-initial-payment" until the first item is actually
+    // paid (the aggregate's evaluate() gates standing on item status, not
+    // on anchorPaidAt — see receivable-plan.aggregate.ts:285).
+    if (emi.firstDueDate) {
+      const firstDue = new Date(emi.firstDueDate);
+      let installmentIndex = 0;
+      for (const itemProps of planProps.items) {
+        if (itemProps.kind !== 'installment') continue;
+        const itemId = itemIds.find(
+          (i) => i.sortOrder === itemProps.sortOrder,
+        )?.id;
+        if (!itemId || paidItemIds.has(itemId)) continue;
+        await this.repo.updateReceivableItem(
+          itemId,
+          { dueAt: addMonths(firstDue, installmentIndex) },
+          { transaction: t },
+        );
+        installmentIndex += 1;
+      }
+      if (!anchorPaidAt) anchorPaidAt = signedAt;
+    }
+
     const totalItems = itemIds.length;
     const allPaid = paidItemIds.size >= totalItems;
     let standing: string;
@@ -583,9 +610,12 @@ export class AdminFranchiseSetupService {
     if (allPaid) {
       standing = 'completed';
       completedAt = new Date();
-    } else if (anchorPaidAt) {
+    } else if (paidItemIds.size > 0) {
+      // At least the initial item was paid via priorPayments → plan is current.
       standing = 'current';
     } else {
+      // No items paid yet (regardless of whether anchorPaidAt was pre-set for
+      // explicit due dates) → franchisee remains restricted until first payment.
       standing = 'awaiting-initial-payment';
     }
     await this.repo.updateReceivablePlanStanding(

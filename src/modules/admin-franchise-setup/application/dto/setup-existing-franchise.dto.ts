@@ -124,6 +124,16 @@ export class ProgramSetupWithEmiDto {
   @ValidateNested({ each: true })
   @Type(() => PriorPaymentDto)
   priorPayments: PriorPaymentDto[];
+
+  /**
+   * Explicit due date (ISO yyyy-mm-dd) of the first receivable item.
+   * Subsequent items are scheduled at monthly intervals from this date.
+   * When omitted, item due dates remain unscheduled until the first
+   * payment lands (legacy behavior).
+   */
+  @IsOptional()
+  @IsDateString()
+  firstDueDate?: string;
 }
 
 export class ProgramSetupDto {
