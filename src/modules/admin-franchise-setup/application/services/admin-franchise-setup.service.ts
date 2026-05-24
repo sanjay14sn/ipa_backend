@@ -173,6 +173,12 @@ export class AdminFranchiseSetupService {
       }
       seen.add(p.programId);
 
+      const advanceSum = (p.advancePayments ?? []).reduce(
+        (acc, ap) => acc + Number(ap.amount),
+        0,
+      );
+      const franchiseFee = Number(p.terms.franchiseFee);
+
       if (p.installmentEnabled) {
         if (!p.emi) {
           throw new ErrorException(
@@ -180,13 +186,25 @@ export class AdminFranchiseSetupService {
             `Program ${p.programId}: emi block required when installmentEnabled=true`,
           );
         }
-        if (p.emi.downPaymentAmount > p.terms.franchiseFee) {
+        if (p.emi.downPaymentAmount > franchiseFee) {
           throw new ErrorException(
             'BAD_REQUEST',
             `Program ${p.programId}: down payment exceeds franchise fee`,
           );
         }
-        const principal = Number(p.terms.franchiseFee);
+        if (advanceSum + p.emi.downPaymentAmount > franchiseFee + 0.001) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `Program ${p.programId}: advance payments (${advanceSum}) + down payment (${p.emi.downPaymentAmount}) exceed franchise fee (${franchiseFee})`,
+          );
+        }
+        if (advanceSum >= franchiseFee - 0.001) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `Program ${p.programId}: nothing unpaid — use installmentEnabled=false`,
+          );
+        }
+        const principal = franchiseFee;
         const paidSum = p.emi.priorPayments.reduce(
           (acc, pp) => acc + Number(pp.amount),
           0,
@@ -205,6 +223,21 @@ export class AdminFranchiseSetupService {
           throw new ErrorException(
             'BAD_REQUEST',
             `Program ${p.programId}: lumpSum block required when installmentEnabled=false`,
+          );
+        }
+        if (advanceSum > franchiseFee + 0.001) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `Program ${p.programId}: advance payments (${advanceSum}) exceed franchise fee (${franchiseFee})`,
+          );
+        }
+        if (
+          !p.lumpSum.lumpSumPayment &&
+          advanceSum < franchiseFee - 0.001
+        ) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `Program ${p.programId}: lump-sum agreement must be fully paid via advancePayments or lumpSumPayment`,
           );
         }
       }
@@ -403,6 +436,30 @@ export class AdminFranchiseSetupService {
     });
     const agreementId = agreementRow.id;
 
+    // Record any "already received" payments (the new Paid section). These
+    // FranchiseePayment rows are linked to the agreement but NOT matched to
+    // any receivable item — the receivable plan below is sized to cover only
+    // the unpaid remainder.
+    let advanceSum = 0;
+    let firstAdvancePaymentId: number | null = null;
+    for (const ap of program.advancePayments ?? []) {
+      const payment = await this.repo.createFranchiseePayment(
+        {
+          franchiseeId,
+          franchiseId,
+          agreementId,
+          type: PaymentType.FRANCHISE_FEE,
+          amount: ap.amount,
+          paidAt: new Date(ap.paidAt),
+          method: ap.mode,
+          reference: ap.reference ?? null,
+        },
+        { transaction: t },
+      );
+      advanceSum += Number(ap.amount) || 0;
+      if (firstAdvancePaymentId === null) firstAdvancePaymentId = payment.id;
+    }
+
     if (!installment) {
       const lump = program.lumpSum?.lumpSumPayment;
       if (lump) {
@@ -425,18 +482,31 @@ export class AdminFranchiseSetupService {
         await this.repo.updateAgreementStatusToValid(agreementId, {
           transaction: t,
         });
+      } else if (firstAdvancePaymentId !== null) {
+        // Fully-paid lump-sum agreement covered entirely by advance payments.
+        await this.repo.setAgreementPaymentId(
+          agreementId,
+          firstAdvancePaymentId,
+          { transaction: t },
+        );
+        await this.repo.updateAgreementStatusToValid(agreementId, {
+          transaction: t,
+        });
       }
       return { agreementId, planId: null };
     }
 
     // Installment path: create template + plan + items, then apply prior payments.
+    // Receivable plan principal covers ONLY the unpaid remainder — any advance
+    // payments above have already been recorded against the agreement.
     const emi = program.emi!;
+    const remainingPrincipal = Number(program.terms.franchiseFee) - advanceSum;
     const { plan, itemIds } = await this.repo.createReceivableTemplateAndPlan(
       {
         sourceDraftId: `admin-setup-${franchiseId}-${program.programId}`,
         franchiseId,
         franchiseeId,
-        franchiseFeePrincipal: program.terms.franchiseFee,
+        franchiseFeePrincipal: remainingPrincipal,
         downPaymentAmount:
           emi.downPaymentAmount > 0 ? emi.downPaymentAmount : null,
         installmentMonths: emi.installmentMonths,
@@ -524,8 +594,19 @@ export class AdminFranchiseSetupService {
       { transaction: t },
     );
 
-    // Promote the agreement to Valid once the initial payable is paid.
+    // Promote the agreement to Valid once the initial payable is paid OR
+    // when advance payments arrived against the agreement (money has been
+    // received even if no specific receivable item was matched yet).
     if (anchorPaidAt) {
+      await this.repo.updateAgreementStatusToValid(agreementId, {
+        transaction: t,
+      });
+    } else if (firstAdvancePaymentId !== null) {
+      await this.repo.setAgreementPaymentId(
+        agreementId,
+        firstAdvancePaymentId,
+        { transaction: t },
+      );
       await this.repo.updateAgreementStatusToValid(agreementId, {
         transaction: t,
       });

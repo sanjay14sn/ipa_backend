@@ -65,6 +65,29 @@ export class PriorPaymentDto {
   matches: PriorPaymentMatchDto;
 }
 
+/**
+ * Historical payment received for the agreement that is NOT being matched to a
+ * specific receivable item. Used by the new "Paid / Unpaid" entry flow: the
+ * admin enters how much has already been received (in any number of rows of
+ * any amounts) and the receivable plan is generated for the remaining unpaid
+ * portion only.
+ */
+export class AdvancePaymentDto {
+  @IsNumber()
+  @Min(0)
+  amount: number;
+
+  @IsDateString()
+  paidAt: string;
+
+  @IsIn(PAYMENT_MODES as unknown as string[])
+  mode: PaymentMode;
+
+  @IsOptional()
+  @IsString()
+  reference?: string;
+}
+
 export class ProgramTermsDto {
   @IsNumber() @Min(0) franchiseFee: number;
   @IsNumber() @Min(0) kitCost: number;
@@ -126,6 +149,18 @@ export class ProgramSetupDto {
   @ValidateNested()
   @Type(() => ProgramSetupWithEmiDto)
   emi?: ProgramSetupWithEmiDto;
+
+  /**
+   * Historical payments already received for this program. Each entry becomes
+   * a FranchiseePayment linked to the agreement (with no receivable item
+   * linkage). The receivable plan's principal is computed as
+   * `franchiseFee - sum(advancePayments) - emi.downPaymentAmount`.
+   */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AdvancePaymentDto)
+  advancePayments?: AdvancePaymentDto[];
 }
 
 export class NewFranchiseeIdentityDto {
