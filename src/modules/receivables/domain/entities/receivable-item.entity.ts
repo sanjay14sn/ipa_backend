@@ -10,7 +10,10 @@ export interface ReceivableItemProps {
   kind: ReceivableItemKind;
   sequenceNumber: number | null;
   label: string;
-  /** Legacy net amount — equal to `principalAmount` until column is dropped. */
+  /**
+   * @deprecated Mirror of `principalAmount` retained for one release while
+   * readers migrate. Equal to `principalAmount`.
+   */
   amount: number;
   /** Pre-GST principal of this EMI / down payment. */
   principalAmount: number;

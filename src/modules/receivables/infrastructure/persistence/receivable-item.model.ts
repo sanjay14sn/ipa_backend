@@ -49,6 +49,11 @@ export class ReceivableItem extends Model<
   @NotNull
   declare label: string;
 
+  /**
+   * @deprecated Mirror of `principalAmount` retained for one release while
+   * readers migrate. New code should use `principalAmount` (pre-GST),
+   * `gstAmount`, or `payableAmount` depending on intent.
+   */
   @Attribute(DataTypes.DECIMAL(10, 2))
   @NotNull
   declare amount: number;
