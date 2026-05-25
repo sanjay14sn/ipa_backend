@@ -53,6 +53,22 @@ export class ReceivableItem extends Model<
   @NotNull
   declare amount: number;
 
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @NotNull
+  declare principalAmount: number;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @NotNull
+  declare gstAmount: number;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @NotNull
+  declare payableAmount: number;
+
+  @Attribute(DataTypes.BOOLEAN)
+  @NotNull
+  declare isGstInclusive: boolean;
+
   @Attribute(DataTypes.STRING)
   @NotNull
   declare status: string;

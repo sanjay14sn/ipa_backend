@@ -127,10 +127,15 @@ export class OrderPricingService {
       isFirstLevel: boolean;
       durationInMonths: number;
       royalty: number;
+      royaltyGst: number;
       materialCost: number;
+      materialCostGst: number;
       kitCost: number;
+      kitCostGst: number;
       totalPrice: number;
     }> = [];
+
+    const roundPaise = (n: number) => Math.round(n * 100) / 100;
 
     for (const student of students) {
       const level = levelById.get(student.levelId);
@@ -140,20 +145,24 @@ export class OrderPricingService {
       const isFirstLevel = level.displayOrder === 1;
       const durationInMonths = Math.max(1, Number(level.durationInMonths ?? 1));
 
-      let royalty = Number(terms.royalty ?? 0) * durationInMonths;
-      if (terms.gstRoyalty === false) royalty *= 1.18;
+      // Royalty: gstRoyalty=false → add 18% surcharge; gstRoyalty=true → already inclusive.
+      const royaltyNet = Number(terms.royalty ?? 0) * durationInMonths;
+      const royaltyGst =
+        terms.gstRoyalty === false ? roundPaise(royaltyNet * 0.18) : 0;
+      const royalty = roundPaise(royaltyNet + royaltyGst);
 
-      let materialCost = Number(terms.materialCost ?? 0);
-      let kitCost = options?.excludeKitItems ? 0 : (isFirstLevel ? Number(terms.kitCost ?? 0) : 0);
+      // Material cost: gstMaterialCost=false → add 18% surcharge for materials only.
+      const materialCostNet = Number(terms.materialCost ?? 0);
+      const materialCostGst =
+        terms.gstMaterialCost === false ? roundPaise(materialCostNet * 0.18) : 0;
+      const materialCost = roundPaise(materialCostNet + materialCostGst);
 
-      if (terms.gstMaterialCost === false) {
-        if (isFirstLevel) {
-          kitCost      *= 1.18;
-          materialCost *= 1.18;
-        } else {
-          materialCost *= 1.18;
-        }
-      }
+      // Kit cost: NEVER attracts GST per business rule, regardless of gstMaterialCost.
+      // (Historical bug: prior code multiplied kitCost by 1.18 when gstMaterialCost=false.)
+      const kitCostNet =
+        options?.excludeKitItems ? 0 : (isFirstLevel ? Number(terms.kitCost ?? 0) : 0);
+      const kitCostGst = 0;
+      const kitCost = roundPaise(kitCostNet);
 
       studentBreakdown.push({
         studentId: student.id,
@@ -165,9 +174,12 @@ export class OrderPricingService {
         isFirstLevel,
         durationInMonths,
         royalty,
+        royaltyGst,
         materialCost,
+        materialCostGst,
         kitCost,
-        totalPrice: royalty + materialCost + kitCost,
+        kitCostGst,
+        totalPrice: roundPaise(royalty + materialCost + kitCost),
       });
     }
 
@@ -389,8 +401,11 @@ export class OrderPricingService {
         isFirstLevel: boolean;
         durationInMonths: number;
         royalty: number;
+        royaltyGst: number;
         materialCost: number;
+        materialCostGst: number;
         kitCost: number;
+        kitCostGst: number;
         totalPrice: number;
       }>;
       lines: Array<{
@@ -411,8 +426,11 @@ export class OrderPricingService {
     isFirstLevel: boolean;
     durationInMonths: number;
     royalty: number;
+    royaltyGst: number;
     materialCost: number;
+    materialCostGst: number;
     kitCost: number;
+    kitCostGst: number;
     totalPrice: number;
     items: Array<{
       name: string;
@@ -452,8 +470,11 @@ export class OrderPricingService {
         isFirstLevel: bd.isFirstLevel,
         durationInMonths: bd.durationInMonths,
         royalty: bd.royalty,
+        royaltyGst: bd.royaltyGst,
         materialCost: bd.materialCost,
+        materialCostGst: bd.materialCostGst,
         kitCost: bd.kitCost,
+        kitCostGst: bd.kitCostGst,
         totalPrice: bd.totalPrice,
         items,
       };
@@ -550,7 +571,9 @@ export class OrderPricingService {
       streamName: string;
       quantity: number;
       kitUnit: number;
+      kitGstUnit: number;
       royaltyUnit: number;
+      royaltyGstUnit: number;
       items: Array<{ name: string; quantity: number }>;
       tshirtBreakdown: Array<{
         tshirtItemId: number | null;
@@ -559,6 +582,8 @@ export class OrderPricingService {
       }>;
     }> = [];
 
+    const roundPaiseKit = (n: number) => Math.round(n * 100) / 100;
+
     for (const stream of streams) {
       const firstLevel = firstLevels.find((lv) => lv.streamId === stream.id)!;
       const rows = rowsByStreamId.get(stream.id) ?? [];
@@ -566,15 +591,18 @@ export class OrderPricingService {
       const terms = termsByProgramId.get(firstLevel.programId)!;
 
       const durationInMonths = Math.max(1, Number(firstLevel.durationInMonths ?? 1));
-      let royalty = Number(terms.royalty ?? 0) * durationInMonths;
-      let kitCost = Number(terms.kitCost ?? 0);
 
-      if (terms.gstRoyalty === false) royalty *= 1.18;
-      // Note: `gstMaterialCost` is a legacy flag that historically also gated kitCost;
-      // since materialCost was dropped from the kit formula, the flag now only gates kitCost.
-      if (terms.gstMaterialCost === false) {
-        kitCost *= 1.18;
-      }
+      // Royalty: gstRoyalty=false → 18% surcharge; gstRoyalty=true → already inclusive.
+      const royaltyNet = Number(terms.royalty ?? 0) * durationInMonths;
+      const royaltyGstUnit =
+        terms.gstRoyalty === false ? roundPaiseKit(royaltyNet * 0.18) : 0;
+      const royalty = roundPaiseKit(royaltyNet + royaltyGstUnit);
+
+      // Kit cost: NEVER attracts GST per business rule. (Bug fix: prior code
+      // multiplied kitCost by 1.18 when `terms.gstMaterialCost === false`,
+      // applying GST to a category that should not have it.)
+      const kitGstUnit = 0;
+      const kitCost = roundPaiseKit(Number(terms.kitCost ?? 0));
 
       const unitPrice = royalty + kitCost;
       const lineTotal = unitPrice * totalQty;
@@ -587,7 +615,9 @@ export class OrderPricingService {
         streamName: stream.name,
         quantity: totalQty,
         kitUnit: kitCost,
+        kitGstUnit,
         royaltyUnit: royalty,
+        royaltyGstUnit,
         items: [
           ...levelTemplatesForGroup.map((t) => ({
             name: (t as any).inventoryItem?.name ?? `Item ${t.inventoryItemId}`,
@@ -648,8 +678,11 @@ export class OrderPricingService {
       isFirstLevel: boolean;
       durationInMonths: number;
       royalty: number;
+      royaltyGst: number;
       materialCost: number;
+      materialCostGst: number;
       kitCost: number;
+      kitCostGst: number;
       totalPrice: number;
       items: Array<{
         name: string;
@@ -670,7 +703,9 @@ export class OrderPricingService {
       streamName: string;
       quantity: number;
       kitUnit: number;
+      kitGstUnit: number;
       royaltyUnit: number;
+      royaltyGstUnit: number;
       items: Array<{ name: string; quantity: number }>;
       tshirtBreakdown: Array<{
         tshirtItemId: number | null;
@@ -697,10 +732,28 @@ export class OrderPricingService {
       startingKitGroups = kitPreview.startingKitGroups;
     }
 
+    // Sum GST across all groups; subtotal = total − gst keeps the UI math exact.
+    const roundPaiseTotal = (n: number) => Math.round(n * 100) / 100;
+    const studentGst = studentGroups.reduce(
+      (sum, g) => sum + Number(g.royaltyGst) + Number(g.materialCostGst) + Number(g.kitCostGst),
+      0,
+    );
+    const kitGst = startingKitGroups.reduce(
+      (sum, g) =>
+        sum + (Number(g.royaltyGstUnit) + Number(g.kitGstUnit)) * Number(g.quantity),
+      0,
+    );
+    const gstAmount = roundPaiseTotal(studentGst + kitGst);
+    const subtotalAmount = roundPaiseTotal(totalAmount - gstAmount);
+    const isGstInclusive = gstAmount === 0;
+
     return {
       franchiseId,
       lines: [],
       totalAmount,
+      subtotalAmount,
+      gstAmount,
+      isGstInclusive,
       studentGroups,
       startingKitGroups: startingKitGroups ?? [],
       instructorGroups: instructorGroups ?? [],

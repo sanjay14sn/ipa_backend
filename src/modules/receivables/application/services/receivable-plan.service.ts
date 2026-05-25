@@ -53,6 +53,10 @@ export class ReceivablePlanService {
       kind: item.kind,
       sequenceNumber: item.sequenceNumber,
       amount: Number(item.amount),
+      principalAmount: Number(item.principalAmount),
+      gstAmount: Number(item.gstAmount),
+      payableAmount: Number(item.payableAmount),
+      isGstInclusive: Boolean(item.isGstInclusive),
       status: item.status,
       dueAt: item.dueAt,
       paidAt: item.paidAt,
@@ -105,6 +109,40 @@ export class ReceivablePlanService {
     );
     const principal = this.money(downPaymentAmount + installmentPrincipal);
 
+    const gstAmount = this.money(
+      items.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
+    );
+    const payableAmount = this.money(
+      items.reduce((sum, item) => sum + Number(item.payableAmount ?? item.amount), 0),
+    );
+    const gstPaidAmount = this.money(
+      paidItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
+    );
+    const payablePaidAmount = this.money(
+      paidItems.reduce(
+        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
+        0,
+      ),
+    );
+    const gstOutstandingAmount = this.money(
+      unpaidItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
+    );
+    const payableOutstandingAmount = this.money(
+      unpaidItems.reduce(
+        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
+        0,
+      ),
+    );
+    const gstOverdueAmount = this.money(
+      overdueItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
+    );
+    const payableOverdueAmount = this.money(
+      overdueItems.reduce(
+        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
+        0,
+      ),
+    );
+
     return {
       planId: props.id,
       agreementId: props.agreementId,
@@ -126,6 +164,14 @@ export class ReceivablePlanService {
         installmentCount: installments.length,
         paidItemCount: paidItems.length,
         outstandingItemCount: unpaidItems.length,
+        gstAmount,
+        payableAmount,
+        gstPaidAmount,
+        payablePaidAmount,
+        gstOutstandingAmount,
+        payableOutstandingAmount,
+        gstOverdueAmount,
+        payableOverdueAmount,
       },
       initialPayableItem,
       nextDueItem: nextDue ?? null,
@@ -152,6 +198,11 @@ export class ReceivablePlanService {
         nextDueAt: null,
         nextDueAmount: null,
         initialPayableLabel: null,
+        gstAmount: 0,
+        payablePaidAmount: 0,
+        payableOutstandingAmount: 0,
+        installmentCount: 0,
+        paidItemCount: 0,
       };
     }
     return {
@@ -167,6 +218,11 @@ export class ReceivablePlanService {
       nextDueAt: summary.nextDueItem?.dueAt ?? null,
       nextDueAmount: summary.nextDueItem?.amount ?? null,
       initialPayableLabel: summary.initialPayableItem?.label ?? null,
+      gstAmount: summary.totals.gstAmount,
+      payablePaidAmount: summary.totals.payablePaidAmount,
+      payableOutstandingAmount: summary.totals.payableOutstandingAmount,
+      installmentCount: summary.totals.installmentCount,
+      paidItemCount: summary.totals.paidItemCount,
     };
   }
 
@@ -236,6 +292,7 @@ export class ReceivablePlanService {
         installmentMonths: template.installmentMonths,
         cycleDay: template.cycleDay,
         shortMonthThresholdDays: template.shortMonthThresholdDays,
+        gstInclusive: agreement.gstFranchiseFee ?? null,
       }),
     );
     return plan.toProps();

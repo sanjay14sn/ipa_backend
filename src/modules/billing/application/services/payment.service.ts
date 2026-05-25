@@ -234,6 +234,7 @@ export class PaymentService {
       currency,
       status: PaymentRecordStatus.Pending,
       acquirerData: input.acquirerData ?? null,
+      goodsGstAmount: input.goodsGstAmount ?? null,
     });
     return {
       razorpayOrderId: rz.id,
@@ -277,7 +278,8 @@ export class PaymentService {
         "Agreement has no payable amount",
       );
     }
-    const total = applyGstToFranchiseFee(fee, row.gstFranchiseFee).payable;
+    const breakdown = applyGstToFranchiseFee(fee, row.gstFranchiseFee);
+    const total = breakdown.payable;
     let paymentType: PaymentType;
     switch (row.type as AgreementType) {
       case AgreementType.NEW_FRANCHISE:
@@ -304,6 +306,7 @@ export class PaymentService {
       orderId: null,
       agreementId: input.agreementId,
       acquirerData: { agreementId: input.agreementId },
+      goodsGstAmount: breakdown.gst,
     });
   }
 
@@ -334,17 +337,17 @@ export class PaymentService {
         input.agreementId,
         input.franchiseeId,
       );
-    const payable = applyGstToFranchiseFee(
+    const itemBreakdown = applyGstToFranchiseFee(
       Number(item.amount),
       agreement.gstFranchiseFee,
-    ).payable;
+    );
 
     return this.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: input.franchiseeId,
       franchiseId: item.franchiseId,
       type: PaymentType.FRANCHISE_FEE,
-      amount: payable,
+      amount: itemBreakdown.payable,
       orderId: null,
       agreementId: item.agreementId,
       receivableItemId: item.receivableItemId,
@@ -354,6 +357,7 @@ export class PaymentService {
         receivableKind: item.kind,
         receivableLabel: item.label,
       },
+      goodsGstAmount: itemBreakdown.gst,
     });
   }
 

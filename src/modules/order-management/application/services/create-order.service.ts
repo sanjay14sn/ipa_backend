@@ -279,6 +279,31 @@ export class CreateOrderService {
       preview.students.map((s) => [s.studentId, s.totalPrice]),
     );
 
+    // Order-level GST totals: sum of per-student royalty + material + kit GST.
+    const roundPaise = (n: number) => Math.round(n * 100) / 100;
+    const orderGstAmount = roundPaise(
+      preview.students.reduce(
+        (sum, s) =>
+          sum +
+          Number(s.royaltyGst ?? 0) +
+          Number(s.materialCostGst ?? 0) +
+          Number(s.kitCostGst ?? 0),
+        0,
+      ),
+    );
+    const orderTotalAmount = Number(preview.totalAmount ?? 0);
+    const orderSubtotalAmount = roundPaise(orderTotalAmount - orderGstAmount);
+    const orderIsGstInclusive = orderGstAmount === 0;
+
+    // Set of kit inventory item ids per program — used to tag KIT vs MATERIAL.
+    const kitInventoryIdsByProgramId = new Map<number, Set<number>>();
+    for (const [programId, rows] of selectedKitsByProgramId.entries()) {
+      kitInventoryIdsByProgramId.set(
+        programId,
+        new Set(rows.map((row) => row.inventoryItemId)),
+      );
+    }
+
     const programId = pickDominantProgramId(
       preview.students.map((row) => row.programId),
     );
@@ -293,7 +318,10 @@ export class CreateOrderService {
         status: OrderLifecycleStatus.ACTIVE,
         allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
         fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
-        totalAmount: Number(preview.totalAmount ?? 0),
+        totalAmount: orderTotalAmount,
+        subtotalAmount: orderSubtotalAmount,
+        gstAmount: orderGstAmount,
+        isGstInclusive: orderIsGstInclusive,
         notes: dto.notes?.trim() || null,
         createdBy: franchiseeId,
         lines: students.flatMap((student) => {
@@ -318,6 +346,9 @@ export class CreateOrderService {
             }
           }
 
+          const kitInventoryIds = previewStudent
+            ? kitInventoryIdsByProgramId.get(previewStudent.programId) ?? new Set<number>()
+            : new Set<number>();
           const inventoryLines = [...quantityByInventoryItemId.entries()].map(
             ([inventoryItemId, quantity]) => ({ inventoryItemId, quantity }),
           );
@@ -327,11 +358,17 @@ export class CreateOrderService {
             const unitPrice = priced ? 0 : studentPrice;
             const totalPrice = priced ? 0 : studentPrice;
             priced = true;
+            const lineCategory: "KIT" | "MATERIAL" =
+              kitInventoryIds.has(line.inventoryItemId) ? "KIT" : "MATERIAL";
             return {
               inventoryItemId: line.inventoryItemId,
               quantity: line.quantity,
               unitPrice,
               totalPrice,
+              unitNetPrice: unitPrice,
+              unitGstAmount: 0,
+              lineGstAmount: 0,
+              lineCategory,
               studentId: student.id,
               instructorId: null,
               reservedQty: 0,
@@ -470,6 +507,9 @@ export class CreateOrderService {
         allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
         fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
         totalAmount: 0,
+        subtotalAmount: 0,
+        gstAmount: 0,
+        isGstInclusive: true,
         notes: dto.notes?.trim() || null,
         createdBy: franchiseeId,
         lines,
@@ -624,6 +664,10 @@ export class CreateOrderService {
         allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
         fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
         totalAmount,
+        subtotalAmount: Number((preview as any).subtotalAmount ?? totalAmount),
+        gstAmount: Number((preview as any).gstAmount ?? 0),
+        isGstInclusive:
+          (preview as any).isGstInclusive ?? Number((preview as any).gstAmount ?? 0) === 0,
         notes: dto.notes?.trim() || null,
         invoicePreview: invoicePreviewSnapshot,
         createdBy: franchiseeId,
@@ -1066,6 +1110,7 @@ export class CreateOrderService {
 
     const programId = pickDominantProgramId(students.map((s) => s.programId));
 
+    const customTotal = Number(preview.totalAmount ?? 0);
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
@@ -1077,7 +1122,12 @@ export class CreateOrderService {
         status: OrderLifecycleStatus.ACTIVE,
         allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
         fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
-        totalAmount: Number(preview.totalAmount ?? 0),
+        totalAmount: customTotal,
+        // Custom orders price inventory items directly off `unitPrice` with no
+        // GST split. Treat them as inclusive so the UI hides the GST row.
+        subtotalAmount: customTotal,
+        gstAmount: 0,
+        isGstInclusive: true,
         notes: dto.notes?.trim() || null,
         createdBy: franchiseeId,
         lines: preview.lines.map((line) => ({
@@ -1085,6 +1135,10 @@ export class CreateOrderService {
           quantity: line.quantity,
           unitPrice: line.unitPrice,
           totalPrice: line.totalPrice,
+          unitNetPrice: line.unitPrice,
+          unitGstAmount: 0,
+          lineGstAmount: 0,
+          lineCategory: null,
           studentId: line.studentId,
           instructorId: null,
           reservedQty: 0,

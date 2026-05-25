@@ -512,6 +512,7 @@ export class AdminFranchiseSetupService {
         installmentMonths: emi.installmentMonths,
         agreementId,
         sourceId: `agreement:${agreementId}`,
+        gstInclusive: program.terms.gstFranchiseFee ?? null,
       },
       { transaction: t },
     );

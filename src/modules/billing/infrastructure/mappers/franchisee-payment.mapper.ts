@@ -32,6 +32,14 @@ export class FranchiseePaymentMapper {
       contact: model.contact ?? null,
       fee: model.fee != null ? Number(model.fee) : null,
       tax: model.tax != null ? Number(model.tax) : null,
+      gatewayFeeTaxAmount:
+        model.gatewayFeeTaxAmount != null
+          ? Number(model.gatewayFeeTaxAmount)
+          : model.tax != null
+            ? Number(model.tax)
+            : null,
+      goodsGstAmount:
+        model.goodsGstAmount != null ? Number(model.goodsGstAmount) : null,
     };
     return FranchiseePaymentEntity.reconstitute(props);
   }

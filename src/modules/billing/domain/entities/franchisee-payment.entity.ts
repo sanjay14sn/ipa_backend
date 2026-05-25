@@ -57,7 +57,12 @@ export interface FranchiseePaymentProps {
   email?: string | null;
   contact?: string | null;
   fee?: number | null;
+  /** @deprecated Razorpay processing-fee tax — kept as a fallback. Use `gatewayFeeTaxAmount`. */
   tax?: number | null;
+  /** Razorpay's tax on the gateway processing fee (paise → rupees on capture). */
+  gatewayFeeTaxAmount?: number | null;
+  /** Goods/services GST (18%) on what the franchisee is paying for. */
+  goodsGstAmount?: number | null;
 }
 
 export class FranchiseePaymentEntity {
@@ -87,6 +92,8 @@ export class FranchiseePaymentEntity {
   get contact() { return this.props.contact ?? null; }
   get fee() { return this.props.fee ?? null; }
   get tax() { return this.props.tax ?? null; }
+  get gatewayFeeTaxAmount() { return this.props.gatewayFeeTaxAmount ?? this.props.tax ?? null; }
+  get goodsGstAmount() { return this.props.goodsGstAmount ?? null; }
 
   complete(razorpayPaymentId: string, details?: CapturedPaymentDetails): FranchiseePaymentEntity {
     if (this.props.status !== PaymentRecordStatus.Pending) {
@@ -97,6 +104,7 @@ export class FranchiseePaymentEntity {
       ...(details?.acquirer_data ? { razorpayAcquirerData: details.acquirer_data } : {}),
       ...(details?.card ? { card: details.card } : {}),
     };
+    const gatewayFeeTax = details?.tax != null ? details.tax / 100 : null;
     return new FranchiseePaymentEntity({
       ...this.props,
       status: PaymentRecordStatus.Completed,
@@ -109,7 +117,10 @@ export class FranchiseePaymentEntity {
       email: details?.email ?? null,
       contact: details?.contact ?? null,
       fee: details?.fee != null ? details.fee / 100 : null,
-      tax: details?.tax != null ? details.tax / 100 : null,
+      tax: gatewayFeeTax,
+      gatewayFeeTaxAmount: gatewayFeeTax,
+      // `goodsGstAmount` was stamped at payment-initiation time from the
+      // linked Order / ReceivableItem; do not overwrite it here.
       acquirerData: mergedAcquirerData,
     });
   }
@@ -207,6 +218,7 @@ export class FranchiseePaymentEntity {
       contact: this.props.contact ?? null,
       fee: this.props.fee ?? null,
       tax: this.props.tax ?? null,
+      gatewayFeeTaxAmount: this.props.gatewayFeeTaxAmount ?? null,
       acquirerData: this.props.acquirerData,
     };
   }

@@ -44,6 +44,8 @@ function makeDetail(overrides: Partial<PaymentDetail> = {}): PaymentDetail {
     contact: overrides.contact ?? null,
     fee: overrides.fee ?? null,
     tax: overrides.tax ?? null,
+    gatewayFeeTaxAmount: overrides.gatewayFeeTaxAmount ?? null,
+    goodsGstAmount: overrides.goodsGstAmount ?? null,
     acquirerData: overrides.acquirerData ?? null,
   };
 }

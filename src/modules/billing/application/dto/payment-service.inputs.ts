@@ -12,6 +12,12 @@ export interface InitiatePaymentInput {
   agreementId?: number | null;
   receivableItemId?: number | null;
   acquirerData?: Record<string, unknown> | null;
+  /**
+   * GST (18%) portion of `amount`. Stamped on the payment row so the receipt
+   * can show "principal + GST = payable". Optional — defaults to 0 when the
+   * linked entity is GST-inclusive or unknown.
+   */
+  goodsGstAmount?: number | null;
 }
 
 export interface InitiateAgreementPaymentInput {

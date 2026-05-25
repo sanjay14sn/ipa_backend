@@ -10,7 +10,16 @@ export interface ReceivableItemProps {
   kind: ReceivableItemKind;
   sequenceNumber: number | null;
   label: string;
+  /** Legacy net amount — equal to `principalAmount` until column is dropped. */
   amount: number;
+  /** Pre-GST principal of this EMI / down payment. */
+  principalAmount: number;
+  /** GST surcharge added when the parent agreement is GST-exclusive (else 0). */
+  gstAmount: number;
+  /** Actual amount the franchisee will be charged via Razorpay. */
+  payableAmount: number;
+  /** TRUE when the parent agreement's franchise fee already includes GST. */
+  isGstInclusive: boolean;
   status: ReceivableItemStatus;
   dueAt: Date | null;
   paidAt: Date | null;

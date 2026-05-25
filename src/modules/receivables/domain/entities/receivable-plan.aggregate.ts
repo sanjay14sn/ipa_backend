@@ -15,6 +15,7 @@ import {
   ReceivableItemEntity,
   ReceivableItemProps,
 } from "./receivable-item.entity";
+import { applyGstToFranchiseFee } from "@billing/application/services/gst.util";
 
 export interface ReceivablePlanProps {
   id: number;
@@ -67,6 +68,12 @@ export class ReceivablePlanAggregate {
     installmentMonths: number;
     cycleDay: number;
     shortMonthThresholdDays: number;
+    /**
+     * Mirror of `Agreement.gstFranchiseFee`. When `false`, each item carries
+     * an 18% GST surcharge so the Razorpay charge matches `payableAmount`.
+     * `null` / `true` → treated as inclusive (no surcharge).
+     */
+    gstInclusive: boolean | null;
   }) {
     const items: ReceivableItemProps[] = [];
     const downPaymentAmount =
@@ -74,41 +81,64 @@ export class ReceivablePlanAggregate {
         ? Number(input.downPaymentAmount)
         : null;
 
+    const buildItem = (
+      base: Omit<
+        ReceivableItemProps,
+        | "principalAmount"
+        | "gstAmount"
+        | "payableAmount"
+        | "isGstInclusive"
+      >,
+    ): ReceivableItemProps => {
+      const breakdown = applyGstToFranchiseFee(base.amount, input.gstInclusive);
+      return {
+        ...base,
+        principalAmount: breakdown.base,
+        gstAmount: breakdown.gst,
+        payableAmount: breakdown.payable,
+        isGstInclusive: breakdown.inclusive,
+      };
+    };
+
     if (downPaymentAmount != null) {
-      items.push({
-        id: 0,
-        planId: 0,
-        kind: "down-payment",
-        sequenceNumber: null,
-        label: "Down payment",
-        amount: Number(downPaymentAmount),
-        status: "due",
-        dueAt: null,
-        paidAt: null,
-        paymentId: null,
-        isInitialPayable: true,
-        sortOrder: 0,
-      });
+      items.push(
+        buildItem({
+          id: 0,
+          planId: 0,
+          kind: "down-payment",
+          sequenceNumber: null,
+          label: "Down payment",
+          amount: Number(downPaymentAmount),
+          status: "due",
+          dueAt: null,
+          paidAt: null,
+          paymentId: null,
+          isInitialPayable: true,
+          sortOrder: 0,
+        }),
+      );
 
       const amounts = splitAmountIntoParts(
         Number(input.franchiseFeePrincipal) - Number(downPaymentAmount),
         input.installmentMonths,
       );
       amounts.forEach((amount, index) => {
-        items.push({
-          id: 0,
-          planId: 0,
-          kind: "installment",
-          sequenceNumber: index + 1,
-          label: `Installment ${index + 1}`,
-          amount,
-          status: "scheduled",
-          dueAt: null,
-          paidAt: null,
-          paymentId: null,
-          isInitialPayable: false,
-          sortOrder: index + 1,
-        });
+        items.push(
+          buildItem({
+            id: 0,
+            planId: 0,
+            kind: "installment",
+            sequenceNumber: index + 1,
+            label: `Installment ${index + 1}`,
+            amount,
+            status: "scheduled",
+            dueAt: null,
+            paidAt: null,
+            paymentId: null,
+            isInitialPayable: false,
+            sortOrder: index + 1,
+          }),
+        );
       });
     } else {
       const amounts = splitAmountIntoParts(
@@ -117,20 +147,22 @@ export class ReceivablePlanAggregate {
       );
       amounts.forEach((amount, index) => {
         const isInitialPayable = index === 0;
-        items.push({
-          id: 0,
-          planId: 0,
-          kind: "installment",
-          sequenceNumber: index + 1,
-          label: `Installment ${index + 1}`,
-          amount,
-          status: isInitialPayable ? "due" : "scheduled",
-          dueAt: null,
-          paidAt: null,
-          paymentId: null,
-          isInitialPayable,
-          sortOrder: index + 1,
-        });
+        items.push(
+          buildItem({
+            id: 0,
+            planId: 0,
+            kind: "installment",
+            sequenceNumber: index + 1,
+            label: `Installment ${index + 1}`,
+            amount,
+            status: isInitialPayable ? "due" : "scheduled",
+            dueAt: null,
+            paidAt: null,
+            paymentId: null,
+            isInitialPayable,
+            sortOrder: index + 1,
+          }),
+        );
       });
     }
 

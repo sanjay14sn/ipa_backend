@@ -122,8 +122,21 @@ export class FranchiseePayment extends Model<
   @Attribute(DataTypes.DECIMAL(10, 2))
   declare fee: number | null;
 
+  /**
+   * @deprecated Use `gatewayFeeTaxAmount` for Razorpay processing-fee tax,
+   * or `goodsGstAmount` for the GST charged on the goods/services. The
+   * column is retained for one release while readers migrate.
+   */
   @Attribute(DataTypes.DECIMAL(10, 2))
   declare tax: number | null;
+
+  /** Razorpay's tax on the gateway processing fee (paise → rupees on capture). */
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare gatewayFeeTaxAmount: number | null;
+
+  /** GST (18%) on the goods/services the franchisee is paying for. */
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare goodsGstAmount: number | null;
 
   @Attribute(DataTypes.JSONB)
   declare acquirerData: Record<string, unknown> | null;

@@ -8,13 +8,33 @@ import { ReceivablePlan } from "../persistence/receivable-plan.model";
 
 export class ReceivablePlanMapper {
   static toItemProps(model: ReceivableItem): ReceivableItemProps {
+    const amount = Number(model.amount);
+    // Legacy rows pre-dating the GST split migration may still have NULL/0 in
+    // the new columns when read mid-deploy. Fall back to "principal == amount,
+    // no GST" so the entity stays consistent.
+    const principalAmount =
+      model.principalAmount != null && Number(model.principalAmount) > 0
+        ? Number(model.principalAmount)
+        : amount;
+    const gstAmount =
+      model.gstAmount != null ? Number(model.gstAmount) : 0;
+    const payableAmount =
+      model.payableAmount != null && Number(model.payableAmount) > 0
+        ? Number(model.payableAmount)
+        : amount;
+    const isGstInclusive =
+      model.isGstInclusive != null ? Boolean(model.isGstInclusive) : true;
     return {
       id: model.id,
       planId: model.planId,
       kind: model.kind as ReceivableItemProps["kind"],
       sequenceNumber: model.sequenceNumber ?? null,
       label: model.label,
-      amount: Number(model.amount),
+      amount,
+      principalAmount,
+      gstAmount,
+      payableAmount,
+      isGstInclusive,
       status: model.status as ReceivableItemProps["status"],
       dueAt: model.dueAt ?? null,
       paidAt: model.paidAt ?? null,

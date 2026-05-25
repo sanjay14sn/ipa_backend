@@ -93,6 +93,18 @@ export class OrderRecord extends Model<
   @Default(0)
   declare totalAmount: number;
 
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @Default(0)
+  declare subtotalAmount: number;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @Default(0)
+  declare gstAmount: number;
+
+  @Attribute(DataTypes.BOOLEAN)
+  @Default(true)
+  declare isGstInclusive: boolean;
+
   @Attribute(DataTypes.TEXT)
   declare notes: string | null;
 

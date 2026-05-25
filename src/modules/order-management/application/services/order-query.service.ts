@@ -352,6 +352,16 @@ export class OrderQueryService {
         franchiseId: row.franchiseId,
         franchiseeId: row.franchiseeId,
         totalAmount: Number(row.totalAmount ?? 0),
+        subtotalAmount:
+          (row as any).subtotalAmount != null
+            ? Number((row as any).subtotalAmount)
+            : Number(row.totalAmount ?? 0),
+        gstAmount:
+          (row as any).gstAmount != null ? Number((row as any).gstAmount) : 0,
+        isGstInclusive:
+          (row as any).isGstInclusive != null
+            ? Boolean((row as any).isGstInclusive)
+            : true,
         status: params.audience === 'admin' ? adminStatus : franchiseeStatus,
         adminStatus,
         franchiseeStatus,
@@ -390,7 +400,7 @@ export class OrderQueryService {
         totalItems: lineQtySum + dispatchCount,
         totalStudents,
         totalInstructors,
-        orderItems: orderLineRows.map((line) => {
+        orderItems: orderLineRows.map((line: any) => {
           const student = line.studentId != null ? studentById.get(line.studentId) : null;
           return {
             id: line.id,
@@ -398,6 +408,15 @@ export class OrderQueryService {
             quantity: line.quantity,
             unitPrice: Number(line.unitPrice ?? 0),
             totalPrice: Number(line.totalPrice ?? 0),
+            unitNetPrice:
+              line.unitNetPrice != null
+                ? Number(line.unitNetPrice)
+                : Number(line.unitPrice ?? 0),
+            unitGstAmount:
+              line.unitGstAmount != null ? Number(line.unitGstAmount) : 0,
+            lineGstAmount:
+              line.lineGstAmount != null ? Number(line.lineGstAmount) : 0,
+            lineCategory: line.lineCategory ?? null,
             reservedQty: line.reservedQty,
             backorderedQty: line.backorderedQty,
             fulfilledQty: line.fulfilledQty,

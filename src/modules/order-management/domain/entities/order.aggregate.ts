@@ -7,12 +7,22 @@ import {
 } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
 
+export type OrderLineCategory = "ROYALTY" | "MATERIAL" | "KIT" | "FEE";
+
 export type OrderLineProps = {
   id?: number;
   inventoryItemId: number;
   quantity: number;
   unitPrice: number;
   totalPrice: number;
+  /** Pre-GST unit price; legacy rows fall back to `unitPrice`. */
+  unitNetPrice?: number | null;
+  /** GST on a single unit (0 for KIT and FEE lines). */
+  unitGstAmount?: number;
+  /** GST on the whole line — typically `unitGstAmount * quantity`. */
+  lineGstAmount?: number;
+  /** Category tag — drives whether GST applies on this line. */
+  lineCategory?: OrderLineCategory | null;
   studentId?: number | null;
   instructorId?: number | null;
   reservedQty: number;
@@ -33,6 +43,12 @@ export type OrderProps = {
   allocationStatus: OrderAllocationStatus;
   fulfillmentStatus: OrderFulfillmentStatus;
   totalAmount: number;
+  /** Pre-GST subtotal (totalAmount − gstAmount). */
+  subtotalAmount?: number;
+  /** GST contribution to totalAmount. Zero when all components are GST-inclusive. */
+  gstAmount?: number;
+  /** TRUE when the order total has no separate GST surcharge. */
+  isGstInclusive?: boolean;
   notes?: string | null;
   /** Unified material invoice snapshot (`previewUnified` payload) for row invoice UI. */
   invoicePreview?: Record<string, unknown> | null;

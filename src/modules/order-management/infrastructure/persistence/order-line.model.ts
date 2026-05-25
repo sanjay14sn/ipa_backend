@@ -51,6 +51,20 @@ export class OrderLineRecord extends Model<
   @Default(0)
   declare totalPrice: number;
 
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  declare unitNetPrice: number | null;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @Default(0)
+  declare unitGstAmount: number;
+
+  @Attribute(DataTypes.DECIMAL(10, 2))
+  @Default(0)
+  declare lineGstAmount: number;
+
+  @Attribute(DataTypes.STRING)
+  declare lineCategory: string | null;
+
   @Attribute(DataTypes.INTEGER)
   declare studentId: number | null;
 

@@ -21,7 +21,12 @@ export interface PaymentDetail {
   email: string | null;
   contact: string | null;
   fee: number | null;
+  /** @deprecated Razorpay processing-fee tax. Use `gatewayFeeTaxAmount`. */
   tax: number | null;
+  /** Razorpay's tax on the gateway processing fee. */
+  gatewayFeeTaxAmount: number | null;
+  /** Goods/services GST (18%) on what the franchisee paid for. */
+  goodsGstAmount: number | null;
   acquirerData: Record<string, unknown> | null;
 }
 
@@ -115,6 +120,14 @@ export class BillingReadFacade {
           contact: row.contact ?? null,
           fee: row.fee != null ? Number(row.fee) : null,
           tax: row.tax != null ? Number(row.tax) : null,
+          gatewayFeeTaxAmount:
+            row.gatewayFeeTaxAmount != null
+              ? Number(row.gatewayFeeTaxAmount)
+              : row.tax != null
+                ? Number(row.tax)
+                : null,
+          goodsGstAmount:
+            row.goodsGstAmount != null ? Number(row.goodsGstAmount) : null,
           acquirerData: row.acquirerData ?? null,
         });
       }

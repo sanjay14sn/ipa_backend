@@ -219,6 +219,8 @@ export class AdminFranchiseSetupRepository {
       installmentMonths: number;
       agreementId: number;
       sourceId: string;
+      /** Mirror of `Agreement.gstFranchiseFee` for the GST-aware plan split. */
+      gstInclusive: boolean | null;
     },
     opts: TxOpts,
   ): Promise<{ plan: ReceivablePlanAggregate; itemIds: { id: number; sortOrder: number }[] }> {
@@ -249,6 +251,7 @@ export class AdminFranchiseSetupRepository {
       installmentMonths: input.installmentMonths,
       cycleDay: RECEIVABLE_CYCLE_DAY,
       shortMonthThresholdDays: RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
+      gstInclusive: input.gstInclusive,
     });
     const props = aggregate.toProps();
 
@@ -278,6 +281,10 @@ export class AdminFranchiseSetupRepository {
         sequenceNumber: item.sequenceNumber,
         label: item.label,
         amount: item.amount,
+        principalAmount: item.principalAmount,
+        gstAmount: item.gstAmount,
+        payableAmount: item.payableAmount,
+        isGstInclusive: item.isGstInclusive,
         status: item.status,
         dueAt: item.dueAt,
         paidAt: item.paidAt,
