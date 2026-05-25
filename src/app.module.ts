@@ -25,6 +25,7 @@ import { ReceivablesModule } from './modules/receivables/receivables.module';
 import { StudentsModule } from './modules/students/students.module';
 import { CertificationModule } from './modules/certification/certification.module';
 import { AdminFranchiseSetupModule } from './modules/admin-franchise-setup/admin-franchise-setup.module';
+import { AdminCISetupModule } from './modules/admin-ci-setup/admin-ci-setup.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { AdminFranchiseSetupModule } from './modules/admin-franchise-setup/admin
     StudentsModule,
     CertificationModule,
     AdminFranchiseSetupModule,
+    AdminCISetupModule,
   ],
 })
 export class AppModule {}
