@@ -241,7 +241,13 @@ export class CIAgreementsService {
       input.franchiseId,
       input.programId,
     );
-    const ciShare = franchiseAgreement?.ciShare ?? null;
+    if (!franchiseAgreement) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        `Franchise ${input.franchiseId} has no valid agreement for program ${input.programId}`,
+      );
+    }
+    const ciShare = franchiseAgreement.ciShare ?? null;
 
     return this.ciAgreements.createBackSignedCiAgreement({
       franchiseId: input.franchiseId,
