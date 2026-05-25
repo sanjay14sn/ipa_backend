@@ -1,11 +1,8 @@
-import type { AgreementProps } from '@contracting/domain/entities/agreement.entity';
+import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
 
 /** Cross-module read API for agreements (implemented by {@link AgreementReadFacade}). */
 export interface IAgreementsReadFacade {
-  hasDraftWithTerms(
-    franchiseId: string,
-    programId: number,
-  ): Promise<boolean>;
+  hasDraftWithTerms(franchiseId: string, programId: number): Promise<boolean>;
   getLatestDraftForFranchise(
     franchiseId: string,
   ): Promise<AgreementProps | null>;

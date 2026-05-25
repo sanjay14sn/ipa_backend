@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { FulfillmentShipmentCancelledEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { ShipmentNotFoundError } from '../../fulfillment.errors';
-import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
+import { Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { FulfillmentShipmentCancelledEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { ShipmentNotFoundError } from "../../fulfillment.errors";
+import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
 
 @Injectable()
 export class CancelShipmentService {
@@ -20,7 +20,7 @@ export class CancelShipmentService {
 
     await this.outbox.publish({
       eventName: DomainEvent.FULFILLMENT_SHIPMENT_CANCELLED,
-      aggregateName: 'shipment',
+      aggregateName: "shipment",
       aggregateId: props.id!,
       payload: new FulfillmentShipmentCancelledEvent(
         props.id!,

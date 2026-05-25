@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
-import { CITrainingLevelRepository } from '../../infrastructure/repositories/ci-training-level.repository';
-import { LevelRepository } from '../../infrastructure/repositories/level.repository';
-import { ProgramService } from './program.service';
-import { StreamService } from './stream.service';
-import { LevelService } from './level.service';
+import { Injectable } from "@nestjs/common";
+import { Op } from "@sequelize/core";
+import { CITrainingLevelRepository } from "../../infrastructure/repositories/ci-training-level.repository";
+import { LevelRepository } from "../../infrastructure/repositories/level.repository";
+import { ProgramService } from "./program.service";
+import { StreamService } from "./stream.service";
+import { LevelService } from "./level.service";
 
 @Injectable()
 export class AcademicCatalogReadFacade {
@@ -19,7 +19,10 @@ export class AcademicCatalogReadFacade {
   async findTrainingLevelsByProgram(programId: number) {
     return this.ciTrainingLevels.findAll({
       where: { programId } as any,
-      order: [['displayOrder', 'ASC'], ['id', 'ASC']],
+      order: [
+        ["displayOrder", "ASC"],
+        ["id", "ASC"],
+      ],
     } as any);
   }
 
@@ -28,14 +31,19 @@ export class AcademicCatalogReadFacade {
   }
 
   async mapStudentLevelsToTrainingLevels(levelIds: number[]) {
-    const unique = [...new Set(levelIds.filter((id) => Number.isInteger(id) && id > 0))];
+    const unique = [
+      ...new Set(levelIds.filter((id) => Number.isInteger(id) && id > 0)),
+    ];
     if (!unique.length) return new Map<number, number>();
     const rows = await this.levels.findAll({
       where: { id: { [Op.in]: unique } } as any,
-      attributes: ['id', 'ciTrainingLevelId'],
+      attributes: ["id", "ciTrainingLevelId"],
     } as any);
     const out = new Map<number, number>();
-    for (const row of rows as Array<{ id: number; ciTrainingLevelId: number | null }>) {
+    for (const row of rows as Array<{
+      id: number;
+      ciTrainingLevelId: number | null;
+    }>) {
       if (row.ciTrainingLevelId != null) {
         out.set(row.id, row.ciTrainingLevelId);
       }

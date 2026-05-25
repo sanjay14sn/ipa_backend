@@ -4,4 +4,3 @@ export interface IAgreementReceivableSummaryReadFacade {
     franchiseeId: number,
   ): Promise<Record<string, unknown> | null>;
 }
-

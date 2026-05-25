@@ -1,23 +1,23 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from "@nestjs/common";
 import {
   CertificateIssuedEvent,
   IdCardIssuedEvent,
-} from '@shared/events/domain-events.classes';
+} from "@shared/events/domain-events.classes";
 import {
   OrderAllocationStatus,
   OrderFulfillmentStatus,
   OrderLifecycleStatus,
   OrderPaymentStatus,
   OrderType,
-} from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
-import { OrderAggregate } from '../../domain/entities/order.aggregate';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { DispatchOrderItemRepository } from '../../infrastructure/repositories/dispatch-order-item.repository';
-import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
-import { OrderNotFoundError } from '../../order-management.errors';
+} from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
+import { OrderAggregate } from "../../domain/entities/order.aggregate";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { DispatchOrderItemRepository } from "../../infrastructure/repositories/dispatch-order-item.repository";
+import { ShipmentReadRepository } from "../../infrastructure/repositories/shipment-read.repository";
+import { OrderNotFoundError } from "../../order-management.errors";
 
-const BLOCKED_SHIPMENT = new Set(['SHIPPED', 'DELIVERED', 'CANCELLED']);
+const BLOCKED_SHIPMENT = new Set(["SHIPPED", "DELIVERED", "CANCELLED"]);
 
 @Injectable()
 export class CreateDispatchOrderService {
@@ -51,7 +51,7 @@ export class CreateDispatchOrderService {
 
     await this.dispatchItems.create({
       orderId,
-      itemType: 'CERTIFICATE',
+      itemType: "CERTIFICATE",
       studentId: event.studentId,
       studentName: event.studentName,
       rollNo: extra.rollNo,
@@ -80,7 +80,7 @@ export class CreateDispatchOrderService {
 
     await this.dispatchItems.create({
       orderId,
-      itemType: 'ID_CARD',
+      itemType: "ID_CARD",
       studentId: event.studentId,
       studentName: event.studentName,
       rollNo: event.rollNo,
@@ -93,16 +93,22 @@ export class CreateDispatchOrderService {
     });
   }
 
-  private async assertTargetOrder(orderId: number, franchiseId: string): Promise<void> {
+  private async assertTargetOrder(
+    orderId: number,
+    franchiseId: string,
+  ): Promise<void> {
     const order = await this.orders.findById(orderId);
     if (!order) throw new OrderNotFoundError();
     if ((order as any).franchiseId !== franchiseId) {
-      throw new ErrorException('BAD_REQUEST', 'Target order franchise does not match item');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Target order franchise does not match item",
+      );
     }
     const shipment = await this.shipments.findByOrderId(orderId);
     if (shipment && BLOCKED_SHIPMENT.has((shipment as any).status)) {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Cannot attach to order in shipment state ${(shipment as any).status}`,
       );
     }
@@ -134,7 +140,8 @@ export class CreateDispatchOrderService {
     });
     const saved = await this.orders.createAggregate(aggregate);
     const id = saved?.toProps().id;
-    if (!id) throw new ErrorException('INTERNAL', 'Dispatch order create failed');
+    if (!id)
+      throw new ErrorException("INTERNAL", "Dispatch order create failed");
     return id;
   }
 }

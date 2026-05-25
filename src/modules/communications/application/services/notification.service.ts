@@ -1,12 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { SendNotificationDto } from '../dto/send-notification.dto';
-import { NotificationRepository } from '../../infrastructure/repositories/notification.repository';
-import { NotificationRecipientType } from '@shared/enums/domain.enums';
-import { NotificationMapper } from '../../infrastructure/mappers/notification.mapper';
-import { NotificationNotFoundError } from '../../communications.errors';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { NotificationStreamService } from './notification-stream.service';
-import { buildNotificationContent } from '../../domain/notification-content';
+import { Injectable } from "@nestjs/common";
+import { SendNotificationDto } from "../dto/send-notification.dto";
+import { NotificationRepository } from "../../infrastructure/repositories/notification.repository";
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
+import { NotificationMapper } from "../../infrastructure/mappers/notification.mapper";
+import { NotificationNotFoundError } from "../../communications.errors";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { NotificationStreamService } from "./notification-stream.service";
+import { buildNotificationContent } from "../../domain/notification-content";
 
 @Injectable()
 export class NotificationService {
@@ -29,7 +29,9 @@ export class NotificationService {
       type: dto.type,
       title,
       body,
-      metadata: Object.keys(metadataWithAction).length ? metadataWithAction : null,
+      metadata: Object.keys(metadataWithAction).length
+        ? metadataWithAction
+        : null,
     } as any);
     this.stream.emitToUser(dto.recipientId, dto.recipientType, {
       id: row.id,
@@ -38,7 +40,9 @@ export class NotificationService {
       type: dto.type,
       title,
       body,
-      metadata: Object.keys(metadataWithAction).length ? metadataWithAction : null,
+      metadata: Object.keys(metadataWithAction).length
+        ? metadataWithAction
+        : null,
       isRead: row.isRead ?? false,
       createdAt: row.createdAt,
     });

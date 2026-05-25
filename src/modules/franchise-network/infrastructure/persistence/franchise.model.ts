@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
 } from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   BelongsTo,
@@ -15,8 +15,8 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
-import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
-import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
 import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
 import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
@@ -64,7 +64,12 @@ export class Franchise extends Model<
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
+  @BelongsTo(
+    () =>
+      require("../../../partner-identity/infrastructure/persistence/franchisee.model")
+        .Franchisee,
+    { foreignKey: "franchiseeId" },
+  )
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.INTEGER)
@@ -91,7 +96,12 @@ export class Franchise extends Model<
   @Attribute(DataTypes.INTEGER)
   declare assignedByAdminId: number | null;
 
-  @HasMany(() => Agreement, { foreignKey: "franchiseId" })
+  @HasMany(
+    () =>
+      require("../../../contracting/infrastructure/persistence/agreement.model")
+        .Agreement,
+    { foreignKey: "franchiseId" },
+  )
   declare agreements?: NonAttribute<Agreement[]>;
 
   @HasMany(() => OrderRecord, { foreignKey: "franchiseId" })

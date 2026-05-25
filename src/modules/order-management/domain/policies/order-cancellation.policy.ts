@@ -2,7 +2,7 @@ import {
   OrderFulfillmentStatus,
   OrderLifecycleStatus,
   ShipmentStatus,
-} from '@shared/enums/domain.enums';
+} from "@shared/enums/domain.enums";
 
 export type OrderCancellationPolicyInput = {
   lifecycleStatus: OrderLifecycleStatus | string;
@@ -33,14 +33,14 @@ export function evaluateOrderCancellationEligibility(
   if (input.lifecycleStatus === OrderLifecycleStatus.CANCELLED) {
     return {
       canCancel: false,
-      reason: 'Order is already cancelled',
+      reason: "Order is already cancelled",
     };
   }
 
   if (BLOCKED_ORDER_FULFILLMENT_STATUSES.has(String(input.fulfillmentStatus))) {
     return {
       canCancel: false,
-      reason: 'Order cannot be cancelled after shipment has started',
+      reason: "Order cannot be cancelled after shipment has started",
     };
   }
 
@@ -51,7 +51,7 @@ export function evaluateOrderCancellationEligibility(
   ) {
     return {
       canCancel: false,
-      reason: 'Order cannot be cancelled after shipment has started',
+      reason: "Order cannot be cancelled after shipment has started",
     };
   }
 

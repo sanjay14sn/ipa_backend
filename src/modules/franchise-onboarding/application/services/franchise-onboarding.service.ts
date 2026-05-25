@@ -1,25 +1,25 @@
-import { Injectable } from '@nestjs/common';
-import { randomBytes } from 'crypto';
-import * as bcrypt from 'bcrypt';
-import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
-import { FranchiseeRepository } from '../../infrastructure/repositories/franchisee.repository';
-import { AdminRepository } from '../../../platform-admin/infrastructure/repositories/admin.repository';
-import { FranchiseStatus } from '@shared/enums/domain.enums';
+import { Injectable } from "@nestjs/common";
+import { randomBytes } from "crypto";
+import * as bcrypt from "bcrypt";
+import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
+import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
+import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
+import { FranchiseStatus } from "@shared/enums/domain.enums";
 import {
   generateFranchiseId,
   normalizeFranchiseGeo,
-} from '@shared/ids/franchise-geo-ids';
-import { ErrorException } from '@shared/errors/error-exception';
-import { TransactionService } from '@infra/database/transaction.service';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+} from "@shared/ids/franchise-geo-ids";
+import { ErrorException } from "@shared/errors/error-exception";
+import { TransactionService } from "@infra/database/transaction.service";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   FranchiseApplicationSubmittedEvent,
   FranchiseRejectedEvent,
-} from '@shared/events/domain-events.classes';
-import { PublicFranchiseApplicationDto } from '../dto/public-franchise-application.dto';
-import type { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
+} from "@shared/events/domain-events.classes";
+import { PublicFranchiseApplicationDto } from "../dto/public-franchise-application.dto";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 function toFranchiseePublic(fe: Franchisee) {
   return {
@@ -60,17 +60,17 @@ export class FranchiseOnboardingService {
     franchise: { assignedAdminId: number | null },
     admin?: AdminJwtPayload,
   ) {
-    if (!admin || admin.adminRole === 'super') return;
+    if (!admin || admin.adminRole === "super") return;
     if (franchise.assignedAdminId === admin.sub) return;
-    throw new ErrorException('FORBIDDEN');
+    throw new ErrorException("FORBIDDEN");
   }
 
   async submitPublicApplication(dto: PublicFranchiseApplicationDto) {
     const { franchisee: fe, franchise: f } = dto;
     if (f.programIds.length !== 1) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Select exactly one program for a new franchise application',
+        "BAD_REQUEST",
+        "Select exactly one program for a new franchise application",
       );
     }
     const programId = f.programIds[0];
@@ -79,7 +79,7 @@ export class FranchiseOnboardingService {
       name: f.name.trim(),
     } as any);
     if (nameTaken) {
-      throw new ErrorException('BAD_REQUEST', 'Franchise name already exists');
+      throw new ErrorException("BAD_REQUEST", "Franchise name already exists");
     }
 
     const dupMail = await this.franchiseeRepo.findOneByEmail(
@@ -87,20 +87,20 @@ export class FranchiseOnboardingService {
     );
     if (dupMail) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'An account with this email already exists',
+        "BAD_REQUEST",
+        "An account with this email already exists",
       );
     }
 
     const dupPhone = await this.franchiseeRepo.findOneByPhone(fe.phone.trim());
     if (dupPhone) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'An account with this phone already exists',
+        "BAD_REQUEST",
+        "An account with this phone already exists",
       );
     }
 
-    const plainPassword = randomBytes(16).toString('hex');
+    const plainPassword = randomBytes(16).toString("hex");
     const password = await bcrypt.hash(plainPassword, 10);
     const franchiseGeo = normalizeFranchiseGeo({
       type: f.type,
@@ -152,8 +152,11 @@ export class FranchiseOnboardingService {
           { transaction: t },
         );
       } catch (e: any) {
-        if (e?.name === 'SequelizeUniqueConstraintError') {
-          throw new ErrorException('BAD_REQUEST', 'Franchise name must be unique');
+        if (e?.name === "SequelizeUniqueConstraintError") {
+          throw new ErrorException(
+            "BAD_REQUEST",
+            "Franchise name must be unique",
+          );
         }
         throw e;
       }
@@ -188,23 +191,26 @@ export class FranchiseOnboardingService {
     adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     this.assertAdminCanAccessFranchise(f, adminScope);
     if (f.status !== FranchiseStatus.Pending) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Only pending franchises can be rejected',
+        "INVALID_STATE",
+        "Only pending franchises can be rejected",
       );
     }
     const fe = await this.franchiseeRepo.findById(f.franchiseeId);
-    if (!fe) throw new ErrorException('FRANCHISEE_NOT_FOUND');
+    if (!fe) throw new ErrorException("FRANCHISEE_NOT_FOUND");
 
-    await this.franchiseRepo.update({ id: franchiseId } as any, {
-      status: FranchiseStatus.Rejected,
-      rejectedBy: adminId,
-      rejectedAt: new Date(),
-      rejectionReason: reason.trim(),
-    } as any);
+    await this.franchiseRepo.update(
+      { id: franchiseId } as any,
+      {
+        status: FranchiseStatus.Rejected,
+        rejectedBy: adminId,
+        rejectedAt: new Date(),
+        rejectionReason: reason.trim(),
+      } as any,
+    );
 
     await this.events.publish(
       DomainEvent.FRANCHISE_REJECTED,
@@ -220,4 +226,3 @@ export class FranchiseOnboardingService {
     return this.franchiseRepo.findById(franchiseId);
   }
 }
-

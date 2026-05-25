@@ -1,8 +1,8 @@
 import {
   InventoryLifecycleStatus,
   InventoryType,
-} from '@shared/enums/domain.enums';
-import { InventoryItemValidator } from '../validators/inventory-item.validator';
+} from "@shared/enums/domain.enums";
+import { InventoryItemValidator } from "../validators/inventory-item.validator";
 
 export type InventoryItemProps = {
   id?: number;
@@ -24,7 +24,7 @@ export type InventoryItemProps = {
 export class InventoryItemAggregate {
   constructor(private readonly props: InventoryItemProps) {}
 
-  static create(props: Omit<InventoryItemProps, 'id'>) {
+  static create(props: Omit<InventoryItemProps, "id">) {
     InventoryItemValidator.assertName(props.name);
     InventoryItemValidator.assertSku(props.sku);
     return new InventoryItemAggregate(props);
@@ -34,7 +34,7 @@ export class InventoryItemAggregate {
     return new InventoryItemAggregate({ ...this.props, id });
   }
 
-  update(patch: Partial<Omit<InventoryItemProps, 'id' | 'sku'>>) {
+  update(patch: Partial<Omit<InventoryItemProps, "id" | "sku">>) {
     const next: InventoryItemProps = { ...this.props, ...patch };
     InventoryItemValidator.assertName(next.name);
     return new InventoryItemAggregate(next);

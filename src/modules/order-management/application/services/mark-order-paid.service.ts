@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { TransactionService } from '@infra/database/transaction.service';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { OrderManagementOrderPaidEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { OrderPaymentStatus } from '@shared/enums/domain.enums';
-import { OrderNotFoundError } from '../../order-management.errors';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { OrderQueryService } from './order-query.service';
+import { Injectable } from "@nestjs/common";
+import { TransactionService } from "@infra/database/transaction.service";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { OrderPaymentStatus } from "@shared/enums/domain.enums";
+import { OrderNotFoundError } from "../../order-management.errors";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { OrderQueryService } from "./order-query.service";
 
 @Injectable()
 export class MarkOrderPaidService {
@@ -25,7 +25,10 @@ export class MarkOrderPaidService {
       const order = await this.orders.findAggregateByIdForUpdate(orderId, t);
       if (!order) throw new OrderNotFoundError();
       const props = order.toProps();
-      if (props.paymentStatus === OrderPaymentStatus.FREE || props.paymentStatus === OrderPaymentStatus.PAID) {
+      if (
+        props.paymentStatus === OrderPaymentStatus.FREE ||
+        props.paymentStatus === OrderPaymentStatus.PAID
+      ) {
         return { saved: order, event: null };
       }
       const paid = order.markPaid();
@@ -49,7 +52,7 @@ export class MarkOrderPaidService {
     if (event) {
       await this.outbox.publish({
         eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
-        aggregateName: 'order',
+        aggregateName: "order",
         aggregateId: saved!.toProps().id!,
         payload: event as any,
       });

@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { ProgramRepository } from '../../infrastructure/repositories/program.repository';
-import { ProgramMapper } from '../../infrastructure/mappers/program.mapper';
-import { ProgramEntity } from '../../domain/entities/program.entity';
-import type { ProgramProps } from '../../domain/entities/program.entity';
-import { ProgramNotFoundError } from '../../academic-catalog.errors';
+import { Injectable } from "@nestjs/common";
+import { ProgramRepository } from "../../infrastructure/repositories/program.repository";
+import { ProgramMapper } from "../../infrastructure/mappers/program.mapper";
+import { ProgramEntity } from "../../domain/entities/program.entity";
+import type { ProgramProps } from "../../domain/entities/program.entity";
+import { ProgramNotFoundError } from "../../academic-catalog.errors";
 
 @Injectable()
 export class ProgramService {

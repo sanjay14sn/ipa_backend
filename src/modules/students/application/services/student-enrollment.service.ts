@@ -158,7 +158,11 @@ export class StudentEnrollmentService {
     }
 
     // Create initial progression row for the current/starting level
-    await this.progression.createForLevel(student.id, dto.levelId, franchiseeId);
+    await this.progression.createForLevel(
+      student.id,
+      dto.levelId,
+      franchiseeId,
+    );
     return student;
   }
 

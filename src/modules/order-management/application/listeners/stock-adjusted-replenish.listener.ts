@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { InventoryManagementStockAdjustedEvent } from '@shared/events/domain-events.classes';
-import { ReplenishBackordersAfterStockReceivedService } from '../services/replenish-backorders-after-stock-received.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { InventoryManagementStockAdjustedEvent } from "@shared/events/domain-events.classes";
+import { ReplenishBackordersAfterStockReceivedService } from "../services/replenish-backorders-after-stock-received.service";
 
 /**
  * Reacts to manual stock adjustments. Positive deltas trigger the same

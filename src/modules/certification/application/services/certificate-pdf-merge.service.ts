@@ -1,10 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
-import * as path from 'path';
-import * as fs from 'fs';
-import { PDFDocument } from 'pdf-lib';
-import { ErrorException } from '@shared/errors/error-exception';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
+import { Injectable, Logger } from "@nestjs/common";
+import * as path from "path";
+import * as fs from "fs";
+import { PDFDocument } from "pdf-lib";
+import { ErrorException } from "@shared/errors/error-exception";
+import { resolveProjectRoot } from "@infra/paths/project-root";
+import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
 
 /**
  * Merges previously-issued per-student certificate PDFs into a single document,
@@ -34,7 +34,7 @@ export class CertificatePdfMergeService {
    */
   async mergeIssuedCertificates(progressionIds: number[]): Promise<Uint8Array> {
     if (!progressionIds.length) {
-      throw new ErrorException('BAD_REQUEST', 'No certificates to merge');
+      throw new ErrorException("BAD_REQUEST", "No certificates to merge");
     }
     const rows = await this.progressions.findByIdsForDispatch(progressionIds);
     // Preserve caller order
@@ -44,21 +44,27 @@ export class CertificatePdfMergeService {
       .filter((r): r is NonNullable<typeof r> => Boolean(r));
 
     const merged = await PDFDocument.create();
-    const uploadsRoot = path.join(resolveProjectRoot(), 'uploads');
+    const uploadsRoot = path.join(resolveProjectRoot(), "uploads");
     let pagesAdded = 0;
 
     for (const row of ordered) {
       const relPath = row.certificatePdfPath;
       if (!relPath) {
-        this.log.warn(`Progression ${row.id} has no certificatePdfPath; skipping`);
+        this.log.warn(
+          `Progression ${row.id} has no certificatePdfPath; skipping`,
+        );
         continue;
       }
-      const abs = path.isAbsolute(relPath) ? relPath : path.join(uploadsRoot, relPath);
+      const abs = path.isAbsolute(relPath)
+        ? relPath
+        : path.join(uploadsRoot, relPath);
       let bytes: Buffer;
       try {
         bytes = fs.readFileSync(abs);
       } catch (e) {
-        this.log.warn(`Cannot read certificate PDF for progression ${row.id} at ${abs}: ${e}`);
+        this.log.warn(
+          `Cannot read certificate PDF for progression ${row.id} at ${abs}: ${e}`,
+        );
         continue;
       }
       try {
@@ -76,8 +82,8 @@ export class CertificatePdfMergeService {
 
     if (pagesAdded === 0) {
       throw new ErrorException(
-        'INTERNAL',
-        'Failed to merge any certificate PDFs (no readable source files)',
+        "INTERNAL",
+        "Failed to merge any certificate PDFs (no readable source files)",
       );
     }
     return merged.save();

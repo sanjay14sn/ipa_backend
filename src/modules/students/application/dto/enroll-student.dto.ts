@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Type } from "class-transformer";
 import {
   IsBoolean,
   IsDateString,
@@ -10,7 +10,7 @@ import {
   IsString,
   Min,
   ValidateNested,
-} from 'class-validator';
+} from "class-validator";
 
 export class PreviousLevelProgressionDto {
   @Type(() => Number)
@@ -116,7 +116,7 @@ export class EnrollStudentDto {
   existing?: boolean;
 
   @IsOptional()
-  @IsIn(['Not Requested', 'Not Issued', 'Requested', 'Issued'])
+  @IsIn(["Not Requested", "Not Issued", "Requested", "Issued"])
   idIssued?: string;
 
   @IsOptional()

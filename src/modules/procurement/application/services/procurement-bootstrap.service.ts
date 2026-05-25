@@ -1,5 +1,5 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { ProcurementBootstrapRepository } from '../../infrastructure/repositories/procurement-bootstrap.repository';
+import { Injectable, OnModuleInit } from "@nestjs/common";
+import { ProcurementBootstrapRepository } from "../../infrastructure/repositories/procurement-bootstrap.repository";
 
 @Injectable()
 export class ProcurementBootstrapService implements OnModuleInit {

@@ -1,13 +1,16 @@
-import { CIAgreementStatus } from '@shared/enums/domain.enums';
-import { AgreementForbiddenError, AgreementInvalidTransitionError } from '../../contracting.errors';
+import { CIAgreementStatus } from "@shared/enums/domain.enums";
+import {
+  AgreementForbiddenError,
+  AgreementInvalidTransitionError,
+} from "../../contracting.errors";
 
 export { CIAgreementStatus };
 
 export type CIAgreementPhase =
-  | 'PENDING_CI_SIGNATURE'
-  | 'PENDING_FRANCHISEE_SIGNATURE'
-  | 'SIGNED'
-  | 'EXPIRED';
+  | "PENDING_CI_SIGNATURE"
+  | "PENDING_FRANCHISEE_SIGNATURE"
+  | "SIGNED"
+  | "EXPIRED";
 
 export interface CIAgreementProps {
   id: number;
@@ -70,7 +73,7 @@ export class CIAgreementEntity {
 
   ciSign(signature: string, instructorId: number): CIAgreementEntity {
     if (this.props.status !== CIAgreementStatus.PendingCISignature) {
-      throw new AgreementInvalidTransitionError('ciSign', this.props.status);
+      throw new AgreementInvalidTransitionError("ciSign", this.props.status);
     }
     if (this.props.courseInstructorId !== instructorId) {
       throw new AgreementForbiddenError();
@@ -86,7 +89,10 @@ export class CIAgreementEntity {
 
   franchiseeSign(franchiseeId: number): CIAgreementEntity {
     if (this.props.status !== CIAgreementStatus.PendingFranchiseeSignature) {
-      throw new AgreementInvalidTransitionError('franchiseeSign', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "franchiseeSign",
+        this.props.status,
+      );
     }
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
@@ -103,15 +109,15 @@ export class CIAgreementEntity {
   get phase(): CIAgreementPhase {
     switch (this.props.status) {
       case CIAgreementStatus.PendingCISignature:
-        return 'PENDING_CI_SIGNATURE';
+        return "PENDING_CI_SIGNATURE";
       case CIAgreementStatus.PendingFranchiseeSignature:
-        return 'PENDING_FRANCHISEE_SIGNATURE';
+        return "PENDING_FRANCHISEE_SIGNATURE";
       case CIAgreementStatus.Signed:
-        return 'SIGNED';
+        return "SIGNED";
       case CIAgreementStatus.Expired:
-        return 'EXPIRED';
+        return "EXPIRED";
       default:
-        return 'PENDING_CI_SIGNATURE';
+        return "PENDING_CI_SIGNATURE";
     }
   }
 

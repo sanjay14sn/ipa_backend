@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -16,24 +16,24 @@ import {
   PrimaryKey,
   Table,
   Unique,
-} from '@sequelize/core/decorators-legacy';
+} from "@sequelize/core/decorators-legacy";
 import {
   OrderAllocationStatus,
   OrderFulfillmentStatus,
   OrderLifecycleStatus,
   OrderPaymentStatus,
   OrderType,
-} from '@shared/enums/domain.enums';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { OrderLineRecord } from './order-line.model';
-import { DispatchOrderItemRecord } from './dispatch-order-item.model';
-import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
-import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
-import { ShipmentRecord } from '@fulfillment/infrastructure/persistence/shipment.model';
+} from "@shared/enums/domain.enums";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { OrderLineRecord } from "./order-line.model";
+import { DispatchOrderItemRecord } from "./dispatch-order-item.model";
+import { InventoryReservation } from "@inventory-management/infrastructure/persistence/inventory-reservation.model";
+import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
 
-@Table({ tableName: 'orders', timestamps: true })
+@Table({ tableName: "orders", timestamps: true })
 export class OrderRecord extends Model<
   InferAttributes<OrderRecord>,
   InferCreationAttributes<OrderRecord>
@@ -52,21 +52,21 @@ export class OrderRecord extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   /** Program this order belongs to. Nullable for legacy rows that pre-date program scoping. */
   @Attribute(DataTypes.INTEGER)
   declare programId: number | null;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.STRING)
@@ -127,18 +127,18 @@ export class OrderRecord extends Model<
   @Attribute(DataTypes.DATE)
   declare cancelledAt: Date | null;
 
-  @HasMany(() => OrderLineRecord, { foreignKey: 'orderId' })
+  @HasMany(() => OrderLineRecord, { foreignKey: "orderId" })
   declare items?: NonAttribute<OrderLineRecord[]>;
 
-  @HasMany(() => DispatchOrderItemRecord, { foreignKey: 'orderId' })
+  @HasMany(() => DispatchOrderItemRecord, { foreignKey: "orderId" })
   declare dispatchItems?: NonAttribute<DispatchOrderItemRecord[]>;
 
-  @HasMany(() => InventoryReservation, { foreignKey: 'orderId' })
+  @HasMany(() => InventoryReservation, { foreignKey: "orderId" })
   declare reservations?: NonAttribute<InventoryReservation[]>;
 
-  @HasMany(() => FranchiseePayment, { foreignKey: 'orderId' })
+  @HasMany(() => FranchiseePayment, { foreignKey: "orderId" })
   declare payments?: NonAttribute<FranchiseePayment[]>;
 
-  @HasOne(() => ShipmentRecord, { foreignKey: 'orderId' })
+  @HasOne(() => ShipmentRecord, { foreignKey: "orderId" })
   declare shipment?: NonAttribute<ShipmentRecord | null>;
 }

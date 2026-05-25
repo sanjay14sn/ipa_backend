@@ -8,27 +8,27 @@ import {
   Patch,
   Post,
   UseGuards,
-} from '@nestjs/common';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { ProgramService } from '../application/services/program.service';
-import { LevelService } from '../application/services/level.service';
-import { StreamService } from '../application/services/stream.service';
-import { CreateProgramDto } from '../application/dto/create-program.dto';
-import { UpdateProgramDto } from '../application/dto/update-program.dto';
-import { CreateStreamDto } from '../application/dto/create-stream.dto';
-import { UpdateStreamDto } from '../application/dto/update-stream.dto';
-import { CreateLevelDto } from '../application/dto/create-level.dto';
-import { UpdateLevelDto } from '../application/dto/update-level.dto';
-import { CreateStreamTransitionDto } from '../application/dto/create-stream-transition.dto';
-import { UpdateStreamTransitionDto } from '../application/dto/update-stream-transition.dto';
-import { CITrainingLevelService } from '../application/services/ci-training-level.service';
-import { CreateCiTrainingLevelDto } from '../application/dto/create-ci-training-level.dto';
-import { UpdateCiTrainingLevelDto } from '../application/dto/update-ci-training-level.dto';
+} from "@nestjs/common";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ProgramService } from "../application/services/program.service";
+import { LevelService } from "../application/services/level.service";
+import { StreamService } from "../application/services/stream.service";
+import { CreateProgramDto } from "../application/dto/create-program.dto";
+import { UpdateProgramDto } from "../application/dto/update-program.dto";
+import { CreateStreamDto } from "../application/dto/create-stream.dto";
+import { UpdateStreamDto } from "../application/dto/update-stream.dto";
+import { CreateLevelDto } from "../application/dto/create-level.dto";
+import { UpdateLevelDto } from "../application/dto/update-level.dto";
+import { CreateStreamTransitionDto } from "../application/dto/create-stream-transition.dto";
+import { UpdateStreamTransitionDto } from "../application/dto/update-stream-transition.dto";
+import { CITrainingLevelService } from "../application/services/ci-training-level.service";
+import { CreateCiTrainingLevelDto } from "../application/dto/create-ci-training-level.dto";
+import { UpdateCiTrainingLevelDto } from "../application/dto/update-ci-training-level.dto";
 
-@Controller('catalog')
+@Controller("catalog")
 @UseGuards(AdminJwtGuard)
 export class AcademicCatalogAdminAuthController {
   constructor(
@@ -38,7 +38,7 @@ export class AcademicCatalogAdminAuthController {
     private readonly ciTrainingLevels: CITrainingLevelService,
   ) {}
 
-  @Post('program')
+  @Post("program")
   @UseGuards(SuperAdminGuard)
   createProgram(
     @Body() dto: CreateProgramDto,
@@ -47,23 +47,23 @@ export class AcademicCatalogAdminAuthController {
     return this.programs.createProgram(dto.name, admin.sub);
   }
 
-  @Patch('program/update/:id')
+  @Patch("program/update/:id")
   @UseGuards(SuperAdminGuard)
   updateProgram(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateProgramDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.programs.updateProgram(id, dto.name, admin.sub);
   }
 
-  @Delete('program/delete/:id')
+  @Delete("program/delete/:id")
   @UseGuards(SuperAdminGuard)
-  deleteProgram(@Param('id', ParseIntPipe) id: number) {
+  deleteProgram(@Param("id", ParseIntPipe) id: number) {
     return this.programs.deleteProgram(id);
   }
 
-  @Post('level')
+  @Post("level")
   @UseGuards(SuperAdminGuard)
   createLevel(
     @Body() dto: CreateLevelDto,
@@ -72,23 +72,23 @@ export class AcademicCatalogAdminAuthController {
     return this.levels.createLevel(dto, admin.sub);
   }
 
-  @Patch('level/:id')
+  @Patch("level/:id")
   @UseGuards(SuperAdminGuard)
   updateLevel(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateLevelDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.levels.updateLevel(id, dto, admin.sub);
   }
 
-  @Delete('level/:id')
+  @Delete("level/:id")
   @UseGuards(SuperAdminGuard)
-  deleteLevel(@Param('id', ParseIntPipe) id: number) {
+  deleteLevel(@Param("id", ParseIntPipe) id: number) {
     return this.levels.deleteLevel(id);
   }
 
-  @Post('ci-training-level')
+  @Post("ci-training-level")
   @UseGuards(SuperAdminGuard)
   createCiTrainingLevel(
     @Body() dto: CreateCiTrainingLevelDto,
@@ -97,37 +97,41 @@ export class AcademicCatalogAdminAuthController {
     return this.ciTrainingLevels.createTrainingLevel(dto, admin.sub);
   }
 
-  @Patch('ci-training-level/:id')
+  @Patch("ci-training-level/:id")
   @UseGuards(SuperAdminGuard)
   updateCiTrainingLevel(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateCiTrainingLevelDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ciTrainingLevels.updateTrainingLevel(id, dto, admin.sub);
   }
 
-  @Delete('ci-training-level/:id')
+  @Delete("ci-training-level/:id")
   @UseGuards(SuperAdminGuard)
-  deleteCiTrainingLevel(@Param('id', ParseIntPipe) id: number) {
+  deleteCiTrainingLevel(@Param("id", ParseIntPipe) id: number) {
     return this.ciTrainingLevels.deleteTrainingLevel(id);
   }
 
-  @Get('ci-training-level/:id/student-levels')
-  getCiTrainingLevelStudentLevels(@Param('id', ParseIntPipe) id: number) {
+  @Get("ci-training-level/:id/student-levels")
+  getCiTrainingLevelStudentLevels(@Param("id", ParseIntPipe) id: number) {
     return this.ciTrainingLevels.getStudentLevelMappings(id);
   }
 
-  @Patch('ci-training-level/:id/student-levels')
+  @Patch("ci-training-level/:id/student-levels")
   @UseGuards(SuperAdminGuard)
   setCiTrainingLevelStudentLevels(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: { levelIds: number[]; programId: number },
   ) {
-    return this.ciTrainingLevels.setStudentLevelMappings(id, dto.levelIds, dto.programId);
+    return this.ciTrainingLevels.setStudentLevelMappings(
+      id,
+      dto.levelIds,
+      dto.programId,
+    );
   }
 
-  @Post('stream')
+  @Post("stream")
   @UseGuards(SuperAdminGuard)
   createStream(
     @Body() dto: CreateStreamDto,
@@ -136,28 +140,28 @@ export class AcademicCatalogAdminAuthController {
     return this.streams.createStream(dto, admin.sub);
   }
 
-  @Patch('stream/:id')
+  @Patch("stream/:id")
   @UseGuards(SuperAdminGuard)
   updateStream(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateStreamDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.streams.updateStream(id, dto, admin.sub);
   }
 
-  @Delete('stream/:id')
+  @Delete("stream/:id")
   @UseGuards(SuperAdminGuard)
-  deleteStream(@Param('id', ParseIntPipe) id: number) {
+  deleteStream(@Param("id", ParseIntPipe) id: number) {
     return this.streams.deleteStream(id);
   }
 
-  @Get('stream-transition/program/:programId')
-  transitionsByProgram(@Param('programId', ParseIntPipe) programId: number) {
+  @Get("stream-transition/program/:programId")
+  transitionsByProgram(@Param("programId", ParseIntPipe) programId: number) {
     return this.streams.transitionsForProgram(programId);
   }
 
-  @Post('stream-transition')
+  @Post("stream-transition")
   @UseGuards(SuperAdminGuard)
   createStreamTransition(
     @Body() dto: CreateStreamTransitionDto,
@@ -166,19 +170,19 @@ export class AcademicCatalogAdminAuthController {
     return this.streams.createStreamTransition(dto, admin.sub);
   }
 
-  @Patch('stream-transition/:id')
+  @Patch("stream-transition/:id")
   @UseGuards(SuperAdminGuard)
   updateStreamTransition(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateStreamTransitionDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.streams.updateStreamTransition(id, dto, admin.sub);
   }
 
-  @Delete('stream-transition/:id')
+  @Delete("stream-transition/:id")
   @UseGuards(SuperAdminGuard)
-  deleteStreamTransition(@Param('id', ParseIntPipe) id: number) {
+  deleteStreamTransition(@Param("id", ParseIntPipe) id: number) {
     return this.streams.deleteStreamTransition(id);
   }
 }

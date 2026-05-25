@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { InventoryManagementOrderBackorderedEvent } from '@shared/events/domain-events.classes';
-import { ApplyOrderBackorderService } from '../services/apply-order-backorder.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { InventoryManagementOrderBackorderedEvent } from "@shared/events/domain-events.classes";
+import { ApplyOrderBackorderService } from "../services/apply-order-backorder.service";
 
 @Injectable()
 export class OrderBackorderedListener {

@@ -1,4 +1,4 @@
-import { InventoryItemAggregate } from '../entities/inventory-item.aggregate';
+import { InventoryItemAggregate } from "../entities/inventory-item.aggregate";
 
 export interface IInventoryItemRepository {
   create(item: InventoryItemAggregate): Promise<InventoryItemAggregate>;

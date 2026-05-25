@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { FranchiseApprovedEvent } from '@shared/events/domain-events.classes';
+import { Injectable } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { FranchiseApprovedEvent } from "@shared/events/domain-events.classes";
 
 @Injectable()
 export class FranchiseNetworkEventEmitter {

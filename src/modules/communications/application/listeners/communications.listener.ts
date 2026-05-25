@@ -1,9 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { ConfigService } from '@nestjs/config';
-import { MailService } from '@infra/mail/mail.service';
-import { FranchiseeRepository } from '@partner-identity/infrastructure/repositories/franchisee.repository';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable, Logger } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { ConfigService } from "@nestjs/config";
+import { MailService } from "@infra/mail/mail.service";
+import { FranchiseeRepository } from "@partner-identity/infrastructure/repositories/franchisee.repository";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   CourseInstructorCredentialsIssuedEvent,
   FranchiseActivatedEvent,
@@ -11,7 +11,7 @@ import {
   FranchiseeCredentialsIssuedEvent,
   FranchiseRejectedEvent,
   ReceivablesInstallmentOverdueEvent,
-} from '@shared/events/domain-events.classes';
+} from "@shared/events/domain-events.classes";
 
 /**
  * Mailing for franchise lifecycle events. In-app notifications remain on
@@ -29,15 +29,15 @@ export class CommunicationsEventListener {
 
   private loginUrl(): string {
     return (
-      this.config.get<string>('franchiseeLoginUrl') ??
-      'http://localhost:3000/login'
+      this.config.get<string>("franchiseeLoginUrl") ??
+      "http://localhost:3000/login"
     );
   }
 
   private ciLoginUrl(): string {
     return (
-      this.config.get<string>('courseInstructorLoginUrl') ??
-      'http://localhost:3000/ci/login'
+      this.config.get<string>("courseInstructorLoginUrl") ??
+      "http://localhost:3000/ci/login"
     );
   }
 
@@ -55,7 +55,7 @@ export class CommunicationsEventListener {
     const to = event.franchiseeEmail?.trim();
     if (!to) return;
     const year = new Date().getFullYear();
-    const subject = 'Your Ideal Play Abacus franchise application';
+    const subject = "Your Ideal Play Abacus franchise application";
     const html = `
 <p>Dear ${event.franchiseeName},</p>
 <p>Thank you for applying. Your franchise application has been received.</p>
@@ -76,11 +76,13 @@ export class CommunicationsEventListener {
     );
     const to = event.franchiseeEmail?.trim();
     if (!to) {
-      this.log.warn('[FRANCHISEE_CREDENTIALS_ISSUED] skipped: no email on event');
+      this.log.warn(
+        "[FRANCHISEE_CREDENTIALS_ISSUED] skipped: no email on event",
+      );
       return;
     }
     const year = new Date().getFullYear();
-    const subject = 'Your Ideal Play Abacus franchise portal credentials';
+    const subject = "Your Ideal Play Abacus franchise portal credentials";
     const html = `
 <p>Dear ${event.franchiseeName},</p>
 <p>Your agreement is ready and your franchisee portal access has been enabled.</p>
@@ -97,7 +99,9 @@ export class CommunicationsEventListener {
         `[FRANCHISEE_CREDENTIALS_ISSUED] credential email sent for franchiseeId ${event.franchiseeId}`,
       );
     } catch (e) {
-      this.log.error(`[FRANCHISEE_CREDENTIALS_ISSUED] credential email failed: ${e}`);
+      this.log.error(
+        `[FRANCHISEE_CREDENTIALS_ISSUED] credential email failed: ${e}`,
+      );
     }
   }
 
@@ -108,7 +112,7 @@ export class CommunicationsEventListener {
     const to = event.email?.trim();
     if (!to) return;
     const year = new Date().getFullYear();
-    const subject = 'Your Ideal Play Abacus CI portal credentials';
+    const subject = "Your Ideal Play Abacus CI portal credentials";
     const html = `
 <p>Dear Course Instructor,</p>
 <p>Your CI portal access has been enabled.</p>
@@ -130,7 +134,7 @@ export class CommunicationsEventListener {
   async onRejected(event: FranchiseRejectedEvent) {
     const to = event.franchiseeEmail?.trim();
     if (!to) return;
-    const subject = 'Franchise application update';
+    const subject = "Franchise application update";
     const html = `
 <p>Dear ${event.franchiseeName},</p>
 <p>Your franchise application was not approved at this time.</p>
@@ -148,7 +152,7 @@ export class CommunicationsEventListener {
   async onActivated(event: FranchiseActivatedEvent) {
     const to = event.franchiseeEmail?.trim();
     if (!to) return;
-    const subject = 'Welcome - your franchise is active';
+    const subject = "Welcome - your franchise is active";
     const html = `
 <p>Dear ${event.franchiseeName},</p>
 <p>Congratulations! Your franchise <strong>${event.franchiseName}</strong> is now active.</p>
@@ -166,12 +170,12 @@ export class CommunicationsEventListener {
     const to = await this.franchiseeEmail(event.franchiseeId);
     if (!to) return;
 
-    const subject = 'Installment overdue';
-    const dueDate = event.dueAt.toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'Asia/Kolkata',
+    const subject = "Installment overdue";
+    const dueDate = event.dueAt.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kolkata",
     });
     const html = `
 <p>Your ${event.label} for franchise ${event.franchiseId} is overdue.</p>

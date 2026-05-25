@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,10 +12,10 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { OrderRecord } from './order.model';
+} from "@sequelize/core/decorators-legacy";
+import { OrderRecord } from "./order.model";
 
-@Table({ tableName: 'dispatch_order_items', timestamps: true })
+@Table({ tableName: "dispatch_order_items", timestamps: true })
 export class DispatchOrderItemRecord extends Model<
   InferAttributes<DispatchOrderItemRecord>,
   InferCreationAttributes<DispatchOrderItemRecord>
@@ -29,7 +29,7 @@ export class DispatchOrderItemRecord extends Model<
   @NotNull
   declare orderId: number;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: 'orderId' })
+  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
   /** 'CERTIFICATE' | 'ID_CARD' */

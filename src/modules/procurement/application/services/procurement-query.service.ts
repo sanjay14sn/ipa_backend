@@ -1,11 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
-import { ProcurementListQueryDto } from '../dto/procurement-list-query.dto';
+import { Inject, Injectable } from "@nestjs/common";
+import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import { ProcurementListQueryDto } from "../dto/procurement-list-query.dto";
 import {
   IInventoryItemReadFacade,
   INVENTORY_ITEM_READ_FACADE,
-} from '../../domain/interfaces/i-inventory-item-read-facade';
-import { ProcurementReadRepository } from '../../infrastructure/repositories/procurement-read.repository';
+} from "../../domain/interfaces/i-inventory-item-read-facade";
+import { ProcurementReadRepository } from "../../infrastructure/repositories/procurement-read.repository";
 
 @Injectable()
 export class ProcurementQueryService {
@@ -20,9 +20,9 @@ export class ProcurementQueryService {
     const filtered = rows.filter((row) => {
       const matchesStatus =
         !query.status ||
-        query.status.toLowerCase() === 'all' ||
-        (query.status.toLowerCase() === 'active' && row.isActive) ||
-        (query.status.toLowerCase() === 'inactive' && !row.isActive);
+        query.status.toLowerCase() === "all" ||
+        (query.status.toLowerCase() === "active" && row.isActive) ||
+        (query.status.toLowerCase() === "inactive" && !row.isActive);
 
       return (
         matchesStatus &&
@@ -169,21 +169,36 @@ export class ProcurementQueryService {
   }
 
   private async enrichPurchaseOrders(
-    orders: Awaited<ReturnType<ProcurementReadRepository['listPurchaseOrders']>>,
+    orders: Awaited<
+      ReturnType<ProcurementReadRepository["listPurchaseOrders"]>
+    >,
   ) {
     if (orders.length === 0) {
       return [];
     }
 
     const inventory = await this.inventoryItems.getInventoryItemSummaries(
-      orders.flatMap((order) => order.lines.map((line) => line.inventoryItemId)),
+      orders.flatMap((order) =>
+        order.lines.map((line) => line.inventoryItemId),
+      ),
     );
     const inventoryById = new Map(inventory.map((item) => [item.id, item]));
 
-    return orders
-      .map((order) => ({
-        ...order,
-        lines: order.lines.map((line) => ({
+    return orders.map((order) => ({
+      ...order,
+      lines: order.lines.map((line) => ({
+        ...line,
+        inventoryItem: inventoryById.get(line.inventoryItemId)
+          ? {
+              id: inventoryById.get(line.inventoryItemId)!.id,
+              name: inventoryById.get(line.inventoryItemId)!.name,
+              sku: inventoryById.get(line.inventoryItemId)!.sku,
+            }
+          : null,
+      })),
+      receipts: order.receipts.map((receipt) => ({
+        ...receipt,
+        lines: receipt.lines.map((line) => ({
           ...line,
           inventoryItem: inventoryById.get(line.inventoryItemId)
             ? {
@@ -193,20 +208,8 @@ export class ProcurementQueryService {
               }
             : null,
         })),
-        receipts: order.receipts.map((receipt) => ({
-          ...receipt,
-          lines: receipt.lines.map((line) => ({
-            ...line,
-            inventoryItem: inventoryById.get(line.inventoryItemId)
-              ? {
-                  id: inventoryById.get(line.inventoryItemId)!.id,
-                  name: inventoryById.get(line.inventoryItemId)!.name,
-                  sku: inventoryById.get(line.inventoryItemId)!.sku,
-                }
-              : null,
-          })),
-        })),
-      }));
+      })),
+    }));
   }
 
   private paginate<T>(rows: T[], query: ProcurementListQueryDto) {
@@ -231,7 +234,7 @@ export class ProcurementQueryService {
     }
 
     return values.some((value) =>
-      String(value ?? '')
+      String(value ?? "")
         .toLowerCase()
         .includes(search),
     );

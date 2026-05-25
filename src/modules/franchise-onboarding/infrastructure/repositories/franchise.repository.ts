@@ -1,13 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { FranchiseStatus } from '@shared/enums/domain.enums';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { FranchiseStatus } from "@shared/enums/domain.enums";
 import {
   ListQueryDto,
   PaginatedResult,
-} from '@shared/pagination/pagination.dto';
-import { buildListOptions } from '@shared/pagination/filter.builder';
+} from "@shared/pagination/pagination.dto";
+import { buildListOptions } from "@shared/pagination/filter.builder";
 
 export interface FranchiseSummary {
   id: string;
@@ -17,7 +17,7 @@ export interface FranchiseSummary {
 /** Franchise persistence â€” same table, separate Nest provider token. */
 @Injectable()
 export class FranchiseRepository extends BaseRepository<Franchise, string> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(Franchise, s);
   }
 
@@ -71,8 +71,8 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
   ): Promise<PaginatedResult<Franchise>> {
     const options = buildListOptions<Franchise>(query, {
       staticWhere: { status: FranchiseStatus.Pending },
-      searchFields: ['name', 'city', 'state'],
-      defaultSortField: 'createdAt',
+      searchFields: ["name", "city", "state"],
+      defaultSortField: "createdAt",
     });
     return this.findPaginated(query, options);
   }
@@ -82,9 +82,9 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     extraWhere: Record<string, unknown> = {},
   ): Promise<PaginatedResult<Franchise>> {
     const options = buildListOptions<Franchise>(query, {
-      searchFields: ['name', 'city', 'state'],
+      searchFields: ["name", "city", "state"],
       extraWhere,
-      defaultSortField: 'createdAt',
+      defaultSortField: "createdAt",
     });
     return this.findPaginated(query, options);
   }
@@ -95,11 +95,9 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
   ): Promise<PaginatedResult<Franchise>> {
     const options = buildListOptions<Franchise>(query, {
       staticWhere: { franchiseeId },
-      searchFields: ['name', 'city', 'state'],
-      defaultSortField: 'createdAt',
+      searchFields: ["name", "city", "state"],
+      defaultSortField: "createdAt",
     });
     return this.findPaginated(query, options);
   }
 }
-
-

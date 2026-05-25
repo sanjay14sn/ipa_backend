@@ -1,7 +1,7 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export class FranchiseeAlreadyInactiveError extends ErrorException {
   constructor() {
-    super('INVALID_STATE', 'Franchisee already inactive');
+    super("INVALID_STATE", "Franchisee already inactive");
   }
 }

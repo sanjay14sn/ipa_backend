@@ -1,6 +1,11 @@
-import { CITrainingAssignmentInvalidStateError } from '../../ci-training.errors';
+import { CITrainingAssignmentInvalidStateError } from "../../ci-training.errors";
 
-export type AssignmentStatus = 'WAITING' | 'ASSIGNED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+export type AssignmentStatus =
+  | "WAITING"
+  | "ASSIGNED"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED";
 
 export interface CITrainingAssignmentProps {
   id: number;
@@ -10,19 +15,25 @@ export interface CITrainingAssignmentProps {
 export class CITrainingAssignmentEntity {
   private constructor(private readonly props: CITrainingAssignmentProps) {}
 
-  static reconstitute(props: CITrainingAssignmentProps): CITrainingAssignmentEntity {
+  static reconstitute(
+    props: CITrainingAssignmentProps,
+  ): CITrainingAssignmentEntity {
     return new CITrainingAssignmentEntity(props);
   }
 
   assertAssignable(): void {
-    if (this.props.status !== 'WAITING' && this.props.status !== 'ASSIGNED') {
-      throw new CITrainingAssignmentInvalidStateError('reassigned — create a new retake for failed attempts');
+    if (this.props.status !== "WAITING" && this.props.status !== "ASSIGNED") {
+      throw new CITrainingAssignmentInvalidStateError(
+        "reassigned — create a new retake for failed attempts",
+      );
     }
   }
 
   assertCompletable(): void {
-    if (this.props.status !== 'ASSIGNED') {
-      throw new CITrainingAssignmentInvalidStateError('completed (not currently active)');
+    if (this.props.status !== "ASSIGNED") {
+      throw new CITrainingAssignmentInvalidStateError(
+        "completed (not currently active)",
+      );
     }
   }
 }

@@ -1,14 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { CourseInstructorIdentity } from '../persistence/course-instructor-identity.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { CourseInstructorIdentity } from "../persistence/course-instructor-identity.model";
 
 @Injectable()
 export class CourseInstructorIdentityRepository extends BaseRepository<
   CourseInstructorIdentity,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(CourseInstructorIdentity, s);
   }
 
@@ -29,4 +29,3 @@ export class CourseInstructorIdentityRepository extends BaseRepository<
     } as any);
   }
 }
-

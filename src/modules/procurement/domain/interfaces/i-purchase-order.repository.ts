@@ -1,8 +1,8 @@
-import { PurchaseOrderAggregate } from '../entities/purchase-order.aggregate';
-import { PurchaseReceiptEntity } from '../entities/purchase-receipt.entity';
-import { RepositoryCommandOptions } from './repository-options';
+import { PurchaseOrderAggregate } from "../entities/purchase-order.aggregate";
+import { PurchaseReceiptEntity } from "../entities/purchase-receipt.entity";
+import { RepositoryCommandOptions } from "./repository-options";
 
-export const PURCHASE_ORDER_REPOSITORY = Symbol('IPurchaseOrderRepository');
+export const PURCHASE_ORDER_REPOSITORY = Symbol("IPurchaseOrderRepository");
 
 export interface IPurchaseOrderRepository {
   findById(

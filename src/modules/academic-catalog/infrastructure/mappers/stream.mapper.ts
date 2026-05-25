@@ -1,5 +1,5 @@
-import { Stream } from '../persistence/stream.model';
-import { StreamEntity, StreamProps } from '../../domain/entities/stream.entity';
+import { Stream } from "../persistence/stream.model";
+import { StreamEntity, StreamProps } from "../../domain/entities/stream.entity";
 
 export class StreamMapper {
   static toDomain(model: Stream): StreamEntity {

@@ -1,14 +1,14 @@
-import { Global, Module, forwardRef } from '@nestjs/common';
-import { JwtModule } from '@nestjs/jwt';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { FranchiseeJwtGuard } from './franchisee-jwt.guard';
-import { FranchiseOperationalAccessGuard } from './franchise-operational-access.guard';
-import { AdminJwtGuard } from './admin-jwt.guard';
-import { SuperAdminGuard } from './super-admin.guard';
-import { AdminOrFranchiseeJwtGuard } from './admin-or-franchisee-jwt.guard';
-import { CourseInstructorJwtGuard } from './course-instructor-jwt.guard';
-import { PlatformAdminModule } from '../../modules/platform-admin/platform-admin.module';
-import { PartnerIdentityModule } from '../../modules/partner-identity/partner-identity.module';
+import { Global, Module, forwardRef } from "@nestjs/common";
+import { JwtModule } from "@nestjs/jwt";
+import { ConfigModule, ConfigService } from "@nestjs/config";
+import { FranchiseeJwtGuard } from "./franchisee-jwt.guard";
+import { FranchiseOperationalAccessGuard } from "./franchise-operational-access.guard";
+import { AdminJwtGuard } from "./admin-jwt.guard";
+import { SuperAdminGuard } from "./super-admin.guard";
+import { AdminOrFranchiseeJwtGuard } from "./admin-or-franchisee-jwt.guard";
+import { CourseInstructorJwtGuard } from "./course-instructor-jwt.guard";
+import { PlatformAdminModule } from "../../modules/platform-admin/platform-admin.module";
+import { PartnerIdentityModule } from "../../modules/partner-identity/partner-identity.module";
 
 @Global()
 @Module({
@@ -19,7 +19,7 @@ import { PartnerIdentityModule } from '../../modules/partner-identity/partner-id
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('jwt.franchiseeAccessSecret'),
+        secret: config.get<string>("jwt.franchiseeAccessSecret"),
         signOptions: {},
       }),
     }),

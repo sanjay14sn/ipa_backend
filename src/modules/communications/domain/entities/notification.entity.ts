@@ -1,5 +1,5 @@
-import { NotificationRecipientType } from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
 
 export interface NotificationProps {
   id: number;
@@ -49,7 +49,7 @@ export class NotificationEntity {
   }
   get action(): NotificationAction | undefined {
     const action = this.props.metadata?.action;
-    if (!action || typeof action !== 'object') return undefined;
+    if (!action || typeof action !== "object") return undefined;
     const record = action as Record<string, unknown>;
     return {
       label: record.label != null ? String(record.label) : undefined,
@@ -69,7 +69,10 @@ export class NotificationEntity {
 
   assertOwnedBy(recipientId: number): void {
     if (this.props.recipientId !== recipientId) {
-      throw new ErrorException('FORBIDDEN', 'Notification does not belong to this recipient');
+      throw new ErrorException(
+        "FORBIDDEN",
+        "Notification does not belong to this recipient",
+      );
     }
   }
 

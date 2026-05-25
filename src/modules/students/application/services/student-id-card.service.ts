@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { StudentRepository } from '../../infrastructure/repositories/student.repository';
-import { StudentMapper } from '../../infrastructure/mappers/student.mapper';
-import { StudentNotFoundError } from '../../students.errors';
-import { ErrorException } from '../../../../shared-kernel/errors/error-exception';
-import { ListQueryDto } from '../../../../shared-kernel/pagination/pagination.dto';
-import { EventPublisher } from '../../../../shared-kernel/events/event-publisher';
-import { DomainEvent } from '../../../../shared-kernel/events/domain-events.enum';
-import { IdCardIssuedEvent } from '../../../../shared-kernel/events/domain-events.classes';
-import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
+import { Injectable } from "@nestjs/common";
+import { StudentRepository } from "../../infrastructure/repositories/student.repository";
+import { StudentMapper } from "../../infrastructure/mappers/student.mapper";
+import { StudentNotFoundError } from "../../students.errors";
+import { ErrorException } from "../../../../shared-kernel/errors/error-exception";
+import { ListQueryDto } from "../../../../shared-kernel/pagination/pagination.dto";
+import { EventPublisher } from "../../../../shared-kernel/events/event-publisher";
+import { DomainEvent } from "../../../../shared-kernel/events/domain-events.enum";
+import { IdCardIssuedEvent } from "../../../../shared-kernel/events/domain-events.classes";
+import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 
 @Injectable()
 export class StudentIdCardService {
@@ -20,7 +20,7 @@ export class StudentIdCardService {
   async requestIdCard(studentId: number, franchiseId: string) {
     const row = await this.repo.findById(studentId);
     if (!row) throw new StudentNotFoundError();
-    if (row.franchiseId !== franchiseId) throw new ErrorException('FORBIDDEN');
+    if (row.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
     const entity = StudentMapper.toDomain(row);
     const updated = entity.requestIdCard();
     const patch = updated.toIdUpdate();
@@ -40,12 +40,20 @@ export class StudentIdCardService {
     const today = new Date().toISOString().slice(0, 10);
     const updated = entity.issueIdCard(today);
     const patch = updated.toIdUpdate();
-    await this.repo.updateIdStatus(studentId, patch.idIssued, patch.idIssueDate);
+    await this.repo.updateIdStatus(
+      studentId,
+      patch.idIssued,
+      patch.idIssueDate,
+    );
 
     const after = await this.repo.findById(studentId);
     if (!after) throw new StudentNotFoundError();
-    const franchise = await this.franchises.findById((after as any).franchiseId);
-    const franchiseeId = franchise ? ((franchise as any).franchiseeId as number) ?? 0 : 0;
+    const franchise = await this.franchises.findById(
+      (after as any).franchiseId,
+    );
+    const franchiseeId = franchise
+      ? (((franchise as any).franchiseeId as number) ?? 0)
+      : 0;
 
     await this.events.publish(
       DomainEvent.ID_CARD_ISSUED,
@@ -81,11 +89,14 @@ export class StudentIdCardService {
     return { succeeded, failed };
   }
 
-  listByIdStatus(status: 'Requested' | 'Issued', query: ListQueryDto = {}) {
+  listByIdStatus(status: "Requested" | "Issued", query: ListQueryDto = {}) {
     return this.repo.listByIdStatus(status, query);
   }
 
-  listByIdStatusesForAdmin(statuses: Array<'Requested' | 'Issued'>, query: ListQueryDto = {}) {
+  listByIdStatusesForAdmin(
+    statuses: Array<"Requested" | "Issued">,
+    query: ListQueryDto = {},
+  ) {
     return this.repo.listByIdStatusesForAdmin(statuses, query);
   }
 

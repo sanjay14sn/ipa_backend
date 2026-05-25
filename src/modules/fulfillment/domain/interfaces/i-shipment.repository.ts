@@ -1,4 +1,4 @@
-import { ShipmentAggregate } from '../entities/shipment.aggregate';
+import { ShipmentAggregate } from "../entities/shipment.aggregate";
 
 export interface IShipmentRepository {
   create(shipment: ShipmentAggregate): Promise<ShipmentAggregate>;

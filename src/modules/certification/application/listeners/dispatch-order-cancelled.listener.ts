@@ -1,13 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable, Logger } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   CertificateDispatchRevertedEvent,
   OrderManagementOrderCancelledEvent,
-} from '@shared/events/domain-events.classes';
-import { OrderType } from '@shared/enums/domain.enums';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
+} from "@shared/events/domain-events.classes";
+import { OrderType } from "@shared/enums/domain.enums";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
 
 /**
  * When a CERTIFICATE_DISPATCH order is cancelled, revert every SLP row that
@@ -39,7 +39,9 @@ export class DispatchOrderCancelledListener {
       const rows = await this.progressions.findByDispatchOrderId(event.orderId);
       if (!rows.length) return;
 
-      const affected = await this.progressions.revertDispatchByOrderId(event.orderId);
+      const affected = await this.progressions.revertDispatchByOrderId(
+        event.orderId,
+      );
       if (affected === 0) return; // already reverted (idempotent replay)
 
       const now = new Date();
@@ -49,7 +51,7 @@ export class DispatchOrderCancelledListener {
           row.studentId,
           event.orderId,
           now,
-          'ORDER_CANCELLED',
+          "ORDER_CANCELLED",
         );
         try {
           await this.events.publish(

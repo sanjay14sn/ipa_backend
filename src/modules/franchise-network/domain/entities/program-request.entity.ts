@@ -1,5 +1,5 @@
-import { ProgramRequestStatus } from '@shared/enums/domain.enums';
-import { ProgramRequestInvalidTransitionError } from '../../franchise-network.errors';
+import { ProgramRequestStatus } from "@shared/enums/domain.enums";
+import { ProgramRequestInvalidTransitionError } from "../../franchise-network.errors";
 
 export interface ProgramRequestProps {
   id: number;
@@ -83,7 +83,10 @@ export class ProgramRequestEntity {
    */
   approve(agreementId: number, approvedBy: number): ProgramRequestEntity {
     if (this.props.status !== ProgramRequestStatus.Pending) {
-      throw new ProgramRequestInvalidTransitionError('approve', this.props.status);
+      throw new ProgramRequestInvalidTransitionError(
+        "approve",
+        this.props.status,
+      );
     }
     return new ProgramRequestEntity({
       ...this.props,
@@ -97,7 +100,10 @@ export class ProgramRequestEntity {
   /** Admin rejects the request. Pending → Rejected. */
   reject(reason: string, rejectedBy: number): ProgramRequestEntity {
     if (this.props.status !== ProgramRequestStatus.Pending) {
-      throw new ProgramRequestInvalidTransitionError('reject', this.props.status);
+      throw new ProgramRequestInvalidTransitionError(
+        "reject",
+        this.props.status,
+      );
     }
     return new ProgramRequestEntity({
       ...this.props,
@@ -114,9 +120,12 @@ export class ProgramRequestEntity {
    * historical record only distinguishes admin-action terminal states).
    * Kept for callers that haven't been updated yet.
    */
-  cancel(cancelledBy: number, reason = 'cancelled'): ProgramRequestEntity {
+  cancel(cancelledBy: number, reason = "cancelled"): ProgramRequestEntity {
     if (TERMINAL_STATUSES.includes(this.props.status)) {
-      throw new ProgramRequestInvalidTransitionError('cancel', this.props.status);
+      throw new ProgramRequestInvalidTransitionError(
+        "cancel",
+        this.props.status,
+      );
     }
     return new ProgramRequestEntity({
       ...this.props,

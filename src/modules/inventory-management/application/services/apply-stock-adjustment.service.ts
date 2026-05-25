@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { InventoryManagementStockAdjustedEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { TransactionService } from '@infra/database/transaction.service';
-import { ErrorException } from '@shared/errors/error-exception';
-import { InventoryBalanceAggregate } from '../../domain/entities/inventory-balance.aggregate';
-import { StockAdjustmentAggregate } from '../../domain/entities/stock-adjustment.aggregate';
-import { InventoryBalanceRepository } from '../../infrastructure/repositories/inventory-balance.repository';
-import { StockAdjustmentRepository } from '../../infrastructure/repositories/stock-adjustment.repository';
+import { Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { InventoryManagementStockAdjustedEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { TransactionService } from "@infra/database/transaction.service";
+import { ErrorException } from "@shared/errors/error-exception";
+import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
+import { StockAdjustmentAggregate } from "../../domain/entities/stock-adjustment.aggregate";
+import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
+import { StockAdjustmentRepository } from "../../infrastructure/repositories/stock-adjustment.repository";
 
 export type ApplyStockAdjustmentInput = {
   inventoryItemId: number;
@@ -56,8 +56,8 @@ export class ApplyStockAdjustmentService {
       if (current === null) {
         if (input.deltaQty < 0) {
           throw new ErrorException(
-            'BAD_REQUEST',
-            'No inventory balance exists to adjust negatively',
+            "BAD_REQUEST",
+            "No inventory balance exists to adjust negatively",
           );
         }
         current = await this.balances.createAggregate(
@@ -106,7 +106,7 @@ export class ApplyStockAdjustmentService {
       );
       await this.outbox.publish({
         eventName: DomainEvent.INVENTORY_MANAGEMENT_STOCK_ADJUSTED,
-        aggregateName: 'stock-adjustment',
+        aggregateName: "stock-adjustment",
         aggregateId: stockAdjustmentId,
         payload: payload as any,
       });

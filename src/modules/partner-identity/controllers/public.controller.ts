@@ -1,15 +1,15 @@
-import { Body, Controller, Post, Req, Res } from '@nestjs/common';
-import { Request, Response } from 'express';
-import { ErrorException } from '@shared/errors/error-exception';
-import { COOKIE_FRANCHISEE_REFRESH } from '@infra/auth/auth.types';
-import { FranchiseeAuthService } from '../application/services/franchisee-auth.service';
-import { LoginFranchiseeDto } from '../application/dto/login-franchisee.dto';
+import { Body, Controller, Post, Req, Res } from "@nestjs/common";
+import { Request, Response } from "express";
+import { ErrorException } from "@shared/errors/error-exception";
+import { COOKIE_FRANCHISEE_REFRESH } from "@infra/auth/auth.types";
+import { FranchiseeAuthService } from "../application/services/franchisee-auth.service";
+import { LoginFranchiseeDto } from "../application/dto/login-franchisee.dto";
 
-@Controller('franchisee/auth')
+@Controller("franchisee/auth")
 export class PartnerIdentityPublicController {
   constructor(private readonly auth: FranchiseeAuthService) {}
 
-  @Post('login')
+  @Post("login")
   login(
     @Body() dto: LoginFranchiseeDto,
     @Res({ passthrough: true }) res: Response,
@@ -17,16 +17,16 @@ export class PartnerIdentityPublicController {
     return this.auth.login(dto, res);
   }
 
-  @Post('refresh')
+  @Post("refresh")
   refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-    @Body('refreshToken') bodyRefresh?: string,
+    @Body("refreshToken") bodyRefresh?: string,
   ) {
     const token =
       (req.cookies?.[COOKIE_FRANCHISEE_REFRESH] as string | undefined) ??
       bodyRefresh;
-    if (!token) throw new ErrorException('UNAUTHORIZED', 'Missing refresh');
+    if (!token) throw new ErrorException("UNAUTHORIZED", "Missing refresh");
     return this.auth.refresh(token, res);
   }
 }

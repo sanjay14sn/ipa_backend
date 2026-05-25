@@ -1,14 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
-import { CourseInstructorIdentityRepository } from '../../infrastructure/repositories/course-instructor-identity.repository';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import * as bcrypt from "bcrypt";
+import { randomBytes } from "crypto";
+import { CourseInstructorIdentityRepository } from "../../infrastructure/repositories/course-instructor-identity.repository";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   CourseInstructorApprovedEvent,
   CourseInstructorCredentialsIssuedEvent,
-} from '@shared/events/domain-events.classes';
-import { EventPublisher } from '@shared/events/event-publisher';
+} from "@shared/events/domain-events.classes";
+import { EventPublisher } from "@shared/events/event-publisher";
 
 @Injectable()
 export class IssueCourseInstructorCredentialsListener {
@@ -18,12 +18,14 @@ export class IssueCourseInstructorCredentialsListener {
   ) {}
 
   private issueTempPassword(): string {
-    return randomBytes(8).toString('hex');
+    return randomBytes(8).toString("hex");
   }
 
   @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true })
   async handleCourseInstructorApproved(event: CourseInstructorApprovedEvent) {
-    const existing = await this.identities.findByInstructorId(event.instructorId);
+    const existing = await this.identities.findByInstructorId(
+      event.instructorId,
+    );
     if (existing?.credentialsIssuedAt) return;
 
     const plainPassword = this.issueTempPassword();
@@ -40,10 +42,7 @@ export class IssueCourseInstructorCredentialsListener {
     } as any;
 
     if (existing) {
-      await this.identities.update(
-        { id: existing.id } as any,
-        payload,
-      );
+      await this.identities.update({ id: existing.id } as any, payload);
     } else {
       await this.identities.create(payload);
     }
@@ -60,4 +59,3 @@ export class IssueCourseInstructorCredentialsListener {
     );
   }
 }
-

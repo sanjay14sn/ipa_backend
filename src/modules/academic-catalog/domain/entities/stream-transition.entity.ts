@@ -1,4 +1,4 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export interface StreamTransitionProps {
   id: number;
@@ -13,7 +13,7 @@ export interface StreamTransitionProps {
 export type StreamTransitionUpdatePatch = Partial<
   Pick<
     StreamTransitionProps,
-    'programId' | 'fromStreamId' | 'toStreamId' | 'toLevelDisplayOrder'
+    "programId" | "fromStreamId" | "toStreamId" | "toLevelDisplayOrder"
   >
 >;
 
@@ -53,8 +53,8 @@ export class StreamTransitionEntity {
   ): void {
     if (fromStreamId === toStreamId) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'fromStream and toStream must differ',
+        "BAD_REQUEST",
+        "fromStream and toStream must differ",
       );
     }
   }

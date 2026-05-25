@@ -1,5 +1,5 @@
-import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import { AdminJwtPayload, FranchiseeJwtPayload } from './auth.types';
+import { createParamDecorator, ExecutionContext } from "@nestjs/common";
+import type { AdminJwtPayload, FranchiseeJwtPayload } from "./auth.types";
 
 export const CurrentUser = createParamDecorator(
   (

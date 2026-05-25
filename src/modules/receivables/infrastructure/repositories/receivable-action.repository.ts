@@ -1,14 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { ReceivableAction } from '../persistence/receivable-action.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { ReceivableAction } from "../persistence/receivable-action.model";
 
 @Injectable()
 export class ReceivableActionRepository extends BaseRepository<
   ReceivableAction,
   number
 > {
-  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(ReceivableAction, sequelize);
   }
 
@@ -29,11 +29,10 @@ export class ReceivableActionRepository extends BaseRepository<
       } as any);
       return true;
     } catch (error: any) {
-      if (error?.name === 'SequelizeUniqueConstraintError') {
+      if (error?.name === "SequelizeUniqueConstraintError") {
         return false;
       }
       throw error;
     }
   }
 }
-

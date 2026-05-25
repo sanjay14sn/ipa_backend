@@ -1,5 +1,8 @@
-import { Franchisee } from '../persistence/franchisee.model';
-import { FranchiseeEntity, FranchiseeProps } from '../../domain/entities/franchisee.entity';
+import { Franchisee } from "../persistence/franchisee.model";
+import {
+  FranchiseeEntity,
+  FranchiseeProps,
+} from "../../domain/entities/franchisee.entity";
 
 export class FranchiseeMapper {
   static toDomain(model: Franchisee): FranchiseeEntity {

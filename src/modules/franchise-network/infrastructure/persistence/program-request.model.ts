@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,14 +12,14 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { ProgramRequestStatus } from '@shared/enums/domain.enums';
-import { Franchise } from './franchise.model';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
+} from "@sequelize/core/decorators-legacy";
+import { ProgramRequestStatus } from "@shared/enums/domain.enums";
+import { Franchise } from "./franchise.model";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 
-@Table({ tableName: 'program_requests', timestamps: true })
+@Table({ tableName: "program_requests", timestamps: true })
 export class ProgramRequest extends Model<
   InferAttributes<ProgramRequest>,
   InferCreationAttributes<ProgramRequest>
@@ -33,21 +33,21 @@ export class ProgramRequest extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.STRING)
@@ -57,7 +57,7 @@ export class ProgramRequest extends Model<
   @Attribute(DataTypes.INTEGER)
   declare agreementId: number | null;
 
-  @BelongsTo(() => Agreement, { foreignKey: 'agreementId' })
+  @BelongsTo(() => Agreement, { foreignKey: "agreementId" })
   declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.DATE)

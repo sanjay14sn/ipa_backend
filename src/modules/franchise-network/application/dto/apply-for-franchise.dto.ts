@@ -4,9 +4,9 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-} from 'class-validator';
-import { Type } from 'class-transformer';
-import { FranchiseType } from '@shared/enums/domain.enums';
+} from "class-validator";
+import { Type } from "class-transformer";
+import { FranchiseType } from "@shared/enums/domain.enums";
 
 export class ApplyForFranchiseDto {
   @IsString()

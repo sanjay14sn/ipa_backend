@@ -1,11 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { FranchiseProgramKit } from '../persistence/franchise-program-kit.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { FranchiseProgramKit } from "../persistence/franchise-program-kit.model";
 
 @Injectable()
-export class FranchiseProgramKitRepository extends BaseRepository<FranchiseProgramKit, number> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+export class FranchiseProgramKitRepository extends BaseRepository<
+  FranchiseProgramKit,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(FranchiseProgramKit, s);
   }
 
@@ -51,7 +54,7 @@ export class FranchiseProgramKitRepository extends BaseRepository<FranchiseProgr
         franchiseId,
         programKitId: { [Op.in]: programKitIds },
       } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 
@@ -60,7 +63,10 @@ export class FranchiseProgramKitRepository extends BaseRepository<FranchiseProgr
     await this.destroy({ id: { [Op.in]: ids } } as any, { transaction: t });
   }
 
-  async deleteByProgramKitId(programKitId: number, t: Transaction): Promise<void> {
+  async deleteByProgramKitId(
+    programKitId: number,
+    t: Transaction,
+  ): Promise<void> {
     await this.destroy({ programKitId } as any, { transaction: t });
   }
 

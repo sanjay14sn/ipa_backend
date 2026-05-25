@@ -16,8 +16,7 @@ export class ReceivablePlanMapper {
       model.principalAmount != null && Number(model.principalAmount) > 0
         ? Number(model.principalAmount)
         : amount;
-    const gstAmount =
-      model.gstAmount != null ? Number(model.gstAmount) : 0;
+    const gstAmount = model.gstAmount != null ? Number(model.gstAmount) : 0;
     const payableAmount =
       model.payableAmount != null && Number(model.payableAmount) > 0
         ? Number(model.payableAmount)

@@ -1,21 +1,21 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { ProcurementPurchaseReceiptPostedEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { TransactionService } from '@infra/database/transaction.service';
-import { PostPurchaseReceiptDto } from '../dto/post-purchase-receipt.dto';
+import { Inject, Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { ProcurementPurchaseReceiptPostedEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { TransactionService } from "@infra/database/transaction.service";
+import { PostPurchaseReceiptDto } from "../dto/post-purchase-receipt.dto";
 import {
   PurchaseOrderNotFoundError,
   SupplierNotFoundError,
-} from '../../procurement.errors';
+} from "../../procurement.errors";
 import {
   IPurchaseOrderRepository,
   PURCHASE_ORDER_REPOSITORY,
-} from '../../domain/interfaces/i-purchase-order.repository';
+} from "../../domain/interfaces/i-purchase-order.repository";
 import {
   ISupplierRepository,
   SUPPLIER_REPOSITORY,
-} from '../../domain/interfaces/i-supplier.repository';
+} from "../../domain/interfaces/i-supplier.repository";
 
 @Injectable()
 export class PostPurchaseReceiptService {
@@ -69,7 +69,7 @@ export class PostPurchaseReceiptService {
 
     await this.outbox.publish({
       eventName: DomainEvent.PROCUREMENT_PURCHASE_RECEIPT_POSTED,
-      aggregateName: 'purchase-order',
+      aggregateName: "purchase-order",
       aggregateId: purchaseOrderId,
       payload: event as any,
     });

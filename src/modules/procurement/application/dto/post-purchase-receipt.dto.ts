@@ -1,11 +1,5 @@
-import { Type } from 'class-transformer';
-import {
-  IsArray,
-  IsInt,
-  IsNumber,
-  Min,
-  ValidateNested,
-} from 'class-validator';
+import { Type } from "class-transformer";
+import { IsArray, IsInt, IsNumber, Min, ValidateNested } from "class-validator";
 
 class PurchaseReceiptLineDto {
   @IsInt()

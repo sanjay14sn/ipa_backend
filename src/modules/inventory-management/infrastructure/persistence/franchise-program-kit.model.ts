@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   AllowNull,
   Attribute,
@@ -14,31 +14,31 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { ProgramKit } from './program-kit.model';
+} from "@sequelize/core/decorators-legacy";
+import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { ProgramKit } from "./program-kit.model";
 
 @Table({
-  tableName: 'franchise_program_kit',
+  tableName: "franchise_program_kit",
   timestamps: true,
   indexes: [
     {
       unique: true,
-      fields: ['agreementId', 'programKitId'],
-      name: 'franchise_program_kit_agreement_id_program_kit_id_unique',
+      fields: ["agreementId", "programKitId"],
+      name: "franchise_program_kit_agreement_id_program_kit_id_unique",
     },
     {
-      fields: ['franchiseId'],
-      name: 'franchise_program_kit_franchise_id',
+      fields: ["franchiseId"],
+      name: "franchise_program_kit_franchise_id",
     },
     {
-      fields: ['agreementId'],
-      name: 'franchise_program_kit_agreement_id',
+      fields: ["agreementId"],
+      name: "franchise_program_kit_agreement_id",
     },
     {
-      fields: ['programKitId'],
-      name: 'franchise_program_kit_program_kit_id',
+      fields: ["programKitId"],
+      name: "franchise_program_kit_program_kit_id",
     },
   ],
 })
@@ -55,14 +55,14 @@ export class FranchiseProgramKit extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @AllowNull(true)
   declare agreementId: number | null;
 
-  @BelongsTo(() => Agreement, { foreignKey: 'agreementId' })
+  @BelongsTo(() => Agreement, { foreignKey: "agreementId" })
   declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.INTEGER)
@@ -71,9 +71,9 @@ export class FranchiseProgramKit extends Model<
 
   @BelongsTo(() => ProgramKit, {
     foreignKey: {
-      name: 'programKitId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
+      name: "programKitId",
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
     },
   })
   declare programKit?: NonAttribute<ProgramKit | null>;
@@ -92,6 +92,6 @@ export class FranchiseProgramKit extends Model<
   declare dispatchedAt: Date | null;
 
   @Attribute(DataTypes.STRING)
-  @Default('Assigned')
-  declare status: 'Assigned' | 'Dispatched';
+  @Default("Assigned")
+  declare status: "Assigned" | "Dispatched";
 }

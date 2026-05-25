@@ -1,15 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { OrderFulfillmentStatus } from '@shared/enums/domain.enums';
-import { OrderAggregate } from '../../domain/entities/order.aggregate';
-import { OrderMapper } from '../mappers/order.mapper';
-import { OrderLineRecord } from '../persistence/order-line.model';
-import { OrderRecord } from '../persistence/order.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { OrderFulfillmentStatus } from "@shared/enums/domain.enums";
+import { OrderAggregate } from "../../domain/entities/order.aggregate";
+import { OrderMapper } from "../mappers/order.mapper";
+import { OrderLineRecord } from "../persistence/order-line.model";
+import { OrderRecord } from "../persistence/order.model";
 
 @Injectable()
 export class OrderRepository extends BaseRepository<OrderRecord, number> {
-  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(OrderRecord, sequelize);
   }
 
@@ -19,10 +19,10 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
   ): Promise<OrderRecord[]> {
     const findOpts: Record<string, unknown> = {
       where: where as any,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     };
     if (options?.omitInvoicePreview) {
-      findOpts.attributes = { exclude: ['invoicePreview'] };
+      findOpts.attributes = { exclude: ["invoicePreview"] };
     }
     return this.findAll(findOpts as any);
   }
@@ -39,7 +39,7 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
         franchiseId,
         orderType,
       } as any,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any);
   }
 
@@ -48,7 +48,10 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
   }
 
-  async markFulfillmentDelivered(orderId: number, t: Transaction): Promise<void> {
+  async markFulfillmentDelivered(
+    orderId: number,
+    t: Transaction,
+  ): Promise<void> {
     await this.update(
       { id: orderId } as any,
       { fulfillmentStatus: OrderFulfillmentStatus.DELIVERED } as any,
@@ -92,7 +95,10 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
   }
 
   async findAggregateByIdForUpdate(id: number, t: Transaction) {
-    const row = await super.findById(id, { lock: Transaction.LOCK.UPDATE, transaction: t });
+    const row = await super.findById(id, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+    });
     if (!row) return null;
     const lines = (await OrderLineRecord.findAll({
       where: { orderId: id },
@@ -101,9 +107,16 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
     return OrderMapper.toDomain(row, lines);
   }
 
-  async updateAggregate(order: OrderAggregate, options?: { transaction?: Transaction }) {
+  async updateAggregate(
+    order: OrderAggregate,
+    options?: { transaction?: Transaction },
+  ) {
     const props = order.toProps();
-    await super.update({ id: props.id } as any, OrderMapper.toPersistence(order) as any, options);
+    await super.update(
+      { id: props.id } as any,
+      OrderMapper.toPersistence(order) as any,
+      options,
+    );
     const linesToUpdate = props.lines.filter((line) => line.id);
     if (linesToUpdate.length > 0) {
       await Promise.all(

@@ -1,9 +1,9 @@
-import { FranchiseePayment } from '../persistence/franchisee-payment.model';
-import { PaymentPayerType } from '@shared/enums/domain.enums';
+import { FranchiseePayment } from "../persistence/franchisee-payment.model";
+import { PaymentPayerType } from "@shared/enums/domain.enums";
 import {
   FranchiseePaymentEntity,
   FranchiseePaymentProps,
-} from '../../domain/entities/franchisee-payment.entity';
+} from "../../domain/entities/franchisee-payment.entity";
 
 export class FranchiseePaymentMapper {
   static toDomain(model: FranchiseePayment): FranchiseePaymentEntity {

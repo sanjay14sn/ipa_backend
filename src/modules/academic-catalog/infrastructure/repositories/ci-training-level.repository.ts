@@ -1,14 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { CITrainingLevel } from '../persistence/ci-training-level.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { CITrainingLevel } from "../persistence/ci-training-level.model";
 
 @Injectable()
 export class CITrainingLevelRepository extends BaseRepository<
   CITrainingLevel,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(CITrainingLevel, s);
   }
 

@@ -1,5 +1,5 @@
-import { ShipmentStatus } from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
+import { ShipmentStatus } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
 
 export type ShipmentProps = {
   id?: number;
@@ -22,9 +22,9 @@ export type ShipmentProps = {
 export class ShipmentAggregate {
   constructor(private readonly props: ShipmentProps) {}
 
-  static create(props: Omit<ShipmentProps, 'id'>) {
+  static create(props: Omit<ShipmentProps, "id">) {
     if (!props.orderId) {
-      throw new ErrorException('BAD_REQUEST', 'Shipment orderId is required');
+      throw new ErrorException("BAD_REQUEST", "Shipment orderId is required");
     }
     return new ShipmentAggregate(props);
   }
@@ -44,7 +44,10 @@ export class ShipmentAggregate {
 
   ship(shippedBy: string, trackingNumber?: string, carrier?: string) {
     if (this.props.status === ShipmentStatus.SHIPPED) {
-      throw new ErrorException('INVALID_OPERATION', 'Shipment is already shipped');
+      throw new ErrorException(
+        "INVALID_OPERATION",
+        "Shipment is already shipped",
+      );
     }
     return new ShipmentAggregate({
       ...this.props,
@@ -58,7 +61,10 @@ export class ShipmentAggregate {
 
   deliver() {
     if (this.props.status === ShipmentStatus.DELIVERED) {
-      throw new ErrorException('INVALID_OPERATION', 'Shipment is already delivered');
+      throw new ErrorException(
+        "INVALID_OPERATION",
+        "Shipment is already delivered",
+      );
     }
     return new ShipmentAggregate({
       ...this.props,
@@ -69,15 +75,15 @@ export class ShipmentAggregate {
 
   cancel() {
     if (this.props.status === ShipmentStatus.CANCELLED) {
-      throw new ErrorException('BAD_REQUEST', 'Shipment is already cancelled');
+      throw new ErrorException("BAD_REQUEST", "Shipment is already cancelled");
     }
     if (
       this.props.status === ShipmentStatus.SHIPPED ||
       this.props.status === ShipmentStatus.DELIVERED
     ) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Shipment cannot be cancelled after shipping has started',
+        "INVALID_STATE",
+        "Shipment cannot be cancelled after shipping has started",
       );
     }
     return new ShipmentAggregate({

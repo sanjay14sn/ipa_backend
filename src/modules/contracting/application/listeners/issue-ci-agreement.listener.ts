@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { CourseInstructorApprovedEvent } from '@shared/events/domain-events.classes';
-import { CIAgreementsService } from '../services/ci-agreements.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { CourseInstructorApprovedEvent } from "@shared/events/domain-events.classes";
+import { CIAgreementsService } from "../services/ci-agreements.service";
 
 @Injectable()
 export class IssueCiAgreementListener {

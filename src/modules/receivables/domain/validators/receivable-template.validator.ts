@@ -1,4 +1,4 @@
-import { InvalidReceivableTemplateError } from '../../receivables.errors';
+import { InvalidReceivableTemplateError } from "../../receivables.errors";
 
 export type ReceivableTemplateValidationInput = {
   franchiseFeePrincipal: number;
@@ -9,27 +9,32 @@ export type ReceivableTemplateValidationInput = {
 export function assertValidReceivableTemplateInput(
   input: ReceivableTemplateValidationInput,
 ) {
-  if (!Number.isFinite(input.franchiseFeePrincipal) || input.franchiseFeePrincipal <= 0) {
+  if (
+    !Number.isFinite(input.franchiseFeePrincipal) ||
+    input.franchiseFeePrincipal <= 0
+  ) {
     throw new InvalidReceivableTemplateError(
-      'Franchise fee principal must be greater than zero',
+      "Franchise fee principal must be greater than zero",
     );
   }
-  if (!Number.isInteger(input.installmentMonths) || input.installmentMonths <= 0) {
+  if (
+    !Number.isInteger(input.installmentMonths) ||
+    input.installmentMonths <= 0
+  ) {
     throw new InvalidReceivableTemplateError(
-      'Installment duration must be a whole number of months',
+      "Installment duration must be a whole number of months",
     );
   }
   const downPayment = input.downPaymentAmount ?? null;
   if (downPayment == null) return;
   if (!Number.isFinite(downPayment) || downPayment < 0) {
     throw new InvalidReceivableTemplateError(
-      'Down payment must be zero or greater',
+      "Down payment must be zero or greater",
     );
   }
   if (downPayment >= input.franchiseFeePrincipal) {
     throw new InvalidReceivableTemplateError(
-      'Down payment must be less than the franchise fee principal',
+      "Down payment must be less than the franchise fee principal",
     );
   }
 }
-

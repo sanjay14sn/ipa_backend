@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   PaymentAbandonedEvent,
   PaymentVerifiedEvent,
-} from '@shared/events/domain-events.classes';
+} from "@shared/events/domain-events.classes";
 
 @Injectable()
 export class BillingEventEmitter {
@@ -17,7 +17,7 @@ export class BillingEventEmitter {
   emitPaymentCaptured(event: PaymentVerifiedEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.BILLING_PAYMENT_CAPTURED,
-      aggregateName: 'franchisee-payment',
+      aggregateName: "franchisee-payment",
       aggregateId: event.paymentId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: String(event.paymentId),

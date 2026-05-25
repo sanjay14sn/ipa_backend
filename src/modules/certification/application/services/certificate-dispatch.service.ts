@@ -1,28 +1,28 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ErrorException } from '@shared/errors/error-exception';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { CertificateDispatchedEvent } from '@shared/events/domain-events.classes';
+import { Injectable, Logger } from "@nestjs/common";
+import { ErrorException } from "@shared/errors/error-exception";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { CertificateDispatchedEvent } from "@shared/events/domain-events.classes";
 import {
   OrderAllocationStatus,
   OrderFulfillmentStatus,
   OrderLifecycleStatus,
   OrderPaymentStatus,
   OrderType,
-} from '@shared/enums/domain.enums';
-import { TransactionService } from '@infra/database/transaction.service';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
-import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
-import { StudentLevelProgressionMapper } from '@students/infrastructure/mappers/student-level-progression.mapper';
-import { OrderRepository } from '@order-management/infrastructure/repositories/order.repository';
-import { ShipmentReadRepository } from '@order-management/infrastructure/repositories/shipment-read.repository';
-import { OrderAggregate } from '@order-management/domain/entities/order.aggregate';
-import { OrderNotFoundError } from '@order-management/order-management.errors';
-import { CertificatePdfMergeService } from './certificate-pdf-merge.service';
-import { CertificateIssuanceService } from './certificate-issuance.service';
+} from "@shared/enums/domain.enums";
+import { TransactionService } from "@infra/database/transaction.service";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
+import { StudentLevelProgressionMapper } from "@students/infrastructure/mappers/student-level-progression.mapper";
+import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
+import { ShipmentReadRepository } from "@order-management/infrastructure/repositories/shipment-read.repository";
+import { OrderAggregate } from "@order-management/domain/entities/order.aggregate";
+import { OrderNotFoundError } from "@order-management/order-management.errors";
+import { CertificatePdfMergeService } from "./certificate-pdf-merge.service";
+import { CertificateIssuanceService } from "./certificate-issuance.service";
 
-const BLOCKED_SHIPMENT = new Set(['SHIPPED', 'DELIVERED', 'CANCELLED']);
+const BLOCKED_SHIPMENT = new Set(["SHIPPED", "DELIVERED", "CANCELLED"]);
 
 export interface ConfirmDispatchResult {
   dispatched: number[];
@@ -91,15 +91,19 @@ export class CertificateDispatchService {
   async approveSubset(
     ids: number[],
     adminId: number,
-  ): Promise<{ approved: number[]; alreadyIssued: number[]; failed: number[] }> {
+  ): Promise<{
+    approved: number[];
+    alreadyIssued: number[];
+    failed: number[];
+  }> {
     if (!ids?.length) {
-      throw new ErrorException('BAD_REQUEST', 'No certificate ids provided');
+      throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
     const { approveIds, alreadyIssuedIds, ineligible } =
       await this.progressions.classifyForApproveAndDispatch(ids);
     if (ineligible.length) {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Ineligible for approve-and-dispatch: ${JSON.stringify(ineligible)}`,
       );
     }
@@ -119,15 +123,15 @@ export class CertificateDispatchService {
 
   async previewMergedPdf(ids: number[]): Promise<Uint8Array> {
     if (!ids?.length) {
-      throw new ErrorException('BAD_REQUEST', 'No certificate ids provided');
+      throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
     const eligible = await this.progressions.findDispatchEligibleByIds(ids);
     const eligibleIds = new Set(eligible.map((r) => r.id));
     const ineligibleIds = ids.filter((id) => !eligibleIds.has(id));
     if (ineligibleIds.length) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        `Ineligible for dispatch (must be ISSUED + NOT_DISPATCHED): [${ineligibleIds.join(', ')}]`,
+        "BAD_REQUEST",
+        `Ineligible for dispatch (must be ISSUED + NOT_DISPATCHED): [${ineligibleIds.join(", ")}]`,
       );
     }
     return this.merge.mergeIssuedCertificates(ids);
@@ -139,7 +143,7 @@ export class CertificateDispatchService {
     targetOrderId?: number,
   ): Promise<ConfirmDispatchResult> {
     if (!ids?.length) {
-      throw new ErrorException('BAD_REQUEST', 'No certificate ids provided');
+      throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
 
     // Idempotency guard: re-fetch eligibility right before write.
@@ -149,8 +153,8 @@ export class CertificateDispatchService {
 
     if (!eligibleIds.length) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'No eligible certificates to dispatch (all are already dispatched or not yet issued)',
+        "INVALID_STATE",
+        "No eligible certificates to dispatch (all are already dispatched or not yet issued)",
       );
     }
 
@@ -165,14 +169,17 @@ export class CertificateDispatchService {
       .map((r) => r.get({ plain: true }) as any);
 
     if (studentPlains.length !== studentIds.length) {
-      throw new ErrorException('NOT_FOUND', 'One or more students missing for selected certificates');
+      throw new ErrorException(
+        "NOT_FOUND",
+        "One or more students missing for selected certificates",
+      );
     }
 
     const franchiseIds = [...new Set(studentPlains.map((s) => s.franchiseId))];
     if (franchiseIds.length !== 1) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Bulk dispatch must be scoped to a single franchise',
+        "BAD_REQUEST",
+        "Bulk dispatch must be scoped to a single franchise",
       );
     }
     const franchiseId = franchiseIds[0];
@@ -180,8 +187,8 @@ export class CertificateDispatchService {
     const programIds = [...new Set(studentPlains.map((s) => s.programId))];
     if (programIds.length !== 1) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Bulk dispatch must be scoped to a single program',
+        "BAD_REQUEST",
+        "Bulk dispatch must be scoped to a single program",
       );
     }
     const programId = programIds[0];
@@ -215,7 +222,7 @@ export class CertificateDispatchService {
       if (affected !== eligibleIds.length) {
         // Concurrent race — fewer rows changed than expected. Roll back.
         throw new ErrorException(
-          'CONFLICT',
+          "CONFLICT",
           `Dispatch race: ${affected}/${eligibleIds.length} rows updated`,
         );
       }
@@ -224,12 +231,13 @@ export class CertificateDispatchService {
 
     // Emit one event per progression AFTER commit (per-aggregate granularity).
     // Sanity-load entity to confirm post-state (uses the new mapper).
-    const dispatchedRows = await this.progressions.findByIdsForDispatch(eligibleIds);
+    const dispatchedRows =
+      await this.progressions.findByIdsForDispatch(eligibleIds);
     const studentLookup = new Map(studentPlains.map((s) => [s.id, s]));
     for (const row of dispatchedRows) {
       const entity = StudentLevelProgressionMapper.toDispatchEntity(row);
       const props = entity.toProps();
-      if (props.certificateDispatchStatus !== 'DISPATCHED') continue;
+      if (props.certificateDispatchStatus !== "DISPATCHED") continue;
       const student = studentLookup.get((row as any).studentId);
       const payload = new CertificateDispatchedEvent(
         props.id,
@@ -268,14 +276,14 @@ export class CertificateDispatchService {
     if (!order) throw new OrderNotFoundError();
     if ((order as any).franchiseId !== franchiseId) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Target order franchise does not match selected certificates',
+        "BAD_REQUEST",
+        "Target order franchise does not match selected certificates",
       );
     }
     const shipment = await this.shipments.findByOrderId(orderId);
     if (shipment && BLOCKED_SHIPMENT.has((shipment as any).status)) {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Cannot attach to order in shipment state ${(shipment as any).status}`,
       );
     }
@@ -315,7 +323,7 @@ export class CertificateDispatchService {
     const saved = await this.orders.createAggregate(aggregate);
     const id = saved?.toProps().id;
     if (!id) {
-      throw new ErrorException('INTERNAL', 'Dispatch order create failed');
+      throw new ErrorException("INTERNAL", "Dispatch order create failed");
     }
     return id;
   }

@@ -5,7 +5,7 @@ import {
   IsOptional,
   IsString,
   Min,
-} from 'class-validator';
+} from "class-validator";
 
 export class CreateStreamDto {
   @IsString()

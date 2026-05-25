@@ -84,10 +84,7 @@ export class ReceivablePlanAggregate {
     const buildItem = (
       base: Omit<
         ReceivableItemProps,
-        | "principalAmount"
-        | "gstAmount"
-        | "payableAmount"
-        | "isGstInclusive"
+        "principalAmount" | "gstAmount" | "payableAmount" | "isGstInclusive"
       >,
     ): ReceivableItemProps => {
       const breakdown = applyGstToFranchiseFee(base.amount, input.gstInclusive);

@@ -1,21 +1,21 @@
-import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
-import { ErrorException } from '@shared/errors/error-exception';
-import { ProgramRepository } from '../../infrastructure/repositories/program.repository';
-import { CITrainingLevelRepository } from '../../infrastructure/repositories/ci-training-level.repository';
-import { LevelRepository } from '../../infrastructure/repositories/level.repository';
-import { CITrainingLevelMapper } from '../../infrastructure/mappers/ci-training-level.mapper';
-import { CITrainingLevelEntity } from '../../domain/entities/ci-training-level.entity';
+import { Injectable } from "@nestjs/common";
+import { Op } from "@sequelize/core";
+import { ErrorException } from "@shared/errors/error-exception";
+import { ProgramRepository } from "../../infrastructure/repositories/program.repository";
+import { CITrainingLevelRepository } from "../../infrastructure/repositories/ci-training-level.repository";
+import { LevelRepository } from "../../infrastructure/repositories/level.repository";
+import { CITrainingLevelMapper } from "../../infrastructure/mappers/ci-training-level.mapper";
+import { CITrainingLevelEntity } from "../../domain/entities/ci-training-level.entity";
 import type {
   CITrainingLevelProps,
   CITrainingLevelUpdatePatch,
-} from '../../domain/entities/ci-training-level.entity';
+} from "../../domain/entities/ci-training-level.entity";
 import {
   CiTrainingLevelNotFoundError,
   ProgramNotFoundError,
-} from '../../academic-catalog.errors';
-import { CreateCiTrainingLevelDto } from '../dto/create-ci-training-level.dto';
-import { UpdateCiTrainingLevelDto } from '../dto/update-ci-training-level.dto';
+} from "../../academic-catalog.errors";
+import { CreateCiTrainingLevelDto } from "../dto/create-ci-training-level.dto";
+import { UpdateCiTrainingLevelDto } from "../dto/update-ci-training-level.dto";
 
 @Injectable()
 export class CITrainingLevelService {
@@ -33,7 +33,10 @@ export class CITrainingLevelService {
   async findByProgram(programId: number): Promise<CITrainingLevelProps[]> {
     const rows = await this.trainingLevelRepo.findAll({
       where: { programId } as any,
-      order: [['displayOrder', 'ASC'], ['id', 'ASC']],
+      order: [
+        ["displayOrder", "ASC"],
+        ["id", "ASC"],
+      ],
     } as any);
     return rows.map((row) => CITrainingLevelMapper.toDomain(row).toProps());
   }
@@ -118,25 +121,42 @@ export class CITrainingLevelService {
     const ciLevel = await this.trainingLevelRepo.findById(ciTrainingLevelId);
     if (!ciLevel) throw new CiTrainingLevelNotFoundError();
 
-    const uniqueIds = [...new Set(levelIds.filter((id) => Number.isInteger(id) && id > 0))];
+    const uniqueIds = [
+      ...new Set(levelIds.filter((id) => Number.isInteger(id) && id > 0)),
+    ];
     if (uniqueIds.length) {
       const levels = await this.levelRepo.findByIds(uniqueIds);
       if (levels.length !== uniqueIds.length) {
-        throw new ErrorException('BAD_REQUEST', 'One or more student level IDs not found');
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "One or more student level IDs not found",
+        );
       }
-      const wrongProgram = levels.filter((l) => (l as any).programId !== programId);
+      const wrongProgram = levels.filter(
+        (l) => (l as any).programId !== programId,
+      );
       if (wrongProgram.length) {
-        throw new ErrorException('BAD_REQUEST', 'All student levels must belong to the same program');
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "All student levels must belong to the same program",
+        );
       }
     }
 
-    const currentMapped = await this.levelRepo.findByCiTrainingLevelId(ciTrainingLevelId);
+    const currentMapped =
+      await this.levelRepo.findByCiTrainingLevelId(ciTrainingLevelId);
     const toUnmap = currentMapped.filter((l) => !uniqueIds.includes(l.id));
     if (toUnmap.length) {
-      await this.levelRepo.updateCiTrainingLevelMapping(toUnmap.map((l) => l.id), null);
+      await this.levelRepo.updateCiTrainingLevelMapping(
+        toUnmap.map((l) => l.id),
+        null,
+      );
     }
     if (uniqueIds.length) {
-      await this.levelRepo.updateCiTrainingLevelMapping(uniqueIds, ciTrainingLevelId);
+      await this.levelRepo.updateCiTrainingLevelMapping(
+        uniqueIds,
+        ciTrainingLevelId,
+      );
     }
     return this.levelRepo.findByCiTrainingLevelId(ciTrainingLevelId);
   }
@@ -169,14 +189,14 @@ export class CITrainingLevelService {
     ]);
     if (dupCode) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Code already exists for this program',
+        "BAD_REQUEST",
+        "Code already exists for this program",
       );
     }
     if (dupOrder) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Display order already exists for this program',
+        "BAD_REQUEST",
+        "Display order already exists for this program",
       );
     }
   }

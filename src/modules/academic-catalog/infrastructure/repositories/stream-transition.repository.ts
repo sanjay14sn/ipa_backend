@@ -1,21 +1,21 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { StreamTransition } from '../persistence/stream-transition.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { StreamTransition } from "../persistence/stream-transition.model";
 
 @Injectable()
 export class StreamTransitionRepository extends BaseRepository<
   StreamTransition,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(StreamTransition, s);
   }
 
   async findForProgram(programId: number): Promise<StreamTransition[]> {
     return this.findAll({
       where: { programId } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 

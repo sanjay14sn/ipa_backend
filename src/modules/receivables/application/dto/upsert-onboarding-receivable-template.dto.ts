@@ -1,11 +1,5 @@
-import { Type } from 'class-transformer';
-import {
-  IsInt,
-  IsNumber,
-  IsOptional,
-  Min,
-  ValidateIf,
-} from 'class-validator';
+import { Type } from "class-transformer";
+import { IsInt, IsNumber, IsOptional, Min, ValidateIf } from "class-validator";
 
 export class UpsertOnboardingReceivableTemplateDto {
   @Type(() => Number)
@@ -29,4 +23,3 @@ export class UpsertOnboardingReceivableTemplateDto {
   @IsInt()
   franchiseeId: number;
 }
-

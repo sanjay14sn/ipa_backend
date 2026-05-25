@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
@@ -7,7 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-} from 'class-validator';
+} from "class-validator";
 
 export class CreateCiTrainingPackageDto {
   @Type(() => Number)
@@ -39,4 +39,3 @@ export class CreateCiTrainingPackageDto {
   @Type(() => Number)
   trainingLevelIds: number[];
 }
-

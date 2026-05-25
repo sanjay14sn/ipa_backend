@@ -1,6 +1,12 @@
-import { Type } from 'class-transformer';
-import { IsArray, IsInt, IsOptional, IsString, ValidateNested } from 'class-validator';
-import { StartingKitItemDto } from './starting-kit-item.dto';
+import { Type } from "class-transformer";
+import {
+  IsArray,
+  IsInt,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from "class-validator";
+import { StartingKitItemDto } from "./starting-kit-item.dto";
 
 export class PreviewInvoiceDto {
   @IsOptional()

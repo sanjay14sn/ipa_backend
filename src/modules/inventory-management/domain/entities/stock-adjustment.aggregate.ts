@@ -1,4 +1,4 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export type StockAdjustmentProps = {
   id?: number;
@@ -15,26 +15,31 @@ export type StockAdjustmentProps = {
 export class StockAdjustmentAggregate {
   constructor(private readonly props: StockAdjustmentProps) {}
 
-  static create(props: Omit<StockAdjustmentProps, 'id' | 'createdAt' | 'updatedAt'>) {
+  static create(
+    props: Omit<StockAdjustmentProps, "id" | "createdAt" | "updatedAt">,
+  ) {
     if (!Number.isInteger(props.deltaQty)) {
-      throw new ErrorException('BAD_REQUEST', 'deltaQty must be an integer');
+      throw new ErrorException("BAD_REQUEST", "deltaQty must be an integer");
     }
     if (props.deltaQty === 0) {
-      throw new ErrorException('BAD_REQUEST', 'deltaQty must be non-zero');
+      throw new ErrorException("BAD_REQUEST", "deltaQty must be non-zero");
     }
     if (!props.reason || props.reason.trim().length === 0) {
-      throw new ErrorException('BAD_REQUEST', 'reason is required');
+      throw new ErrorException("BAD_REQUEST", "reason is required");
     }
     if (props.reason.length > 500) {
-      throw new ErrorException('BAD_REQUEST', 'reason must be 500 chars or fewer');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "reason must be 500 chars or fewer",
+      );
     }
     if (props.unitCost !== null && props.unitCost < 0) {
-      throw new ErrorException('BAD_REQUEST', 'unitCost cannot be negative');
+      throw new ErrorException("BAD_REQUEST", "unitCost cannot be negative");
     }
     if (props.unitCost !== null && props.deltaQty < 0) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'unitCost only applies to positive adjustments',
+        "BAD_REQUEST",
+        "unitCost only applies to positive adjustments",
       );
     }
     return new StockAdjustmentAggregate(props);

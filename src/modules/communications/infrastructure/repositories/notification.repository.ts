@@ -1,14 +1,20 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { Notification } from '../persistence/notification.model';
-import { NotificationRecipientType } from '@shared/enums/domain.enums';
-import { buildListOptions } from '@shared/pagination/filter.builder';
-import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
+import { Inject, Injectable } from "@nestjs/common";
+import { Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { Notification } from "../persistence/notification.model";
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
+import { buildListOptions } from "@shared/pagination/filter.builder";
+import {
+  ListQueryDto,
+  PaginatedResult,
+} from "@shared/pagination/pagination.dto";
 
 @Injectable()
-export class NotificationRepository extends BaseRepository<Notification, number> {
-  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+export class NotificationRepository extends BaseRepository<
+  Notification,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(Notification, sequelize);
   }
 
@@ -26,10 +32,9 @@ export class NotificationRepository extends BaseRepository<Notification, number>
     recipientId: number,
     recipientType: NotificationRecipientType,
   ): Promise<void> {
-    await Notification.update(
-      { isRead: true, readAt: new Date() } as any,
-      { where: { recipientId, recipientType } as any },
-    );
+    await Notification.update({ isRead: true, readAt: new Date() } as any, {
+      where: { recipientId, recipientType } as any,
+    });
   }
 
   async listForRecipient(
@@ -41,8 +46,8 @@ export class NotificationRepository extends BaseRepository<Notification, number>
     if (query.unreadOnly) staticWhere.isRead = false;
     const options = buildListOptions<Notification>(query, {
       staticWhere,
-      searchFields: ['title', 'body'],
-      defaultSortField: 'id',
+      searchFields: ["title", "body"],
+      defaultSortField: "id",
     });
     return this.findPaginated(query, options);
   }

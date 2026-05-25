@@ -1,21 +1,27 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction, literal } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction, literal } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
 import {
   OrderAllocationStatus,
   OrderLifecycleStatus,
   OrderPaymentStatus,
-} from '@shared/enums/domain.enums';
-import { OrderLineRecord } from '../persistence/order-line.model';
-import { OrderRecord } from '../persistence/order.model';
+} from "@shared/enums/domain.enums";
+import { OrderLineRecord } from "../persistence/order-line.model";
+import { OrderRecord } from "../persistence/order.model";
 
 @Injectable()
-export class OrderLineRepository extends BaseRepository<OrderLineRecord, number> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+export class OrderLineRepository extends BaseRepository<
+  OrderLineRecord,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(OrderLineRecord, s);
   }
 
-  async findByOrderId(orderId: number, t?: Transaction): Promise<OrderLineRecord[]> {
+  async findByOrderId(
+    orderId: number,
+    t?: Transaction,
+  ): Promise<OrderLineRecord[]> {
     return this.findAll({
       where: { orderId } as any,
       ...(t ? { transaction: t } : {}),
@@ -26,14 +32,17 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
     if (!orderIds.length) return [];
     return this.findAll({
       where: { orderId: { [Op.in]: orderIds } } as any,
-      order: [['orderId', 'ASC'], ['id', 'ASC']],
+      order: [
+        ["orderId", "ASC"],
+        ["id", "ASC"],
+      ],
     } as any);
   }
 
   async findByStudentId(studentId: number): Promise<OrderLineRecord[]> {
     return this.findAll({
       where: { studentId } as any,
-      order: [['orderId', 'ASC']],
+      order: [["orderId", "ASC"]],
     } as any);
   }
 
@@ -62,12 +71,13 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
     studentIds: number[],
     inventoryItemIds: number[],
   ): Promise<OrderLineRecord[]> {
-    if (!orderIds.length || !studentIds.length || !inventoryItemIds.length) return [];
+    if (!orderIds.length || !studentIds.length || !inventoryItemIds.length)
+      return [];
     const safeStudentIds = [...new Set(studentIds)].filter(
       (id) => Number.isInteger(id) && id > 0,
     );
     if (!safeStudentIds.length) return [];
-    const idList = safeStudentIds.join(',');
+    const idList = safeStudentIds.join(",");
 
     return OrderLineRecord.findAll({
       where: {
@@ -76,9 +86,9 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
       } as any,
       include: [
         {
-          association: 'order',
+          association: "order",
           required: true,
-          attributes: ['id', 'invoicePreview'],
+          attributes: ["id", "invoicePreview"],
           where: {
             id: { [Op.in]: orderIds },
             invoicePreview: { [Op.ne]: null } as any,
@@ -112,7 +122,7 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
       } as any,
       include: [
         {
-          association: 'order',
+          association: "order",
           required: true,
           where: {
             paymentStatus: {
@@ -124,9 +134,13 @@ export class OrderLineRepository extends BaseRepository<OrderLineRecord, number>
         },
       ],
       order: [
-        [{ model: OrderRecord, as: 'order' }, 'backorderedAt', 'ASC NULLS LAST'],
-        [{ model: OrderRecord, as: 'order' }, 'id', 'ASC'],
-        ['id', 'ASC'],
+        [
+          { model: OrderRecord, as: "order" },
+          "backorderedAt",
+          "ASC NULLS LAST",
+        ],
+        [{ model: OrderRecord, as: "order" }, "id", "ASC"],
+        ["id", "ASC"],
       ],
       subQuery: false,
       ...(transaction ? { transaction } : {}),

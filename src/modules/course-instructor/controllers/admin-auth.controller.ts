@@ -8,15 +8,15 @@ import {
   Patch,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { CIService } from '../application/services/ci.service';
-import { ApproveCiApplicationDto } from '../application/dto/approve-ci-application.dto';
+} from "@nestjs/common";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { CIService } from "../application/services/ci.service";
+import { ApproveCiApplicationDto } from "../application/dto/approve-ci-application.dto";
 
-@Controller('admin/course-instructor')
+@Controller("admin/course-instructor")
 @UseGuards(AdminJwtGuard)
 export class CourseInstructorAdminAuthController {
   constructor(private readonly ci: CIService) {}
@@ -26,27 +26,30 @@ export class CourseInstructorAdminAuthController {
     return this.ci.listAllForAdmin(query, admin);
   }
 
-  @Get('summary')
+  @Get("summary")
   listSummary(@Query() query: ListQueryDto) {
     return this.ci.listSummariesForAdmin(query);
   }
 
-  @Get(':id')
-  getOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() admin: AdminJwtPayload) {
+  @Get(":id")
+  getOne(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
     return this.ci.getForAdmin(id, admin);
   }
 
-  @Get(':id/agreement')
+  @Get(":id/agreement")
   getAgreement(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ci.getAgreementForAdmin(id, admin);
   }
 
-  @Patch(':id/approve')
+  @Patch(":id/approve")
   approve(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: ApproveCiApplicationDto,
   ) {
@@ -62,17 +65,17 @@ export class CourseInstructorAdminAuthController {
     );
   }
 
-  @Patch(':id/reject')
+  @Patch(":id/reject")
   reject(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ci.adminReject(id, admin.sub, admin);
   }
 
-  @Post(':id/resend-credentials-email')
+  @Post(":id/resend-credentials-email")
   resendCredentialsEmail(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ci.adminResendCredentialsEmailInDev(id, admin);

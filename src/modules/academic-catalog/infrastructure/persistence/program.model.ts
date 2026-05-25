@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   HasMany,
@@ -14,17 +14,17 @@ import {
   Unique,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { Stream } from './stream.model';
-import { Level } from './level.model';
-import { StreamTransition } from './stream-transition.model';
-import { Student } from '../../../students/infrastructure/persistence/student.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { CertificateTemplate } from '../../../certification/infrastructure/persistence/certificate-template.model';
-import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
-import { ProgramKit } from '@inventory-management/infrastructure/persistence/program-kit.model';
+} from "@sequelize/core/decorators-legacy";
+import { Stream } from "./stream.model";
+import { Level } from "./level.model";
+import { StreamTransition } from "./stream-transition.model";
+import { Student } from "../../../students/infrastructure/persistence/student.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import { CertificateTemplate } from "../../../certification/infrastructure/persistence/certificate-template.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { ProgramKit } from "@inventory-management/infrastructure/persistence/program-kit.model";
 
-@Table({ tableName: 'program', timestamps: true })
+@Table({ tableName: "program", timestamps: true })
 export class Program extends Model<
   InferAttributes<Program>,
   InferCreationAttributes<Program>
@@ -55,27 +55,32 @@ export class Program extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number;
 
-  @HasMany(() => Stream, { foreignKey: 'programId' })
+  @HasMany(() => Stream, { foreignKey: "programId" })
   declare streams?: NonAttribute<Stream[]>;
 
-  @HasMany(() => Level, { foreignKey: 'programId' })
+  @HasMany(() => Level, { foreignKey: "programId" })
   declare levels?: NonAttribute<Level[]>;
 
-  @HasMany(() => StreamTransition, { foreignKey: 'programId' })
+  @HasMany(() => StreamTransition, { foreignKey: "programId" })
   declare streamTransitions?: NonAttribute<StreamTransition[]>;
 
-  @HasMany(() => Student, { foreignKey: 'programId' })
+  @HasMany(() => Student, { foreignKey: "programId" })
   declare students?: NonAttribute<Student[]>;
 
-  @HasMany(() => CourseInstructor, { foreignKey: 'programId' })
+  @HasMany(() => CourseInstructor, { foreignKey: "programId" })
   declare instructors?: NonAttribute<CourseInstructor[]>;
 
-  @HasMany(() => CertificateTemplate, { foreignKey: 'programId' })
+  @HasMany(() => CertificateTemplate, { foreignKey: "programId" })
   declare certificateTemplates?: NonAttribute<CertificateTemplate[]>;
 
-  @HasMany(() => Agreement, { foreignKey: 'programId' })
+  @HasMany(
+    () =>
+      require("../../../contracting/infrastructure/persistence/agreement.model")
+        .Agreement,
+    { foreignKey: "programId" },
+  )
   declare agreements?: NonAttribute<Agreement[]>;
 
-  @HasMany(() => ProgramKit, { foreignKey: 'programId' })
+  @HasMany(() => ProgramKit, { foreignKey: "programId" })
   declare programKits?: NonAttribute<ProgramKit[]>;
 }

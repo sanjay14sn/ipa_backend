@@ -1,7 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 
 export interface FranchiseeProfileDto {
   id: number;
@@ -21,7 +21,7 @@ export interface FranchiseeProfileDto {
 
 @Injectable()
 export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
-  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(Franchisee, sequelize);
   }
 
@@ -71,4 +71,3 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
     await this.update({ id } as any, { password: passwordHash } as any);
   }
 }
-

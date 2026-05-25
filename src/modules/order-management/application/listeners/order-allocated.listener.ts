@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { InventoryManagementOrderAllocatedEvent } from '@shared/events/domain-events.classes';
-import { ApplyOrderAllocationService } from '../services/apply-order-allocation.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { InventoryManagementOrderAllocatedEvent } from "@shared/events/domain-events.classes";
+import { ApplyOrderAllocationService } from "../services/apply-order-allocation.service";
 
 @Injectable()
 export class OrderAllocatedListener {

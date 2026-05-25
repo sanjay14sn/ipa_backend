@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,18 +12,18 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { CITraining } from './ci-training.model';
-import { CITrainingSession } from './ci-training-session.model';
+} from "@sequelize/core/decorators-legacy";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import { CITraining } from "./ci-training.model";
+import { CITrainingSession } from "./ci-training-session.model";
 
 @Table({
-  tableName: 'ci_training_assignments',
+  tableName: "ci_training_assignments",
   timestamps: true,
   indexes: [
     {
-      name: 'idx_ci_training_assignments_instructor_level_status',
-      fields: ['instructorId', 'trainingLevelId', 'status'],
+      name: "idx_ci_training_assignments_instructor_level_status",
+      fields: ["instructorId", "trainingLevelId", "status"],
     },
   ],
 })
@@ -57,7 +57,7 @@ export class CITrainingAssignment extends Model<
 
   @Attribute(DataTypes.STRING)
   @NotNull
-  declare status: 'WAITING' | 'ASSIGNED' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  declare status: "WAITING" | "ASSIGNED" | "COMPLETED" | "FAILED" | "CANCELLED";
 
   @Attribute(DataTypes.DECIMAL(6, 2))
   declare theoryMarks: number | null;
@@ -86,13 +86,12 @@ export class CITrainingAssignment extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => CITraining, { foreignKey: 'trainingId' })
+  @BelongsTo(() => CITraining, { foreignKey: "trainingId" })
   declare training?: NonAttribute<CITraining | null>;
 
-  @BelongsTo(() => CITrainingSession, { foreignKey: 'sessionId' })
+  @BelongsTo(() => CITrainingSession, { foreignKey: "sessionId" })
   declare session?: NonAttribute<CITrainingSession | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }
-

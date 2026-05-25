@@ -1,32 +1,32 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
-import { Op } from '@sequelize/core';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { CiStatus } from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { Op } from "@sequelize/core";
+import * as bcrypt from "bcrypt";
+import { randomBytes } from "crypto";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { CiStatus } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   CourseInstructorApprovedEvent,
   CourseInstructorCredentialsIssuedEvent,
-} from '@shared/events/domain-events.classes';
-import { CourseInstructorRepository } from '../../infrastructure/repositories/course-instructor.repository';
-import { CourseInstructorMapper } from '../../infrastructure/mappers/course-instructor.mapper';
-import { CourseInstructorEntity } from '../../domain/entities/course-instructor.entity';
-import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
-import { PartnerIdentityReadFacade } from '@partner-identity/application/services/partner-identity-read.facade';
-import { CourseInstructorIdentityRepository } from '@partner-identity/infrastructure/repositories/course-instructor-identity.repository';
-import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
-import { CIAgreementsService } from '@contracting/application/services/ci-agreements.service';
-import { CITrainingService } from '@ci-training/application/services/ci-training.service';
-import { CITrainingReadFacade } from '@ci-training/application/services/ci-training-read.facade';
-import { ApproveCiTrainingPackageDto } from '../dto/approve-ci-application.dto';
+} from "@shared/events/domain-events.classes";
+import { CourseInstructorRepository } from "../../infrastructure/repositories/course-instructor.repository";
+import { CourseInstructorMapper } from "../../infrastructure/mappers/course-instructor.mapper";
+import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
+import { PartnerIdentityReadFacade } from "@partner-identity/application/services/partner-identity-read.facade";
+import { CourseInstructorIdentityRepository } from "@partner-identity/infrastructure/repositories/course-instructor-identity.repository";
+import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { CIAgreementsService } from "@contracting/application/services/ci-agreements.service";
+import { CITrainingService } from "@ci-training/application/services/ci-training.service";
+import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
+import { ApproveCiTrainingPackageDto } from "../dto/approve-ci-application.dto";
 import {
   generateCiInstructorCode,
   normalizeFranchiseGeo,
-} from '@shared/ids/franchise-geo-ids';
+} from "@shared/ids/franchise-geo-ids";
 
 @Injectable()
 export class CIService {
@@ -44,7 +44,7 @@ export class CIService {
   ) {}
 
   private issueTempPassword(): string {
-    return randomBytes(8).toString('hex');
+    return randomBytes(8).toString("hex");
   }
 
   findById(id: number) {
@@ -53,8 +53,9 @@ export class CIService {
 
   async getForFranchise(id: number, franchiseId: string) {
     const ci = await this.ciRepo.findById(id);
-    if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');
-    if (ci.franchiseId !== franchiseId) throw new ErrorException('FORBIDDEN');
+    if (!ci)
+      throw new ErrorException("NOT_FOUND", "Course instructor not found");
+    if (ci.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
     return ci;
   }
 
@@ -79,7 +80,8 @@ export class CIService {
 
   async getForAdmin(id: number, _admin: AdminJwtPayload) {
     const ci = await this.ciRepo.findById(id);
-    if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');
+    if (!ci)
+      throw new ErrorException("NOT_FOUND", "Course instructor not found");
     await this.assertAdminScope(ci.franchiseId, _admin);
     return ci;
   }
@@ -90,10 +92,10 @@ export class CIService {
   }
 
   private async assertAdminScope(franchiseId: string, admin?: AdminJwtPayload) {
-    if (!admin || admin.adminRole === 'super') return;
+    if (!admin || admin.adminRole === "super") return;
     const franchise = await this.franchiseReads.findById(franchiseId);
     if (!franchise || franchise.assignedAdminId !== admin.sub) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
   }
 
@@ -114,7 +116,7 @@ export class CIService {
   }) {
     const franchise = await this.franchiseReads.findById(input.franchiseId);
     if (!franchise) {
-      throw new ErrorException('NOT_FOUND', 'Franchise not found');
+      throw new ErrorException("NOT_FOUND", "Franchise not found");
     }
     const geo = normalizeFranchiseGeo({
       type: franchise.type,
@@ -151,12 +153,13 @@ export class CIService {
     trainingPackages: ApproveCiTrainingPackageDto[] = [],
   ) {
     const ci = await this.ciRepo.findById(id);
-    if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');
+    if (!ci)
+      throw new ErrorException("NOT_FOUND", "Course instructor not found");
     await this.assertAdminScope(ci.franchiseId, admin);
     if (validity.validUntil < validity.validFrom) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'validUntil must be on or after validFrom',
+        "BAD_REQUEST",
+        "validUntil must be on or after validFrom",
       );
     }
     const next = CourseInstructorMapper.toDomain(ci).approve(adminId);
@@ -199,7 +202,8 @@ export class CIService {
 
   async adminReject(id: number, adminId: number, admin?: AdminJwtPayload) {
     const ci = await this.ciRepo.findById(id);
-    if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');
+    if (!ci)
+      throw new ErrorException("NOT_FOUND", "Course instructor not found");
     await this.assertAdminScope(ci.franchiseId, admin);
     const next = CourseInstructorMapper.toDomain(ci).reject(adminId);
     await this.ciRepo.update({ id } as any, next.toStatusPatch() as any);
@@ -207,25 +211,29 @@ export class CIService {
   }
 
   async adminResendCredentialsEmailInDev(id: number, admin: AdminJwtPayload) {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV === "production") {
       throw new ErrorException(
-        'FORBIDDEN',
-        'Resend credentials email is allowed only in development',
+        "FORBIDDEN",
+        "Resend credentials email is allowed only in development",
       );
     }
 
     const ci = await this.ciRepo.findById(id);
-    if (!ci) throw new ErrorException('NOT_FOUND', 'Course instructor not found');
+    if (!ci)
+      throw new ErrorException("NOT_FOUND", "Course instructor not found");
     await this.assertAdminScope(ci.franchiseId, admin);
 
-    CourseInstructorEntity.reconstitute({ id: ci.id, status: ci.status, updatedBy: null })
-      .assertCanReceiveCredentials();
+    CourseInstructorEntity.reconstitute({
+      id: ci.id,
+      status: ci.status,
+      updatedBy: null,
+    }).assertCanReceiveCredentials();
 
     const email = ci.email?.trim().toLowerCase();
     if (!email) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Course instructor email is missing',
+        "BAD_REQUEST",
+        "Course instructor email is missing",
       );
     }
 
@@ -278,12 +286,19 @@ export class CIService {
         programId: scope.programId,
         agreementId: scope.agreementId,
       })) ?? undefined;
-    const result = await this.ciRepo.listForFranchise(franchiseId, query, programId);
+    const result = await this.ciRepo.listForFranchise(
+      franchiseId,
+      query,
+      programId,
+    );
     const rows = result.rows.map((ci) => {
       const activeTraining = (ci as any).trainings?.[0] as any;
       const json = (ci as any).toJSON();
       delete json.trainings;
-      return { ...json, materialsOrdered: activeTraining?.materialsOrdered ?? false };
+      return {
+        ...json,
+        materialsOrdered: activeTraining?.materialsOrdered ?? false,
+      };
     });
     return { ...result, rows };
   }
@@ -301,7 +316,7 @@ export class CIService {
     admin?: AdminJwtPayload,
   ) {
     const extraWhere: Record<string, unknown> = {};
-    if (query.status != null && query.status !== '') {
+    if (query.status != null && query.status !== "") {
       extraWhere.status = query.status;
     }
     const staticWhere: Record<string, unknown> = {};

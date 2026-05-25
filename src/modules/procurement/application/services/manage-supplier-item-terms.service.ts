@@ -1,11 +1,11 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from "@nestjs/common";
 import {
   ISupplierRepository,
   SUPPLIER_REPOSITORY,
-} from '../../domain/interfaces/i-supplier.repository';
-import { SupplierNotFoundError } from '../../procurement.errors';
-import { BulkUpsertSupplierItemTermsDto } from '../dto/bulk-upsert-supplier-item-terms.dto';
-import { UpsertSupplierItemTermDto } from '../dto/upsert-supplier-item-term.dto';
+} from "../../domain/interfaces/i-supplier.repository";
+import { SupplierNotFoundError } from "../../procurement.errors";
+import { BulkUpsertSupplierItemTermsDto } from "../dto/bulk-upsert-supplier-item-terms.dto";
+import { UpsertSupplierItemTermDto } from "../dto/upsert-supplier-item-term.dto";
 
 @Injectable()
 export class ManageSupplierItemTermsService {

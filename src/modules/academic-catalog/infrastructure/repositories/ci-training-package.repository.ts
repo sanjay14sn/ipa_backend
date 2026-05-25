@@ -1,21 +1,24 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { CITrainingPackage } from '../persistence/ci-training-package.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { CITrainingPackage } from "../persistence/ci-training-package.model";
 
 @Injectable()
 export class CITrainingPackageRepository extends BaseRepository<
   CITrainingPackage,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(CITrainingPackage, s);
   }
 
   findByProgram(programId: number) {
     return this.findAll({
       where: { programId } as any,
-      order: [['packageOrder', 'ASC'], ['id', 'ASC']],
+      order: [
+        ["packageOrder", "ASC"],
+        ["id", "ASC"],
+      ],
     } as any);
   }
 
@@ -40,8 +43,7 @@ export class CITrainingPackageRepository extends BaseRepository<
     if (excludeId != null) where.id = { [Op.ne]: excludeId };
     return this.findAll({
       where,
-      order: [['packageOrder', 'ASC']],
+      order: [["packageOrder", "ASC"]],
     } as any);
   }
 }
-

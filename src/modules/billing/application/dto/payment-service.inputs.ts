@@ -1,4 +1,4 @@
-import { PaymentPayerType, PaymentType } from '@shared/enums/domain.enums';
+import { PaymentPayerType, PaymentType } from "@shared/enums/domain.enums";
 
 export interface InitiatePaymentInput {
   payerType: PaymentPayerType;

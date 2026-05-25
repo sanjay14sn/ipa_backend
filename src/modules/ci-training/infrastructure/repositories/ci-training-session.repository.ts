@@ -1,14 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { CITrainingSession } from '../persistence/ci-training-session.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { CITrainingSession } from "../persistence/ci-training-session.model";
 
 @Injectable()
 export class CITrainingSessionRepository extends BaseRepository<
   CITrainingSession,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(CITrainingSession, s);
   }
 
@@ -20,7 +20,12 @@ export class CITrainingSessionRepository extends BaseRepository<
         sessionDate: { [Op.gte]: day },
         isActive: true,
       } as any,
-      { order: [['sessionDate', 'ASC'], ['id', 'ASC']] } as any,
+      {
+        order: [
+          ["sessionDate", "ASC"],
+          ["id", "ASC"],
+        ],
+      } as any,
     );
   }
 
@@ -48,7 +53,8 @@ export class CITrainingSessionRepository extends BaseRepository<
   }) {
     const baseConditions: Record<string, unknown> = {};
     if (filter.region) baseConditions.region = { [Op.iLike]: filter.region };
-    if (filter.trainingLevelId) baseConditions.trainingLevelId = filter.trainingLevelId;
+    if (filter.trainingLevelId)
+      baseConditions.trainingLevelId = filter.trainingLevelId;
     if (filter.fromDate || filter.toDate) {
       const range: Record<string, string> = {};
       if (filter.fromDate) range[Op.gte as unknown as string] = filter.fromDate;
@@ -64,13 +70,12 @@ export class CITrainingSessionRepository extends BaseRepository<
         [Op.or]: [
           { region: { [Op.iLike]: `%${search}%` } },
           Sequelize.where(
-            Sequelize.cast(Sequelize.col('sessionDate'), 'TEXT'),
+            Sequelize.cast(Sequelize.col("sessionDate"), "TEXT"),
             { [Op.iLike]: `%${search}%` },
           ),
-          Sequelize.where(
-            Sequelize.cast(Sequelize.col('id'), 'TEXT'),
-            { [Op.iLike]: `%${search}%` },
-          ),
+          Sequelize.where(Sequelize.cast(Sequelize.col("id"), "TEXT"), {
+            [Op.iLike]: `%${search}%`,
+          }),
         ],
       };
       finalWhere = Object.keys(baseConditions).length
@@ -80,7 +85,10 @@ export class CITrainingSessionRepository extends BaseRepository<
 
     return this.findAll({
       where: finalWhere as any,
-      order: [['sessionDate', 'DESC'], ['id', 'DESC']],
+      order: [
+        ["sessionDate", "DESC"],
+        ["id", "DESC"],
+      ],
     } as any);
   }
 
@@ -96,7 +104,7 @@ export class CITrainingSessionRepository extends BaseRepository<
     const where: Record<string, unknown> = {
       region: { [Op.iLike]: region },
       isActive: true,
-      status: 'OPEN',
+      status: "OPEN",
     };
 
     if (filter.trainingLevelIds?.length) {
@@ -116,7 +124,10 @@ export class CITrainingSessionRepository extends BaseRepository<
 
     return this.findAll({
       where: where as any,
-      order: [['sessionDate', 'ASC'], ['id', 'ASC']],
+      order: [
+        ["sessionDate", "ASC"],
+        ["id", "ASC"],
+      ],
     } as any);
   }
 }

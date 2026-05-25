@@ -3,11 +3,11 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
-} from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
-import { AgreementStatus } from '@shared/enums/domain.enums';
-import { FranchiseeJwtPayload } from './auth.types';
-import { ContractingReadFacade } from '../../modules/contracting/application/services/contracting-read.facade';
+} from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
+import { AgreementStatus } from "@shared/enums/domain.enums";
+import type { FranchiseeJwtPayload } from "./auth.types";
+import { ContractingReadFacade } from "../../modules/contracting/application/services/contracting-read.facade";
 
 /**
  * Gates franchisee-facing operational endpoints (orders, students, CI, …)
@@ -53,7 +53,7 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
       .switchToHttp()
       .getRequest<{ user?: FranchiseeJwtPayload }>();
     const user = req.user;
-    if (!user || user.role !== 'franchisee' || !user.franchiseId) {
+    if (!user || user.role !== "franchisee" || !user.franchiseId) {
       return true;
     }
 
@@ -71,15 +71,18 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
     if (status === AgreementStatus.Valid) return true;
     if (status === AgreementStatus.Suspended) return true;
 
-    if (status === AgreementStatus.Approved || status === AgreementStatus.Draft) {
+    if (
+      status === AgreementStatus.Approved ||
+      status === AgreementStatus.Draft
+    ) {
       throw new ForbiddenException(
-        'Complete the franchise sign-and-pay flow to unlock operational access.',
+        "Complete the franchise sign-and-pay flow to unlock operational access.",
       );
     }
 
     if (status === AgreementStatus.Void) {
       throw new ForbiddenException(
-        'This franchise agreement has been voided. Contact the admin.',
+        "This franchise agreement has been voided. Contact the admin.",
       );
     }
 

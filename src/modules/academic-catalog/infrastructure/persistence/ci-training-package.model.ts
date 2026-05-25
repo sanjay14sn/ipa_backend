@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,23 +14,23 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Program } from './program.model';
-import { CITrainingPackageLevel } from './ci-training-package-level.model';
+} from "@sequelize/core/decorators-legacy";
+import { Program } from "./program.model";
+import { CITrainingPackageLevel } from "./ci-training-package-level.model";
 
 @Table({
-  tableName: 'ci_training_packages',
+  tableName: "ci_training_packages",
   timestamps: true,
   indexes: [
     {
-      name: 'uq_ci_training_packages_program_order',
+      name: "uq_ci_training_packages_program_order",
       unique: true,
-      fields: ['programId', 'packageOrder'],
+      fields: ["programId", "packageOrder"],
     },
     {
-      name: 'uq_ci_training_packages_program_code',
+      name: "uq_ci_training_packages_program_code",
       unique: true,
-      fields: ['programId', 'code'],
+      fields: ["programId", "code"],
     },
   ],
 })
@@ -76,10 +76,9 @@ export class CITrainingPackage extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
-  @HasMany(() => CITrainingPackageLevel, { foreignKey: 'packageId' })
+  @HasMany(() => CITrainingPackageLevel, { foreignKey: "packageId" })
   declare levels?: NonAttribute<CITrainingPackageLevel[]>;
 }
-

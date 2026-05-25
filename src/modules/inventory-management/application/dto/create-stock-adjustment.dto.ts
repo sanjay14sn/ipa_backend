@@ -8,7 +8,7 @@ import {
   MaxLength,
   Min,
   NotEquals,
-} from 'class-validator';
+} from "class-validator";
 
 export class CreateStockAdjustmentDto {
   @IsInt()

@@ -7,19 +7,19 @@ import {
   Post,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { FranchiseeJwtGuard } from '../../../infrastructure/auth/franchisee-jwt.guard';
-import { FranchiseOperationalAccessGuard } from '../../../infrastructure/auth/franchise-operational-access.guard';
-import { CurrentUser } from '../../../infrastructure/auth/current-user.decorator';
-import { FranchiseeJwtPayload } from '../../../infrastructure/auth/auth.types';
-import { ListQueryDto } from '../../../shared-kernel/pagination/pagination.dto';
-import { StudentEnrollmentService } from '../application/services/student-enrollment.service';
-import { StudentIdCardService } from '../application/services/student-id-card.service';
-import { StudentLifecycleService } from '../application/services/student-lifecycle.service';
-import { EnrollStudentDto } from '../application/dto/enroll-student.dto';
-import { RequestIdCardDto } from '../application/dto/request-id-card.dto';
+} from "@nestjs/common";
+import { FranchiseeJwtGuard } from "../../../infrastructure/auth/franchisee-jwt.guard";
+import { FranchiseOperationalAccessGuard } from "../../../infrastructure/auth/franchise-operational-access.guard";
+import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator";
+import type { FranchiseeJwtPayload } from "../../../infrastructure/auth/auth.types";
+import { ListQueryDto } from "../../../shared-kernel/pagination/pagination.dto";
+import { StudentEnrollmentService } from "../application/services/student-enrollment.service";
+import { StudentIdCardService } from "../application/services/student-id-card.service";
+import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
+import { EnrollStudentDto } from "../application/dto/enroll-student.dto";
+import { RequestIdCardDto } from "../application/dto/request-id-card.dto";
 
-@Controller('student')
+@Controller("student")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class StudentFranchiseeController {
   constructor(
@@ -29,7 +29,10 @@ export class StudentFranchiseeController {
   ) {}
 
   @Post()
-  enroll(@CurrentUser() user: FranchiseeJwtPayload, @Body() dto: EnrollStudentDto) {
+  enroll(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: EnrollStudentDto,
+  ) {
     return this.enrollment.enroll(user.sub, user.franchiseId, dto);
   }
 
@@ -37,15 +40,15 @@ export class StudentFranchiseeController {
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: ListQueryDto,
-    @Query('programId') programIdRaw?: string,
-    @Query('agreementId') agreementIdRaw?: string,
+    @Query("programId") programIdRaw?: string,
+    @Query("agreementId") agreementIdRaw?: string,
   ) {
     const programId =
-      programIdRaw != null && programIdRaw !== ''
+      programIdRaw != null && programIdRaw !== ""
         ? Number(programIdRaw)
         : undefined;
     const agreementId =
-      agreementIdRaw != null && agreementIdRaw !== ''
+      agreementIdRaw != null && agreementIdRaw !== ""
         ? Number(agreementIdRaw)
         : undefined;
     return this.enrollment.listByFranchise(user.franchiseId, query, {
@@ -54,35 +57,38 @@ export class StudentFranchiseeController {
     });
   }
 
-  @Get('eligible')
+  @Get("eligible")
   eligible(@CurrentUser() user: FranchiseeJwtPayload) {
     return this.enrollment.listEligible(user.franchiseId);
   }
 
-  @Get(':id/lifecycle')
+  @Get(":id/lifecycle")
   studentLifecycle(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
   ) {
     return this.lifecycle.getLifecycleForFranchiseStudent(id, user.franchiseId);
   }
 
-  @Get(':id')
+  @Get(":id")
   one(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
   ) {
     return this.enrollment.findByIdForFranchise(id, user.franchiseId);
   }
 }
 
-@Controller('id-card')
+@Controller("id-card")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class IdCardFranchiseeController {
   constructor(private readonly idCard: StudentIdCardService) {}
 
-  @Post('request')
-  request(@CurrentUser() user: FranchiseeJwtPayload, @Body() dto: RequestIdCardDto) {
+  @Post("request")
+  request(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: RequestIdCardDto,
+  ) {
     return this.idCard.requestIdCard(dto.studentId, user.franchiseId);
   }
 }

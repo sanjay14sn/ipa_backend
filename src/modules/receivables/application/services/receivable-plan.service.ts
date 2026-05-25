@@ -113,7 +113,10 @@ export class ReceivablePlanService {
       items.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
     );
     const payableAmount = this.money(
-      items.reduce((sum, item) => sum + Number(item.payableAmount ?? item.amount), 0),
+      items.reduce(
+        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
+        0,
+      ),
     );
     const gstPaidAmount = this.money(
       paidItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
@@ -251,7 +254,8 @@ export class ReceivablePlanService {
     // (one onboarding plan per franchise), NEW_PROGRAM is scoped further to
     // `(franchiseId, programId)` because a single franchise can hold multiple
     // program agreements concurrently.
-    const isFranchiseOnboarding = agreement.type === AgreementType.NEW_FRANCHISE;
+    const isFranchiseOnboarding =
+      agreement.type === AgreementType.NEW_FRANCHISE;
     const isProgramAgreement = agreement.type === AgreementType.NEW_PROGRAM;
     if (
       (!isFranchiseOnboarding && !isProgramAgreement) ||
@@ -306,7 +310,10 @@ export class ReceivablePlanService {
     return this.buildFranchiseeSummary(this.buildAgreementPaymentSummary(plan));
   }
 
-  async getAgreementPaymentSummaryFull(agreementId: number, franchiseeId: number) {
+  async getAgreementPaymentSummaryFull(
+    agreementId: number,
+    franchiseeId: number,
+  ) {
     const plan = await this.plans.findByFranchiseeAndAgreement(
       agreementId,
       franchiseeId,
@@ -391,17 +398,16 @@ export class ReceivablePlanService {
     const payableItem =
       summary.initialPayableItem && !summary.initialPayableItem.paidAt
         ? summary.initialPayableItem
-        : summary.items
+        : (summary.items
             .filter(
               (item) => item.kind === "installment" && item.paidAt == null,
             )
             .sort((left, right) => {
               const leftAt = left.dueAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
-              const rightAt =
-                right.dueAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
+              const rightAt = right.dueAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
               if (leftAt !== rightAt) return leftAt - rightAt;
               return left.sortOrder - right.sortOrder;
-            })[0] ?? null;
+            })[0] ?? null);
 
     if (!payableItem) return null;
 
@@ -485,19 +491,42 @@ export class ReceivablePlanService {
   async handlePaymentCaptured(event: PaymentVerifiedEvent) {
     if (event.receivableItemId == null) return null;
 
-    const { saved: savedPlan, savedItem, beforeStanding, paidAt } = await this.transactions.run(async (t) => {
-      const plan = await this.plans.findByItemIdForUpdate(event.receivableItemId!, t);
+    const {
+      saved: savedPlan,
+      savedItem,
+      beforeStanding,
+      paidAt,
+    } = await this.transactions.run(async (t) => {
+      const plan = await this.plans.findByItemIdForUpdate(
+        event.receivableItemId!,
+        t,
+      );
       if (!plan) throw new ReceivablePlanNotFoundError();
       const item = plan.findItemById(event.receivableItemId!);
       if (!item) throw new ReceivableItemNotFoundError();
-      if (item.toProps().paidAt) return { saved: null, savedItem: null, beforeStanding: plan.standing, paidAt: new Date() };
+      if (item.toProps().paidAt)
+        return {
+          saved: null,
+          savedItem: null,
+          beforeStanding: plan.standing,
+          paidAt: new Date(),
+        };
       const paidAt = event.paidAt ?? new Date();
-      const updated = plan.applyCapturedPayment({ itemId: event.receivableItemId!, paymentId: event.paymentId, paidAt });
+      const updated = plan.applyCapturedPayment({
+        itemId: event.receivableItemId!,
+        paymentId: event.paymentId,
+        paidAt,
+      });
       const saved = await this.plans.save(updated, { transaction: t });
       if (!saved) throw new ReceivablePlanNotFoundError();
       const savedItem = saved.findItemById(event.receivableItemId!);
       if (!savedItem) throw new ReceivableItemNotFoundError();
-      return { saved: saved.toProps(), savedItem: savedItem.toProps(), beforeStanding: plan.standing, paidAt };
+      return {
+        saved: saved.toProps(),
+        savedItem: savedItem.toProps(),
+        beforeStanding: plan.standing,
+        paidAt,
+      };
     });
 
     if (!savedPlan || !savedItem) return savedPlan;
@@ -554,7 +583,9 @@ export class ReceivablePlanService {
     for (const plan of plans) {
       const before = plan.toProps();
       const after = plan.evaluate(now);
-      const saved = await this.transactions.run((t) => this.plans.save(after, { transaction: t }));
+      const saved = await this.transactions.run((t) =>
+        this.plans.save(after, { transaction: t }),
+      );
       if (!saved) continue;
 
       for (const item of saved.toProps().items) {

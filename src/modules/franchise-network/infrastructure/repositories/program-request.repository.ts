@@ -1,27 +1,30 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { ProgramRequest } from '../persistence/program-request.model';
-import { ProgramRequestStatus } from '@shared/enums/domain.enums';
-import { ProgramRequestProps } from '../../domain/entities/program-request.entity';
-import { buildListOptions } from '@shared/pagination/filter.builder';
-import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { ProgramRequest } from "../persistence/program-request.model";
+import { ProgramRequestStatus } from "@shared/enums/domain.enums";
+import { ProgramRequestProps } from "../../domain/entities/program-request.entity";
+import { buildListOptions } from "@shared/pagination/filter.builder";
+import {
+  ListQueryDto,
+  PaginatedResult,
+} from "@shared/pagination/pagination.dto";
 
 const franchiseInclude = {
-  association: 'franchise' as const,
-  attributes: ['id', 'name', 'city', 'state'],
+  association: "franchise" as const,
+  attributes: ["id", "name", "city", "state"],
   required: false,
 };
 
 const programInclude = {
-  association: 'program' as const,
-  attributes: ['id', 'name', 'code'],
+  association: "program" as const,
+  attributes: ["id", "name", "code"],
   required: false,
 };
 
 const franchiseeInclude = {
-  association: 'franchisee' as const,
-  attributes: ['id', 'name', 'email', 'phone'],
+  association: "franchisee" as const,
+  attributes: ["id", "name", "email", "phone"],
   required: false,
 };
 
@@ -36,8 +39,11 @@ const PENDING_STATUSES = [
 ];
 
 @Injectable()
-export class ProgramRequestRepository extends BaseRepository<ProgramRequest, number> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+export class ProgramRequestRepository extends BaseRepository<
+  ProgramRequest,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(ProgramRequest, s);
   }
 
@@ -50,7 +56,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
   async findByFranchise(franchiseId: string): Promise<ProgramRequest[]> {
     return this.findAll({
       where: { franchiseId } as any,
-      order: [['requestedAt', 'DESC']],
+      order: [["requestedAt", "DESC"]],
     } as any);
   }
 
@@ -58,7 +64,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     return this.findAll({
       where: { franchiseeId } as any,
       include: [franchiseInclude, programInclude, franchiseeInclude],
-      order: [['requestedAt', 'DESC']],
+      order: [["requestedAt", "DESC"]],
     } as any);
   }
 
@@ -68,7 +74,7 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
         status: { [Op.in]: PENDING_STATUSES },
       } as any,
       include: [franchiseInclude, programInclude, franchiseeInclude],
-      order: [['requestedAt', 'DESC']],
+      order: [["requestedAt", "DESC"]],
     } as any);
   }
 
@@ -78,15 +84,15 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
   }): Promise<ProgramRequest[]> {
     const where: Record<string, unknown> = {};
     if (params?.status) {
-      where['status'] = params.status;
+      where["status"] = params.status;
     }
     if (params?.franchiseId) {
-      where['franchiseId'] = params.franchiseId;
+      where["franchiseId"] = params.franchiseId;
     }
     return this.findAll({
       where: where as any,
       include: [franchiseInclude, programInclude, franchiseeInclude],
-      order: [['requestedAt', 'DESC']],
+      order: [["requestedAt", "DESC"]],
     } as any);
   }
 
@@ -95,19 +101,19 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     allowedFranchiseIds?: string[],
   ): Promise<PaginatedResult<ProgramRequest>> {
     const extraWhere: Record<string, unknown> = {};
-    if (query.status && query.status !== 'all') {
-      extraWhere['status'] = query.status;
+    if (query.status && query.status !== "all") {
+      extraWhere["status"] = query.status;
     }
     if (query.franchiseId) {
-      extraWhere['franchiseId'] = query.franchiseId;
+      extraWhere["franchiseId"] = query.franchiseId;
     } else if (allowedFranchiseIds) {
-      extraWhere['franchiseId'] = { [Op.in]: allowedFranchiseIds };
+      extraWhere["franchiseId"] = { [Op.in]: allowedFranchiseIds };
     }
 
     const options = buildListOptions<ProgramRequest>(query, {
-      searchFields: ['franchiseId'],
+      searchFields: ["franchiseId"],
       extraWhere,
-      defaultSortField: 'requestedAt',
+      defaultSortField: "requestedAt",
     });
 
     return this.findPaginated(query, {
@@ -130,7 +136,9 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
       // "Live" requests block duplicate submissions: Pending awaits admin,
       // Approved has a non-terminal agreement attached (the agreement itself
       // determines whether the program is currently active / valid / etc).
-      status: { [Op.in]: [ProgramRequestStatus.Pending, ProgramRequestStatus.Approved] },
+      status: {
+        [Op.in]: [ProgramRequestStatus.Pending, ProgramRequestStatus.Approved],
+      },
     } as any);
   }
 
@@ -143,7 +151,8 @@ export class ProgramRequestRepository extends BaseRepository<ProgramRequest, num
     }
     await this.update({ id: data.id } as any, data as any);
     const updated = await this.findByIdWithIncludes(data.id);
-    if (!updated) throw new Error(`ProgramRequest ${data.id} not found after update`);
+    if (!updated)
+      throw new Error(`ProgramRequest ${data.id} not found after update`);
     return updated;
   }
 }

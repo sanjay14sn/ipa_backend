@@ -1,9 +1,9 @@
-import { Student } from '../persistence/student.model';
+import { Student } from "../persistence/student.model";
 import {
   StudentEntity,
   StudentProps,
   IdCardStatus,
-} from '../../domain/entities/student.entity';
+} from "../../domain/entities/student.entity";
 
 export class StudentMapper {
   static toDomain(model: Student): StudentEntity {
@@ -17,7 +17,7 @@ export class StudentMapper {
       sex: model.sex,
       dateOfBirth: model.dateOfBirth,
       isActive: model.isActive,
-      idIssued: (model.idIssued ?? 'Not Requested') as IdCardStatus,
+      idIssued: (model.idIssued ?? "Not Requested") as IdCardStatus,
       idIssueDate: model.idIssueDate ?? null,
       idRequestedAt: model.idRequestedAt ?? null,
       updatedBy: model.updatedBy ?? null,
@@ -25,7 +25,10 @@ export class StudentMapper {
     return StudentEntity.reconstitute(props);
   }
 
-  static levelUpdate(entity: StudentEntity): { levelId: number; updatedBy: number } {
+  static levelUpdate(entity: StudentEntity): {
+    levelId: number;
+    updatedBy: number;
+  } {
     const p = entity.toProps();
     return { levelId: p.levelId, updatedBy: p.updatedBy! };
   }

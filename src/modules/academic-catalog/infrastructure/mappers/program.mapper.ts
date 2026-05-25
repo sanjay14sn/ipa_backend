@@ -1,5 +1,8 @@
-import { Program } from '../persistence/program.model';
-import { ProgramEntity, ProgramProps } from '../../domain/entities/program.entity';
+import { Program } from "../persistence/program.model";
+import {
+  ProgramEntity,
+  ProgramProps,
+} from "../../domain/entities/program.entity";
 
 export class ProgramMapper {
   static toDomain(model: Program): ProgramEntity {

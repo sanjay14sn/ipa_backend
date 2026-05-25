@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,11 +14,11 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { CITrainingPurchasePackage } from './ci-training-purchase-package.model';
+} from "@sequelize/core/decorators-legacy";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import { CITrainingPurchasePackage } from "./ci-training-purchase-package.model";
 
-@Table({ tableName: 'ci_training_purchases', timestamps: true })
+@Table({ tableName: "ci_training_purchases", timestamps: true })
 export class CITrainingPurchase extends Model<
   InferAttributes<CITrainingPurchase>,
   InferCreationAttributes<CITrainingPurchase>
@@ -45,14 +45,14 @@ export class CITrainingPurchase extends Model<
   declare totalAmount: number;
 
   @Attribute(DataTypes.STRING)
-  @Default('INR')
+  @Default("INR")
   @NotNull
   declare currency: string;
 
   @Attribute(DataTypes.STRING)
-  @Default('PENDING')
+  @Default("PENDING")
   @NotNull
-  declare status: 'PENDING' | 'PAID' | 'FAILED';
+  declare status: "PENDING" | "PAID" | "FAILED";
 
   @Attribute(DataTypes.INTEGER)
   declare paymentId: number | null;
@@ -72,10 +72,9 @@ export class CITrainingPurchase extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 
-  @HasMany(() => CITrainingPurchasePackage, { foreignKey: 'purchaseId' })
+  @HasMany(() => CITrainingPurchasePackage, { foreignKey: "purchaseId" })
   declare packages?: NonAttribute<CITrainingPurchasePackage[]>;
 }
-

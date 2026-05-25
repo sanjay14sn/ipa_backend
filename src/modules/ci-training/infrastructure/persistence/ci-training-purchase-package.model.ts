@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,18 +12,18 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { CITrainingPurchase } from './ci-training-purchase.model';
-import { CITrainingPackageAssignment } from './ci-training-package-assignment.model';
+} from "@sequelize/core/decorators-legacy";
+import { CITrainingPurchase } from "./ci-training-purchase.model";
+import { CITrainingPackageAssignment } from "./ci-training-package-assignment.model";
 
 @Table({
-  tableName: 'ci_training_purchase_packages',
+  tableName: "ci_training_purchase_packages",
   timestamps: true,
   indexes: [
     {
-      name: 'uq_ci_training_purchase_packages_purchase_package',
+      name: "uq_ci_training_purchase_packages_purchase_package",
       unique: true,
-      fields: ['purchaseId', 'packageId'],
+      fields: ["purchaseId", "packageId"],
     },
   ],
 })
@@ -63,9 +63,9 @@ export class CITrainingPurchasePackage extends Model<
   @NotNull
   declare trainingLevelIds: number[];
 
-  @BelongsTo(() => CITrainingPurchase, { foreignKey: 'purchaseId' })
+  @BelongsTo(() => CITrainingPurchase, { foreignKey: "purchaseId" })
   declare purchase?: NonAttribute<CITrainingPurchase | null>;
 
-  @BelongsTo(() => CITrainingPackageAssignment, { foreignKey: 'packageId' })
+  @BelongsTo(() => CITrainingPackageAssignment, { foreignKey: "packageId" })
   declare packageAssignment?: NonAttribute<CITrainingPackageAssignment | null>;
 }

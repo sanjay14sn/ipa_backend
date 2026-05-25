@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { InventoryManagementStockReleasedEvent } from '@shared/events/domain-events.classes';
-import { ApplyStockReleaseService } from '../services/apply-stock-release.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { InventoryManagementStockReleasedEvent } from "@shared/events/domain-events.classes";
+import { ApplyStockReleaseService } from "../services/apply-stock-release.service";
 
 @Injectable()
 export class StockReleasedListener {

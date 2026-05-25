@@ -1,20 +1,20 @@
-import { Injectable } from '@nestjs/common';
-import { ProgramRepository } from '../../infrastructure/repositories/program.repository';
-import { StreamRepository } from '../../infrastructure/repositories/stream.repository';
-import { LevelRepository } from '../../infrastructure/repositories/level.repository';
-import { LevelMapper } from '../../infrastructure/mappers/level.mapper';
-import { LevelEntity } from '../../domain/entities/level.entity';
-import type { LevelProps } from '../../domain/entities/level.entity';
-import type { LevelUpdatePatch } from '../../domain/entities/level.entity';
+import { Injectable } from "@nestjs/common";
+import { ProgramRepository } from "../../infrastructure/repositories/program.repository";
+import { StreamRepository } from "../../infrastructure/repositories/stream.repository";
+import { LevelRepository } from "../../infrastructure/repositories/level.repository";
+import { LevelMapper } from "../../infrastructure/mappers/level.mapper";
+import { LevelEntity } from "../../domain/entities/level.entity";
+import type { LevelProps } from "../../domain/entities/level.entity";
+import type { LevelUpdatePatch } from "../../domain/entities/level.entity";
 import {
   LevelNotFoundError,
   ProgramNotFoundError,
   StreamNotFoundError,
-} from '../../academic-catalog.errors';
-import { ErrorException } from '@shared/errors/error-exception';
-import { CreateLevelDto } from '../dto/create-level.dto';
-import { UpdateLevelDto } from '../dto/update-level.dto';
-import { StudentRepository } from '../../../students/infrastructure/repositories/student.repository';
+} from "../../academic-catalog.errors";
+import { ErrorException } from "@shared/errors/error-exception";
+import { CreateLevelDto } from "../dto/create-level.dto";
+import { UpdateLevelDto } from "../dto/update-level.dto";
+import { StudentRepository } from "../../../students/infrastructure/repositories/student.repository";
 
 @Injectable()
 export class LevelService {
@@ -40,7 +40,7 @@ export class LevelService {
   async levelFindByStream(streamId: number): Promise<LevelProps[]> {
     const rows = await this.levelRepo.findAll({
       where: { streamId } as any,
-      order: [['displayOrder', 'ASC']],
+      order: [["displayOrder", "ASC"]],
     } as any);
     return rows.map((r) => LevelMapper.toDomain(r).toProps());
   }
@@ -56,10 +56,7 @@ export class LevelService {
     return row ? LevelMapper.toDomain(row).toProps() : null;
   }
 
-  async createLevel(
-    dto: CreateLevelDto,
-    adminId: number,
-  ): Promise<LevelProps> {
+  async createLevel(dto: CreateLevelDto, adminId: number): Promise<LevelProps> {
     await this.requireProgram(dto.programId);
     const streamRow = await this.streamRepo.findById(dto.streamId);
     if (!streamRow) throw new StreamNotFoundError();
@@ -85,8 +82,8 @@ export class LevelService {
     );
     if (dup) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Display order already exists for this stream',
+        "BAD_REQUEST",
+        "Display order already exists for this stream",
       );
     }
     const row = await this.levelRepo.create(
@@ -114,8 +111,8 @@ export class LevelService {
       const streamProgram = await this.resolveStreamProgramId(nextStreamId);
       if (streamProgram != null && streamProgram !== nextProgramId) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'Stream does not belong to this program',
+          "BAD_REQUEST",
+          "Stream does not belong to this program",
         );
       }
     }
@@ -128,8 +125,8 @@ export class LevelService {
       );
       if (dup) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'Display order already exists for this stream',
+          "BAD_REQUEST",
+          "Display order already exists for this stream",
         );
       }
     }
@@ -165,8 +162,8 @@ export class LevelService {
     const enrolled = await this.students.countByLevelId(id);
     if (enrolled > 0) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Cannot delete level with enrolled students',
+        "BAD_REQUEST",
+        "Cannot delete level with enrolled students",
       );
     }
     return this.levelRepo.destroy({ id } as any);

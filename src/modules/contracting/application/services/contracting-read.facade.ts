@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { CIAgreementStatus } from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
-import { CIAgreementRepository } from '../../infrastructure/repositories/ci-agreement.repository';
-import { AgreementsService } from './agreements.service';
-import { AgreementEntity } from '../../domain/entities/agreement.entity';
+import { Injectable } from "@nestjs/common";
+import { CIAgreementStatus } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
+import { CIAgreementRepository } from "../../infrastructure/repositories/ci-agreement.repository";
+import { AgreementsService } from "./agreements.service";
+import { AgreementEntity } from "../../domain/entities/agreement.entity";
 
 @Injectable()
 export class ContractingReadFacade {
@@ -12,8 +12,12 @@ export class ContractingReadFacade {
     private readonly ciAgreements: CIAgreementRepository,
   ) {}
 
-  async isCourseInstructorCurrentlyValid(instructorId: number, asOf: Date = new Date()) {
-    const ciAgreement = await this.ciAgreements.findLatestByInstructor(instructorId);
+  async isCourseInstructorCurrentlyValid(
+    instructorId: number,
+    asOf: Date = new Date(),
+  ) {
+    const ciAgreement =
+      await this.ciAgreements.findLatestByInstructor(instructorId);
     if (ciAgreement) {
       if (ciAgreement.status !== CIAgreementStatus.Signed) return false;
       if (!ciAgreement.validFrom || !ciAgreement.validUntil) return false;
@@ -32,9 +36,15 @@ export class ContractingReadFacade {
     return this.agreements.getAgreementForPayment(agreementId, franchiseeId);
   }
 
-  async requireSignedAgreementForPayment(agreementId: number, franchiseeId: number) {
-    const props = await this.agreements.getAgreementForPayment(agreementId, franchiseeId);
-    if (!props) throw new ErrorException('NOT_FOUND', 'Agreement not found');
+  async requireSignedAgreementForPayment(
+    agreementId: number,
+    franchiseeId: number,
+  ) {
+    const props = await this.agreements.getAgreementForPayment(
+      agreementId,
+      franchiseeId,
+    );
+    if (!props) throw new ErrorException("NOT_FOUND", "Agreement not found");
     AgreementEntity.reconstitute(props).assertSignedForPayment();
     return props;
   }
@@ -43,8 +53,11 @@ export class ContractingReadFacade {
     agreementId: number,
     franchiseeId: number,
   ) {
-    const props = await this.agreements.getAgreementForPayment(agreementId, franchiseeId);
-    if (!props) throw new ErrorException('NOT_FOUND', 'Agreement not found');
+    const props = await this.agreements.getAgreementForPayment(
+      agreementId,
+      franchiseeId,
+    );
+    if (!props) throw new ErrorException("NOT_FOUND", "Agreement not found");
     AgreementEntity.reconstitute(props).assertSignedForReceivableItemPayment();
     return props;
   }
@@ -54,12 +67,18 @@ export class ContractingReadFacade {
   }
 
   getLatestSignedForFranchiseProgram(franchiseId: string, programId: number) {
-    return this.agreements.getLatestSignedForFranchiseProgram(franchiseId, programId);
+    return this.agreements.getLatestSignedForFranchiseProgram(
+      franchiseId,
+      programId,
+    );
   }
 
   /** Translate the UI's "active agreement" into a programId filter for list endpoints. */
   resolveProgramIdForFranchise(franchiseId: string, agreementId: number) {
-    return this.agreements.resolveProgramIdForFranchise(franchiseId, agreementId);
+    return this.agreements.resolveProgramIdForFranchise(
+      franchiseId,
+      agreementId,
+    );
   }
 
   /** Validate-or-resolve helper for list endpoints during the agreementId→programId migration. */
@@ -71,23 +90,38 @@ export class ContractingReadFacade {
   }
 
   assertProgramAccessForFranchise(franchiseId: string, programId: number) {
-    return this.agreements.assertProgramAccessForFranchise(franchiseId, programId);
+    return this.agreements.assertProgramAccessForFranchise(
+      franchiseId,
+      programId,
+    );
   }
 
   listAgreementsByFranchiseIds(franchiseIds: string[]) {
     return this.agreements.listAgreementsByFranchiseIds(franchiseIds);
   }
 
-  listPendingAgreementsForFranchisee(franchiseId: string, franchiseeId: number) {
-    return this.agreements.listPendingAgreementsForFranchisee(franchiseId, franchiseeId);
+  listPendingAgreementsForFranchisee(
+    franchiseId: string,
+    franchiseeId: number,
+  ) {
+    return this.agreements.listPendingAgreementsForFranchisee(
+      franchiseId,
+      franchiseeId,
+    );
   }
 
   findLatestDraftPropsForFranchise(franchiseId: string) {
     return this.agreements.findLatestDraftPropsForFranchise(franchiseId);
   }
 
-  findLatestDraftPropsForFranchiseProgram(franchiseId: string, programId: number) {
-    return this.agreements.findLatestDraftPropsForFranchiseProgram(franchiseId, programId);
+  findLatestDraftPropsForFranchiseProgram(
+    franchiseId: string,
+    programId: number,
+  ) {
+    return this.agreements.findLatestDraftPropsForFranchiseProgram(
+      franchiseId,
+      programId,
+    );
   }
 
   /** System-internal read — no admin scope check (caller is a trusted listener, not an HTTP endpoint). */
@@ -108,8 +142,8 @@ export class ContractingReadFacade {
 
   private toDateOnly(date: Date) {
     const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
   }
 }

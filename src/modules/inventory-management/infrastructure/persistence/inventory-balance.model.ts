@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -13,11 +13,11 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { InventoryItem } from './inventory-item.model';
-import { InventoryLocation } from './inventory-location.model';
+} from "@sequelize/core/decorators-legacy";
+import { InventoryItem } from "./inventory-item.model";
+import { InventoryLocation } from "./inventory-location.model";
 
-@Table({ tableName: 'inventory_balances', timestamps: true })
+@Table({ tableName: "inventory_balances", timestamps: true })
 export class InventoryBalance extends Model<
   InferAttributes<InventoryBalance>,
   InferCreationAttributes<InventoryBalance>
@@ -51,9 +51,9 @@ export class InventoryBalance extends Model<
   @Default(0)
   declare weightedAverageCost: number;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 
-  @BelongsTo(() => InventoryLocation, { foreignKey: 'locationId' })
+  @BelongsTo(() => InventoryLocation, { foreignKey: "locationId" })
   declare location?: NonAttribute<InventoryLocation | null>;
 }

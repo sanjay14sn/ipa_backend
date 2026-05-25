@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { FranchiseeRepository } from '@partner-identity/infrastructure/repositories/franchisee.repository';
+import { Injectable } from "@nestjs/common";
+import { FranchiseeRepository } from "@partner-identity/infrastructure/repositories/franchisee.repository";
 
 @Injectable()
 export class FranchiseeReadFacade {

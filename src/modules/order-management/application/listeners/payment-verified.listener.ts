@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { PaymentVerifiedEvent } from '@shared/events/domain-events.classes';
-import { PaymentType } from '@shared/enums/domain.enums';
-import { EventIdempotencyRepository } from '@shared/repository/event-idempotency.repository';
-import { MarkOrderPaidService } from '../services/mark-order-paid.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { PaymentVerifiedEvent } from "@shared/events/domain-events.classes";
+import { PaymentType } from "@shared/enums/domain.enums";
+import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { MarkOrderPaidService } from "../services/mark-order-paid.service";
 
 @Injectable()
 export class PaymentVerifiedListener {

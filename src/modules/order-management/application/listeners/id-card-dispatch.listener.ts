@@ -1,8 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { IdCardIssuedEvent } from '@shared/events/domain-events.classes';
-import { CreateDispatchOrderService } from '../services/create-dispatch-order.service';
+import { Injectable, Logger } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { IdCardIssuedEvent } from "@shared/events/domain-events.classes";
+import { CreateDispatchOrderService } from "../services/create-dispatch-order.service";
 
 @Injectable()
 export class IdCardDispatchListener {
@@ -15,7 +15,9 @@ export class IdCardDispatchListener {
     try {
       await this.createDispatch.executeForIdCard(event);
     } catch (e) {
-      this.log.error(`ID card dispatch failed for student ${event.studentId}: ${e}`);
+      this.log.error(
+        `ID card dispatch failed for student ${event.studentId}: ${e}`,
+      );
     }
   }
 }

@@ -7,23 +7,23 @@ import {
   Post,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { CreateSupplierDto } from '../application/dto/create-supplier.dto';
-import { CreatePurchaseOrderDto } from '../application/dto/create-purchase-order.dto';
-import { PostPurchaseReceiptDto } from '../application/dto/post-purchase-receipt.dto';
-import { ProcurementListQueryDto } from '../application/dto/procurement-list-query.dto';
-import { BulkUpsertSupplierItemTermsDto } from '../application/dto/bulk-upsert-supplier-item-terms.dto';
-import { UpsertSupplierItemTermDto } from '../application/dto/upsert-supplier-item-term.dto';
-import { CreateSupplierService } from '../application/services/create-supplier.service';
-import { CreatePurchaseOrderService } from '../application/services/create-purchase-order.service';
-import { ManageSupplierItemTermsService } from '../application/services/manage-supplier-item-terms.service';
-import { PostPurchaseReceiptService } from '../application/services/post-purchase-receipt.service';
-import { ProcurementQueryService } from '../application/services/procurement-query.service';
+} from "@nestjs/common";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { CreateSupplierDto } from "../application/dto/create-supplier.dto";
+import { CreatePurchaseOrderDto } from "../application/dto/create-purchase-order.dto";
+import { PostPurchaseReceiptDto } from "../application/dto/post-purchase-receipt.dto";
+import { ProcurementListQueryDto } from "../application/dto/procurement-list-query.dto";
+import { BulkUpsertSupplierItemTermsDto } from "../application/dto/bulk-upsert-supplier-item-terms.dto";
+import { UpsertSupplierItemTermDto } from "../application/dto/upsert-supplier-item-term.dto";
+import { CreateSupplierService } from "../application/services/create-supplier.service";
+import { CreatePurchaseOrderService } from "../application/services/create-purchase-order.service";
+import { ManageSupplierItemTermsService } from "../application/services/manage-supplier-item-terms.service";
+import { PostPurchaseReceiptService } from "../application/services/post-purchase-receipt.service";
+import { ProcurementQueryService } from "../application/services/procurement-query.service";
 
-@Controller('admin/procurement')
+@Controller("admin/procurement")
 @UseGuards(AdminJwtGuard)
 export class ProcurementAdminAuthController {
   constructor(
@@ -34,37 +34,37 @@ export class ProcurementAdminAuthController {
     private readonly queries: ProcurementQueryService,
   ) {}
 
-  @Get('supplier')
+  @Get("supplier")
   listSuppliers(@Query() query: ProcurementListQueryDto) {
     return this.queries.listSuppliers(query);
   }
 
-  @Post('suppliers')
+  @Post("suppliers")
   createSupplierRecord(@Body() dto: CreateSupplierDto) {
     return this.createSupplier.execute(dto);
   }
 
-  @Post('supplier')
+  @Post("supplier")
   createSupplierAlias(@Body() dto: CreateSupplierDto) {
     return this.createSupplier.execute(dto);
   }
 
-  @Get('supplier-term')
+  @Get("supplier-term")
   listSupplierTerms(@Query() query: ProcurementListQueryDto) {
     return this.queries.listSupplierTerms(query);
   }
 
-  @Post('supplier-term')
+  @Post("supplier-term")
   upsertSupplierTerm(@Body() dto: UpsertSupplierItemTermDto) {
     return this.manageSupplierItemTerms.upsert(dto);
   }
 
-  @Post('supplier-term/bulk')
+  @Post("supplier-term/bulk")
   bulkUpsertSupplierTerms(@Body() dto: BulkUpsertSupplierItemTermsDto) {
     return this.manageSupplierItemTerms.bulkUpsert(dto);
   }
 
-  @Post('purchase-orders')
+  @Post("purchase-orders")
   createOrder(
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: CreatePurchaseOrderDto,
@@ -72,7 +72,7 @@ export class ProcurementAdminAuthController {
     return this.createPurchaseOrder.execute(dto, admin.sub);
   }
 
-  @Post('supplier-order')
+  @Post("supplier-order")
   createPurchaseOrderAlias(
     @CurrentUser() admin: AdminJwtPayload,
     @Body()
@@ -96,33 +96,33 @@ export class ProcurementAdminAuthController {
     );
   }
 
-  @Get('supplier-order')
+  @Get("supplier-order")
   listPurchaseOrdersAlias(@Query() query: ProcurementListQueryDto) {
     return this.queries.listPurchaseOrders(query);
   }
 
-  @Get('purchase-orders')
+  @Get("purchase-orders")
   listOrders(@Query() query: ProcurementListQueryDto) {
     return this.queries.listPurchaseOrders(query);
   }
 
-  @Get('purchase-orders/:id')
-  getOrder(@Param('id', ParseIntPipe) id: number) {
+  @Get("purchase-orders/:id")
+  getOrder(@Param("id", ParseIntPipe) id: number) {
     return this.queries.getPurchaseOrderById(id);
   }
 
-  @Post('purchase-orders/:id/receipts')
+  @Post("purchase-orders/:id/receipts")
   postReceipt(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: PostPurchaseReceiptDto,
   ) {
     return this.postPurchaseReceipt.execute(id, admin.sub, dto);
   }
 
-  @Post('supplier-order/:id/receive')
+  @Post("supplier-order/:id/receive")
   receivePurchaseOrderAlias(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
     @Body() body?: { lines?: { itemId: number; receivedQty: number }[] },
   ) {
@@ -136,12 +136,12 @@ export class ProcurementAdminAuthController {
     });
   }
 
-  @Get('purchase-receipts')
+  @Get("purchase-receipts")
   listPurchaseReceipts(@Query() query: ProcurementListQueryDto) {
     return this.queries.listPurchaseReceipts(query);
   }
 
-  @Get('replenishment-drafts')
+  @Get("replenishment-drafts")
   listReplenishmentDrafts(@Query() query: ProcurementListQueryDto) {
     return this.queries.listReplenishmentDrafts(query);
   }

@@ -1,11 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, fn, col, literal } from '@sequelize/core';
-import { BaseRepository } from '../../../../shared-kernel/repository/base.repository';
-import { PaginationService } from '../../../../shared-kernel/pagination/pagination.service';
-import { ListQueryDto, PaginatedResult } from '../../../../shared-kernel/pagination/pagination.dto';
-import { CourseInstructor } from '../persistence/course-instructor.model';
-import { CITraining } from '../../../ci-training/infrastructure/persistence/ci-training.model';
-import { Franchise } from '../../../franchise-network/infrastructure/persistence/franchise.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, fn, col, literal } from "@sequelize/core";
+import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
+import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
+import {
+  ListQueryDto,
+  PaginatedResult,
+} from "../../../../shared-kernel/pagination/pagination.dto";
+import { CourseInstructor } from "../persistence/course-instructor.model";
+import { CITraining } from "../../../ci-training/infrastructure/persistence/ci-training.model";
+import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
 
 export interface CIFranchiseSummaryRow {
   franchiseId: string;
@@ -16,9 +19,12 @@ export interface CIFranchiseSummaryRow {
 }
 
 @Injectable()
-export class CourseInstructorRepository extends BaseRepository<CourseInstructor, number> {
+export class CourseInstructorRepository extends BaseRepository<
+  CourseInstructor,
+  number
+> {
   constructor(
-    @Inject('SEQUELIZE') s: Sequelize,
+    @Inject("SEQUELIZE") s: Sequelize,
     private readonly pagination: PaginationService,
   ) {
     super(CourseInstructor, s);
@@ -28,7 +34,7 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
     if (!ids.length) return [];
     return this.findAll({
       where: { id: { [Op.in]: ids } } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 
@@ -38,22 +44,27 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
     programId?: number,
   ): Promise<PaginatedResult<CourseInstructor>> {
     const extraWhere: Record<string, unknown> = {};
-    if (query.status != null && query.status !== '') extraWhere.status = query.status;
+    if (query.status != null && query.status !== "")
+      extraWhere.status = query.status;
     const staticWhere: Record<string, unknown> = { franchiseId };
     if (programId != null) staticWhere.programId = programId;
-    return this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
-      staticWhere,
-      extraWhere,
-      searchFields: ['name', 'email', 'phone', 'instructorCode'],
-      defaultSortField: 'id',
-      include: [
-        {
-          model: CITraining,
-          required: false,
-          where: { isActive: true, isCompleted: false },
-        } as any,
-      ],
-    });
+    return this.pagination.paginateWithQuery<CourseInstructor>(
+      CourseInstructor,
+      query,
+      {
+        staticWhere,
+        extraWhere,
+        searchFields: ["name", "email", "phone", "instructorCode"],
+        defaultSortField: "id",
+        include: [
+          {
+            model: CITraining,
+            required: false,
+            where: { isActive: true, isCompleted: false },
+          } as any,
+        ],
+      },
+    );
   }
 
   async listAllForAdmin(
@@ -61,12 +72,16 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
     staticWhere: Record<string, unknown>,
     extraWhere: Record<string, unknown>,
   ): Promise<PaginatedResult<CourseInstructor>> {
-    return this.pagination.paginateWithQuery<CourseInstructor>(CourseInstructor, query, {
-      staticWhere,
-      extraWhere,
-      searchFields: ['name', 'email', 'phone', 'instructorCode'],
-      defaultSortField: 'id',
-    });
+    return this.pagination.paginateWithQuery<CourseInstructor>(
+      CourseInstructor,
+      query,
+      {
+        staticWhere,
+        extraWhere,
+        searchFields: ["name", "email", "phone", "instructorCode"],
+        defaultSortField: "id",
+      },
+    );
   }
 
   async listCISummariesForAdmin(
@@ -77,7 +92,7 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
     const offset = (page - 1) * limit;
 
     const baseWhere: Record<string, unknown> = {
-      status: { [Op.in]: ['Pending', 'Approved', 'Rejected'] },
+      status: { [Op.in]: ["Pending", "Approved", "Rejected"] },
     };
     const fid = query.franchiseId?.trim();
     if (fid) baseWhere.franchiseId = fid;
@@ -87,7 +102,7 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
       ? {
           [Op.or]: [
             { name: { [Op.iLike]: `%${search}%` } },
-            Sequelize.where(Sequelize.col('franchise.name'), {
+            Sequelize.where(Sequelize.col("franchise.name"), {
               [Op.iLike]: `%${search}%`,
             }),
           ],
@@ -100,7 +115,7 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
         : baseWhere;
 
     const idGroups = await CourseInstructor.findAll({
-      attributes: ['franchiseId'],
+      attributes: ["franchiseId"],
       include: [
         {
           model: Franchise,
@@ -109,7 +124,7 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
         },
       ],
       where: whereCombined as any,
-      group: [col('CourseInstructor.franchiseId')],
+      group: [col("CourseInstructor.franchiseId")],
     } as any);
 
     const total = idGroups.length;
@@ -120,45 +135,45 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
 
     const groupRows = await CourseInstructor.findAll({
       attributes: [
-        'franchiseId',
+        "franchiseId",
         [
           fn(
-            'SUM',
+            "SUM",
             literal(
               `CASE WHEN "CourseInstructor"."status" = 'Pending' THEN 1 ELSE 0 END`,
             ),
           ),
-          'totalPending',
+          "totalPending",
         ],
         [
           fn(
-            'SUM',
+            "SUM",
             literal(
               `CASE WHEN "CourseInstructor"."status" = 'Approved' THEN 1 ELSE 0 END`,
             ),
           ),
-          'totalApproved',
+          "totalApproved",
         ],
         [
           fn(
-            'SUM',
+            "SUM",
             literal(
               `CASE WHEN "CourseInstructor"."status" = 'Rejected' THEN 1 ELSE 0 END`,
             ),
           ),
-          'totalRejected',
+          "totalRejected",
         ],
       ],
       include: [
-        { model: Franchise, attributes: ['id', 'name'], required: true },
+        { model: Franchise, attributes: ["id", "name"], required: true },
       ],
       where: whereCombined as any,
       group: [
-        col('CourseInstructor.franchiseId'),
-        col('franchise.id'),
-        col('franchise.name'),
+        col("CourseInstructor.franchiseId"),
+        col("franchise.id"),
+        col("franchise.name"),
       ],
-      order: [[{ model: Franchise }, 'name', 'ASC']],
+      order: [[{ model: Franchise }, "name", "ASC"]],
       limit,
       offset,
       subQuery: false,
@@ -167,8 +182,8 @@ export class CourseInstructorRepository extends BaseRepository<CourseInstructor,
     const rows: CIFranchiseSummaryRow[] = groupRows.map((r: any) => {
       const plain = r.get({ plain: true }) as any;
       return {
-        franchiseId: String(plain.franchiseId ?? ''),
-        franchiseName: String(plain.franchise?.name ?? ''),
+        franchiseId: String(plain.franchiseId ?? ""),
+        franchiseName: String(plain.franchise?.name ?? ""),
         totalPending: Number(plain.totalPending ?? 0),
         totalApproved: Number(plain.totalApproved ?? 0),
         totalRejected: Number(plain.totalRejected ?? 0),

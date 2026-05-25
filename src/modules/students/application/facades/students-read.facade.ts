@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { StudentRepository } from '../../infrastructure/repositories/student.repository';
+import { Injectable } from "@nestjs/common";
+import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import {
   IStudentsReadFacade,
   StudentView,
-} from '../../domain/interfaces/students-read.facade.interface';
-import { Student } from '../../infrastructure/persistence/student.model';
+} from "../../domain/interfaces/students-read.facade.interface";
+import { Student } from "../../infrastructure/persistence/student.model";
 
 @Injectable()
 export class StudentsReadFacade implements IStudentsReadFacade {

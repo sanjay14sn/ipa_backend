@@ -8,4 +8,3 @@ export interface IOperationalStandingReadFacade {
     restrictedToPaymentPortal: boolean;
   }>;
 }
-

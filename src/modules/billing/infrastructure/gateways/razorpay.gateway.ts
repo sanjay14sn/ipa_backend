@@ -1,32 +1,38 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import * as crypto from 'crypto';
-import Razorpay from 'razorpay';
-import { ErrorException } from '@shared/errors/error-exception';
-import { CapturedPaymentDetails } from '../../domain/entities/franchisee-payment.entity';
+import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import * as crypto from "crypto";
+import Razorpay from "razorpay";
+import { ErrorException } from "@shared/errors/error-exception";
+import { CapturedPaymentDetails } from "../../domain/entities/franchisee-payment.entity";
 
 function razorpayErrorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
-  if (typeof err === 'object' && err !== null) {
+  if (typeof err === "object" && err !== null) {
     const e = err as Record<string, unknown>;
     const nested = e.error as Record<string, unknown> | undefined;
-    if (nested && typeof nested.description === 'string') {
+    if (nested && typeof nested.description === "string") {
       return nested.description;
     }
-    if (typeof e.description === 'string') return e.description;
-    if (typeof e.message === 'string') return e.message;
+    if (typeof e.description === "string") return e.description;
+    if (typeof e.message === "string") return e.message;
     try {
       return JSON.stringify(err);
     } catch {
-      return 'Razorpay request failed';
+      return "Razorpay request failed";
     }
   }
   return String(err);
 }
 
 export interface IPaymentGateway {
-  verifySignature(orderId: string, paymentId: string, signature: string): boolean;
-  fetchPayment(paymentId: string): Promise<CapturedPaymentDetails & { status: string }>;
+  verifySignature(
+    orderId: string,
+    paymentId: string,
+    signature: string,
+  ): boolean;
+  fetchPayment(
+    paymentId: string,
+  ): Promise<CapturedPaymentDetails & { status: string }>;
   refundPayment(
     paymentId: string,
     amountPaise: number,
@@ -46,8 +52,8 @@ export class RazorpayGateway implements IPaymentGateway {
   private client: Razorpay;
 
   constructor(private readonly config: ConfigService) {
-    const key = this.config.get<string>('razorpay.keyId');
-    const secret = this.config.get<string>('razorpay.keySecret');
+    const key = this.config.get<string>("razorpay.keyId");
+    const secret = this.config.get<string>("razorpay.keySecret");
     if (key && secret) {
       this.client = new Razorpay({ key_id: key, key_secret: secret });
     }
@@ -55,30 +61,36 @@ export class RazorpayGateway implements IPaymentGateway {
 
   /** Publishable key for Checkout (safe to send to the client). */
   getKeyId(): string {
-    return this.config.get<string>('razorpay.keyId') ?? '';
+    return this.config.get<string>("razorpay.keyId") ?? "";
   }
 
-  verifySignature(orderId: string, paymentId: string, signature: string): boolean {
-    const secret = this.config.get<string>('razorpay.keySecret') || '';
+  verifySignature(
+    orderId: string,
+    paymentId: string,
+    signature: string,
+  ): boolean {
+    const secret = this.config.get<string>("razorpay.keySecret") || "";
     if (!secret) return false;
     const body = `${orderId}|${paymentId}`;
     const expected = crypto
-      .createHmac('sha256', secret)
+      .createHmac("sha256", secret)
       .update(body)
-      .digest('hex');
+      .digest("hex");
     try {
       return crypto.timingSafeEqual(
-        Buffer.from(expected, 'hex'),
-        Buffer.from(signature, 'hex'),
+        Buffer.from(expected, "hex"),
+        Buffer.from(signature, "hex"),
       );
     } catch {
       return false;
     }
   }
 
-  async fetchPayment(paymentId: string): Promise<CapturedPaymentDetails & { status: string }> {
-    if (!this.client) return { status: 'failed' };
-    const p = await this.client.payments.fetch(paymentId) as any;
+  async fetchPayment(
+    paymentId: string,
+  ): Promise<CapturedPaymentDetails & { status: string }> {
+    if (!this.client) return { status: "failed" };
+    const p = (await this.client.payments.fetch(paymentId)) as any;
     return {
       status: p.status,
       method: p.method,
@@ -101,34 +113,44 @@ export class RazorpayGateway implements IPaymentGateway {
     options?: { idempotencyKey?: string },
   ): Promise<{ id: string; status?: string; amount?: number }> {
     if (!paymentId?.trim()) {
-      throw new ErrorException('BAD_REQUEST', 'Razorpay payment id is required for refund');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Razorpay payment id is required for refund",
+      );
     }
     if (!Number.isFinite(amountPaise) || amountPaise <= 0) {
-      throw new ErrorException('BAD_REQUEST', 'Refund amount must be greater than zero');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Refund amount must be greater than zero",
+      );
     }
     if (!this.client) {
       return {
         id: `mock_refund_${paymentId}`,
-        status: 'processed',
+        status: "processed",
         amount: amountPaise,
       };
     }
     try {
-      const refund = await (this.client.payments as any).refund(paymentId, {
-        amount: amountPaise,
-        notes: notes,
-      }, {
-        headers: options?.idempotencyKey
-          ? { 'X-Razorpay-Idempotency-Key': options.idempotencyKey }
-          : {},
-      }) as any;
+      const refund = (await (this.client.payments as any).refund(
+        paymentId,
+        {
+          amount: amountPaise,
+          notes: notes,
+        },
+        {
+          headers: options?.idempotencyKey
+            ? { "X-Razorpay-Idempotency-Key": options.idempotencyKey }
+            : {},
+        },
+      )) as any;
       return {
         id: refund.id,
         status: refund.status,
         amount: refund.amount,
       };
     } catch (err) {
-      throw new ErrorException('BAD_REQUEST', razorpayErrorMessage(err));
+      throw new ErrorException("BAD_REQUEST", razorpayErrorMessage(err));
     }
   }
 
@@ -143,7 +165,7 @@ export class RazorpayGateway implements IPaymentGateway {
     }
     if (!Number.isFinite(amountPaise) || amountPaise < 100) {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Invalid payment amount for Razorpay (paise): ${amountPaise}. Minimum is 100 (1.00 INR).`,
       );
     }
@@ -156,10 +178,7 @@ export class RazorpayGateway implements IPaymentGateway {
       } as any);
       return { id: o.id };
     } catch (err) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        razorpayErrorMessage(err),
-      );
+      throw new ErrorException("BAD_REQUEST", razorpayErrorMessage(err));
     }
   }
 }

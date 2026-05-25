@@ -1,5 +1,8 @@
-import { SupplierItemTermEntity, SupplierItemTermProps } from './supplier-item-term.entity';
-import { ErrorException } from '@shared/errors/error-exception';
+import {
+  SupplierItemTermEntity,
+  SupplierItemTermProps,
+} from "./supplier-item-term.entity";
+import { ErrorException } from "@shared/errors/error-exception";
 
 export type SupplierProps = {
   id?: number;
@@ -19,12 +22,12 @@ export type SupplierProps = {
 export class SupplierAggregate {
   constructor(private readonly props: SupplierProps) {}
 
-  static create(props: Omit<SupplierProps, 'id'>) {
+  static create(props: Omit<SupplierProps, "id">) {
     if (!props.code?.trim()) {
-      throw new ErrorException('BAD_REQUEST', 'Supplier code is required');
+      throw new ErrorException("BAD_REQUEST", "Supplier code is required");
     }
     if (!props.name?.trim()) {
-      throw new ErrorException('BAD_REQUEST', 'Supplier name is required');
+      throw new ErrorException("BAD_REQUEST", "Supplier name is required");
     }
     return new SupplierAggregate({
       ...props,
@@ -42,7 +45,7 @@ export class SupplierAggregate {
   }
 
   upsertItemTerm(
-    input: Omit<SupplierItemTermProps, 'id'> & { id?: number },
+    input: Omit<SupplierItemTermProps, "id"> & { id?: number },
   ): SupplierAggregate {
     const nextTerm = input.id
       ? SupplierItemTermEntity.create({
@@ -71,7 +74,8 @@ export class SupplierAggregate {
           leadTimeDays: input.leadTimeDays,
           moq: input.moq,
           casePack: input.casePack,
-          lastReceivedAt: input.lastReceivedAt ?? current.toProps().lastReceivedAt,
+          lastReceivedAt:
+            input.lastReceivedAt ?? current.toProps().lastReceivedAt,
         })
         .toProps();
     } else {

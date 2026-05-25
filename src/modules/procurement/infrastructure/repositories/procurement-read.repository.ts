@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
-import { ProcurementListQueryDto } from '../../application/dto/procurement-list-query.dto';
-import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
-import { PurchaseOrder } from '../persistence/purchase-order.model';
-import { PurchaseOrderLine } from '../persistence/purchase-order-line.model';
-import { PurchaseReceipt } from '../persistence/purchase-receipt.model';
-import { PurchaseReceiptLine } from '../persistence/purchase-receipt-line.model';
-import { SupplierItemTerm } from '../persistence/supplier-item-term.model';
-import { ProcurementSupplier } from '../persistence/supplier.model';
+import { Injectable } from "@nestjs/common";
+import { Op } from "@sequelize/core";
+import { ProcurementListQueryDto } from "../../application/dto/procurement-list-query.dto";
+import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import { PurchaseOrder } from "../persistence/purchase-order.model";
+import { PurchaseOrderLine } from "../persistence/purchase-order-line.model";
+import { PurchaseReceipt } from "../persistence/purchase-receipt.model";
+import { PurchaseReceiptLine } from "../persistence/purchase-receipt-line.model";
+import { SupplierItemTerm } from "../persistence/supplier-item-term.model";
+import { ProcurementSupplier } from "../persistence/supplier.model";
 
 export type ProcurementSupplierView = {
   id: number;
@@ -96,7 +96,7 @@ export type PreferredSupplierTermView = {
 export class ProcurementReadRepository {
   async listSuppliers(): Promise<ProcurementSupplierView[]> {
     const rows = (await ProcurementSupplier.findAll({
-      order: [['name', 'ASC']],
+      order: [["name", "ASC"]],
     } as any)) as ProcurementSupplier[];
 
     return rows.map((row) => ({
@@ -131,8 +131,8 @@ export class ProcurementReadRepository {
     const terms = (await SupplierItemTerm.findAll({
       where,
       order: [
-        ['isPreferred', 'DESC'],
-        ['updatedAt', 'DESC'],
+        ["isPreferred", "DESC"],
+        ["updatedAt", "DESC"],
       ],
     } as any)) as SupplierItemTerm[];
 
@@ -174,7 +174,7 @@ export class ProcurementReadRepository {
   ): Promise<PurchaseOrderView[]> {
     const where: Record<string, unknown> = {};
     const status = query.status?.trim();
-    if (status && status.toLowerCase() !== 'all') {
+    if (status && status.toLowerCase() !== "all") {
       where.status = status.toUpperCase();
     }
     if (query.supplierId) {
@@ -196,14 +196,17 @@ export class ProcurementReadRepository {
 
     const orders = (await PurchaseOrder.findAll({
       where,
-      order: [['updatedAt', 'DESC']],
+      order: [["updatedAt", "DESC"]],
     } as any)) as PurchaseOrder[];
 
     if (orders.length === 0) {
       return [];
     }
 
-    return this.buildPurchaseOrderViews(orders, options?.includeReceipts ?? false);
+    return this.buildPurchaseOrderViews(
+      orders,
+      options?.includeReceipts ?? false,
+    );
   }
 
   async findPurchaseOrderById(id: number): Promise<PurchaseOrderView | null> {
@@ -226,14 +229,16 @@ export class ProcurementReadRepository {
 
     const receipts = (await PurchaseReceipt.findAll({
       where,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any)) as PurchaseReceipt[];
 
     if (receipts.length === 0) {
       return [];
     }
 
-    const supplierIds = [...new Set(receipts.map((receipt) => receipt.supplierId))];
+    const supplierIds = [
+      ...new Set(receipts.map((receipt) => receipt.supplierId)),
+    ];
     const suppliers = supplierIds.length
       ? ((await ProcurementSupplier.findAll({
           where: { id: { [Op.in]: supplierIds } } as any,
@@ -254,8 +259,8 @@ export class ProcurementReadRepository {
     const lines = (await PurchaseReceiptLine.findAll({
       where: { purchaseReceiptId: { [Op.in]: receiptIds } } as any,
       order: [
-        ['purchaseReceiptId', 'ASC'],
-        ['id', 'ASC'],
+        ["purchaseReceiptId", "ASC"],
+        ["id", "ASC"],
       ],
     } as any)) as PurchaseReceiptLine[];
     const linesByReceiptId = new Map<number, PurchaseReceiptLineView[]>();
@@ -288,9 +293,9 @@ export class ProcurementReadRepository {
     const row = (await SupplierItemTerm.findOne({
       where: { inventoryItemId } as any,
       order: [
-        ['isPreferred', 'DESC'],
-        ['updatedAt', 'DESC'],
-        ['id', 'ASC'],
+        ["isPreferred", "DESC"],
+        ["updatedAt", "DESC"],
+        ["id", "ASC"],
       ],
     } as any)) as SupplierItemTerm | null;
 
@@ -301,7 +306,7 @@ export class ProcurementReadRepository {
     const supplier = await ProcurementSupplier.findByPk(row.supplierId);
     return {
       supplierId: row.supplierId,
-      supplierName: supplier?.name ?? 'Unassigned Supplier',
+      supplierName: supplier?.name ?? "Unassigned Supplier",
       currentUnitCost: Number(row.currentUnitCost ?? 0),
       leadTimeDays: row.leadTimeDays ?? 0,
       moq: row.moq ?? 0,
@@ -334,8 +339,8 @@ export class ProcurementReadRepository {
     const lines = (await PurchaseOrderLine.findAll({
       where: { purchaseOrderId: { [Op.in]: orderIds } } as any,
       order: [
-        ['purchaseOrderId', 'ASC'],
-        ['id', 'ASC'],
+        ["purchaseOrderId", "ASC"],
+        ["id", "ASC"],
       ],
     } as any)) as PurchaseOrderLine[];
     const linesByOrderId = new Map<number, PurchaseOrderLineView[]>();
@@ -355,21 +360,25 @@ export class ProcurementReadRepository {
     if (includeReceipts) {
       const receipts = (await PurchaseReceipt.findAll({
         where: { purchaseOrderId: { [Op.in]: orderIds } } as any,
-        order: [['createdAt', 'DESC']],
+        order: [["createdAt", "DESC"]],
       } as any)) as PurchaseReceipt[];
       const receiptIds = receipts.map((receipt) => receipt.id);
       const receiptLines = receiptIds.length
         ? ((await PurchaseReceiptLine.findAll({
             where: { purchaseReceiptId: { [Op.in]: receiptIds } } as any,
             order: [
-              ['purchaseReceiptId', 'ASC'],
-              ['id', 'ASC'],
+              ["purchaseReceiptId", "ASC"],
+              ["id", "ASC"],
             ],
           } as any)) as PurchaseReceiptLine[])
         : [];
-      const receiptLinesByReceiptId = new Map<number, PurchaseReceiptLineView[]>();
+      const receiptLinesByReceiptId = new Map<
+        number,
+        PurchaseReceiptLineView[]
+      >();
       for (const line of receiptLines) {
-        const bucket = receiptLinesByReceiptId.get(line.purchaseReceiptId) ?? [];
+        const bucket =
+          receiptLinesByReceiptId.get(line.purchaseReceiptId) ?? [];
         bucket.push({
           id: line.id,
           inventoryItemId: line.inventoryItemId,

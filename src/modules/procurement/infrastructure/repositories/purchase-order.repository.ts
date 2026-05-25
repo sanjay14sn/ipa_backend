@@ -1,18 +1,18 @@
-import { Injectable } from '@nestjs/common';
-import { Op, Transaction } from '@sequelize/core';
-import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
+import { Injectable } from "@nestjs/common";
+import { Op, Transaction } from "@sequelize/core";
+import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
 import {
   PurchaseOrderAggregate,
   PurchaseOrderLineProps,
-} from '../../domain/entities/purchase-order.aggregate';
-import { PurchaseReceiptEntity } from '../../domain/entities/purchase-receipt.entity';
-import { IPurchaseOrderRepository } from '../../domain/interfaces/i-purchase-order.repository';
-import { RepositoryCommandOptions } from '../../domain/interfaces/repository-options';
-import { PurchaseOrderMapper } from '../mappers/purchase-order.mapper';
-import { PurchaseOrderLine } from '../persistence/purchase-order-line.model';
-import { PurchaseOrder } from '../persistence/purchase-order.model';
-import { PurchaseReceiptLine } from '../persistence/purchase-receipt-line.model';
-import { PurchaseReceipt } from '../persistence/purchase-receipt.model';
+} from "../../domain/entities/purchase-order.aggregate";
+import { PurchaseReceiptEntity } from "../../domain/entities/purchase-receipt.entity";
+import { IPurchaseOrderRepository } from "../../domain/interfaces/i-purchase-order.repository";
+import { RepositoryCommandOptions } from "../../domain/interfaces/repository-options";
+import { PurchaseOrderMapper } from "../mappers/purchase-order.mapper";
+import { PurchaseOrderLine } from "../persistence/purchase-order-line.model";
+import { PurchaseOrder } from "../persistence/purchase-order.model";
+import { PurchaseReceiptLine } from "../persistence/purchase-receipt-line.model";
+import { PurchaseReceipt } from "../persistence/purchase-receipt.model";
 
 @Injectable()
 export class PurchaseOrderRepository implements IPurchaseOrderRepository {
@@ -49,7 +49,7 @@ export class PurchaseOrderRepository implements IPurchaseOrderRepository {
 
     const lines = (await PurchaseOrderLine.findAll({
       where: { purchaseOrderId: id } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
       ...(transaction ? { transaction } : {}),
     } as any)) as PurchaseOrderLine[];
 
@@ -75,7 +75,7 @@ export class PurchaseOrderRepository implements IPurchaseOrderRepository {
         supplierId,
         status: PurchaseOrderStatus.DRAFT,
       } as any,
-      order: [['updatedAt', 'DESC']],
+      order: [["updatedAt", "DESC"]],
       ...(transaction ? { transaction } : {}),
     } as any)) as PurchaseOrder[];
 

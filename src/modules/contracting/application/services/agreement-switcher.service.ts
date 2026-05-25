@@ -1,17 +1,14 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
-import {
-  AgreementStatus,
-  AgreementType,
-} from '@shared/enums/domain.enums';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { ErrorException } from '@shared/errors/error-exception';
-import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
-import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
-import { ProgramRequestService } from '../../../franchise-network/application/services/program-request.service';
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ErrorException } from "@shared/errors/error-exception";
+import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
+import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import { ProgramRequestService } from "../../../franchise-network/application/services/program-request.service";
 import {
   SwitcherLifecycleStatus,
   toLifecycleStatus,
-} from './agreement-lifecycle.mapper';
+} from "./agreement-lifecycle.mapper";
 
 /**
  * One row in the franchisee/admin agreement switcher.
@@ -24,7 +21,7 @@ import {
  * `lifecycleStatus` is the single user-facing status — derived, not stored.
  */
 export type AgreementSwitcherItem = {
-  kind: 'agreement' | 'request';
+  kind: "agreement" | "request";
   agreementId: number | null;
   programRequestId: number | null;
   franchiseId: string;
@@ -65,7 +62,7 @@ export class AgreementSwitcherService {
   ): Promise<AgreementSwitcherItem[]> {
     const franchise = await this.franchiseRepo.findById(franchiseId);
     if (!franchise || franchise.franchiseeId !== franchiseeId) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
     return this.buildFeed(franchiseId, franchiseeId);
   }
@@ -76,10 +73,10 @@ export class AgreementSwitcherService {
     admin: AdminJwtPayload,
   ): Promise<AgreementSwitcherItem[]> {
     const franchise = await this.franchiseRepo.findById(franchiseId);
-    if (!franchise) throw new ErrorException('NOT_FOUND');
-    const isSuper = admin.adminRole === 'super';
+    if (!franchise) throw new ErrorException("NOT_FOUND");
+    const isSuper = admin.adminRole === "super";
     if (!isSuper && franchise.assignedAdminId !== admin.sub) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
     return this.buildFeed(franchiseId);
   }
@@ -97,7 +94,7 @@ export class AgreementSwitcherService {
       // CI agreements aren't part of the program-scope switcher.
       .filter((row) => row.type !== AgreementType.CI_AGREEMENT)
       .map((row) => ({
-        kind: 'agreement' as const,
+        kind: "agreement" as const,
         agreementId: row.agreementId,
         programRequestId: null,
         franchiseId: row.franchiseId,
@@ -118,23 +115,27 @@ export class AgreementSwitcherService {
         createdAt: row.createdAt,
       }));
 
-    const requestItems: AgreementSwitcherItem[] = pendingRequests.map((row) => ({
-      kind: 'request' as const,
-      agreementId: null,
-      programRequestId: row.id,
-      franchiseId: row.franchiseId,
-      programId: row.programId,
-      programName: row.program?.name ?? null,
-      programCode: null,
-      agreementType: null,
-      lifecycleStatus: 'Pending' as const,
-      signed: false,
-      title: row.program?.name ? `Program Request — ${row.program.name}` : null,
-      tenureMonths: null,
-      expiresAt: null,
-      signedAt: null,
-      createdAt: row.requestedAt,
-    }));
+    const requestItems: AgreementSwitcherItem[] = pendingRequests.map(
+      (row) => ({
+        kind: "request" as const,
+        agreementId: null,
+        programRequestId: row.id,
+        franchiseId: row.franchiseId,
+        programId: row.programId,
+        programName: row.program?.name ?? null,
+        programCode: null,
+        agreementType: null,
+        lifecycleStatus: "Pending" as const,
+        signed: false,
+        title: row.program?.name
+          ? `Program Request — ${row.program.name}`
+          : null,
+        tenureMonths: null,
+        expiresAt: null,
+        signedAt: null,
+        createdAt: row.requestedAt,
+      }),
+    );
 
     // Newest first; merge keeping request items at top if they share createdAt.
     return [...agreementItems, ...requestItems].sort((a, b) => {

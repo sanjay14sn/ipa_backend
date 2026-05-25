@@ -1,22 +1,22 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, literal, fn, col } from '@sequelize/core';
-import { BaseRepository } from '../../../../shared-kernel/repository/base.repository';
-import { Transaction } from '@sequelize/core';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, literal, fn, col } from "@sequelize/core";
+import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
+import { Transaction } from "@sequelize/core";
 import {
   StudentLevelProgression,
   StudentLevelProgressionStatus,
   CertificateStatus,
-} from '../persistence/student-level-progression.model';
-import { Student } from '../persistence/student.model';
-import { Level } from '../../../academic-catalog/infrastructure/persistence/level.model';
-import { Stream } from '../../../academic-catalog/infrastructure/persistence/stream.model';
-import { CourseInstructor } from '../../../course-instructor/infrastructure/persistence/course-instructor.model';
-import { Franchise } from '../../../franchise-network/infrastructure/persistence/franchise.model';
-import { PaginationService } from '../../../../shared-kernel/pagination/pagination.service';
+} from "../persistence/student-level-progression.model";
+import { Student } from "../persistence/student.model";
+import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import { Stream } from "../../../academic-catalog/infrastructure/persistence/stream.model";
+import { CourseInstructor } from "../../../course-instructor/infrastructure/persistence/course-instructor.model";
+import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
+import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
 import {
   ListQueryDto,
   type PaginatedResult,
-} from '../../../../shared-kernel/pagination/pagination.dto';
+} from "../../../../shared-kernel/pagination/pagination.dto";
 
 /** Per-franchise certificate request counts for admin summary table. */
 export interface CertificateFranchiseSummaryRow {
@@ -33,7 +33,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   number
 > {
   constructor(
-    @Inject('SEQUELIZE') s: Sequelize,
+    @Inject("SEQUELIZE") s: Sequelize,
     private readonly pagination: PaginationService,
   ) {
     super(StudentLevelProgression, s);
@@ -46,19 +46,29 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     return this.findOne({ studentId, levelId } as any);
   }
 
-  async findAllByStudent(studentId: number): Promise<StudentLevelProgression[]> {
+  async findAllByStudent(
+    studentId: number,
+  ): Promise<StudentLevelProgression[]> {
     return this.findAll({ where: { studentId } as any } as any);
   }
 
   /** For order dispatch UI: progression row with level + instructor for marks/CI display */
-  async findByIdsWithLevelAndInstructor(ids: number[]): Promise<StudentLevelProgression[]> {
+  async findByIdsWithLevelAndInstructor(
+    ids: number[],
+  ): Promise<StudentLevelProgression[]> {
     const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
     if (!uniq.length) return [];
     return StudentLevelProgression.findAll({
       where: { id: { [Op.in]: uniq } } as any,
       include: [
-        { model: Level, attributes: ['id', 'name', 'code', 'totalMarks', 'passMark'] },
-        { model: CourseInstructor, attributes: ['id', 'name', 'instructorCode'] },
+        {
+          model: Level,
+          attributes: ["id", "name", "code", "totalMarks", "passMark"],
+        },
+        {
+          model: CourseInstructor,
+          attributes: ["id", "name", "instructorCode"],
+        },
       ],
     } as any) as Promise<StudentLevelProgression[]>;
   }
@@ -86,7 +96,10 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     return map;
   }
 
-  async setMaterialsOrdered(studentIds: number[], levelIds: number[]): Promise<void> {
+  async setMaterialsOrdered(
+    studentIds: number[],
+    levelIds: number[],
+  ): Promise<void> {
     if (!studentIds.length) return;
     await StudentLevelProgression.update(
       { materialsOrdered: true, materialsOrderedAt: new Date() } as any,
@@ -99,7 +112,10 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     );
   }
 
-  async clearMaterialsOrdered(studentIds: number[], levelIds: number[]): Promise<void> {
+  async clearMaterialsOrdered(
+    studentIds: number[],
+    levelIds: number[],
+  ): Promise<void> {
     if (!studentIds.length || !levelIds.length) return;
     await StudentLevelProgression.update(
       { materialsOrdered: false, materialsOrderedAt: null } as any,
@@ -115,12 +131,16 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   async updateStatus(
     id: number,
     status: StudentLevelProgressionStatus,
-    extra: Partial<Pick<StudentLevelProgression, 'marks' | 'theoryMarks' | 'completedAt' | 'updatedBy'>>,
+    extra: Partial<
+      Pick<
+        StudentLevelProgression,
+        "marks" | "theoryMarks" | "completedAt" | "updatedBy"
+      >
+    >,
   ): Promise<void> {
-    await StudentLevelProgression.update(
-      { status, ...extra } as any,
-      { where: { id } as any },
-    );
+    await StudentLevelProgression.update({ status, ...extra } as any, {
+      where: { id } as any,
+    });
   }
 
   // ── Certificate helpers ─────────────────────────────────────────────────────
@@ -128,89 +148,114 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   private static readonly certIncludes = [
     {
       model: Student,
-      attributes: ['id', 'name', 'rollNo', 'dateOfBirth', 'sex', 'standard', 'isActive', 'dateOfJoining', 'idIssued', 'idIssueDate', 'franchiseId'],
-      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+      attributes: [
+        "id",
+        "name",
+        "rollNo",
+        "dateOfBirth",
+        "sex",
+        "standard",
+        "isActive",
+        "dateOfJoining",
+        "idIssued",
+        "idIssueDate",
+        "franchiseId",
+      ],
+      include: [{ model: Franchise, attributes: ["id", "name"] }],
     },
     {
       model: Level,
-      attributes: ['id', 'name', 'code', 'totalMarks', 'passMark', 'displayOrder'],
-      include: [{ model: Stream, attributes: ['id', 'name'] }],
+      attributes: [
+        "id",
+        "name",
+        "code",
+        "totalMarks",
+        "passMark",
+        "displayOrder",
+      ],
+      include: [{ model: Stream, attributes: ["id", "name"] }],
     },
     {
       model: CourseInstructor,
-      attributes: ['id', 'name', 'instructorCode'],
+      attributes: ["id", "name", "instructorCode"],
     },
   ];
 
   private static readonly certStatusLabel: Record<string, string> = {
-    PENDING: 'Pending',
-    ISSUED: 'Issued',
-    REJECTED: 'Rejected',
-    NONE: 'None',
+    PENDING: "Pending",
+    ISSUED: "Issued",
+    REJECTED: "Rejected",
+    NONE: "None",
   };
 
   private static readonly dispatchStatusLabel: Record<string, string> = {
-    NOT_DISPATCHED: 'Not dispatched',
-    DISPATCHED: 'Dispatched',
+    NOT_DISPATCHED: "Not dispatched",
+    DISPATCHED: "Dispatched",
   };
 
-  private serializeCertRow(row: StudentLevelProgression): Record<string, unknown> {
+  private serializeCertRow(
+    row: StudentLevelProgression,
+  ): Record<string, unknown> {
     const p = row.get({ plain: true }) as any;
     const student = p.student ?? {};
     const instructor = p.instructor ?? {};
     const franchise = student.franchise ?? {};
     const level = p.level ?? {};
     const stream = level.stream ?? {};
-    const rawDispatch = p.certificateDispatchStatus ?? 'NOT_DISPATCHED';
+    const rawDispatch = p.certificateDispatchStatus ?? "NOT_DISPATCHED";
     return {
       id: p.id,
       studentId: p.studentId,
       levelId: p.levelId,
-      franchiseId: student.franchiseId ?? '',
+      franchiseId: student.franchiseId ?? "",
       requestDate: p.certificateRequestDate ?? null,
-      status: StudentLevelProgressionRepository.certStatusLabel[p.certificateStatus] ?? p.certificateStatus,
+      status:
+        StudentLevelProgressionRepository.certStatusLabel[
+          p.certificateStatus
+        ] ?? p.certificateStatus,
       marksObtained: p.marks ?? null,
       totalMarks: p.totalMarks ?? level.totalMarks ?? null,
       issueDate: p.certificateIssuedAt ?? null,
       certificatePdfPath: p.certificatePdfPath ?? null,
       rejectionReason: p.rejectionReason ?? null,
       dispatchStatus:
-        StudentLevelProgressionRepository.dispatchStatusLabel[rawDispatch] ?? rawDispatch,
+        StudentLevelProgressionRepository.dispatchStatusLabel[rawDispatch] ??
+        rawDispatch,
       dispatchedAt: p.certificateDispatchedAt ?? null,
       dispatchOrderId: p.dispatchOrderId ?? null,
       student: {
         id: student.id,
-        name: student.name ?? '',
-        rollNo: student.rollNo ?? '',
-        dateOfBirth: student.dateOfBirth ?? '',
-        sex: student.sex ?? '',
-        standard: student.standard ?? '',
+        name: student.name ?? "",
+        rollNo: student.rollNo ?? "",
+        dateOfBirth: student.dateOfBirth ?? "",
+        sex: student.sex ?? "",
+        standard: student.standard ?? "",
         isActive: student.isActive ?? true,
         dateOfJoining: student.dateOfJoining ?? null,
-        idIssued: student.idIssued ?? '',
+        idIssued: student.idIssued ?? "",
         idIssueDate: student.idIssueDate ?? null,
-        franchiseId: student.franchiseId ?? '',
+        franchiseId: student.franchiseId ?? "",
       },
       instructor: {
         id: instructor.id ?? null,
-        name: instructor.name ?? '',
-        instructorCode: instructor.instructorCode ?? '',
+        name: instructor.name ?? "",
+        instructorCode: instructor.instructorCode ?? "",
       },
       franchise: {
-        id: franchise.id ?? student.franchiseId ?? '',
-        name: franchise.name ?? '',
+        id: franchise.id ?? student.franchiseId ?? "",
+        name: franchise.name ?? "",
       },
       level: {
         id: level.id ?? null,
-        name: level.name ?? '',
-        code: level.code ?? '',
+        name: level.name ?? "",
+        code: level.code ?? "",
         totalMarks: level.totalMarks ?? 0,
         passMark: level.passMark ?? 0,
         displayOrder: level.displayOrder ?? 0,
         stream: {
           id: stream.id ?? null,
-          name: stream.name ?? '',
-          code: stream.name ?? '',
+          name: stream.name ?? "",
+          code: stream.name ?? "",
         },
       },
     };
@@ -235,9 +280,9 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     if (!entries.length) return;
     await this.sequelize.transaction(async (transaction) => {
       for (const entry of entries) {
-        const [affected] = await StudentLevelProgression.update(
+        const [affected] = (await StudentLevelProgression.update(
           {
-            certificateStatus: 'PENDING',
+            certificateStatus: "PENDING",
             certificateRequestDate: new Date(),
             marks: entry.marksObtained ?? null,
             totalMarks: entry.totalMarks ?? null,
@@ -245,10 +290,13 @@ export class StudentLevelProgressionRepository extends BaseRepository<
             updatedBy: entry.updatedBy,
           } as any,
           {
-            where: { studentId: entry.studentId, levelId: entry.levelId } as any,
+            where: {
+              studentId: entry.studentId,
+              levelId: entry.levelId,
+            } as any,
             transaction,
           },
-        ) as unknown as [number];
+        )) as unknown as [number];
         if (!affected) {
           throw new Error(
             `No progression row found for student ${entry.studentId} at level ${entry.levelId}`,
@@ -266,7 +314,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   ): Promise<void> {
     await StudentLevelProgression.update(
       {
-        certificateStatus: 'ISSUED',
+        certificateStatus: "ISSUED",
         certificateIssuedAt: issuedAt ?? new Date(),
         certificatePdfPath: pdfPath,
         updatedBy: adminId,
@@ -282,7 +330,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   ): Promise<void> {
     await StudentLevelProgression.update(
       {
-        certificateStatus: 'REJECTED',
+        certificateStatus: "REJECTED",
         rejectionReason: reason,
         updatedBy: adminId,
       } as any,
@@ -293,20 +341,24 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   // ── Dispatch helpers ────────────────────────────────────────────────────────
 
   /** Eligibility filter: only ISSUED+NOT_DISPATCHED rows can be bulk-dispatched. */
-  async findDispatchEligibleByIds(ids: number[]): Promise<StudentLevelProgression[]> {
+  async findDispatchEligibleByIds(
+    ids: number[],
+  ): Promise<StudentLevelProgression[]> {
     const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
     if (!uniq.length) return [];
     return (await StudentLevelProgression.findAll({
       where: {
         id: { [Op.in]: uniq },
-        certificateStatus: 'ISSUED',
-        certificateDispatchStatus: 'NOT_DISPATCHED',
+        certificateStatus: "ISSUED",
+        certificateDispatchStatus: "NOT_DISPATCHED",
       } as any,
     } as any)) as StudentLevelProgression[];
   }
 
   /** Load rows by id with student details — used by the merge service to read PDF paths. */
-  async findByIdsForDispatch(ids: number[]): Promise<StudentLevelProgression[]> {
+  async findByIdsForDispatch(
+    ids: number[],
+  ): Promise<StudentLevelProgression[]> {
     const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
     if (!uniq.length) return [];
     return (await StudentLevelProgression.findAll({
@@ -315,12 +367,12 @@ export class StudentLevelProgressionRepository extends BaseRepository<
         {
           model: Student,
           attributes: [
-            'id',
-            'name',
-            'rollNo',
-            'dateOfBirth',
-            'franchiseId',
-            'programId',
+            "id",
+            "name",
+            "rollNo",
+            "dateOfBirth",
+            "franchiseId",
+            "programId",
           ],
         },
       ],
@@ -331,7 +383,9 @@ export class StudentLevelProgressionRepository extends BaseRepository<
    * Find SLP rows currently attached to a specific dispatch order header,
    * regardless of dispatch state. Used by the order-cancel revert listener.
    */
-  async findByDispatchOrderId(orderId: number): Promise<StudentLevelProgression[]> {
+  async findByDispatchOrderId(
+    orderId: number,
+  ): Promise<StudentLevelProgression[]> {
     return (await StudentLevelProgression.findAll({
       where: { dispatchOrderId: orderId } as any,
     } as any)) as StudentLevelProgression[];
@@ -352,14 +406,14 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   ): Promise<number> {
     const [affected] = (await StudentLevelProgression.update(
       {
-        certificateDispatchStatus: 'NOT_DISPATCHED',
+        certificateDispatchStatus: "NOT_DISPATCHED",
         certificateDispatchedAt: null,
         dispatchOrderId: null,
       } as any,
       {
         where: {
           dispatchOrderId: orderId,
-          certificateDispatchStatus: 'DISPATCHED',
+          certificateDispatchStatus: "DISPATCHED",
         } as any,
         ...(txn ? { transaction: txn } : {}),
       } as any,
@@ -394,14 +448,14 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     for (const id of ids) {
       const r = byId.get(id);
       if (!r) {
-        ineligible.push({ id, reason: 'NOT_FOUND' });
+        ineligible.push({ id, reason: "NOT_FOUND" });
         continue;
       }
-      if (r.certificateStatus === 'PENDING') {
+      if (r.certificateStatus === "PENDING") {
         approveIds.push(id);
       } else if (
-        r.certificateStatus === 'ISSUED' &&
-        r.certificateDispatchStatus === 'NOT_DISPATCHED'
+        r.certificateStatus === "ISSUED" &&
+        r.certificateDispatchStatus === "NOT_DISPATCHED"
       ) {
         alreadyIssuedIds.push(id);
       } else {
@@ -423,21 +477,21 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const studentInclude = {
       model: Student,
       attributes: [
-        'id',
-        'name',
-        'rollNo',
-        'dateOfBirth',
-        'sex',
-        'standard',
-        'isActive',
-        'dateOfJoining',
-        'idIssued',
-        'idIssueDate',
-        'franchiseId',
+        "id",
+        "name",
+        "rollNo",
+        "dateOfBirth",
+        "sex",
+        "standard",
+        "isActive",
+        "dateOfJoining",
+        "idIssued",
+        "idIssueDate",
+        "franchiseId",
       ],
       required: true,
       ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
-      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+      include: [{ model: Franchise, attributes: ["id", "name"] }],
     };
 
     const include = [
@@ -447,21 +501,25 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     ];
 
     const extraWhere: Record<string, unknown> = {
-      certificateStatus: 'ISSUED',
-      certificateDispatchStatus: 'NOT_DISPATCHED',
+      certificateStatus: "ISSUED",
+      certificateDispatchStatus: "NOT_DISPATCHED",
     };
 
-    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
-      StudentLevelProgression,
-      query,
-      {
-        extraWhere,
-        searchFields: [],
-        defaultSortField: 'id',
-        include,
-      },
-    );
-    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+    const result =
+      await this.pagination.paginateWithQuery<StudentLevelProgression>(
+        StudentLevelProgression,
+        query,
+        {
+          extraWhere,
+          searchFields: [],
+          defaultSortField: "id",
+          include,
+        },
+      );
+    return {
+      ...result,
+      rows: result.rows.map((r) => this.serializeCertRow(r)),
+    };
   }
 
   /**
@@ -477,21 +535,21 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const studentInclude = {
       model: Student,
       attributes: [
-        'id',
-        'name',
-        'rollNo',
-        'dateOfBirth',
-        'sex',
-        'standard',
-        'isActive',
-        'dateOfJoining',
-        'idIssued',
-        'idIssueDate',
-        'franchiseId',
+        "id",
+        "name",
+        "rollNo",
+        "dateOfBirth",
+        "sex",
+        "standard",
+        "isActive",
+        "dateOfJoining",
+        "idIssued",
+        "idIssueDate",
+        "franchiseId",
       ],
       required: true,
       ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
-      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+      include: [{ model: Franchise, attributes: ["id", "name"] }],
     };
 
     const include = [
@@ -504,25 +562,29 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     // before issuance). ISSUED is only eligible if not already dispatched.
     const extraWhere: Record<string, unknown> = {
       [Op.or]: [
-        { certificateStatus: 'PENDING' },
+        { certificateStatus: "PENDING" },
         {
-          certificateStatus: 'ISSUED',
-          certificateDispatchStatus: 'NOT_DISPATCHED',
+          certificateStatus: "ISSUED",
+          certificateDispatchStatus: "NOT_DISPATCHED",
         },
       ],
     };
 
-    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
-      StudentLevelProgression,
-      query,
-      {
-        extraWhere,
-        searchFields: [],
-        defaultSortField: 'id',
-        include,
-      },
-    );
-    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+    const result =
+      await this.pagination.paginateWithQuery<StudentLevelProgression>(
+        StudentLevelProgression,
+        query,
+        {
+          extraWhere,
+          searchFields: [],
+          defaultSortField: "id",
+          include,
+        },
+      );
+    return {
+      ...result,
+      rows: result.rows.map((r) => this.serializeCertRow(r)),
+    };
   }
 
   /**
@@ -541,7 +603,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     if (!ids.length) return 0;
     const [affected] = (await StudentLevelProgression.update(
       {
-        certificateDispatchStatus: 'DISPATCHED',
+        certificateDispatchStatus: "DISPATCHED",
         certificateDispatchedAt: dispatchedAt,
         dispatchOrderId,
         updatedBy: adminId,
@@ -549,8 +611,8 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       {
         where: {
           id: { [Op.in]: ids },
-          certificateStatus: 'ISSUED',
-          certificateDispatchStatus: 'NOT_DISPATCHED',
+          certificateStatus: "ISSUED",
+          certificateDispatchStatus: "NOT_DISPATCHED",
         } as any,
         transaction,
       } as any,
@@ -565,7 +627,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
     const extraWhere: Record<string, unknown> = {
       studentId: { [Op.in]: studentIds },
-      certificateStatus: { [Op.ne]: 'NONE' },
+      certificateStatus: { [Op.ne]: "NONE" },
     };
     const rawStatus = (query as any).status as string | undefined;
     if (rawStatus) {
@@ -573,17 +635,21 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       extraWhere.certificateStatus = rawStatus.toUpperCase();
     }
 
-    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
-      StudentLevelProgression,
-      query,
-      {
-        extraWhere,
-        searchFields: [],
-        defaultSortField: 'id',
-        include: StudentLevelProgressionRepository.certIncludes,
-      },
-    );
-    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+    const result =
+      await this.pagination.paginateWithQuery<StudentLevelProgression>(
+        StudentLevelProgression,
+        query,
+        {
+          extraWhere,
+          searchFields: [],
+          defaultSortField: "id",
+          include: StudentLevelProgressionRepository.certIncludes,
+        },
+      );
+    return {
+      ...result,
+      rows: result.rows.map((r) => this.serializeCertRow(r)),
+    };
   }
 
   /** List certificate-related SLP rows for a specific student in a franchise. */
@@ -595,28 +661,32 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const studentIds = await this.studentIdsForFranchise(franchiseId);
     if (!studentIds.includes(studentId)) return this.emptyPage(query);
 
-    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
-      StudentLevelProgression,
-      query,
-      {
-        staticWhere: { studentId },
-        extraWhere: { certificateStatus: { [Op.ne]: 'NONE' } },
-        searchFields: [],
-        defaultSortField: 'id',
-        include: StudentLevelProgressionRepository.certIncludes,
-      },
-    );
-    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+    const result =
+      await this.pagination.paginateWithQuery<StudentLevelProgression>(
+        StudentLevelProgression,
+        query,
+        {
+          staticWhere: { studentId },
+          extraWhere: { certificateStatus: { [Op.ne]: "NONE" } },
+          searchFields: [],
+          defaultSortField: "id",
+          include: StudentLevelProgressionRepository.certIncludes,
+        },
+      );
+    return {
+      ...result,
+      rows: result.rows.map((r) => this.serializeCertRow(r)),
+    };
   }
 
   /** List all certificate-related SLP rows for admin. */
   async listCertificatesForAdmin(query: ListQueryDto) {
     let extraWhere: Record<string, unknown> = {};
     const rawStatus = (query as any).status as string | undefined;
-    if (rawStatus?.trim() && rawStatus.trim().toLowerCase() !== 'all') {
+    if (rawStatus?.trim() && rawStatus.trim().toLowerCase() !== "all") {
       extraWhere.certificateStatus = rawStatus.toUpperCase();
     } else {
-      extraWhere.certificateStatus = { [Op.ne]: 'NONE' };
+      extraWhere.certificateStatus = { [Op.ne]: "NONE" };
     }
 
     const search = query.search?.trim();
@@ -624,10 +694,16 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       const like = `%${search}%`;
       const searchOr = {
         [Op.or]: [
-          Sequelize.where(Sequelize.col('student.name'), { [Op.iLike]: like }),
-          Sequelize.where(Sequelize.col('student.rollNo'), { [Op.iLike]: like }),
-          Sequelize.where(Sequelize.col('student.franchise.name'), { [Op.iLike]: like }),
-          Sequelize.where(Sequelize.col('instructor.name'), { [Op.iLike]: like }),
+          Sequelize.where(Sequelize.col("student.name"), { [Op.iLike]: like }),
+          Sequelize.where(Sequelize.col("student.rollNo"), {
+            [Op.iLike]: like,
+          }),
+          Sequelize.where(Sequelize.col("student.franchise.name"), {
+            [Op.iLike]: like,
+          }),
+          Sequelize.where(Sequelize.col("instructor.name"), {
+            [Op.iLike]: like,
+          }),
         ],
       };
       extraWhere = { [Op.and]: [extraWhere, searchOr] };
@@ -640,21 +716,21 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const studentInclude = {
       model: Student,
       attributes: [
-        'id',
-        'name',
-        'rollNo',
-        'dateOfBirth',
-        'sex',
-        'standard',
-        'isActive',
-        'dateOfJoining',
-        'idIssued',
-        'idIssueDate',
-        'franchiseId',
+        "id",
+        "name",
+        "rollNo",
+        "dateOfBirth",
+        "sex",
+        "standard",
+        "isActive",
+        "dateOfJoining",
+        "idIssued",
+        "idIssueDate",
+        "franchiseId",
       ],
       required: true,
       ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
-      include: [{ model: Franchise, attributes: ['id', 'name'] }],
+      include: [{ model: Franchise, attributes: ["id", "name"] }],
     };
 
     const include = [
@@ -663,17 +739,21 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       StudentLevelProgressionRepository.certIncludes[2],
     ];
 
-    const result = await this.pagination.paginateWithQuery<StudentLevelProgression>(
-      StudentLevelProgression,
-      { ...query, search: undefined } as ListQueryDto,
-      {
-        extraWhere,
-        searchFields: [],
-        defaultSortField: 'id',
-        include,
-      },
-    );
-    return { ...result, rows: result.rows.map((r) => this.serializeCertRow(r)) };
+    const result =
+      await this.pagination.paginateWithQuery<StudentLevelProgression>(
+        StudentLevelProgression,
+        { ...query, search: undefined } as ListQueryDto,
+        {
+          extraWhere,
+          searchFields: [],
+          defaultSortField: "id",
+          include,
+        },
+      );
+    return {
+      ...result,
+      rows: result.rows.map((r) => this.serializeCertRow(r)),
+    };
   }
 
   /** Franchise-level certificate counts for admin hub outer table. */
@@ -686,11 +766,11 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
     const studentWhere = this.certAdminStudentWhereForSummary(query);
     const slpWhere: Record<string, unknown> = {
-      certificateStatus: { [Op.ne]: 'NONE' },
+      certificateStatus: { [Op.ne]: "NONE" },
     };
 
     const countRows = await StudentLevelProgression.findAll({
-      attributes: [[col('student.franchiseId'), 'franchiseId']],
+      attributes: [[col("student.franchiseId"), "franchiseId"]],
       include: [
         {
           model: Student,
@@ -701,7 +781,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
         },
       ],
       where: slpWhere as any,
-      group: [col('student.franchiseId')],
+      group: [col("student.franchiseId")],
     } as any);
     const total = countRows.length;
 
@@ -711,33 +791,33 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
     const groupRows = await StudentLevelProgression.findAll({
       attributes: [
-        [col('student.franchiseId'), 'franchiseId'],
+        [col("student.franchiseId"), "franchiseId"],
         [
           fn(
-            'SUM',
+            "SUM",
             literal(
               `CASE WHEN "StudentLevelProgression"."certificateStatus" = 'PENDING' THEN 1 ELSE 0 END`,
             ),
           ),
-          'totalPending',
+          "totalPending",
         ],
         [
           fn(
-            'SUM',
+            "SUM",
             literal(
               `CASE WHEN "StudentLevelProgression"."certificateStatus" = 'ISSUED' THEN 1 ELSE 0 END`,
             ),
           ),
-          'totalIssued',
+          "totalIssued",
         ],
         [
           fn(
-            'SUM',
+            "SUM",
             literal(
               `CASE WHEN "StudentLevelProgression"."certificateStatus" = 'REJECTED' THEN 1 ELSE 0 END`,
             ),
           ),
-          'totalRejected',
+          "totalRejected",
         ],
       ],
       include: [
@@ -746,16 +826,18 @@ export class StudentLevelProgressionRepository extends BaseRepository<
           attributes: [],
           required: true,
           ...(studentWhere ? { where: studentWhere } : {}),
-          include: [{ model: Franchise, attributes: ['id', 'name'], required: true }],
+          include: [
+            { model: Franchise, attributes: ["id", "name"], required: true },
+          ],
         },
       ],
       where: slpWhere as any,
       group: [
-        col('student.franchiseId'),
-        col('student.franchise.id'),
-        col('student.franchise.name'),
+        col("student.franchiseId"),
+        col("student.franchise.id"),
+        col("student.franchise.name"),
       ],
-      order: [[col('student.franchise.name'), 'ASC']],
+      order: [[col("student.franchise.name"), "ASC"]],
       limit,
       offset,
       subQuery: false,
@@ -764,27 +846,33 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     const rows: CertificateFranchiseSummaryRow[] = groupRows.map((r: any) => {
       const plain = r.get({ plain: true }) as any;
       return {
-        franchiseId: String(plain.franchiseId ?? ''),
-        franchiseName: String(plain.franchiseName ?? plain.student?.franchise?.name ?? ''),
+        franchiseId: String(plain.franchiseId ?? ""),
+        franchiseName: String(
+          plain.franchiseName ?? plain.student?.franchise?.name ?? "",
+        ),
         totalPending: Number(plain.totalPending ?? 0),
         totalIssued: Number(plain.totalIssued ?? 0),
         totalRejected: Number(plain.totalRejected ?? 0),
       };
     });
 
-    const franchiseIds = [...new Set(rows.map((row) => row.franchiseId).filter(Boolean))];
+    const franchiseIds = [
+      ...new Set(rows.map((row) => row.franchiseId).filter(Boolean)),
+    ];
     if (franchiseIds.length > 0) {
       const franchises = (await Franchise.findAll({
         where: { id: { [Op.in]: franchiseIds } } as any,
-        attributes: ['id', 'name'],
+        attributes: ["id", "name"],
       } as any)) as Franchise[];
       const nameById = new Map(franchises.map((f) => [f.id, f.name]));
       for (const row of rows) {
         const name = nameById.get(row.franchiseId);
-        if (name != null && String(name).trim() !== '') {
+        if (name != null && String(name).trim() !== "") {
           row.franchiseName = String(name);
         } else if (!row.franchiseName.trim()) {
-          row.franchiseName = row.franchiseId ? `Franchise ${row.franchiseId}` : '';
+          row.franchiseName = row.franchiseId
+            ? `Franchise ${row.franchiseId}`
+            : "";
         }
       }
     }
@@ -804,7 +892,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       (w as any)[Op.or] = [
         { name: { [Op.iLike]: like } },
         { rollNo: { [Op.iLike]: like } },
-        { '$franchise.name$': { [Op.iLike]: like } },
+        { "$franchise.name$": { [Op.iLike]: like } },
       ];
     }
     return Object.keys(w).length ? w : undefined;
@@ -813,7 +901,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
   private async studentIdsForFranchise(franchiseId: string): Promise<number[]> {
     const students = (await Student.findAll({
       where: { franchiseId } as any,
-      attributes: ['id'],
+      attributes: ["id"],
     } as any)) as Student[];
     return students.map((s) => s.id);
   }

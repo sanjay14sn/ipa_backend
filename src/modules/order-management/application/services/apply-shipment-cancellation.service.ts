@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   FulfillmentShipmentCancelledEvent,
   OrderManagementOrderCancelledEvent,
-} from '@shared/events/domain-events.classes';
-import { OrderLifecycleStatus } from '@shared/enums/domain.enums';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { instructorIdsFromInvoicePreview } from '../utils/invoice-preview-participants';
+} from "@shared/events/domain-events.classes";
+import { OrderLifecycleStatus } from "@shared/enums/domain.enums";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { instructorIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
 
 @Injectable()
 export class ApplyShipmentCancellationService {
@@ -35,7 +35,7 @@ export class ApplyShipmentCancellationService {
 
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED,
-      aggregateName: 'order',
+      aggregateName: "order",
       aggregateId: props.id!,
       payload: new OrderManagementOrderCancelledEvent(
         props.id!,

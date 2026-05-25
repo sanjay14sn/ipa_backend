@@ -1,38 +1,41 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
-import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
-import { FranchiseEntity } from '../../domain/entities/franchise.entity';
+import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
+import { FranchiseEntity } from "../../domain/entities/franchise.entity";
 import {
   AgreementStatus,
   AgreementType,
   FranchiseStatus,
-} from '@shared/enums/domain.enums';
+} from "@shared/enums/domain.enums";
 import {
   generateFranchiseId,
   normalizeFranchiseGeo,
-} from '@shared/ids/franchise-geo-ids';
-import { AgreementsService } from '../../../contracting/application/services/agreements.service';
-import { ContractingReadFacade } from '../../../contracting/application/services/contracting-read.facade';
-import type { AgreementProps } from '../../../contracting/domain/entities/agreement.entity';
-import { ErrorException } from '@shared/errors/error-exception';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
+} from "@shared/ids/franchise-geo-ids";
+import { AgreementsService } from "../../../contracting/application/services/agreements.service";
+import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
+import type { AgreementProps } from "../../../contracting/domain/entities/agreement.entity";
+import { ErrorException } from "@shared/errors/error-exception";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
   FranchiseApprovedEvent,
   FranchiseActivatedEvent,
   ReceivablesInitialPayableCollectedEvent,
-} from '@shared/events/domain-events.classes';
-import { FranchiseNetworkEventEmitter } from '../../events/franchise-network.emitter';
-import { ApplyForFranchiseDto } from '../dto/apply-for-franchise.dto';
-import { SetFranchiseTermsDto } from '../dto/set-franchise-terms.dto';
-import { FranchiseeRepository } from '../../../partner-identity/infrastructure/repositories/franchisee.repository';
-import { TransactionService } from '@infra/database/transaction.service';
-import { ProgramReadRepository } from '../../infrastructure/repositories/program-read.repository';
-import { FranchiseMapper, FranchiseePublicDto } from '../../infrastructure/mappers/franchise.mapper';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { ReceivableTemplateService } from '../../../receivables/application/services/receivable-template.service';
-import { ReceivablesReadFacade } from '../../../receivables/application/services/receivables-read.facade';
-import { AdminRepository } from '../../../platform-admin/infrastructure/repositories/admin.repository';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
+} from "@shared/events/domain-events.classes";
+import { FranchiseNetworkEventEmitter } from "../../events/franchise-network.emitter";
+import { ApplyForFranchiseDto } from "../dto/apply-for-franchise.dto";
+import { SetFranchiseTermsDto } from "../dto/set-franchise-terms.dto";
+import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
+import { TransactionService } from "@infra/database/transaction.service";
+import { ProgramReadRepository } from "../../infrastructure/repositories/program-read.repository";
+import {
+  FranchiseMapper,
+  FranchiseePublicDto,
+} from "../../infrastructure/mappers/franchise.mapper";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { ReceivableTemplateService } from "../../../receivables/application/services/receivable-template.service";
+import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
+import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 /** Strip sensitive fields and return a plain object for API responses. */
 function toFranchiseePublic(fe: {
@@ -83,10 +86,12 @@ export class FranchiseNetworkService {
   }
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === 'super';
+    return admin?.adminRole === "super";
   }
 
-  private adminAssignmentWhere(admin?: AdminJwtPayload): Record<string, unknown> {
+  private adminAssignmentWhere(
+    admin?: AdminJwtPayload,
+  ): Record<string, unknown> {
     if (!admin || this.isSuperAdmin(admin)) return {};
     return { assignedAdminId: admin.sub };
   }
@@ -97,7 +102,7 @@ export class FranchiseNetworkService {
   ) {
     if (this.isSuperAdmin(admin)) return;
     if (franchise.assignedAdminId === admin.sub) return;
-    throw new ErrorException('FORBIDDEN');
+    throw new ErrorException("FORBIDDEN");
   }
 
   private async resolveAssignedAdminId(state: string): Promise<number | null> {
@@ -121,7 +126,9 @@ export class FranchiseNetworkService {
     if (Number(plain.franchiseeId) !== franchiseeId) return null;
 
     const signedAgreements =
-      await this.contractingReads.getSignedAgreementsDescForFranchise(franchiseId);
+      await this.contractingReads.getSignedAgreementsDescForFranchise(
+        franchiseId,
+      );
 
     const programIds = [
       ...new Set(
@@ -226,8 +233,11 @@ export class FranchiseNetworkService {
           { transaction: t },
         );
       } catch (e: any) {
-        if (e?.name === 'SequelizeUniqueConstraintError') {
-          throw new ErrorException('BAD_REQUEST', 'Franchise name must be unique');
+        if (e?.name === "SequelizeUniqueConstraintError") {
+          throw new ErrorException(
+            "BAD_REQUEST",
+            "Franchise name must be unique",
+          );
         }
         throw e;
       }
@@ -253,9 +263,15 @@ export class FranchiseNetworkService {
     adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
-    FranchiseEntity.reconstitute({ id: f.id, status: f.status, franchiseeId: f.franchiseeId ?? null, approvedBy: null, approvedAt: null }).assertCanSetTerms();
+    FranchiseEntity.reconstitute({
+      id: f.id,
+      status: f.status,
+      franchiseeId: f.franchiseeId ?? null,
+      approvedBy: null,
+      approvedAt: null,
+    }).assertCanSetTerms();
     const draft = await this.agreements.createOrUpdateDraftWithTerms({
       franchiseId,
       franchiseeId: f.franchiseeId,
@@ -295,21 +311,19 @@ export class FranchiseNetworkService {
     query: ListQueryDto = {},
     admin?: AdminJwtPayload,
   ) {
-    const page =
-      await this.franchiseRepo.findApplicationsPaginated(
-        query,
-        this.adminAssignmentWhere(admin),
-      );
+    const page = await this.franchiseRepo.findApplicationsPaginated(
+      query,
+      this.adminAssignmentWhere(admin),
+    );
     const rows = await this.buildAdminFranchiseListRows(page.rows);
     return { rows, total: page.total, page: page.page, limit: page.limit };
   }
 
   async listAllForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
-    const page =
-      await this.franchiseRepo.findAdminVisiblePaginated(
-        query,
-        this.adminAssignmentWhere(admin),
-      );
+    const page = await this.franchiseRepo.findAdminVisiblePaginated(
+      query,
+      this.adminAssignmentWhere(admin),
+    );
     const rows = await this.buildAdminFranchiseListRows(page.rows);
     return { rows, total: page.total, page: page.page, limit: page.limit };
   }
@@ -334,16 +348,19 @@ export class FranchiseNetworkService {
     const result = new Map<string, Record<string, unknown>[]>();
     if (franchiseIds.length === 0) return result;
 
-    const agreementRows = await this.contractingReads.listAgreementsByFranchiseIds(
-      franchiseIds,
-    );
+    const agreementRows =
+      await this.contractingReads.listAgreementsByFranchiseIds(franchiseIds);
     const receivableSummaries =
       await this.receivables.getSummariesForAgreementIds(
         agreementRows.map((agreement) => agreement.id),
       );
 
     const allProgramIds = [
-      ...new Set(agreementRows.map((a) => a.programId).filter((id): id is number => id != null)),
+      ...new Set(
+        agreementRows
+          .map((a) => a.programId)
+          .filter((id): id is number => id != null),
+      ),
     ];
 
     const programNameById = new Map<number, string>();
@@ -357,9 +374,11 @@ export class FranchiseNetworkService {
       if (!result.has(fid)) result.set(fid, []);
       result.get(fid)!.push({
         ...(row as unknown as Record<string, unknown>),
-        programName: row.programId != null
-          ? (programNameById.get(row.programId) ?? `Program #${row.programId}`)
-          : null,
+        programName:
+          row.programId != null
+            ? (programNameById.get(row.programId) ??
+              `Program #${row.programId}`)
+            : null,
         receivables: {
           installmentSummary: receivableSummaries.get(row.id) ?? null,
         },
@@ -369,9 +388,12 @@ export class FranchiseNetworkService {
     return result;
   }
 
-  private async buildAdminFranchiseListRows(rows: import('../../infrastructure/persistence/franchise.model').Franchise[]) {
+  private async buildAdminFranchiseListRows(
+    rows: import("../../infrastructure/persistence/franchise.model").Franchise[],
+  ) {
     const franchiseIds = rows.map((f) => f.id);
-    const agreementsWithPrograms = await this.loadAgreementsWithProgramNames(franchiseIds);
+    const agreementsWithPrograms =
+      await this.loadAgreementsWithProgramNames(franchiseIds);
 
     const franchiseeIds = rows
       .map((f) => f.franchiseeId)
@@ -382,13 +404,20 @@ export class FranchiseNetworkService {
         : [];
     const feById = new Map(feList.map((fe) => [fe.id, fe]));
 
-    const out: { franchise: Record<string, unknown>; franchisee: FranchiseePublicDto | null }[] = [];
+    const out: {
+      franchise: Record<string, unknown>;
+      franchisee: FranchiseePublicDto | null;
+    }[] = [];
     for (const f of rows) {
-      const fe = f.franchiseeId != null ? feById.get(f.franchiseeId) : undefined;
+      const fe =
+        f.franchiseeId != null ? feById.get(f.franchiseeId) : undefined;
       const franchiseDto = FranchiseMapper.toReadDto(f);
       const franchiseeDto = fe ? toFranchiseePublic(fe) : null;
       out.push({
-        franchise: { ...franchiseDto, agreements: agreementsWithPrograms.get(f.id) ?? [] },
+        franchise: {
+          ...franchiseDto,
+          agreements: agreementsWithPrograms.get(f.id) ?? [],
+        },
         franchisee: franchiseeDto,
       });
     }
@@ -402,15 +431,24 @@ export class FranchiseNetworkService {
     adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
-    FranchiseEntity.reconstitute({ id: f.id, status: f.status, franchiseeId: f.franchiseeId ?? null, approvedBy: null, approvedAt: null }).assertCanReject();
-    await this.franchiseRepo.update({ id: franchiseId } as any, {
-      status: FranchiseStatus.Rejected,
-      rejectedBy: adminId,
-      rejectedAt: new Date(),
-      rejectionReason: reason?.trim() || null,
-    } as any);
+    FranchiseEntity.reconstitute({
+      id: f.id,
+      status: f.status,
+      franchiseeId: f.franchiseeId ?? null,
+      approvedBy: null,
+      approvedAt: null,
+    }).assertCanReject();
+    await this.franchiseRepo.update(
+      { id: franchiseId } as any,
+      {
+        status: FranchiseStatus.Rejected,
+        rejectedBy: adminId,
+        rejectedAt: new Date(),
+        rejectionReason: reason?.trim() || null,
+      } as any,
+    );
     return this.franchiseRepo.findById(franchiseId);
   }
 
@@ -423,12 +461,21 @@ export class FranchiseNetworkService {
     adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
-    FranchiseEntity.reconstitute({ id: f.id, status: f.status, franchiseeId: f.franchiseeId ?? null, approvedBy: null, approvedAt: null }).suspend();
-    await this.franchiseRepo.update({ id: franchiseId } as any, {
-      status: FranchiseStatus.Suspended,
-    } as any);
+    FranchiseEntity.reconstitute({
+      id: f.id,
+      status: f.status,
+      franchiseeId: f.franchiseeId ?? null,
+      approvedBy: null,
+      approvedAt: null,
+    }).suspend();
+    await this.franchiseRepo.update(
+      { id: franchiseId } as any,
+      {
+        status: FranchiseStatus.Suspended,
+      } as any,
+    );
     return this.franchiseRepo.findById(franchiseId);
   }
 
@@ -438,29 +485,32 @@ export class FranchiseNetworkService {
     assignedByAdminId: number,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
 
     const target = await this.adminRepo.findById(targetAdminId);
     if (!target || !target.isActive) {
-      throw new ErrorException('BAD_REQUEST', 'Target admin is not active');
+      throw new ErrorException("BAD_REQUEST", "Target admin is not active");
     }
 
-    if (target.role !== 'super') {
+    if (target.role !== "super") {
       const adminState = target.state?.trim().toLowerCase();
       const franchiseState = f.state.trim().toLowerCase();
       if (!adminState || adminState !== franchiseState) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'Admin state must match franchise state',
+          "BAD_REQUEST",
+          "Admin state must match franchise state",
         );
       }
     }
 
-    await this.franchiseRepo.update({ id: franchiseId } as any, {
-      assignedAdminId: targetAdminId,
-      assignedAt: new Date(),
-      assignedByAdminId,
-    } as any);
+    await this.franchiseRepo.update(
+      { id: franchiseId } as any,
+      {
+        assignedAdminId: targetAdminId,
+        assignedAt: new Date(),
+        assignedByAdminId,
+      } as any,
+    );
     return this.franchiseRepo.findById(franchiseId);
   }
 
@@ -469,7 +519,7 @@ export class FranchiseNetworkService {
     admin?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (admin) this.assertAdminCanAccessFranchise(f, admin);
 
     const franchisee = f.franchiseeId
@@ -477,7 +527,9 @@ export class FranchiseNetworkService {
       : null;
     const franchiseeDto = franchisee ? toFranchiseePublic(franchisee) : null;
 
-    const agreementsWithPrograms = await this.loadAgreementsWithProgramNames([franchiseId]);
+    const agreementsWithPrograms = await this.loadAgreementsWithProgramNames([
+      franchiseId,
+    ]);
     const agreements = agreementsWithPrograms.get(franchiseId) ?? [];
 
     return {
@@ -489,9 +541,9 @@ export class FranchiseNetworkService {
 
   async getTermsForFranchisee(franchiseId: string, franchiseeId: number) {
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (f.franchiseeId !== franchiseeId) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
 
     const pendingAgreements =
@@ -501,7 +553,10 @@ export class FranchiseNetworkService {
       );
 
     if (!pendingAgreements.length) {
-      throw new ErrorException('NOT_FOUND', 'No pending agreements for this franchise');
+      throw new ErrorException(
+        "NOT_FOUND",
+        "No pending agreements for this franchise",
+      );
     }
 
     const programIds = [
@@ -534,29 +589,39 @@ export class FranchiseNetworkService {
   ) {
     const f = await this.transactionService.run(async (t) => {
       const row = await this.franchiseRepo.findByIdForUpdate(franchiseId, t);
-      if (!row) throw new ErrorException('FRANCHISE_NOT_FOUND');
-      FranchiseEntity.reconstitute({ id: row.id, status: row.status, franchiseeId: row.franchiseeId ?? null, approvedBy: null, approvedAt: null }).assertCanApprove();
+      if (!row) throw new ErrorException("FRANCHISE_NOT_FOUND");
+      FranchiseEntity.reconstitute({
+        id: row.id,
+        status: row.status,
+        franchiseeId: row.franchiseeId ?? null,
+        approvedBy: null,
+        approvedAt: null,
+      }).assertCanApprove();
       return row;
     });
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
 
     let resolvedProgramId = programId ?? undefined;
     if (resolvedProgramId == null) {
-      const draft = await this.contractingReads.findLatestDraftPropsForFranchise(franchiseId);
+      const draft =
+        await this.contractingReads.findLatestDraftPropsForFranchise(
+          franchiseId,
+        );
       resolvedProgramId = draft?.programId ?? undefined;
     }
 
     if (resolvedProgramId == null) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'programId is required to approve franchise (pass in body or ensure a draft agreement exists)',
+        "INVALID_STATE",
+        "programId is required to approve franchise (pass in body or ensure a draft agreement exists)",
       );
     }
 
-    const draftRow = await this.contractingReads.findLatestDraftPropsForFranchiseProgram(
-      franchiseId,
-      resolvedProgramId,
-    );
+    const draftRow =
+      await this.contractingReads.findLatestDraftPropsForFranchiseProgram(
+        franchiseId,
+        resolvedProgramId,
+      );
 
     if (
       !draftRow ||
@@ -565,14 +630,17 @@ export class FranchiseNetworkService {
       Number(draftRow.franchiseFee) <= 0
     ) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Admin must set agreement terms before approving',
+        "INVALID_STATE",
+        "Admin must set agreement terms before approving",
       );
     }
 
     const tenure = draftRow.tenure ?? 12;
     if (f.franchiseeId == null) {
-      throw new ErrorException('INVALID_STATE', 'Franchise must have a franchisee to approve');
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Franchise must have a franchisee to approve",
+      );
     }
 
     if (draftRow.installment === true) {
@@ -583,15 +651,21 @@ export class FranchiseNetworkService {
       });
     }
 
-    await this.franchiseRepo.update({ id: franchiseId } as any, {
-      status: FranchiseStatus.Approved,
-      approvedBy: adminId,
-      approvedAt: new Date(),
-    } as any);
+    await this.franchiseRepo.update(
+      { id: franchiseId } as any,
+      {
+        status: FranchiseStatus.Approved,
+        approvedBy: adminId,
+        approvedAt: new Date(),
+      } as any,
+    );
 
     const franchisee = await this.franchiseeRepo.findById(f.franchiseeId);
     if (!franchisee) {
-      throw new ErrorException('INVALID_STATE', 'Franchisee record not found for franchise');
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Franchisee record not found for franchise",
+      );
     }
 
     await this.franchiseEmitter.emitFranchiseApproved(
@@ -601,9 +675,9 @@ export class FranchiseNetworkService {
         tenure,
         f.franchiseeId,
         adminId,
-        f.name ?? '',
-        franchisee.email ?? '',
-        franchisee.name ?? '',
+        f.name ?? "",
+        franchisee.email ?? "",
+        franchisee.name ?? "",
         draftRow.id ?? null,
       ),
     );
@@ -615,7 +689,11 @@ export class FranchiseNetworkService {
     const before = await this.transactionService.run(async (t) => {
       const row = await this.franchiseRepo.findByIdForUpdate(franchiseId, t);
       if (!row || row.status === FranchiseStatus.Active) return row ?? null;
-      await this.franchiseRepo.update({ id: franchiseId } as any, { status: FranchiseStatus.Active } as any, { transaction: t });
+      await this.franchiseRepo.update(
+        { id: franchiseId } as any,
+        { status: FranchiseStatus.Active } as any,
+        { transaction: t },
+      );
       return row;
     });
     if (!before || before.status === FranchiseStatus.Active) return before;
@@ -631,9 +709,9 @@ export class FranchiseNetworkService {
       new FranchiseActivatedEvent(
         franchiseId,
         franchisee.id,
-        franchisee.name ?? '',
-        franchisee.email ?? '',
-        updated.name ?? '',
+        franchisee.name ?? "",
+        franchisee.email ?? "",
+        updated.name ?? "",
       ),
     );
 

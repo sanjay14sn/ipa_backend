@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { CreateSupplierDto } from '../dto/create-supplier.dto';
-import { SupplierAggregate } from '../../domain/entities/supplier.aggregate';
+import { Injectable } from "@nestjs/common";
+import { CreateSupplierDto } from "../dto/create-supplier.dto";
+import { SupplierAggregate } from "../../domain/entities/supplier.aggregate";
 import {
   ISupplierRepository,
   SUPPLIER_REPOSITORY,
-} from '../../domain/interfaces/i-supplier.repository';
-import { Inject } from '@nestjs/common';
+} from "../../domain/interfaces/i-supplier.repository";
+import { Inject } from "@nestjs/common";
 
 @Injectable()
 export class CreateSupplierService {
@@ -20,9 +20,11 @@ export class CreateSupplierService {
         ...dto,
         code:
           dto.code?.trim() ||
-          `SUP-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 100)
+          `SUP-${Date.now().toString().slice(-5)}-${Math.floor(
+            Math.random() * 100,
+          )
             .toString()
-            .padStart(2, '0')}`,
+            .padStart(2, "0")}`,
         isActive: dto.isActive ?? true,
         sourcingTerms: [],
       }),

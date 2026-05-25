@@ -1,8 +1,8 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 import type {
   CertificateStatus,
   CertificateDispatchStatus,
-} from '../../infrastructure/persistence/student-level-progression.model';
+} from "../../infrastructure/persistence/student-level-progression.model";
 
 /**
  * Plain-props view of a StudentLevelProgression row, narrowed to fields the
@@ -30,7 +30,9 @@ export interface StudentLevelProgressionDispatchProps {
  * - `markDispatched` is idempotency-safe by virtue of throwing on the second call.
  */
 export class StudentLevelProgressionEntity {
-  private constructor(private readonly props: StudentLevelProgressionDispatchProps) {}
+  private constructor(
+    private readonly props: StudentLevelProgressionDispatchProps,
+  ) {}
 
   static reconstitute(
     props: StudentLevelProgressionDispatchProps,
@@ -48,8 +50,8 @@ export class StudentLevelProgressionEntity {
 
   canBeDispatched(): boolean {
     return (
-      this.props.certificateStatus === 'ISSUED' &&
-      this.props.certificateDispatchStatus === 'NOT_DISPATCHED'
+      this.props.certificateStatus === "ISSUED" &&
+      this.props.certificateDispatchStatus === "NOT_DISPATCHED"
     );
   }
 
@@ -59,7 +61,7 @@ export class StudentLevelProgressionEntity {
   ): StudentLevelProgressionEntity {
     if (!this.canBeDispatched()) {
       throw new ErrorException(
-        'INVALID_STATE',
+        "INVALID_STATE",
         `Progression ${this.props.id} cannot be dispatched ` +
           `(status=${this.props.certificateStatus}, ` +
           `dispatch=${this.props.certificateDispatchStatus})`,
@@ -67,7 +69,7 @@ export class StudentLevelProgressionEntity {
     }
     return new StudentLevelProgressionEntity({
       ...this.props,
-      certificateDispatchStatus: 'DISPATCHED',
+      certificateDispatchStatus: "DISPATCHED",
       certificateDispatchedAt: dispatchedAt,
       dispatchOrderId,
     });

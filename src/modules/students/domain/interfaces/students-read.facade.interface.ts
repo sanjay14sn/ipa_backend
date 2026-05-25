@@ -11,7 +11,10 @@ export interface StudentView {
 
 export interface IStudentsReadFacade {
   findById(id: number): Promise<StudentView | null>;
-  findByIdForFranchise(id: number, franchiseId: string): Promise<StudentView | null>;
+  findByIdForFranchise(
+    id: number,
+    franchiseId: string,
+  ): Promise<StudentView | null>;
   listByProgramAndLevel(
     franchiseId: string,
     programId: number,

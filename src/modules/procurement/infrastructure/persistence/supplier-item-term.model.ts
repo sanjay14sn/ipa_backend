@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -13,11 +13,11 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { ProcurementSupplier } from './supplier.model';
-import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
+} from "@sequelize/core/decorators-legacy";
+import { ProcurementSupplier } from "./supplier.model";
+import { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
 
-@Table({ tableName: 'supplier_item_terms', timestamps: true })
+@Table({ tableName: "supplier_item_terms", timestamps: true })
 export class SupplierItemTerm extends Model<
   InferAttributes<SupplierItemTerm>,
   InferCreationAttributes<SupplierItemTerm>
@@ -61,9 +61,9 @@ export class SupplierItemTerm extends Model<
   @Attribute(DataTypes.DATE)
   declare lastReceivedAt: Date | null;
 
-  @BelongsTo(() => ProcurementSupplier, { foreignKey: 'supplierId' })
+  @BelongsTo(() => ProcurementSupplier, { foreignKey: "supplierId" })
   declare supplier?: NonAttribute<ProcurementSupplier | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 }

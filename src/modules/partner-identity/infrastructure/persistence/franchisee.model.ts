@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   ColumnName,
@@ -15,15 +15,15 @@ import {
   NotNull,
   Unique,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
-import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
-import { ShipmentRecord } from '@fulfillment/infrastructure/persistence/shipment.model';
-import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
-import { ReceivableTemplate } from '@receivables/infrastructure/persistence/receivable-template.model';
-import { ReceivablePlan } from '@receivables/infrastructure/persistence/receivable-plan.model';
-@Table({ tableName: 'franchisee', timestamps: true })
+} from "@sequelize/core/decorators-legacy";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
+import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
+import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
+@Table({ tableName: "franchisee", timestamps: true })
 export class Franchisee extends Model<
   InferAttributes<Franchisee>,
   InferCreationAttributes<Franchisee>
@@ -65,7 +65,7 @@ export class Franchisee extends Model<
   @Attribute(DataTypes.STRING)
   @NotNull
   @Unique
-  @ColumnName('mail')
+  @ColumnName("mail")
   declare email: string;
 
   @Attribute(DataTypes.STRING)
@@ -95,24 +95,34 @@ export class Franchisee extends Model<
   @Attribute(DataTypes.STRING)
   declare franchiseeSignature: string | null;
 
-  @HasMany(() => Franchise, { foreignKey: 'franchiseeId' })
+  @HasMany(
+    () =>
+      require("../../../franchise-network/infrastructure/persistence/franchise.model")
+        .Franchise,
+    { foreignKey: "franchiseeId" },
+  )
   declare franchises?: NonAttribute<Franchise[]>;
 
-  @HasMany(() => Agreement, { foreignKey: 'franchiseeId' })
+  @HasMany(
+    () =>
+      require("../../../contracting/infrastructure/persistence/agreement.model")
+        .Agreement,
+    { foreignKey: "franchiseeId" },
+  )
   declare agreements?: NonAttribute<Agreement[]>;
 
-  @HasMany(() => OrderRecord, { foreignKey: 'franchiseeId' })
+  @HasMany(() => OrderRecord, { foreignKey: "franchiseeId" })
   declare orders?: NonAttribute<OrderRecord[]>;
 
-  @HasMany(() => ShipmentRecord, { foreignKey: 'franchiseeId' })
+  @HasMany(() => ShipmentRecord, { foreignKey: "franchiseeId" })
   declare shipments?: NonAttribute<ShipmentRecord[]>;
 
-  @HasMany(() => FranchiseePayment, { foreignKey: 'franchiseeId' })
+  @HasMany(() => FranchiseePayment, { foreignKey: "franchiseeId" })
   declare payments?: NonAttribute<FranchiseePayment[]>;
 
-  @HasMany(() => ReceivableTemplate, { foreignKey: 'franchiseeId' })
+  @HasMany(() => ReceivableTemplate, { foreignKey: "franchiseeId" })
   declare receivableTemplates?: NonAttribute<ReceivableTemplate[]>;
 
-  @HasMany(() => ReceivablePlan, { foreignKey: 'franchiseeId' })
+  @HasMany(() => ReceivablePlan, { foreignKey: "franchiseeId" })
   declare receivablePlans?: NonAttribute<ReceivablePlan[]>;
 }

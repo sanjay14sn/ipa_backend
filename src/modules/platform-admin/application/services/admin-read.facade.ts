@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { AdminRepository } from '../../infrastructure/repositories/admin.repository';
+import { Injectable } from "@nestjs/common";
+import { AdminRepository } from "../../infrastructure/repositories/admin.repository";
 
 /** Narrow read API exported to other modules. */
 @Injectable()

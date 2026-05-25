@@ -5,12 +5,12 @@ import {
   IsOptional,
   IsString,
   Min,
-} from 'class-validator';
+} from "class-validator";
 import {
   InventoryLifecycleStatus,
   InventoryType,
-} from '@shared/enums/domain.enums';
-import { InventoryCategory } from '@shared/enums/inventory-category.enum';
+} from "@shared/enums/domain.enums";
+import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 
 export class CreateInventoryItemDto {
   @IsOptional()

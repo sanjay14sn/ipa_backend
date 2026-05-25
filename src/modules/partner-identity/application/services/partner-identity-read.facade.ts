@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { CourseInstructorIdentityRepository } from '../../infrastructure/repositories/course-instructor-identity.repository';
+import { Injectable } from "@nestjs/common";
+import { CourseInstructorIdentityRepository } from "../../infrastructure/repositories/course-instructor-identity.repository";
 
 @Injectable()
 export class PartnerIdentityReadFacade {
@@ -11,4 +11,3 @@ export class PartnerIdentityReadFacade {
     return this.ciIdentities.findByInstructorId(instructorId);
   }
 }
-

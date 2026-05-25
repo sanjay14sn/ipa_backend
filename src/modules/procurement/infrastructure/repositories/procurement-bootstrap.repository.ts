@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { ProcurementSupplier } from '../persistence/supplier.model';
+import { Injectable } from "@nestjs/common";
+import { ProcurementSupplier } from "../persistence/supplier.model";
 
 @Injectable()
 export class ProcurementBootstrapRepository {
   async backfillSupplierCodes() {
     const suppliers = (await ProcurementSupplier.findAll({
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any)) as ProcurementSupplier[];
 
     for (const supplier of suppliers) {
@@ -14,7 +14,7 @@ export class ProcurementBootstrapRepository {
       }
 
       await supplier.update({
-        code: `SUP-${String(supplier.id).padStart(4, '0')}`,
+        code: `SUP-${String(supplier.id).padStart(4, "0")}`,
       } as any);
     }
   }

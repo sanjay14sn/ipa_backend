@@ -1,21 +1,21 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Inject, Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   InventoryManagementStockBelowReorderPointDetectedEvent,
   ProcurementReplenishmentDraftCreatedEvent,
-} from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
-import { PurchaseOrderAggregate } from '../../domain/entities/purchase-order.aggregate';
+} from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import { PurchaseOrderAggregate } from "../../domain/entities/purchase-order.aggregate";
 import {
   IInventoryReplenishmentReadFacade,
   INVENTORY_REPLENISHMENT_READ_FACADE,
-} from '../../domain/interfaces/i-inventory-replenishment-read-facade';
+} from "../../domain/interfaces/i-inventory-replenishment-read-facade";
 import {
   IPurchaseOrderRepository,
   PURCHASE_ORDER_REPOSITORY,
-} from '../../domain/interfaces/i-purchase-order.repository';
-import { ProcurementReadRepository } from '../../infrastructure/repositories/procurement-read.repository';
+} from "../../domain/interfaces/i-purchase-order.repository";
+import { ProcurementReadRepository } from "../../infrastructure/repositories/procurement-read.repository";
 
 @Injectable()
 export class CreateReplenishmentDraftService {
@@ -40,7 +40,7 @@ export class CreateReplenishmentDraftService {
       event.inventoryItemId,
     );
     const supplierId = preferredTerm?.supplierId ?? 0;
-    const supplierName = preferredTerm?.supplierName ?? 'Unassigned Supplier';
+    const supplierName = preferredTerm?.supplierName ?? "Unassigned Supplier";
     const existingDraft = await this.orders.findOpenDraftBySupplierAndSignal(
       supplierId,
       event.inventoryItemId,
@@ -87,7 +87,7 @@ export class CreateReplenishmentDraftService {
 
     await this.outbox.publish({
       eventName: DomainEvent.PROCUREMENT_REPLENISHMENT_DRAFT_CREATED,
-      aggregateName: 'purchase-order',
+      aggregateName: "purchase-order",
       aggregateId: draft.toProps().id!,
       payload: payload as any,
     });

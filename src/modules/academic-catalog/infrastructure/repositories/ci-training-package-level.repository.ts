@@ -1,21 +1,24 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { CITrainingPackageLevel } from '../persistence/ci-training-package-level.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { CITrainingPackageLevel } from "../persistence/ci-training-package-level.model";
 
 @Injectable()
 export class CITrainingPackageLevelRepository extends BaseRepository<
   CITrainingPackageLevel,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(CITrainingPackageLevel, s);
   }
 
   findByPackage(packageId: number) {
     return this.findAll({
       where: { packageId } as any,
-      order: [['displayOrder', 'ASC'], ['id', 'ASC']],
+      order: [
+        ["displayOrder", "ASC"],
+        ["id", "ASC"],
+      ],
     } as any);
   }
 
@@ -23,7 +26,10 @@ export class CITrainingPackageLevelRepository extends BaseRepository<
     if (!packageIds.length) return Promise.resolve([]);
     return this.findAll({
       where: { packageId: { [Op.in]: packageIds } } as any,
-      order: [['packageId', 'ASC'], ['displayOrder', 'ASC']],
+      order: [
+        ["packageId", "ASC"],
+        ["displayOrder", "ASC"],
+      ],
     } as any);
   }
 
@@ -38,4 +44,3 @@ export class CITrainingPackageLevelRepository extends BaseRepository<
     );
   }
 }
-

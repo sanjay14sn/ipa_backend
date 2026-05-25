@@ -1,18 +1,24 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { PaymentService } from '@billing/application/services/payment.service';
-import { OrderLifecycleStatus, OrderPaymentStatus } from '@shared/enums/domain.enums';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { OrderManagementOrderCancelledEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { ErrorException } from '@shared/errors/error-exception';
-import { OrderNotCancellableError, OrderNotFoundError } from '../../order-management.errors';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { OrderQueryService } from './order-query.service';
-import { instructorIdsFromInvoicePreview } from '../utils/invoice-preview-participants';
-import { evaluateOrderCancellationEligibility } from '../../domain/policies/order-cancellation.policy';
-import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
-import { OrderAggregate } from '../../domain/entities/order.aggregate';
+import { Injectable, Logger } from "@nestjs/common";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { PaymentService } from "@billing/application/services/payment.service";
+import {
+  OrderLifecycleStatus,
+  OrderPaymentStatus,
+} from "@shared/enums/domain.enums";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { OrderManagementOrderCancelledEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { ErrorException } from "@shared/errors/error-exception";
+import {
+  OrderNotCancellableError,
+  OrderNotFoundError,
+} from "../../order-management.errors";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { OrderQueryService } from "./order-query.service";
+import { instructorIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
+import { evaluateOrderCancellationEligibility } from "../../domain/policies/order-cancellation.policy";
+import { ShipmentReadRepository } from "../../infrastructure/repositories/shipment-read.repository";
+import { OrderAggregate } from "../../domain/entities/order.aggregate";
 
 @Injectable()
 export class CancelOrderService {
@@ -36,7 +42,7 @@ export class CancelOrderService {
     const order = await this.orders.findAggregateById(orderId);
     if (!order) throw new OrderNotFoundError();
     if (order.toProps().status === OrderLifecycleStatus.CANCELLED) {
-      throw new ErrorException('CONFLICT', 'Order has already been cancelled');
+      throw new ErrorException("CONFLICT", "Order has already been cancelled");
     }
     const shipment = await this.shipments.findByOrderId(orderId);
     this.assertCancellable(order, shipment);
@@ -47,7 +53,7 @@ export class CancelOrderService {
         await this.payments.refundCompletedOrderPaymentForOrder({
           orderId,
           franchiseeId: props.franchiseeId,
-          reason: 'admin_cancelled_order',
+          reason: "admin_cancelled_order",
           requirePayment: props.paymentStatus === OrderPaymentStatus.PAID,
         });
       } catch (err) {
@@ -70,11 +76,17 @@ export class CancelOrderService {
     const order = await this.orders.findAggregateById(orderId);
     if (!order) throw new OrderNotFoundError();
     const props = order.toProps();
-    if (props.franchiseId !== franchiseId || props.franchiseeId !== franchiseeId) {
-      throw new ErrorException('FORBIDDEN', 'Order belongs to another franchise');
+    if (
+      props.franchiseId !== franchiseId ||
+      props.franchiseeId !== franchiseeId
+    ) {
+      throw new ErrorException(
+        "FORBIDDEN",
+        "Order belongs to another franchise",
+      );
     }
     if (props.status === OrderLifecycleStatus.CANCELLED) {
-      throw new ErrorException('CONFLICT', 'Order has already been cancelled');
+      throw new ErrorException("CONFLICT", "Order has already been cancelled");
     }
 
     const shipment = await this.shipments.findByOrderId(orderId);
@@ -83,7 +95,7 @@ export class CancelOrderService {
       await this.payments.refundCompletedOrderPaymentForOrder({
         orderId,
         franchiseeId,
-        reason: 'franchisee_cancelled_order',
+        reason: "franchisee_cancelled_order",
         requirePayment: props.paymentStatus === OrderPaymentStatus.PAID,
       });
     } catch (err) {
@@ -96,7 +108,10 @@ export class CancelOrderService {
     return this.cancelOrder(order, null);
   }
 
-  private assertCancellable(order: OrderAggregate, shipment: { status?: string | null } | null) {
+  private assertCancellable(
+    order: OrderAggregate,
+    shipment: { status?: string | null } | null,
+  ) {
     const props = order.toProps();
     const eligibility = evaluateOrderCancellationEligibility({
       lifecycleStatus: props.status,
@@ -138,7 +153,7 @@ export class CancelOrderService {
 
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED,
-      aggregateName: 'order',
+      aggregateName: "order",
       aggregateId: props.id!,
       payload: event as any,
     });

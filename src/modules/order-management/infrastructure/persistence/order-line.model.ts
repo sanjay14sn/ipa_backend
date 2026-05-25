@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,14 +14,14 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { OrderRecord } from './order.model';
-import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
-import { Student } from '@students/infrastructure/persistence/student.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { InventoryReservation } from '@inventory-management/infrastructure/persistence/inventory-reservation.model';
+} from "@sequelize/core/decorators-legacy";
+import { OrderRecord } from "./order.model";
+import { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
+import { Student } from "@students/infrastructure/persistence/student.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import { InventoryReservation } from "@inventory-management/infrastructure/persistence/inventory-reservation.model";
 
-@Table({ tableName: 'order_items', timestamps: true })
+@Table({ tableName: "order_items", timestamps: true })
 export class OrderLineRecord extends Model<
   InferAttributes<OrderLineRecord>,
   InferCreationAttributes<OrderLineRecord>
@@ -83,18 +83,18 @@ export class OrderLineRecord extends Model<
   @Default(0)
   declare fulfilledQty: number;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: 'orderId' })
+  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 
-  @BelongsTo(() => Student, { foreignKey: 'studentId' })
+  @BelongsTo(() => Student, { foreignKey: "studentId" })
   declare student?: NonAttribute<Student | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 
-  @HasMany(() => InventoryReservation, { foreignKey: 'orderItemId' })
+  @HasMany(() => InventoryReservation, { foreignKey: "orderItemId" })
   declare reservations?: NonAttribute<InventoryReservation[]>;
 }

@@ -1,7 +1,10 @@
-import { ErrorException } from '@shared/errors/error-exception';
-import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
-import { PurchaseReceiptEntity, PurchaseReceiptLineProps } from './purchase-receipt.entity';
-import { PurchaseOrderValidator } from '../validators/purchase-order.validator';
+import { ErrorException } from "@shared/errors/error-exception";
+import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import {
+  PurchaseReceiptEntity,
+  PurchaseReceiptLineProps,
+} from "./purchase-receipt.entity";
+import { PurchaseOrderValidator } from "../validators/purchase-order.validator";
 
 export type PurchaseOrderLineProps = {
   inventoryItemId: number;
@@ -25,7 +28,7 @@ export type PurchaseOrderProps = {
 export class PurchaseOrderAggregate {
   constructor(private readonly props: PurchaseOrderProps) {}
 
-  static create(props: Omit<PurchaseOrderProps, 'id'>) {
+  static create(props: Omit<PurchaseOrderProps, "id">) {
     PurchaseOrderValidator.assertLines(props.lines.length);
     return new PurchaseOrderAggregate(props);
   }
@@ -37,22 +40,22 @@ export class PurchaseOrderAggregate {
   assertCanAcceptReceipt() {
     if (this.props.status === PurchaseOrderStatus.DRAFT) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Only confirmed purchase orders can accept receipts',
+        "INVALID_STATE",
+        "Only confirmed purchase orders can accept receipts",
       );
     }
 
     if (this.props.status === PurchaseOrderStatus.CANCELLED) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Cancelled purchase orders cannot accept receipts',
+        "INVALID_STATE",
+        "Cancelled purchase orders cannot accept receipts",
       );
     }
 
     if (this.props.status === PurchaseOrderStatus.RECEIVED) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Fully received purchase orders cannot accept more receipts',
+        "INVALID_STATE",
+        "Fully received purchase orders cannot accept more receipts",
       );
     }
   }
@@ -84,8 +87,12 @@ export class PurchaseOrderAggregate {
     };
   }
 
-  markReceived(receivedLines: { inventoryItemId: number; receivedQty: number }[]) {
-    const hasPositiveReceipt = receivedLines.some((line) => line.receivedQty > 0);
+  markReceived(
+    receivedLines: { inventoryItemId: number; receivedQty: number }[],
+  ) {
+    const hasPositiveReceipt = receivedLines.some(
+      (line) => line.receivedQty > 0,
+    );
     if (!hasPositiveReceipt) {
       return new PurchaseOrderAggregate({
         ...this.props,
@@ -101,7 +108,7 @@ export class PurchaseOrderAggregate {
       const newReceivedQty = line.receivedQty + received.receivedQty;
       if (newReceivedQty > line.orderedQty) {
         throw new ErrorException(
-          'INVALID_OPERATION',
+          "INVALID_OPERATION",
           `Cannot receive ${received.receivedQty} units: would exceed ordered quantity of ${line.orderedQty}`,
         );
       }
@@ -110,7 +117,9 @@ export class PurchaseOrderAggregate {
         receivedQty: newReceivedQty,
       };
     });
-    const isComplete = nextLines.every((line) => line.receivedQty >= line.orderedQty);
+    const isComplete = nextLines.every(
+      (line) => line.receivedQty >= line.orderedQty,
+    );
     return new PurchaseOrderAggregate({
       ...this.props,
       lines: nextLines,

@@ -1,12 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { Op, Transaction } from '@sequelize/core';
-import { SupplierAggregate } from '../../domain/entities/supplier.aggregate';
-import { SupplierItemTermProps } from '../../domain/entities/supplier-item-term.entity';
-import { ISupplierRepository } from '../../domain/interfaces/i-supplier.repository';
-import { RepositoryCommandOptions } from '../../domain/interfaces/repository-options';
-import { SupplierMapper } from '../mappers/supplier.mapper';
-import { SupplierItemTerm } from '../persistence/supplier-item-term.model';
-import { ProcurementSupplier } from '../persistence/supplier.model';
+import { Injectable } from "@nestjs/common";
+import { Op, Transaction } from "@sequelize/core";
+import { SupplierAggregate } from "../../domain/entities/supplier.aggregate";
+import { SupplierItemTermProps } from "../../domain/entities/supplier-item-term.entity";
+import { ISupplierRepository } from "../../domain/interfaces/i-supplier.repository";
+import { RepositoryCommandOptions } from "../../domain/interfaces/repository-options";
+import { SupplierMapper } from "../mappers/supplier.mapper";
+import { SupplierItemTerm } from "../persistence/supplier-item-term.model";
+import { ProcurementSupplier } from "../persistence/supplier.model";
 
 @Injectable()
 export class SupplierRepository implements ISupplierRepository {
@@ -88,9 +88,9 @@ export class SupplierRepository implements ISupplierRepository {
     const rows = (await SupplierItemTerm.findAll({
       where: { supplierId } as any,
       order: [
-        ['isPreferred', 'DESC'],
-        ['updatedAt', 'DESC'],
-        ['id', 'ASC'],
+        ["isPreferred", "DESC"],
+        ["updatedAt", "DESC"],
+        ["id", "ASC"],
       ],
       ...(transaction ? { transaction } : {}),
     } as any)) as SupplierItemTerm[];
@@ -156,9 +156,20 @@ export class SupplierRepository implements ISupplierRepository {
         lastReceivedAt: term.lastReceivedAt ?? null,
       };
     });
-    await SupplierItemTerm.bulkCreate(rows as any, {
-      updateOnDuplicate: ['supplierSku', 'isPreferred', 'currentUnitCost', 'leadTimeDays', 'moq', 'casePack', 'lastReceivedAt'],
-      ...(transaction ? { transaction } : {}),
-    } as any);
+    await SupplierItemTerm.bulkCreate(
+      rows as any,
+      {
+        updateOnDuplicate: [
+          "supplierSku",
+          "isPreferred",
+          "currentUnitCost",
+          "leadTimeDays",
+          "moq",
+          "casePack",
+          "lastReceivedAt",
+        ],
+        ...(transaction ? { transaction } : {}),
+      } as any,
+    );
   }
 }

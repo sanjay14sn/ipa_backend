@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -13,12 +13,12 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { ReceivablePlan } from "@model-pool";
-import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
-import { ReceivableAction } from './receivable-action.model';
+} from "@sequelize/core/decorators-legacy";
+import { ReceivablePlan } from "./receivable-plan.model";
+import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import { ReceivableAction } from "./receivable-action.model";
 
-@Table({ tableName: 'receivable_items', timestamps: true })
+@Table({ tableName: "receivable_items", timestamps: true })
 export class ReceivableItem extends Model<
   InferAttributes<ReceivableItem>,
   InferCreationAttributes<ReceivableItem>
@@ -87,7 +87,7 @@ export class ReceivableItem extends Model<
   @Attribute(DataTypes.INTEGER)
   declare paymentId: number | null;
 
-  @BelongsTo(() => FranchiseePayment, { foreignKey: 'paymentId' })
+  @BelongsTo(() => FranchiseePayment, { foreignKey: "paymentId" })
   declare payment: NonAttribute<FranchiseePayment | null>;
 
   @Attribute(DataTypes.BOOLEAN)
@@ -98,6 +98,6 @@ export class ReceivableItem extends Model<
   @NotNull
   declare sortOrder: number;
 
-  @HasMany(() => ReceivableAction, { foreignKey: 'itemId' })
+  @HasMany(() => ReceivableAction, { foreignKey: "itemId" })
   declare actions: NonAttribute<ReceivableAction[] | null>;
 }

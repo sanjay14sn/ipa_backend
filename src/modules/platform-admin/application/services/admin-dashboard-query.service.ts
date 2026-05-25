@@ -1,15 +1,15 @@
-import { Injectable } from '@nestjs/common';
-import { CiStatus, FranchiseStatus } from '@shared/enums/domain.enums';
-import { FranchiseNetworkReadFacade } from '../../../franchise-network/application/services/franchise-network-read.facade';
-import { OrderQueryService } from '../../../order-management/application/services/order-query.service';
-import { CertificateIssuanceService } from '../../../certification/application/services/certificate-issuance.service';
-import { CIService } from '../../../course-instructor/application/services/ci.service';
-import { StudentEnrollmentService } from '../../../students/application/services/student-enrollment.service';
+import { Injectable } from "@nestjs/common";
+import { CiStatus, FranchiseStatus } from "@shared/enums/domain.enums";
+import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
+import { OrderQueryService } from "../../../order-management/application/services/order-query.service";
+import { CertificateIssuanceService } from "../../../certification/application/services/certificate-issuance.service";
+import { CIService } from "../../../course-instructor/application/services/ci.service";
+import { StudentEnrollmentService } from "../../../students/application/services/student-enrollment.service";
 import {
   AdminDashboardOverviewDto,
   AdminDashboardStatBucketDto,
-} from '../dto/admin-dashboard-overview.dto';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
+} from "../dto/admin-dashboard-overview.dto";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 type PaginatedReadResult = {
   rows?: unknown[];
@@ -23,21 +23,21 @@ type FranchiseListRow = {
 };
 
 const ACTIVE_ORDER_STATUSES = new Set([
-  'Pending payment',
-  'Pending allocation',
-  'Backordered',
-  'Allocated',
-  'Ready to ship',
-  'Verified',
-  'Shipped',
+  "Pending payment",
+  "Pending allocation",
+  "Backordered",
+  "Allocated",
+  "Ready to ship",
+  "Verified",
+  "Shipped",
 ]);
 
 const PENDING_ORDER_STATUSES = new Set([
-  'Pending payment',
-  'Pending allocation',
-  'Backordered',
-  'Allocated',
-  'Ready to ship',
+  "Pending payment",
+  "Pending allocation",
+  "Backordered",
+  "Allocated",
+  "Ready to ship",
 ]);
 
 @Injectable()
@@ -50,21 +50,18 @@ export class AdminDashboardQueryService {
     private readonly orders: OrderQueryService,
   ) {}
 
-  async getOverview(admin?: AdminJwtPayload): Promise<AdminDashboardOverviewDto> {
+  async getOverview(
+    admin?: AdminJwtPayload,
+  ): Promise<AdminDashboardOverviewDto> {
     const franchiseIds = await this.getVisibleFranchiseIds(admin);
-    const [
-      franchises,
-      students,
-      courseInstructors,
-      orders,
-      certificates,
-    ] = await Promise.all([
-      this.buildFranchiseBucket(admin),
-      this.buildStudentBucket(franchiseIds),
-      this.buildCourseInstructorBucket(franchiseIds),
-      this.buildOrderBucket(franchiseIds),
-      this.buildCertificateBucket(franchiseIds),
-    ]);
+    const [franchises, students, courseInstructors, orders, certificates] =
+      await Promise.all([
+        this.buildFranchiseBucket(admin),
+        this.buildStudentBucket(franchiseIds),
+        this.buildCourseInstructorBucket(franchiseIds),
+        this.buildOrderBucket(franchiseIds),
+        this.buildCertificateBucket(franchiseIds),
+      ]);
 
     return {
       franchises,
@@ -76,7 +73,7 @@ export class AdminDashboardQueryService {
   }
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === 'super';
+    return admin?.adminRole === "super";
   }
 
   private async getVisibleFranchiseIds(
@@ -91,7 +88,7 @@ export class AdminDashboardQueryService {
 
     return (page.rows ?? [])
       .map((row) => (row as FranchiseListRow).franchise?.id)
-      .filter((id): id is string => typeof id === 'string' && id.length > 0);
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
   }
 
   private async buildFranchiseBucket(
@@ -102,18 +99,24 @@ export class AdminDashboardQueryService {
         this.franchiseNetwork.listAllForAdmin({ page: 1, limit: 1 }, admin),
       ),
       this.totalFrom(
-        this.franchiseNetwork.listApplicationsForAdmin({
-          page: 1,
-          limit: 1,
-          status: FranchiseStatus.Pending,
-        }, admin),
+        this.franchiseNetwork.listApplicationsForAdmin(
+          {
+            page: 1,
+            limit: 1,
+            status: FranchiseStatus.Pending,
+          },
+          admin,
+        ),
       ),
       this.totalFrom(
-        this.franchiseNetwork.listAllForAdmin({
-          page: 1,
-          limit: 1,
-          status: FranchiseStatus.Active,
-        }, admin),
+        this.franchiseNetwork.listAllForAdmin(
+          {
+            page: 1,
+            limit: 1,
+            status: FranchiseStatus.Active,
+          },
+          admin,
+        ),
       ),
     ]);
 
@@ -123,8 +126,10 @@ export class AdminDashboardQueryService {
   private async buildStudentBucket(
     franchiseIds: string[],
   ): Promise<AdminDashboardStatBucketDto> {
-    const total = await this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
-      this.students.listForAdmin({ page: 1, limit: 1, franchiseId }),
+    const total = await this.totalAcrossFranchises(
+      franchiseIds,
+      (franchiseId) =>
+        this.students.listForAdmin({ page: 1, limit: 1, franchiseId }),
     );
     return { total, pending: 0, active: total };
   }
@@ -168,10 +173,14 @@ export class AdminDashboardQueryService {
     const rows = results.flatMap((result) => result.rows ?? []);
     const total = rows.length;
     const pending = rows.filter((row) =>
-      PENDING_ORDER_STATUSES.has(String((row as any).adminStatus ?? (row as any).status ?? '')),
+      PENDING_ORDER_STATUSES.has(
+        String((row as any).adminStatus ?? (row as any).status ?? ""),
+      ),
     ).length;
     const active = rows.filter((row) =>
-      ACTIVE_ORDER_STATUSES.has(String((row as any).adminStatus ?? (row as any).status ?? '')),
+      ACTIVE_ORDER_STATUSES.has(
+        String((row as any).adminStatus ?? (row as any).status ?? ""),
+      ),
     ).length;
 
     return { total, pending, active };
@@ -182,7 +191,7 @@ export class AdminDashboardQueryService {
   ): Promise<AdminDashboardStatBucketDto> {
     const [total, pending] = await Promise.all([
       this.totalCertificatesAcrossFranchises(franchiseIds),
-      this.totalCertificatesAcrossFranchises(franchiseIds, 'PENDING'),
+      this.totalCertificatesAcrossFranchises(franchiseIds, "PENDING"),
     ]);
 
     return {

@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   BelongsTo,
@@ -12,16 +12,14 @@ import {
   AutoIncrement,
   NotNull,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Program } from './program.model';
-import { Stream } from './stream.model';
+} from "@sequelize/core/decorators-legacy";
+import { Program } from "./program.model";
+import { Stream } from "./stream.model";
 
 @Table({
-  tableName: 'stream_transitions',
+  tableName: "stream_transitions",
   timestamps: true,
-  indexes: [
-    { unique: true, fields: ['programId', 'fromStreamId'] },
-  ],
+  indexes: [{ unique: true, fields: ["programId", "fromStreamId"] }],
 })
 export class StreamTransition extends Model<
   InferAttributes<StreamTransition>,
@@ -55,16 +53,16 @@ export class StreamTransition extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @BelongsTo(() => Stream, {
-    foreignKey: 'fromStreamId',
+    foreignKey: "fromStreamId",
   })
   declare fromStream?: NonAttribute<Stream | null>;
 
   @BelongsTo(() => Stream, {
-    foreignKey: 'toStreamId',
+    foreignKey: "toStreamId",
   })
   declare toStream?: NonAttribute<Stream | null>;
 }

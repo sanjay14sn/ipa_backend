@@ -1,7 +1,7 @@
 import {
   InventoryLifecycleStatus,
   InventoryType,
-} from '@shared/enums/domain.enums';
+} from "@shared/enums/domain.enums";
 
 export class InventoryItemResponseDto {
   id: number;

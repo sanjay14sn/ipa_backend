@@ -1,35 +1,38 @@
-import { Module } from '@nestjs/common';
-import { AcademicCatalogModule } from '@academic-catalog/academic-catalog.module';
-import { ContractingModule } from '@contracting/contracting.module';
-import { FranchiseNetworkModule } from '@franchise-network/franchise-network.module';
-import { InventoryManagementAdminAuthController } from './controllers/admin-auth.controller';
-import { InventoryManagementFranchiseeAuthController } from './controllers/franchisee-auth.controller';
-import { InventoryItemRepository } from './infrastructure/repositories/inventory-item.repository';
-import { InventoryBalanceRepository } from './infrastructure/repositories/inventory-balance.repository';
-import { InventoryBootstrapRepository } from './infrastructure/repositories/inventory-bootstrap.repository';
-import { InventoryLevelTemplateRepository } from './infrastructure/repositories/inventory-level-template.repository';
-import { InventoryCITrainingLevelTemplateRepository } from './infrastructure/repositories/inventory-ci-training-level-template.repository';
-import { ProgramKitRepository } from './infrastructure/repositories/program-kit.repository';
-import { FranchiseProgramKitRepository } from './infrastructure/repositories/franchise-program-kit.repository';
-import { InventoryReservationRepository } from './infrastructure/repositories/inventory-reservation.repository';
-import { StockAdjustmentRepository } from './infrastructure/repositories/stock-adjustment.repository';
-import { CreateInventoryItemService } from './application/services/create-inventory-item.service';
-import { UpdateInventoryItemService } from './application/services/update-inventory-item.service';
-import { AllocatePaidOrderService } from './application/services/allocate-paid-order.service';
-import { ReleaseCancelledOrderService } from './application/services/release-cancelled-order.service';
-import { ApplyProcurementReceiptService } from './application/services/apply-procurement-receipt.service';
-import { ApplyStockAdjustmentService } from './application/services/apply-stock-adjustment.service';
-import { RunStockMonitoringService } from './application/services/run-stock-monitoring.service';
-import { InventoryQueryService } from './application/services/inventory-query.service';
-import { InventoryBootstrapService } from './application/services/inventory-bootstrap.service';
-import { OrderPaidListener } from './application/listeners/order-paid.listener';
-import { OrderCancelledListener } from './application/listeners/order-cancelled.listener';
-import { PurchaseReceiptPostedListener } from './application/listeners/purchase-receipt-posted.listener';
-import { FranchiseApprovedListener } from './application/listeners/franchise-approved.listener';
+import { Module } from "@nestjs/common";
+import { AcademicCatalogModule } from "@academic-catalog/academic-catalog.module";
+import { ContractingModule } from "@contracting/contracting.module";
+import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
+import { InventoryManagementAdminAuthController } from "./controllers/admin-auth.controller";
+import { InventoryManagementFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
+import { InventoryItemRepository } from "./infrastructure/repositories/inventory-item.repository";
+import { InventoryBalanceRepository } from "./infrastructure/repositories/inventory-balance.repository";
+import { InventoryBootstrapRepository } from "./infrastructure/repositories/inventory-bootstrap.repository";
+import { InventoryLevelTemplateRepository } from "./infrastructure/repositories/inventory-level-template.repository";
+import { InventoryCITrainingLevelTemplateRepository } from "./infrastructure/repositories/inventory-ci-training-level-template.repository";
+import { ProgramKitRepository } from "./infrastructure/repositories/program-kit.repository";
+import { FranchiseProgramKitRepository } from "./infrastructure/repositories/franchise-program-kit.repository";
+import { InventoryReservationRepository } from "./infrastructure/repositories/inventory-reservation.repository";
+import { StockAdjustmentRepository } from "./infrastructure/repositories/stock-adjustment.repository";
+import { CreateInventoryItemService } from "./application/services/create-inventory-item.service";
+import { UpdateInventoryItemService } from "./application/services/update-inventory-item.service";
+import { AllocatePaidOrderService } from "./application/services/allocate-paid-order.service";
+import { ReleaseCancelledOrderService } from "./application/services/release-cancelled-order.service";
+import { ApplyProcurementReceiptService } from "./application/services/apply-procurement-receipt.service";
+import { ApplyStockAdjustmentService } from "./application/services/apply-stock-adjustment.service";
+import { RunStockMonitoringService } from "./application/services/run-stock-monitoring.service";
+import { InventoryQueryService } from "./application/services/inventory-query.service";
+import { InventoryBootstrapService } from "./application/services/inventory-bootstrap.service";
+import { OrderPaidListener } from "./application/listeners/order-paid.listener";
+import { OrderCancelledListener } from "./application/listeners/order-cancelled.listener";
+import { PurchaseReceiptPostedListener } from "./application/listeners/purchase-receipt-posted.listener";
+import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
 
 @Module({
   imports: [AcademicCatalogModule, FranchiseNetworkModule, ContractingModule],
-  controllers: [InventoryManagementAdminAuthController, InventoryManagementFranchiseeAuthController],
+  controllers: [
+    InventoryManagementAdminAuthController,
+    InventoryManagementFranchiseeAuthController,
+  ],
   providers: [
     InventoryItemRepository,
     InventoryBalanceRepository,

@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,13 +14,13 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { PurchaseOrderStatus } from '@shared/enums/domain.enums';
-import { ProcurementSupplier } from './supplier.model';
-import { PurchaseOrderLine } from './purchase-order-line.model';
-import { PurchaseReceipt } from './purchase-receipt.model';
+} from "@sequelize/core/decorators-legacy";
+import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import { ProcurementSupplier } from "./supplier.model";
+import { PurchaseOrderLine } from "./purchase-order-line.model";
+import { PurchaseReceipt } from "./purchase-receipt.model";
 
-@Table({ tableName: 'purchase_orders', timestamps: true })
+@Table({ tableName: "purchase_orders", timestamps: true })
 export class PurchaseOrder extends Model<
   InferAttributes<PurchaseOrder>,
   InferCreationAttributes<PurchaseOrder>
@@ -34,7 +34,7 @@ export class PurchaseOrder extends Model<
   @NotNull
   declare supplierId: number;
 
-  @BelongsTo(() => ProcurementSupplier, { foreignKey: 'supplierId' })
+  @BelongsTo(() => ProcurementSupplier, { foreignKey: "supplierId" })
   declare supplier?: NonAttribute<ProcurementSupplier | null>;
 
   @Attribute(DataTypes.STRING)
@@ -57,9 +57,9 @@ export class PurchaseOrder extends Model<
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
 
-  @HasMany(() => PurchaseOrderLine, { foreignKey: 'purchaseOrderId' })
+  @HasMany(() => PurchaseOrderLine, { foreignKey: "purchaseOrderId" })
   declare lines?: NonAttribute<PurchaseOrderLine[]>;
 
-  @HasMany(() => PurchaseReceipt, { foreignKey: 'purchaseOrderId' })
+  @HasMany(() => PurchaseReceipt, { foreignKey: "purchaseOrderId" })
   declare receipts?: NonAttribute<PurchaseReceipt[]>;
 }

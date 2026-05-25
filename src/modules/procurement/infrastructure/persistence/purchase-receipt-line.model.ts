@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -13,11 +13,11 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { PurchaseReceipt } from './purchase-receipt.model';
-import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
+} from "@sequelize/core/decorators-legacy";
+import { PurchaseReceipt } from "./purchase-receipt.model";
+import { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
 
-@Table({ tableName: 'purchase_receipt_lines', timestamps: true })
+@Table({ tableName: "purchase_receipt_lines", timestamps: true })
 export class PurchaseReceiptLine extends Model<
   InferAttributes<PurchaseReceiptLine>,
   InferCreationAttributes<PurchaseReceiptLine>
@@ -47,9 +47,9 @@ export class PurchaseReceiptLine extends Model<
   @Default(0)
   declare unitCost: number;
 
-  @BelongsTo(() => PurchaseReceipt, { foreignKey: 'purchaseReceiptId' })
+  @BelongsTo(() => PurchaseReceipt, { foreignKey: "purchaseReceiptId" })
   declare purchaseReceipt?: NonAttribute<PurchaseReceipt | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 }

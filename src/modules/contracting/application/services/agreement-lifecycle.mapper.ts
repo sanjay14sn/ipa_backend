@@ -1,7 +1,7 @@
 import {
   AgreementStatus,
   ProgramRequestStatus,
-} from '@shared/enums/domain.enums';
+} from "@shared/enums/domain.enums";
 
 /**
  * User-facing switcher lifecycle status.
@@ -13,7 +13,7 @@ import {
  * row becomes agreement-backed and uses the agreement's status.
  */
 export type SwitcherLifecycleStatus =
-  | 'Pending'
+  | "Pending"
   | AgreementStatus.Draft
   | AgreementStatus.Approved
   | AgreementStatus.Valid
@@ -50,7 +50,7 @@ export function toLifecycleStatus(
   }
 
   if (programRequestStatus === ProgramRequestStatus.Pending) {
-    return 'Pending';
+    return "Pending";
   }
 
   return null;

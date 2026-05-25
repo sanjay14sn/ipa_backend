@@ -1,4 +1,4 @@
-import { ProgramNameRequiredError } from '../../academic-catalog.errors';
+import { ProgramNameRequiredError } from "../../academic-catalog.errors";
 
 export interface ProgramProps {
   id: number;

@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { FranchiseePaymentRepository } from '../../infrastructure/repositories/franchisee-payment.repository';
-import { PaymentType } from '@shared/enums/domain.enums';
-import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
+import { Injectable } from "@nestjs/common";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
+import { PaymentType } from "@shared/enums/domain.enums";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 
 /** Full payment detail returned for order detail responses and stored in the payment map. */
 export interface PaymentDetail {
@@ -38,7 +38,7 @@ export class BillingReadFacade {
   ) {}
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === 'super';
+    return admin?.adminRole === "super";
   }
 
   findPaymentById(id: number) {
@@ -50,20 +50,28 @@ export class BillingReadFacade {
       return this.payments.findAdminPaymentsPaginated(query);
     }
 
-    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
+    const visible =
+      await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
     return this.payments.findAdminPaymentsPaginated(
       query,
       visible ?? undefined,
     );
   }
 
-  async listFranchisePaymentSummaries(query: ListQueryDto, admin?: AdminJwtPayload) {
+  async listFranchisePaymentSummaries(
+    query: ListQueryDto,
+    admin?: AdminJwtPayload,
+  ) {
     if (!admin || this.isSuperAdmin(admin)) {
       return this.payments.findFranchisePaymentSummaries(query);
     }
 
-    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
-    return this.payments.findFranchisePaymentSummaries(query, visible ?? undefined);
+    const visible =
+      await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
+    return this.payments.findFranchisePaymentSummaries(
+      query,
+      visible ?? undefined,
+    );
   }
 
   async findCompletedPaymentForAgreement(
@@ -75,11 +83,10 @@ export class BillingReadFacade {
       PaymentType.PROGRAM_FEE,
       PaymentType.RENEWAL_FEE,
     ];
-    const rows =
-      await this.payments.findCompletedFeesForAgreementResolution(
-        franchiseId,
-        types,
-      );
+    const rows = await this.payments.findCompletedFeesForAgreementResolution(
+      franchiseId,
+      types,
+    );
     for (const row of rows) {
       if (row.agreementId === agreementId) return row;
       const d = row.acquirerData as { agreementId?: number } | null;

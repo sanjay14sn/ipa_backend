@@ -1,15 +1,15 @@
-import { Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Transaction } from '@sequelize/core';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
+import { Transaction } from "@sequelize/core";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementIssuedEvent,
   AgreementDraftReadyEvent,
   AgreementSignedEvent,
   CIAgreementIssuedEvent,
   CIAgreementFullySignedEvent,
-} from '@shared/events/domain-events.classes';
+} from "@shared/events/domain-events.classes";
 
 @Injectable()
 export class AgreementsEventEmitter {
@@ -21,7 +21,7 @@ export class AgreementsEventEmitter {
   emitAgreementIssued(event: AgreementIssuedEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.AGREEMENT_ISSUED,
-      aggregateName: 'agreement',
+      aggregateName: "agreement",
       aggregateId: event.agreementId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: String(event.agreementId),
@@ -35,7 +35,7 @@ export class AgreementsEventEmitter {
   emitAgreementSigned(event: AgreementSignedEvent, transaction?: Transaction) {
     return this.outbox.publish({
       eventName: DomainEvent.AGREEMENT_SIGNED,
-      aggregateName: 'agreement',
+      aggregateName: "agreement",
       aggregateId: event.agreementId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: String(event.agreementId),

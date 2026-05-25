@@ -1,5 +1,5 @@
-import { FranchiseStatus } from '@shared/enums/domain.enums';
-import { FranchiseInvalidTransitionError } from '../../franchise-network.errors';
+import { FranchiseStatus } from "@shared/enums/domain.enums";
+import { FranchiseInvalidTransitionError } from "../../franchise-network.errors";
 
 export interface FranchiseProps {
   id: string;
@@ -18,7 +18,7 @@ export class FranchiseEntity {
 
   approve(adminId: number): FranchiseEntity {
     if (this.props.status !== FranchiseStatus.Pending) {
-      throw new FranchiseInvalidTransitionError('approve', this.props.status);
+      throw new FranchiseInvalidTransitionError("approve", this.props.status);
     }
     return new FranchiseEntity({
       ...this.props,
@@ -30,40 +30,49 @@ export class FranchiseEntity {
 
   activate(): FranchiseEntity {
     if (this.props.status !== FranchiseStatus.Approved) {
-      throw new FranchiseInvalidTransitionError('activate', this.props.status);
+      throw new FranchiseInvalidTransitionError("activate", this.props.status);
     }
-    return new FranchiseEntity({ ...this.props, status: FranchiseStatus.Active });
+    return new FranchiseEntity({
+      ...this.props,
+      status: FranchiseStatus.Active,
+    });
   }
 
   assertCanApprove(): void {
     if (this.props.status !== FranchiseStatus.Pending) {
-      throw new FranchiseInvalidTransitionError('approve', this.props.status);
+      throw new FranchiseInvalidTransitionError("approve", this.props.status);
     }
   }
 
   assertCanSetTerms(): void {
     if (this.props.status !== FranchiseStatus.Pending) {
-      throw new FranchiseInvalidTransitionError('set terms for', this.props.status);
+      throw new FranchiseInvalidTransitionError(
+        "set terms for",
+        this.props.status,
+      );
     }
   }
 
   assertCanReject(): void {
     if (this.props.status !== FranchiseStatus.Pending) {
-      throw new FranchiseInvalidTransitionError('reject', this.props.status);
+      throw new FranchiseInvalidTransitionError("reject", this.props.status);
     }
   }
 
   suspend(): FranchiseEntity {
     if (this.props.status === FranchiseStatus.Suspended) {
-      throw new FranchiseInvalidTransitionError('suspend', this.props.status);
+      throw new FranchiseInvalidTransitionError("suspend", this.props.status);
     }
     if (
       this.props.status === FranchiseStatus.Pending ||
       this.props.status === FranchiseStatus.Rejected
     ) {
-      throw new FranchiseInvalidTransitionError('suspend', this.props.status);
+      throw new FranchiseInvalidTransitionError("suspend", this.props.status);
     }
-    return new FranchiseEntity({ ...this.props, status: FranchiseStatus.Suspended });
+    return new FranchiseEntity({
+      ...this.props,
+      status: FranchiseStatus.Suspended,
+    });
   }
 
   isActive(): boolean {

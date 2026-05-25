@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { ShipmentNotFoundError } from '../../fulfillment.errors';
-import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
+import { Injectable } from "@nestjs/common";
+import { ShipmentNotFoundError } from "../../fulfillment.errors";
+import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
 
 @Injectable()
 export class ShipShipmentService {

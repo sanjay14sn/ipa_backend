@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -14,20 +14,20 @@ import {
   NotNull,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
+} from "@sequelize/core/decorators-legacy";
 import {
   PaymentPayerType,
   PaymentType,
   PaymentRecordStatus,
-} from '@shared/enums/domain.enums';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
-import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
-import { ReceivableItem } from '@receivables/infrastructure/persistence/receivable-item.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+} from "@shared/enums/domain.enums";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { ReceivableItem } from "@receivables/infrastructure/persistence/receivable-item.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 
-@Table({ tableName: 'franchisee_payments', timestamps: true })
+@Table({ tableName: "franchisee_payments", timestamps: true })
 export class FranchiseePayment extends Model<
   InferAttributes<FranchiseePayment>,
   InferCreationAttributes<FranchiseePayment>
@@ -45,19 +45,19 @@ export class FranchiseePayment extends Model<
   @NotNull
   declare payerType: PaymentPayerType;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare courseInstructorId: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'courseInstructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "courseInstructorId" })
   declare courseInstructor?: NonAttribute<CourseInstructor | null>;
 
   @Attribute(DataTypes.STRING)
   declare franchiseId: string | null;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.STRING)
@@ -67,19 +67,24 @@ export class FranchiseePayment extends Model<
   @Attribute(DataTypes.INTEGER)
   declare orderId: number | null;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: 'orderId' })
+  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare agreementId: number | null;
 
-  @BelongsTo(() => Agreement, { foreignKey: 'agreementId' })
+  @BelongsTo(
+    () =>
+      require("../../../contracting/infrastructure/persistence/agreement.model")
+        .Agreement,
+    { foreignKey: "agreementId" },
+  )
   declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare receivableItemId: number | null;
 
-  @BelongsTo(() => ReceivableItem, { foreignKey: 'receivableItemId' })
+  @BelongsTo(() => ReceivableItem, { foreignKey: "receivableItemId" })
   declare receivableItem?: NonAttribute<ReceivableItem | null>;
 
   @Attribute(DataTypes.STRING)
@@ -94,7 +99,7 @@ export class FranchiseePayment extends Model<
   declare amount: number;
 
   @Attribute(DataTypes.STRING)
-  @Default('INR')
+  @Default("INR")
   declare currency: string;
 
   @Attribute(DataTypes.STRING)
@@ -143,5 +148,4 @@ export class FranchiseePayment extends Model<
 
   @Attribute(DataTypes.DATE)
   declare paidAt: Date | null;
-
 }

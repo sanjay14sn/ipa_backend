@@ -3,7 +3,7 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-} from '@sequelize/core';
+} from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -11,12 +11,12 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
+} from "@sequelize/core/decorators-legacy";
 
 @Table({
-  tableName: 'event_idempotency_records',
+  tableName: "event_idempotency_records",
   timestamps: false,
-  indexes: [{ unique: true, fields: ['eventType', 'aggregateId'] }],
+  indexes: [{ unique: true, fields: ["eventType", "aggregateId"] }],
 })
 export class EventIdempotencyRecord extends Model<
   InferAttributes<EventIdempotencyRecord>,

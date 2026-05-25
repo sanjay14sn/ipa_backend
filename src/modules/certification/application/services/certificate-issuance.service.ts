@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { StudentLevelProgressionService } from '@students/application/services/student-level-progression.service';
-import { CITrainingReadFacade } from '@ci-training/application/services/ci-training-read.facade';
+import { Injectable } from "@nestjs/common";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { StudentLevelProgressionService } from "@students/application/services/student-level-progression.service";
+import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
 import {
   CertificateIneligibleInstructorError,
   CertificateStudentMismatchError,
-} from '../../certification.errors';
-import { BulkCertificateRequestDto } from '../dto/bulk-certificate-request.dto';
-import { StudentsReadFacade } from '@students/application/facades/students-read.facade';
+} from "../../certification.errors";
+import { BulkCertificateRequestDto } from "../dto/bulk-certificate-request.dto";
+import { StudentsReadFacade } from "@students/application/facades/students-read.facade";
 
 @Injectable()
 export class CertificateIssuanceService {
@@ -21,8 +21,16 @@ export class CertificateIssuanceService {
     return this.progression.listCertificatesForFranchise(franchiseId, query);
   }
 
-  listForStudentInFranchise(studentId: number, franchiseId: string, query: ListQueryDto = {}) {
-    return this.progression.listCertificatesForStudent(studentId, franchiseId, query);
+  listForStudentInFranchise(
+    studentId: number,
+    franchiseId: string,
+    query: ListQueryDto = {},
+  ) {
+    return this.progression.listCertificatesForStudent(
+      studentId,
+      franchiseId,
+      query,
+    );
   }
 
   listForAdmin(query: ListQueryDto = {}) {
@@ -57,7 +65,11 @@ export class CertificateIssuanceService {
     );
     if (mismatch) throw new CertificateStudentMismatchError();
 
-    return this.progression.bulkRequestCertificate(franchiseeId, franchiseId, dto);
+    return this.progression.bulkRequestCertificate(
+      franchiseeId,
+      franchiseId,
+      dto,
+    );
   }
 
   approveCertificate(id: number, adminId: number, targetOrderId?: number) {

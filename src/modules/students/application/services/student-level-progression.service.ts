@@ -1,25 +1,23 @@
-import { Injectable, Logger } from '@nestjs/common';
-import * as path from 'path';
-import * as fs from 'fs';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
-import { ErrorException } from '@shared/errors/error-exception';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { CertificateIssuedEvent } from '@shared/events/domain-events.classes';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { StudentLevelProgressionRepository } from '../../infrastructure/repositories/student-level-progression.repository';
-import {
-  StudentLevelProgressionStatus,
-} from '../../infrastructure/persistence/student-level-progression.model';
-import { StudentsReadFacade } from '../facades/students-read.facade';
-import { StudentRepository } from '../../infrastructure/repositories/student.repository';
-import { LevelRepository } from '../../../academic-catalog/infrastructure/repositories/level.repository';
-import { StreamTransitionRepository } from '../../../academic-catalog/infrastructure/repositories/stream-transition.repository';
-import { ProgramRepository } from '../../../academic-catalog/infrastructure/repositories/program.repository';
-import { FranchiseeRepository } from '../../../partner-identity/infrastructure/repositories/franchisee.repository';
-import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
-import { CertificateTemplateRepository } from '../../../certification/infrastructure/repositories/certificate-template.repository';
+import { Injectable, Logger } from "@nestjs/common";
+import * as path from "path";
+import * as fs from "fs";
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { ErrorException } from "@shared/errors/error-exception";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { CertificateIssuedEvent } from "@shared/events/domain-events.classes";
+import { resolveProjectRoot } from "@infra/paths/project-root";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { StudentLevelProgressionRepository } from "../../infrastructure/repositories/student-level-progression.repository";
+import { StudentLevelProgressionStatus } from "../../infrastructure/persistence/student-level-progression.model";
+import { StudentsReadFacade } from "../facades/students-read.facade";
+import { StudentRepository } from "../../infrastructure/repositories/student.repository";
+import { LevelRepository } from "../../../academic-catalog/infrastructure/repositories/level.repository";
+import { StreamTransitionRepository } from "../../../academic-catalog/infrastructure/repositories/stream-transition.repository";
+import { ProgramRepository } from "../../../academic-catalog/infrastructure/repositories/program.repository";
+import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
+import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import { CertificateTemplateRepository } from "../../../certification/infrastructure/repositories/certificate-template.repository";
 
 @Injectable()
 export class StudentLevelProgressionService {
@@ -54,7 +52,7 @@ export class StudentLevelProgressionService {
     return this.repo.create({
       studentId,
       levelId,
-      status: 'ENROLLED',
+      status: "ENROLLED",
       marks: null,
       theoryMarks: null,
       totalMarks: null,
@@ -62,7 +60,7 @@ export class StudentLevelProgressionService {
       materialsOrdered: false,
       materialsOrderedAt: null,
       completedAt: null,
-      certificateStatus: 'NONE',
+      certificateStatus: "NONE",
       certificateRequestDate: null,
       certificateIssuedAt: null,
       certificatePdfPath: null,
@@ -94,10 +92,13 @@ export class StudentLevelProgressionService {
     },
     createdBy: number,
   ) {
-    const duplicate = await this.repo.findByStudentAndLevel(studentId, prev.levelId);
+    const duplicate = await this.repo.findByStudentAndLevel(
+      studentId,
+      prev.levelId,
+    );
     if (duplicate) {
       throw new ErrorException(
-        'CONFLICT',
+        "CONFLICT",
         `Progression already exists for student ${studentId} at level ${prev.levelId}`,
       );
     }
@@ -106,7 +107,7 @@ export class StudentLevelProgressionService {
     const row = await this.repo.create({
       studentId,
       levelId: prev.levelId,
-      status: 'COMPLETED',
+      status: "COMPLETED",
       marks: prev.marks,
       theoryMarks: prev.theoryMarks,
       totalMarks: prev.totalMarks,
@@ -114,7 +115,7 @@ export class StudentLevelProgressionService {
       materialsOrdered: false,
       materialsOrderedAt: null,
       completedAt: completedAtDate,
-      certificateStatus: 'NONE',
+      certificateStatus: "NONE",
       certificateRequestDate: null,
       certificateIssuedAt: null,
       certificatePdfPath: null,
@@ -126,31 +127,35 @@ export class StudentLevelProgressionService {
     const student = await this.studentsFacade.findById(studentId);
     if (!student) {
       await this.repo.destroy({ id: row.id } as any);
-      throw new ErrorException('NOT_FOUND', 'Student not found');
+      throw new ErrorException("NOT_FOUND", "Student not found");
     }
 
     const template = await this.certTemplates.findActiveByProgram(programId);
     if (!template) {
       await this.repo.destroy({ id: row.id } as any);
-      throw new ErrorException('NOT_FOUND', 'Certificate template not found');
+      throw new ErrorException("NOT_FOUND", "Certificate template not found");
     }
 
     const reloaded = await this.repo.findById(row.id);
-    const pdfBytes = await this.buildPdfBytesForProgression(reloaded, student, template);
+    const pdfBytes = await this.buildPdfBytesForProgression(
+      reloaded,
+      student,
+      template,
+    );
     if (!pdfBytes) {
       await this.repo.destroy({ id: row.id } as any);
-      throw new ErrorException('INTERNAL', 'PDF generation failed');
+      throw new ErrorException("INTERNAL", "PDF generation failed");
     }
 
     const pdfRelPath = `certificates/progression-${row.id}.pdf`;
-    const absPath = path.join(resolveProjectRoot(), 'uploads', pdfRelPath);
+    const absPath = path.join(resolveProjectRoot(), "uploads", pdfRelPath);
     try {
       fs.mkdirSync(path.dirname(absPath), { recursive: true });
       fs.writeFileSync(absPath, pdfBytes);
     } catch (e) {
       await this.repo.destroy({ id: row.id } as any);
       this.log.warn(`PDF write failed for progression ${row.id}: ${e}`);
-      throw new ErrorException('INTERNAL', 'PDF write failed');
+      throw new ErrorException("INTERNAL", "PDF write failed");
     }
 
     await this.repo.setCertificateIssued(
@@ -172,20 +177,26 @@ export class StudentLevelProgressionService {
     },
   ) {
     const row = await this.repo.findById(progressionId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Progression not found');
-    const newStatus = dto.status ?? (row.status as StudentLevelProgressionStatus);
+    if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
+    const newStatus =
+      dto.status ?? (row.status as StudentLevelProgressionStatus);
     const completedAt =
-      newStatus === 'COMPLETED' && row.status !== 'COMPLETED' ? new Date() : row.completedAt;
+      newStatus === "COMPLETED" && row.status !== "COMPLETED"
+        ? new Date()
+        : row.completedAt;
     await this.repo.updateStatus(progressionId, newStatus, {
       marks: dto.marks !== undefined ? dto.marks : row.marks,
-      theoryMarks: dto.theoryMarks !== undefined ? dto.theoryMarks : row.theoryMarks,
+      theoryMarks:
+        dto.theoryMarks !== undefined ? dto.theoryMarks : row.theoryMarks,
       completedAt,
       updatedBy: dto.updatedBy,
     });
     return this.repo.findById(progressionId);
   }
 
-  async setMaterialsOrdered(pairs: Array<{ studentId: number; levelId: number }>) {
+  async setMaterialsOrdered(
+    pairs: Array<{ studentId: number; levelId: number }>,
+  ) {
     if (!pairs.length) return;
     await this.repo.setMaterialsOrdered(
       pairs.map((p) => p.studentId),
@@ -199,7 +210,11 @@ export class StudentLevelProgressionService {
     return this.repo.listCertificatesForFranchise(franchiseId, query);
   }
 
-  listCertificatesForStudent(studentId: number, franchiseId: string, query: ListQueryDto) {
+  listCertificatesForStudent(
+    studentId: number,
+    franchiseId: string,
+    query: ListQueryDto,
+  ) {
     return this.repo.listCertificatesForStudent(studentId, franchiseId, query);
   }
 
@@ -218,7 +233,11 @@ export class StudentLevelProgressionService {
       programId: number;
       levelId: number;
       courseInstructorId: number;
-      students: Array<{ studentId: number; marksObtained?: number; totalMarks?: number }>;
+      students: Array<{
+        studentId: number;
+        marksObtained?: number;
+        totalMarks?: number;
+      }>;
     },
   ) {
     const entries = dto.students.map((s) => ({
@@ -239,33 +258,49 @@ export class StudentLevelProgressionService {
     targetOrderId?: number,
   ) {
     const row = await this.repo.findById(progressionId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Progression not found');
-    if (row.certificateStatus !== 'PENDING') {
-      throw new ErrorException('INVALID_STATE', 'Certificate is not in Pending state');
+    if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
+    if (row.certificateStatus !== "PENDING") {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Certificate is not in Pending state",
+      );
     }
 
     const student = await this.studentsFacade.findById(row.studentId);
-    if (!student) throw new ErrorException('NOT_FOUND', 'Student not found');
+    if (!student) throw new ErrorException("NOT_FOUND", "Student not found");
 
-    const template = await this.certTemplates.findActiveByProgram(student.programId);
-    if (!template) throw new ErrorException('NOT_FOUND', 'Certificate template not found');
+    const template = await this.certTemplates.findActiveByProgram(
+      student.programId,
+    );
+    if (!template)
+      throw new ErrorException("NOT_FOUND", "Certificate template not found");
 
-    const pdfBytes = await this.buildPdfBytesForProgression(row, student, template);
-    if (!pdfBytes) throw new ErrorException('INTERNAL', 'PDF generation failed');
+    const pdfBytes = await this.buildPdfBytesForProgression(
+      row,
+      student,
+      template,
+    );
+    if (!pdfBytes)
+      throw new ErrorException("INTERNAL", "PDF generation failed");
 
     const pdfRelPath = `certificates/progression-${progressionId}.pdf`;
-    const absPath = path.join(resolveProjectRoot(), 'uploads', pdfRelPath);
+    const absPath = path.join(resolveProjectRoot(), "uploads", pdfRelPath);
     fs.mkdirSync(path.dirname(absPath), { recursive: true });
     fs.writeFileSync(absPath, pdfBytes);
 
     await this.repo.setCertificateIssued(progressionId, pdfRelPath, adminId);
-    await this.advanceStudentAfterCertificate(row.studentId, row.levelId, student.programId, adminId);
+    await this.advanceStudentAfterCertificate(
+      row.studentId,
+      row.levelId,
+      student.programId,
+      adminId,
+    );
 
     const issueDate = new Date().toISOString().slice(0, 10);
     const event = new CertificateIssuedEvent(
       progressionId,
       row.studentId,
-      student.name ?? '',
+      student.name ?? "",
       student.email ?? null,
       student.franchiseId,
       row.createdBy,
@@ -277,19 +312,31 @@ export class StudentLevelProgressionService {
       row.marks ?? null,
     );
     try {
-      await this.events.publish(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, event);
+      await this.events.publish(
+        DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED,
+        event,
+      );
     } catch (e) {
-      this.log.warn(`certificate-issued event failed for progression ${progressionId}: ${e}`);
+      this.log.warn(
+        `certificate-issued event failed for progression ${progressionId}: ${e}`,
+      );
     }
 
     return this.repo.findById(progressionId);
   }
 
-  async rejectCertificate(progressionId: number, reason: string, adminId: number) {
+  async rejectCertificate(
+    progressionId: number,
+    reason: string,
+    adminId: number,
+  ) {
     const row = await this.repo.findById(progressionId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Progression not found');
-    if (row.certificateStatus !== 'PENDING') {
-      throw new ErrorException('INVALID_STATE', 'Certificate is not in Pending state');
+    if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
+    if (row.certificateStatus !== "PENDING") {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Certificate is not in Pending state",
+      );
     }
     await this.repo.setCertificateRejected(progressionId, reason, adminId);
     return this.repo.findById(progressionId);
@@ -300,19 +347,27 @@ export class StudentLevelProgressionService {
     expectedFranchiseId?: string,
   ): Promise<Uint8Array> {
     const row = await this.repo.findById(progressionId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Progression not found');
+    if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
 
     const student = await this.studentsFacade.findById(row.studentId);
-    if (!student) throw new ErrorException('NOT_FOUND', 'Student not found');
+    if (!student) throw new ErrorException("NOT_FOUND", "Student not found");
     if (expectedFranchiseId && student.franchiseId !== expectedFranchiseId) {
-      throw new ErrorException('NOT_FOUND', 'Progression not found');
+      throw new ErrorException("NOT_FOUND", "Progression not found");
     }
 
-    const template = await this.certTemplates.findActiveByProgram(student.programId);
-    if (!template) throw new ErrorException('NOT_FOUND', 'Certificate template not found');
+    const template = await this.certTemplates.findActiveByProgram(
+      student.programId,
+    );
+    if (!template)
+      throw new ErrorException("NOT_FOUND", "Certificate template not found");
 
-    const pdfBytes = await this.buildPdfBytesForProgression(row, student, template);
-    if (!pdfBytes) throw new ErrorException('INTERNAL', 'PDF generation failed');
+    const pdfBytes = await this.buildPdfBytesForProgression(
+      row,
+      student,
+      template,
+    );
+    if (!pdfBytes)
+      throw new ErrorException("INTERNAL", "PDF generation failed");
     return pdfBytes;
   }
 
@@ -334,10 +389,11 @@ export class StudentLevelProgressionService {
     if (nextInStream) {
       nextLevelId = nextInStream.id;
     } else {
-      const transition = await this.streamTransitions.findOneForProgramFromStream(
-        programId,
-        completedLevel.streamId,
-      );
+      const transition =
+        await this.streamTransitions.findOneForProgramFromStream(
+          programId,
+          completedLevel.streamId,
+        );
       if (!transition) return;
       const transitionLevel = await this.levels.findByStreamProgramDisplayOrder(
         transition.toStreamId,
@@ -356,30 +412,44 @@ export class StudentLevelProgressionService {
   }
 
   private async buildPdfBytesForProgression(
-    row: Awaited<ReturnType<StudentLevelProgressionRepository['findById']>>,
-    student: { name: string; franchiseId: string; programId: number; levelId: number; email?: string | null },
-    template: Awaited<ReturnType<CertificateTemplateRepository['findActiveByProgram']>>,
+    row: Awaited<ReturnType<StudentLevelProgressionRepository["findById"]>>,
+    student: {
+      name: string;
+      franchiseId: string;
+      programId: number;
+      levelId: number;
+      email?: string | null;
+    },
+    template: Awaited<
+      ReturnType<CertificateTemplateRepository["findActiveByProgram"]>
+    >,
   ): Promise<Uint8Array | null> {
     try {
       const level = await this.levels.findById(row!.levelId);
       const franchisee = await this.franchisees.findById(row!.createdBy);
-      const franchise = await this.franchises.findById(student.franchiseId as any);
+      const franchise = await this.franchises.findById(
+        student.franchiseId as any,
+      );
       const program = await this.programs.findById(student.programId);
-      const franchiseeRaw = franchisee?.get({ plain: true }) as { name?: string } | undefined;
-      const franchiseRaw = franchise?.get({ plain: true }) as { name?: string } | undefined;
+      const franchiseeRaw = franchisee?.get({ plain: true }) as
+        | { name?: string }
+        | undefined;
+      const franchiseRaw = franchise?.get({ plain: true }) as
+        | { name?: string }
+        | undefined;
 
       const fields: Record<string, string> = {
-        student_name: student.name ?? '',
-        student_level: level?.name ?? '',
+        student_name: student.name ?? "",
+        student_level: level?.name ?? "",
         student_program: program?.name ?? String(student.programId),
         franchise_name: franchiseRaw?.name ?? student.franchiseId,
         year: String(new Date().getFullYear()),
-        franchisee: franchiseeRaw?.name ?? '',
+        franchisee: franchiseeRaw?.name ?? "",
       };
 
       const templatePath = path.isAbsolute(template!.templatePdfPath)
         ? template!.templatePdfPath
-        : path.join(resolveProjectRoot(), 'uploads', template!.templatePdfPath);
+        : path.join(resolveProjectRoot(), "uploads", template!.templatePdfPath);
       const basePdfBytes = fs.readFileSync(templatePath);
       const pdfDoc = await PDFDocument.load(basePdfBytes);
       const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -387,7 +457,7 @@ export class StudentLevelProgressionService {
       const pages = pdfDoc.getPages();
 
       for (const [key, coord] of Object.entries(coords)) {
-        const text = fields[key] ?? '';
+        const text = fields[key] ?? "";
         const rect: number[] | undefined = coord.rect;
         const size: number = coord.size ?? 13;
         const pageIndex = (coord.page ?? 1) - 1;

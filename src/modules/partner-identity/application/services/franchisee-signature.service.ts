@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import * as fs from 'fs';
-import * as path from 'path';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { FranchiseeRepository } from '../../infrastructure/repositories/franchisee.repository';
-import { ErrorException } from '@shared/errors/error-exception';
+import { Injectable } from "@nestjs/common";
+import * as fs from "fs";
+import * as path from "path";
+import { resolveProjectRoot } from "@infra/paths/project-root";
+import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
+import { ErrorException } from "@shared/errors/error-exception";
 
 @Injectable()
 export class FranchiseeSignatureService {
@@ -25,7 +25,7 @@ export class FranchiseeSignatureService {
   ): Promise<string> {
     const row = await this.franchiseeRepo.findById(franchiseeId);
     const stored = row?.franchiseeSignature ?? null;
-    const uploadsRoot = path.join(resolveProjectRoot(), 'uploads');
+    const uploadsRoot = path.join(resolveProjectRoot(), "uploads");
     const isFetchable =
       stored != null && fs.existsSync(path.join(uploadsRoot, stored));
 
@@ -39,12 +39,15 @@ export class FranchiseeSignatureService {
     }
 
     throw new ErrorException(
-      'SIGNATURE_REQUIRED',
-      'Franchisee signature is missing; please upload your signature.',
+      "SIGNATURE_REQUIRED",
+      "Franchisee signature is missing; please upload your signature.",
     );
   }
 
-  async replaceSignature(franchiseeId: number, uploadedPath: string): Promise<void> {
+  async replaceSignature(
+    franchiseeId: number,
+    uploadedPath: string,
+  ): Promise<void> {
     await this.franchiseeRepo.updateSignature(franchiseeId, uploadedPath);
   }
 }

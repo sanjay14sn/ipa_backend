@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
-import { ProgramRepository } from '@academic-catalog/infrastructure/repositories/program.repository';
-import { StudentsReadFacade } from '../../../students/application/facades/students-read.facade';
+import { Injectable } from "@nestjs/common";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
+import { ProgramRepository } from "@academic-catalog/infrastructure/repositories/program.repository";
+import { StudentsReadFacade } from "../../../students/application/facades/students-read.facade";
 
 @Injectable()
 export class OperationsReadFacade {

@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,11 +14,11 @@ import {
   PrimaryKey,
   Table,
   Unique,
-} from '@sequelize/core/decorators-legacy';
-import { InventoryBalance } from './inventory-balance.model';
-import { InventoryReservation } from './inventory-reservation.model';
+} from "@sequelize/core/decorators-legacy";
+import { InventoryBalance } from "./inventory-balance.model";
+import { InventoryReservation } from "./inventory-reservation.model";
 
-@Table({ tableName: 'inventory_locations', timestamps: true })
+@Table({ tableName: "inventory_locations", timestamps: true })
 export class InventoryLocation extends Model<
   InferAttributes<InventoryLocation>,
   InferCreationAttributes<InventoryLocation>
@@ -44,9 +44,9 @@ export class InventoryLocation extends Model<
   @Default(false)
   declare isDefault: boolean;
 
-  @HasMany(() => InventoryBalance, { foreignKey: 'locationId' })
+  @HasMany(() => InventoryBalance, { foreignKey: "locationId" })
   declare balances?: NonAttribute<InventoryBalance[]>;
 
-  @HasMany(() => InventoryReservation, { foreignKey: 'locationId' })
+  @HasMany(() => InventoryReservation, { foreignKey: "locationId" })
   declare reservations?: NonAttribute<InventoryReservation[]>;
 }

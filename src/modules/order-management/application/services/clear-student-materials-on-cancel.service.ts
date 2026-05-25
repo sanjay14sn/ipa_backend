@@ -1,14 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { OrderManagementOrderCancelledEvent } from '@shared/events/domain-events.classes';
-import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { studentIdsFromInvoicePreview } from '../utils/invoice-preview-participants';
-import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
-import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
+import { Injectable, Logger } from "@nestjs/common";
+import { OrderManagementOrderCancelledEvent } from "@shared/events/domain-events.classes";
+import { OrderLineRepository } from "../../infrastructure/repositories/order-line.repository";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { studentIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
+import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
 
 @Injectable()
 export class ClearStudentMaterialsOnCancelService {
-  private readonly logger = new Logger(ClearStudentMaterialsOnCancelService.name);
+  private readonly logger = new Logger(
+    ClearStudentMaterialsOnCancelService.name,
+  );
 
   constructor(
     private readonly orders: OrderRepository,
@@ -30,7 +32,10 @@ export class ClearStudentMaterialsOnCancelService {
     // (unified orders club lines and store participants in invoicePreview.studentGroups)
     const order = await this.orders.findAggregateById(orderId);
     const fromPreview = studentIdsFromInvoicePreview(
-      order?.toProps().invoicePreview as Record<string, unknown> | null | undefined,
+      order?.toProps().invoicePreview as
+        | Record<string, unknown>
+        | null
+        | undefined,
     );
 
     const studentIds = [...new Set([...fromLines, ...fromPreview])];

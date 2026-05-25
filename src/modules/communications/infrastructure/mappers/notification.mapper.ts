@@ -1,5 +1,8 @@
-import { Notification } from '../persistence/notification.model';
-import { NotificationEntity, NotificationProps } from '../../domain/entities/notification.entity';
+import { Notification } from "../persistence/notification.model";
+import {
+  NotificationEntity,
+  NotificationProps,
+} from "../../domain/entities/notification.entity";
 
 export class NotificationMapper {
   static toDomain(model: Notification): NotificationEntity {

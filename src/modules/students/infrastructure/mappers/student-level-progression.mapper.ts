@@ -1,8 +1,8 @@
-import { StudentLevelProgression } from '../persistence/student-level-progression.model';
+import { StudentLevelProgression } from "../persistence/student-level-progression.model";
 import {
   StudentLevelProgressionEntity,
   StudentLevelProgressionDispatchProps,
-} from '../../domain/entities/student-level-progression.entity';
+} from "../../domain/entities/student-level-progression.entity";
 
 /**
  * Maps StudentLevelProgression (Sequelize model row) ↔ domain entity props.
@@ -21,7 +21,8 @@ export class StudentLevelProgressionMapper {
       studentId: p.studentId,
       levelId: p.levelId,
       certificateStatus: p.certificateStatus,
-      certificateDispatchStatus: p.certificateDispatchStatus ?? 'NOT_DISPATCHED',
+      certificateDispatchStatus:
+        p.certificateDispatchStatus ?? "NOT_DISPATCHED",
       certificateDispatchedAt: p.certificateDispatchedAt ?? null,
       dispatchOrderId: p.dispatchOrderId ?? null,
     };
@@ -30,6 +31,8 @@ export class StudentLevelProgressionMapper {
   static toDispatchEntity(
     row: StudentLevelProgression,
   ): StudentLevelProgressionEntity {
-    return StudentLevelProgressionEntity.reconstitute(this.toDispatchProps(row));
+    return StudentLevelProgressionEntity.reconstitute(
+      this.toDispatchProps(row),
+    );
   }
 }

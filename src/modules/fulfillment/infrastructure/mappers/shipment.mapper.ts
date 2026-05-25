@@ -1,5 +1,5 @@
-import { ShipmentAggregate } from '../../domain/entities/shipment.aggregate';
-import { ShipmentRecord } from '../persistence/shipment.model';
+import { ShipmentAggregate } from "../../domain/entities/shipment.aggregate";
+import { ShipmentRecord } from "../persistence/shipment.model";
 
 export class ShipmentMapper {
   static toDomain(record: ShipmentRecord) {

@@ -1,12 +1,12 @@
-import { Type } from 'class-transformer';
+import { Type } from "class-transformer";
 import {
   IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
-} from 'class-validator';
-import { AgreementType } from '@shared/enums/domain.enums';
+} from "class-validator";
+import { AgreementType } from "@shared/enums/domain.enums";
 
 export class CreateAgreementDto {
   @IsEnum(AgreementType)

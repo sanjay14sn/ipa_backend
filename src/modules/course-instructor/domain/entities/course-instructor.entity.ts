@@ -1,5 +1,5 @@
-import { CiStatus } from '../../../../shared-kernel/enums/domain.enums';
-import { CiInvalidTransitionError } from '../../course-instructor.errors';
+import { CiStatus } from "../../../../shared-kernel/enums/domain.enums";
+import { CiInvalidTransitionError } from "../../course-instructor.errors";
 
 export interface CourseInstructorProps {
   id: number;
@@ -16,7 +16,7 @@ export class CourseInstructorEntity {
 
   approve(adminId: number): CourseInstructorEntity {
     if (this.props.status !== CiStatus.Pending) {
-      throw new CiInvalidTransitionError('approve', this.props.status);
+      throw new CiInvalidTransitionError("approve", this.props.status);
     }
     return new CourseInstructorEntity({
       ...this.props,
@@ -27,7 +27,7 @@ export class CourseInstructorEntity {
 
   reject(adminId: number): CourseInstructorEntity {
     if (this.props.status !== CiStatus.Pending) {
-      throw new CiInvalidTransitionError('reject', this.props.status);
+      throw new CiInvalidTransitionError("reject", this.props.status);
     }
     return new CourseInstructorEntity({
       ...this.props,
@@ -37,13 +37,21 @@ export class CourseInstructorEntity {
   }
 
   assertCanReceiveCredentials(): void {
-    if (this.props.status === CiStatus.Pending || this.props.status === CiStatus.Rejected) {
-      throw new CiInvalidTransitionError('issue credentials to', this.props.status);
+    if (
+      this.props.status === CiStatus.Pending ||
+      this.props.status === CiStatus.Rejected
+    ) {
+      throw new CiInvalidTransitionError(
+        "issue credentials to",
+        this.props.status,
+      );
     }
   }
 
   /** Called when the franchisee signs the CI agreement (both parties have signed). */
-  activateWhenCiAgreementFullySigned(updatedBy: number): CourseInstructorEntity {
+  activateWhenCiAgreementFullySigned(
+    updatedBy: number,
+  ): CourseInstructorEntity {
     if (this.props.status === CiStatus.Active) {
       return this;
     }
@@ -54,7 +62,7 @@ export class CourseInstructorEntity {
     ]);
     if (!allowed.has(this.props.status)) {
       throw new CiInvalidTransitionError(
-        'activate when CI agreement fully signed',
+        "activate when CI agreement fully signed",
         this.props.status,
       );
     }

@@ -1,4 +1,4 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export type PurchaseReceiptLineProps = {
   id?: number;
@@ -20,11 +20,14 @@ export type PurchaseReceiptProps = {
 export class PurchaseReceiptEntity {
   constructor(private readonly props: PurchaseReceiptProps) {}
 
-  static create(props: Omit<PurchaseReceiptProps, 'id' | 'createdAt'>) {
-    if (!Number.isInteger(props.purchaseOrderId) || props.purchaseOrderId <= 0) {
+  static create(props: Omit<PurchaseReceiptProps, "id" | "createdAt">) {
+    if (
+      !Number.isInteger(props.purchaseOrderId) ||
+      props.purchaseOrderId <= 0
+    ) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Purchase order is required for receipt posting',
+        "BAD_REQUEST",
+        "Purchase order is required for receipt posting",
       );
     }
 

@@ -1,5 +1,5 @@
-import { StockAdjustmentAggregate } from '../../domain/entities/stock-adjustment.aggregate';
-import { StockAdjustment } from '../persistence/stock-adjustment.model';
+import { StockAdjustmentAggregate } from "../../domain/entities/stock-adjustment.aggregate";
+import { StockAdjustment } from "../persistence/stock-adjustment.model";
 
 export class StockAdjustmentMapper {
   static toDomain(model: StockAdjustment) {

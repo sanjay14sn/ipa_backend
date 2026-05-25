@@ -1,11 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { InventoryCITrainingLevelTemplate } from '../persistence/inventory-ci-training-level-template.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { InventoryCITrainingLevelTemplate } from "../persistence/inventory-ci-training-level-template.model";
 
 @Injectable()
-export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<InventoryCITrainingLevelTemplate, number> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<
+  InventoryCITrainingLevelTemplate,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(InventoryCITrainingLevelTemplate, s);
   }
 
@@ -14,7 +17,7 @@ export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<I
   ): Promise<InventoryCITrainingLevelTemplate[]> {
     return this.findAll({
       where: { ciTrainingLevelId } as any,
-      order: [['inventoryItemId', 'ASC']],
+      order: [["inventoryItemId", "ASC"]],
     } as any);
   }
 
@@ -30,7 +33,11 @@ export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<I
     inventoryItemId: number,
     defaultQuantity: number,
   ): Promise<InventoryCITrainingLevelTemplate> {
-    return this.create({ ciTrainingLevelId, inventoryItemId, defaultQuantity } as any);
+    return this.create({
+      ciTrainingLevelId,
+      inventoryItemId,
+      defaultQuantity,
+    } as any);
   }
 
   async deleteByTrainingLevelAndItem(
@@ -40,11 +47,16 @@ export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<I
     await this.destroy({ ciTrainingLevelId, inventoryItemId } as any);
   }
 
-  async findByTrainingLevelIds(ciTrainingLevelIds: number[]): Promise<InventoryCITrainingLevelTemplate[]> {
+  async findByTrainingLevelIds(
+    ciTrainingLevelIds: number[],
+  ): Promise<InventoryCITrainingLevelTemplate[]> {
     if (!ciTrainingLevelIds.length) return [];
     return this.findAll({
       where: { ciTrainingLevelId: { [Op.in]: ciTrainingLevelIds } } as any,
-      order: [['ciTrainingLevelId', 'ASC'], ['inventoryItemId', 'ASC']],
+      order: [
+        ["ciTrainingLevelId", "ASC"],
+        ["inventoryItemId", "ASC"],
+      ],
     } as any);
   }
 
@@ -54,8 +66,11 @@ export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<I
     if (!ciTrainingLevelIds.length) return [];
     return this.findAll({
       where: { ciTrainingLevelId: { [Op.in]: ciTrainingLevelIds } } as any,
-      include: [{ association: 'inventoryItem' }],
-      order: [['ciTrainingLevelId', 'ASC'], ['inventoryItemId', 'ASC']],
+      include: [{ association: "inventoryItem" }],
+      order: [
+        ["ciTrainingLevelId", "ASC"],
+        ["inventoryItemId", "ASC"],
+      ],
     } as any);
   }
 

@@ -1,5 +1,5 @@
-import { InventoryBalanceAggregate } from '../../domain/entities/inventory-balance.aggregate';
-import { InventoryBalance } from '../persistence/inventory-balance.model';
+import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
+import { InventoryBalance } from "../persistence/inventory-balance.model";
 
 export class InventoryBalanceMapper {
   static toDomain(model: InventoryBalance) {

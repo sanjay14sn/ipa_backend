@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
@@ -9,8 +9,8 @@ import {
   IsOptional,
   IsString,
   ValidateNested,
-} from 'class-validator';
-import { FranchiseType } from '@shared/enums/domain.enums';
+} from "class-validator";
+import { FranchiseType } from "@shared/enums/domain.enums";
 
 export class PublicFranchiseeApplyDto {
   @IsString()
@@ -76,7 +76,7 @@ export class PublicFranchiseApplyDto {
   pincode?: string;
 
   @IsArray()
-  @ArrayMinSize(1, { message: 'Select at least one program' })
+  @ArrayMinSize(1, { message: "Select at least one program" })
   @IsInt({ each: true })
   programIds: number[];
 }

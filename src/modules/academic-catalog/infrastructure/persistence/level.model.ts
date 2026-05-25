@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   BelongsTo,
@@ -14,19 +14,18 @@ import {
   NotNull,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { Program } from './program.model';
-import { Stream } from './stream.model';
-import { Student } from '@students/infrastructure/persistence/student.model';
-import { InventoryLevelTemplate } from '@inventory-management/infrastructure/persistence/inventory-level-template.model';
-import { LevelInventoryItemSourceRecord } from '@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model';
-import { CITrainingLevel } from './ci-training-level.model';
-
+} from "@sequelize/core/decorators-legacy";
+import { Program } from "./program.model";
+import { Stream } from "./stream.model";
+import { Student } from "@students/infrastructure/persistence/student.model";
+import { InventoryLevelTemplate } from "@inventory-management/infrastructure/persistence/inventory-level-template.model";
+import { LevelInventoryItemSourceRecord } from "@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model";
+import { CITrainingLevel } from "./ci-training-level.model";
 
 @Table({
-  tableName: 'levels',
+  tableName: "levels",
   timestamps: true,
-  indexes: [{ unique: true, fields: ['streamId', 'displayOrder'] }],
+  indexes: [{ unique: true, fields: ["streamId", "displayOrder"] }],
 })
 export class Level extends Model<
   InferAttributes<Level>,
@@ -82,28 +81,27 @@ export class Level extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number;
 
-  @BelongsTo(() => Stream, { foreignKey: 'streamId' })
+  @BelongsTo(() => Stream, { foreignKey: "streamId" })
   declare stream?: NonAttribute<Stream | null>;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
-  @BelongsTo(() => CITrainingLevel, { foreignKey: 'ciTrainingLevelId' })
+  @BelongsTo(() => CITrainingLevel, { foreignKey: "ciTrainingLevelId" })
   declare ciTrainingLevel?: NonAttribute<CITrainingLevel | null>;
 
-  @HasMany(() => Student, { foreignKey: 'levelId' })
+  @HasMany(() => Student, { foreignKey: "levelId" })
   declare students?: NonAttribute<Student[]>;
 
-  @HasMany(() => InventoryLevelTemplate, { foreignKey: 'levelId' })
+  @HasMany(() => InventoryLevelTemplate, { foreignKey: "levelId" })
   declare inventoryTemplates?: NonAttribute<InventoryLevelTemplate[]>;
 
   @HasMany(() => LevelInventoryItemSourceRecord, {
     foreignKey: {
-      name: 'levelId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
+      name: "levelId",
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
     },
   })
   declare sourceItems?: NonAttribute<LevelInventoryItemSourceRecord[]>;
-
 }

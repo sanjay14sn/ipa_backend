@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   InventoryManagementStockReleasedEvent,
   OrderManagementOrderCancelledEvent,
-} from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { InventoryBalanceRepository } from '../../infrastructure/repositories/inventory-balance.repository';
+} from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
 
 @Injectable()
 export class ReleaseCancelledOrderService {
@@ -35,7 +35,7 @@ export class ReleaseCancelledOrderService {
 
     await this.outbox.publish({
       eventName: DomainEvent.INVENTORY_MANAGEMENT_STOCK_RELEASED,
-      aggregateName: 'inventory-balance',
+      aggregateName: "inventory-balance",
       aggregateId: event.orderId,
       payload: payload as any,
     });

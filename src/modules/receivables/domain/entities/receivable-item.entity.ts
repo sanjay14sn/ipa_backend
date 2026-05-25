@@ -1,8 +1,8 @@
-import { InvalidReceivablePlanStateError } from '../../receivables.errors';
+import { InvalidReceivablePlanStateError } from "../../receivables.errors";
 import {
   ReceivableItemKind,
   ReceivableItemStatus,
-} from '../value-objects/receivable-standing.value-object';
+} from "../value-objects/receivable-standing.value-object";
 
 export interface ReceivableItemProps {
   id: number;
@@ -72,7 +72,7 @@ export class ReceivableItemEntity {
     }
     return new ReceivableItemEntity({
       ...this.props,
-      status: 'paid',
+      status: "paid",
       paymentId,
       paidAt,
     });
@@ -80,35 +80,35 @@ export class ReceivableItemEntity {
 
   markDue() {
     if (this.props.paidAt) return this;
-    if (this.props.status === 'due') return this;
+    if (this.props.status === "due") return this;
     return new ReceivableItemEntity({
       ...this.props,
-      status: 'due',
+      status: "due",
     });
   }
 
   markOverdue() {
     if (this.props.paidAt) return this;
-    if (this.props.status === 'overdue') return this;
+    if (this.props.status === "overdue") return this;
     return new ReceivableItemEntity({
       ...this.props,
-      status: 'overdue',
+      status: "overdue",
     });
   }
 
   markScheduled() {
     if (this.props.paidAt) return this;
-    if (this.props.status === 'scheduled') return this;
+    if (this.props.status === "scheduled") return this;
     return new ReceivableItemEntity({
       ...this.props,
-      status: 'scheduled',
+      status: "scheduled",
     });
   }
 
   scheduleDueAt(dueAt: Date) {
     if (this.props.paidAt) {
       throw new InvalidReceivablePlanStateError(
-        'Cannot reschedule an already paid receivable item',
+        "Cannot reschedule an already paid receivable item",
       );
     }
     return new ReceivableItemEntity({
@@ -135,4 +135,3 @@ export class ReceivableItemEntity {
     return { ...this.props };
   }
 }
-

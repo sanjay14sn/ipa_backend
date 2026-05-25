@@ -9,17 +9,17 @@ import {
   Req,
   Sse,
   UseGuards,
-} from '@nestjs/common';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { NotificationRecipientType } from '@shared/enums/domain.enums';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { NotificationService } from '../application/services/notification.service';
-import { NotificationStreamService } from '../application/services/notification-stream.service';
-import { Request } from 'express';
+} from "@nestjs/common";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { NotificationService } from "../application/services/notification.service";
+import { NotificationStreamService } from "../application/services/notification-stream.service";
+import { Request } from "express";
 
-@Controller('admin/notification')
+@Controller("admin/notification")
 @UseGuards(AdminJwtGuard)
 export class CommunicationsAdminAuthController {
   constructor(
@@ -27,7 +27,7 @@ export class CommunicationsAdminAuthController {
     private readonly streams: NotificationStreamService,
   ) {}
 
-  @Sse('stream')
+  @Sse("stream")
   stream(@CurrentUser() user: AdminJwtPayload, @Req() req: Request) {
     return this.streams.streamForUser(
       user.sub,
@@ -37,10 +37,7 @@ export class CommunicationsAdminAuthController {
   }
 
   @Get()
-  list(
-    @CurrentUser() user: AdminJwtPayload,
-    @Query() query: ListQueryDto,
-  ) {
+  list(@CurrentUser() user: AdminJwtPayload, @Query() query: ListQueryDto) {
     return this.notifications.listForRecipient(
       user.sub,
       NotificationRecipientType.admin,
@@ -48,7 +45,7 @@ export class CommunicationsAdminAuthController {
     );
   }
 
-  @Get('unread-count')
+  @Get("unread-count")
   unreadCount(@CurrentUser() user: AdminJwtPayload) {
     return this.notifications.unreadCount(
       user.sub,
@@ -56,15 +53,15 @@ export class CommunicationsAdminAuthController {
     );
   }
 
-  @Patch(':id/read')
+  @Patch(":id/read")
   read(
     @CurrentUser() user: AdminJwtPayload,
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
   ) {
     return this.notifications.markRead(id, user.sub);
   }
 
-  @Patch('read-all')
+  @Patch("read-all")
   readAll(@CurrentUser() user: AdminJwtPayload) {
     return this.notifications.markAllRead(
       user.sub,
@@ -72,10 +69,10 @@ export class CommunicationsAdminAuthController {
     );
   }
 
-  @Delete(':id')
+  @Delete(":id")
   remove(
     @CurrentUser() user: AdminJwtPayload,
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
   ) {
     return this.notifications.deleteForRecipient(id, user.sub);
   }

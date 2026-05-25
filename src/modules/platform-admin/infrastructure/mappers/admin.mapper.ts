@@ -1,5 +1,5 @@
-import { Admin } from '../persistence/admin.model';
-import { AdminEntity, AdminProps } from '../../domain/entities/admin.entity';
+import { Admin } from "../persistence/admin.model";
+import { AdminEntity, AdminProps } from "../../domain/entities/admin.entity";
 
 export class AdminMapper {
   static toDomain(model: Admin): AdminEntity {

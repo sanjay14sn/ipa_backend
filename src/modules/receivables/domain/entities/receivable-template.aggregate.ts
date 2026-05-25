@@ -1,9 +1,9 @@
-import { assertValidReceivableTemplateInput } from '../validators/receivable-template.validator';
+import { assertValidReceivableTemplateInput } from "../validators/receivable-template.validator";
 import {
   RECEIVABLE_CYCLE_DAY,
   RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
-} from '../value-objects/receivable-cycle-policy.value-object';
-import { RECEIVABLE_SOURCE_DRAFT_TYPE } from '../value-objects/receivable-standing.value-object';
+} from "../value-objects/receivable-cycle-policy.value-object";
+import { RECEIVABLE_SOURCE_DRAFT_TYPE } from "../value-objects/receivable-standing.value-object";
 
 export interface ReceivableTemplateProps {
   id: number;
@@ -53,10 +53,14 @@ export class ReceivableTemplateAggregate {
     return new ReceivableTemplateAggregate(props);
   }
 
-  matchesApprovalInput(input: { franchiseeId: number; franchiseFeePrincipal: number }) {
+  matchesApprovalInput(input: {
+    franchiseeId: number;
+    franchiseFeePrincipal: number;
+  }) {
     return (
       this.props.franchiseeId === input.franchiseeId &&
-      Number(this.props.franchiseFeePrincipal) === Number(input.franchiseFeePrincipal)
+      Number(this.props.franchiseFeePrincipal) ===
+        Number(input.franchiseFeePrincipal)
     );
   }
 

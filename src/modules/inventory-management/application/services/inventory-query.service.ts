@@ -58,7 +58,9 @@ export class InventoryQueryService {
 
   async listByCategoryName(
     name: string,
-  ): Promise<Array<{ id: number; sku: string; name: string; unitPrice: number }>> {
+  ): Promise<
+    Array<{ id: number; sku: string; name: string; unitPrice: number }>
+  > {
     const rows = await this.inventoryItems.findActiveByCategoryName(name);
     return rows.map((row) => ({
       id: row.id,

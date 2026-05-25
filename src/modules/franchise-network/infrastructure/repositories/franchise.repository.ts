@@ -1,10 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, FindOptions, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { Franchise } from '../persistence/franchise.model';
-import { FranchiseStatus } from '@shared/enums/domain.enums';
-import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
-import { buildListOptions } from '@shared/pagination/filter.builder';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, FindOptions, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { Franchise } from "../persistence/franchise.model";
+import { FranchiseStatus } from "@shared/enums/domain.enums";
+import {
+  ListQueryDto,
+  PaginatedResult,
+} from "@shared/pagination/pagination.dto";
+import { buildListOptions } from "@shared/pagination/filter.builder";
 
 const ADMIN_VISIBLE_STATUSES = [
   FranchiseStatus.Approved,
@@ -25,11 +28,14 @@ export interface FranchiseSummary {
 
 @Injectable()
 export class FranchiseRepository extends BaseRepository<Franchise, string> {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(Franchise, s);
   }
 
-  async findByIdForUpdate(id: string, t: Transaction): Promise<Franchise | null> {
+  async findByIdForUpdate(
+    id: string,
+    t: Transaction,
+  ): Promise<Franchise | null> {
     return this.findById(id, { lock: Transaction.LOCK.UPDATE, transaction: t });
   }
 
@@ -41,12 +47,15 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
   async findByAssignedAdmin(adminId: number): Promise<Franchise[]> {
     return this.findAll({
       where: { assignedAdminId: adminId } as any,
-      attributes: ['id'],
-      order: [['id', 'ASC']],
+      attributes: ["id"],
+      order: [["id", "ASC"]],
     } as any);
   }
 
-  async findByIdAndAdmin(franchiseId: string, adminId: number): Promise<Franchise | null> {
+  async findByIdAndAdmin(
+    franchiseId: string,
+    adminId: number,
+  ): Promise<Franchise | null> {
     return this.findOne({ id: franchiseId, assignedAdminId: adminId } as any);
   }
 
@@ -91,11 +100,13 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     return rows.map((r) => ({ id: r.id, name: r.name }));
   }
 
-  async findPendingPaginated(query: ListQueryDto): Promise<PaginatedResult<Franchise>> {
+  async findPendingPaginated(
+    query: ListQueryDto,
+  ): Promise<PaginatedResult<Franchise>> {
     const options = buildListOptions<Franchise>(query, {
       staticWhere: { status: FranchiseStatus.Pending },
-      searchFields: ['name', 'city', 'state'],
-      defaultSortField: 'createdAt',
+      searchFields: ["name", "city", "state"],
+      defaultSortField: "createdAt",
     });
     return this.findPaginated(query, options);
   }
@@ -113,23 +124,23 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     query: ListQueryDto,
     allowedStatuses: readonly FranchiseStatus[],
     extraWhere: Record<string, unknown> = {},
-  ): Omit<FindOptions<Franchise>, 'limit' | 'offset'> {
+  ): Omit<FindOptions<Franchise>, "limit" | "offset"> {
     const staticWhere: Record<string, unknown> = {
       status: this.buildScopedStatusFilter(query.status, allowedStatuses),
       ...extraWhere,
     };
 
-    if (query.type != null && query.type !== '') {
+    if (query.type != null && query.type !== "") {
       staticWhere.type = query.type;
     }
 
     const options = buildListOptions<Franchise>(query, {
       staticWhere,
-      searchFields: ['name', 'city', 'state'],
-      defaultSortField: 'createdAt',
+      searchFields: ["name", "city", "state"],
+      defaultSortField: "createdAt",
     });
 
-    return { ...options } as Omit<FindOptions<Franchise>, 'limit' | 'offset'>;
+    return { ...options } as Omit<FindOptions<Franchise>, "limit" | "offset">;
   }
 
   async findApplicationsPaginated(
@@ -157,9 +168,9 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     extraWhere: Record<string, unknown> = {},
   ): Promise<PaginatedResult<Franchise>> {
     const options = buildListOptions<Franchise>(query, {
-      searchFields: ['name', 'city', 'state'],
+      searchFields: ["name", "city", "state"],
       extraWhere,
-      defaultSortField: 'createdAt',
+      defaultSortField: "createdAt",
     });
     return this.findPaginated(query, options);
   }
@@ -170,8 +181,8 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
   ): Promise<PaginatedResult<Franchise>> {
     const options = buildListOptions<Franchise>(query, {
       staticWhere: { franchiseeId },
-      searchFields: ['name', 'city', 'state'],
-      defaultSortField: 'createdAt',
+      searchFields: ["name", "city", "state"],
+      defaultSortField: "createdAt",
     });
     return this.findPaginated(query, options);
   }

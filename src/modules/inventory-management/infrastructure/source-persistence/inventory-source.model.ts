@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -15,12 +15,12 @@ import {
   Default,
   BelongsTo,
   HasMany,
-} from '@sequelize/core/decorators-legacy';
-import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { LevelInventoryItemSourceRecord } from './level-inventory-item-source.model';
+} from "@sequelize/core/decorators-legacy";
+import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { LevelInventoryItemSourceRecord } from "./level-inventory-item-source.model";
 
-@Table({ tableName: 'inventory', timestamps: true })
+@Table({ tableName: "inventory", timestamps: true })
 export class InventorySourceRecord extends Model<
   InferAttributes<InventorySourceRecord>,
   InferCreationAttributes<InventorySourceRecord>
@@ -51,10 +51,10 @@ export class InventorySourceRecord extends Model<
   @Attribute(DataTypes.INTEGER)
   declare programId: number | null;
 
-  @BelongsTo(() => Level, { foreignKey: 'levelId' })
+  @BelongsTo(() => Level, { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.DECIMAL(10, 2))
@@ -81,9 +81,9 @@ export class InventorySourceRecord extends Model<
 
   @HasMany(() => LevelInventoryItemSourceRecord, {
     foreignKey: {
-      name: 'inventoryId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
+      name: "inventoryId",
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
     },
   })
   declare levelItems?: NonAttribute<LevelInventoryItemSourceRecord[]>;

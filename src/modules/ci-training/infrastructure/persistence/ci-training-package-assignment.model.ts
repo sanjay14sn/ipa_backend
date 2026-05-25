@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -13,26 +13,26 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+} from "@sequelize/core/decorators-legacy";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 
 @Table({
-  tableName: 'ci_training_packages',
+  tableName: "ci_training_packages",
   timestamps: true,
   indexes: [
     {
-      name: 'uq_ci_training_packages_instructor_order',
+      name: "uq_ci_training_packages_instructor_order",
       unique: true,
-      fields: ['instructorId', 'packageOrder'],
+      fields: ["instructorId", "packageOrder"],
     },
     {
-      name: 'uq_ci_training_packages_instructor_code',
+      name: "uq_ci_training_packages_instructor_code",
       unique: true,
-      fields: ['instructorId', 'code'],
+      fields: ["instructorId", "code"],
     },
     {
-      name: 'idx_ci_training_packages_instructor_active',
-      fields: ['instructorId', 'isActive'],
+      name: "idx_ci_training_packages_instructor_active",
+      fields: ["instructorId", "isActive"],
     },
   ],
 })
@@ -77,7 +77,7 @@ export class CITrainingPackageAssignment extends Model<
   declare fee: number;
 
   @Attribute(DataTypes.STRING)
-  @Default('INR')
+  @Default("INR")
   @NotNull
   declare currency: string;
 
@@ -89,6 +89,6 @@ export class CITrainingPackageAssignment extends Model<
   @Attribute(DataTypes.INTEGER)
   declare assignedBy: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }

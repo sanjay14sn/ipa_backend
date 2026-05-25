@@ -1,10 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize } from '@sequelize/core';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize } from "@sequelize/core";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 
 @Injectable()
 export class ProgramReadRepository {
-  constructor(@Inject('SEQUELIZE') private readonly _sequelize: Sequelize) {}
+  constructor(@Inject("SEQUELIZE") private readonly _sequelize: Sequelize) {}
 
   async findByIds(ids: number[]): Promise<Program[]> {
     if (!ids.length) return [];

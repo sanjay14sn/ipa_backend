@@ -3,7 +3,7 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-} from '@sequelize/core';
+} from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -11,10 +11,10 @@ import {
   NotNull,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { NotificationRecipientType } from '@shared/enums/domain.enums';
+} from "@sequelize/core/decorators-legacy";
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
 
-@Table({ tableName: 'notifications', timestamps: true, updatedAt: false })
+@Table({ tableName: "notifications", timestamps: true, updatedAt: false })
 export class Notification extends Model<
   InferAttributes<Notification>,
   InferCreationAttributes<Notification>

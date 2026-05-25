@@ -1,5 +1,5 @@
-import { ErrorException } from '@shared/errors/error-exception';
-import { StreamHasLevelsError } from '../../academic-catalog.errors';
+import { ErrorException } from "@shared/errors/error-exception";
+import { StreamHasLevelsError } from "../../academic-catalog.errors";
 
 export interface StreamProps {
   id: number;
@@ -18,14 +18,14 @@ export interface StreamProps {
 export type StreamUpdatePatch = Partial<
   Pick<
     StreamProps,
-    | 'name'
-    | 'programId'
-    | 'minAge'
-    | 'maxAge'
-    | 'displayOrder'
-    | 'description'
-    | 'isActive'
-    | 'hasStartingKit'
+    | "name"
+    | "programId"
+    | "minAge"
+    | "maxAge"
+    | "displayOrder"
+    | "description"
+    | "isActive"
+    | "hasStartingKit"
   >
 >;
 
@@ -68,12 +68,8 @@ export class StreamEntity {
     minAge: number | null,
     maxAge: number | null,
   ): void {
-    if (
-      minAge != null &&
-      maxAge != null &&
-      minAge > maxAge
-    ) {
-      throw new ErrorException('BAD_REQUEST', 'minAge cannot exceed maxAge');
+    if (minAge != null && maxAge != null && minAge > maxAge) {
+      throw new ErrorException("BAD_REQUEST", "minAge cannot exceed maxAge");
     }
   }
 

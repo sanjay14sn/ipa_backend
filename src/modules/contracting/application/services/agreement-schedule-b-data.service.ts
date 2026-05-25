@@ -1,14 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import type { AgreementProps } from '@contracting/domain/entities/agreement.entity';
-import type { AgreementScheduleBView } from '../dto/agreement-schedule-b-view.dto';
-import { FranchiseReadFacade } from '../../../franchise-onboarding/application/services/franchise-read.facade';
-import { FranchiseeReadFacade } from '../../../franchise-onboarding/application/services/franchisee-read.facade';
-import { OperationsReadFacade } from '../../../operations/application/services/operations-read.facade';
+import { Injectable } from "@nestjs/common";
+import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import type { AgreementScheduleBView } from "../dto/agreement-schedule-b-view.dto";
+import { FranchiseReadFacade } from "../../../franchise-onboarding/application/services/franchise-read.facade";
+import { FranchiseeReadFacade } from "../../../franchise-onboarding/application/services/franchisee-read.facade";
+import { OperationsReadFacade } from "../../../operations/application/services/operations-read.facade";
 
-const FRANCHISOR_SIGNATORY_NAME = 'Ms. SHAARADA K SRIRAM';
-const FRANCHISOR_PRESENCE_WITNESS_NAME = 'Ms. TARUNA';
+const FRANCHISOR_SIGNATORY_NAME = "Ms. SHAARADA K SRIRAM";
+const FRANCHISOR_PRESENCE_WITNESS_NAME = "Ms. TARUNA";
 const FRANCHISOR_PRESENCE_WITNESS_ADDRESS =
-  'OLD NO. 12, NEW NO. 14, THIRU VI KA STREET, MYLAPORE, CHENNAI-600004';
+  "OLD NO. 12, NEW NO. 14, THIRU VI KA STREET, MYLAPORE, CHENNAI-600004";
 
 const DEFAULT_L1_MONTHS = 4;
 const DEFAULT_L2_MONTHS = 3;
@@ -26,11 +26,11 @@ type FranchiseeLike = {
 };
 
 function formatEffectiveDate(date: string | Date | null | undefined): string {
-  if (!date) return '-';
-  const d = typeof date === 'string' ? new Date(date) : date;
-  if (Number.isNaN(d.getTime())) return '-';
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  if (!date) return "-";
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return "-";
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
   const yyyy = d.getFullYear();
   return `${dd}-${mm}-${yyyy}`;
 }
@@ -103,18 +103,18 @@ export class AgreementScheduleBDataService {
     const perMonthCi = Number(agreement.ciShare ?? 0);
     const perMonthIpa = Number(agreement.royalty ?? 0);
 
-    const centreName = franchise?.name?.trim() || '-';
+    const centreName = franchise?.name?.trim() || "-";
     const centreAddress =
       [franchise?.address, franchise?.city, franchise?.state]
-        .filter((value) => value != null && String(value).trim() !== '')
-        .join(', ')
-        .trim() || '-';
+        .filter((value) => value != null && String(value).trim() !== "")
+        .join(", ")
+        .trim() || "-";
 
     return {
       effectiveDate: formatEffectiveDate(
         agreement.dateOfSigning ?? agreement.createdAt ?? null,
       ),
-      franchiseeName: franchisee?.name?.trim() || '-',
+      franchiseeName: franchisee?.name?.trim() || "-",
       franchiseeAddress:
         franchisee?.communicationAddress?.trim() || centreAddress,
       centreName,

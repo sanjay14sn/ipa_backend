@@ -1,9 +1,12 @@
-import { SupplierAggregate } from '../../domain/entities/supplier.aggregate';
-import { SupplierItemTermProps } from '../../domain/entities/supplier-item-term.entity';
-import { ProcurementSupplier } from '../persistence/supplier.model';
+import { SupplierAggregate } from "../../domain/entities/supplier.aggregate";
+import { SupplierItemTermProps } from "../../domain/entities/supplier-item-term.entity";
+import { ProcurementSupplier } from "../persistence/supplier.model";
 
 export class SupplierMapper {
-  static toDomain(model: ProcurementSupplier, sourcingTerms: SupplierItemTermProps[] = []) {
+  static toDomain(
+    model: ProcurementSupplier,
+    sourcingTerms: SupplierItemTermProps[] = [],
+  ) {
     return new SupplierAggregate({
       id: model.id,
       code: model.code,

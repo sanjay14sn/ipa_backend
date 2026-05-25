@@ -1,4 +1,4 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export interface CITrainingLevelProps {
   id: number;
@@ -22,18 +22,18 @@ export interface CITrainingLevelProps {
 export type CITrainingLevelUpdatePatch = Partial<
   Pick<
     CITrainingLevelProps,
-    | 'name'
-    | 'code'
-    | 'description'
-    | 'durationInDays'
-    | 'fee'
-    | 'theoryTotalMarks'
-    | 'theoryPassMark'
-    | 'practicalTotalMarks'
-    | 'practicalPassMark'
-    | 'practicalMarksRequired'
-    | 'displayOrder'
-    | 'isActive'
+    | "name"
+    | "code"
+    | "description"
+    | "durationInDays"
+    | "fee"
+    | "theoryTotalMarks"
+    | "theoryPassMark"
+    | "practicalTotalMarks"
+    | "practicalPassMark"
+    | "practicalMarksRequired"
+    | "displayOrder"
+    | "isActive"
   >
 >;
 
@@ -108,38 +108,41 @@ export class CITrainingLevelEntity {
   private static validate(props: CITrainingLevelProps): void {
     if (props.durationInDays < 1) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'durationInDays must be at least 1',
+        "BAD_REQUEST",
+        "durationInDays must be at least 1",
       );
     }
     if (props.fee < 0) {
-      throw new ErrorException('BAD_REQUEST', 'fee cannot be negative');
+      throw new ErrorException("BAD_REQUEST", "fee cannot be negative");
     }
     if (props.theoryPassMark > props.theoryTotalMarks) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'theoryPassMark cannot exceed theoryTotalMarks',
+        "BAD_REQUEST",
+        "theoryPassMark cannot exceed theoryTotalMarks",
       );
     }
     const hasPracticalConfig =
       props.practicalTotalMarks != null || props.practicalPassMark != null;
     if (props.practicalMarksRequired && props.practicalTotalMarks == null) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'practicalTotalMarks is required when practical marks are required',
+        "BAD_REQUEST",
+        "practicalTotalMarks is required when practical marks are required",
       );
     }
     if (hasPracticalConfig) {
-      if (props.practicalTotalMarks == null || props.practicalPassMark == null) {
+      if (
+        props.practicalTotalMarks == null ||
+        props.practicalPassMark == null
+      ) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'Both practicalTotalMarks and practicalPassMark are required together',
+          "BAD_REQUEST",
+          "Both practicalTotalMarks and practicalPassMark are required together",
         );
       }
       if (props.practicalPassMark > props.practicalTotalMarks) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'practicalPassMark cannot exceed practicalTotalMarks',
+          "BAD_REQUEST",
+          "practicalPassMark cannot exceed practicalTotalMarks",
         );
       }
     }

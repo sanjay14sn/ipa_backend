@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString } from "class-validator";
 
 export class CreateAdminDto {
   @IsString()
@@ -18,7 +18,7 @@ export class CreateAdminDto {
 
   @IsOptional()
   @IsString()
-  role?: 'super' | 'staff';
+  role?: "super" | "staff";
 
   @IsString()
   @IsNotEmpty()

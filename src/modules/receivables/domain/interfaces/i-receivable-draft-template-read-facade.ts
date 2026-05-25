@@ -8,4 +8,3 @@ export interface IReceivableDraftTemplateReadFacade {
     templateId: number | null;
   }>;
 }
-

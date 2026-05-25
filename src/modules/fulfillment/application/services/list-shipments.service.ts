@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
-import { InventoryItemRepository } from '@inventory-management/infrastructure/repositories/inventory-item.repository';
-import { OrderRepository } from '@order-management/infrastructure/repositories/order.repository';
-import { OrderLineRepository } from '@order-management/infrastructure/repositories/order-line.repository';
-import { OrderQueryService } from '@order-management/application/services/order-query.service';
-import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
+import { Injectable } from "@nestjs/common";
+import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { InventoryItemRepository } from "@inventory-management/infrastructure/repositories/inventory-item.repository";
+import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
+import { OrderLineRepository } from "@order-management/infrastructure/repositories/order-line.repository";
+import { OrderQueryService } from "@order-management/application/services/order-query.service";
+import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
 
 @Injectable()
 export class ListShipmentsService {
@@ -17,13 +17,15 @@ export class ListShipmentsService {
     private readonly orderQueries: OrderQueryService,
   ) {}
 
-  async execute(params: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    status?: string;
-    franchiseId?: string;
-  } = {}) {
+  async execute(
+    params: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      status?: string;
+      franchiseId?: string;
+    } = {},
+  ) {
     const shipmentRows = await this.shipments.findFiltered({
       franchiseId: params.franchiseId,
       status: params.status,
@@ -34,17 +36,23 @@ export class ListShipmentsService {
     }
 
     const orderIds = shipmentRows.map((s: any) => s.orderId);
-    const franchiseIds = [...new Set(shipmentRows.map((s: any) => s.franchiseId))];
+    const franchiseIds = [
+      ...new Set(shipmentRows.map((s: any) => s.franchiseId)),
+    ];
 
-    const [orders, lines, franchiseSummaries, dispatchByOrderId] = await Promise.all([
-      this.orders.findByIds(orderIds),
-      this.orderLines.findByOrderIds(orderIds),
-      this.franchises.findByIds(franchiseIds),
-      this.orderQueries.getEnrichedDispatchItemsByOrderIds(orderIds),
-    ]);
+    const [orders, lines, franchiseSummaries, dispatchByOrderId] =
+      await Promise.all([
+        this.orders.findByIds(orderIds),
+        this.orderLines.findByOrderIds(orderIds),
+        this.franchises.findByIds(franchiseIds),
+        this.orderQueries.getEnrichedDispatchItemsByOrderIds(orderIds),
+      ]);
 
-    const inventoryItemIds = [...new Set(lines.map((l: any) => l.inventoryItemId))];
-    const inventoryItems = await this.inventoryItems.findByIds(inventoryItemIds);
+    const inventoryItemIds = [
+      ...new Set(lines.map((l: any) => l.inventoryItemId)),
+    ];
+    const inventoryItems =
+      await this.inventoryItems.findByIds(inventoryItemIds);
 
     const orderById = new Map(orders.map((o) => [o.id, o]));
     const linesByOrderId = new Map<number, any[]>();
@@ -61,7 +69,10 @@ export class ListShipmentsService {
       const franchise = franchiseById.get(shipment.franchiseId) as any;
       const orderLines = linesByOrderId.get(shipment.orderId) ?? [];
       const dispatchList = dispatchByOrderId.get(shipment.orderId) ?? [];
-      const lineQtySum = orderLines.reduce((sum: number, l: any) => sum + l.quantity, 0);
+      const lineQtySum = orderLines.reduce(
+        (sum: number, l: any) => sum + l.quantity,
+        0,
+      );
 
       return {
         id: shipment.id,
@@ -86,7 +97,9 @@ export class ListShipmentsService {
             quantity: line.quantity,
             reservedQty: line.reservedQty ?? 0,
             fulfilledQty: line.fulfilledQty ?? 0,
-            inventory: inv ? { id: inv.id, name: inv.name, sku: inv.sku } : null,
+            inventory: inv
+              ? { id: inv.id, name: inv.name, sku: inv.sku }
+              : null,
           };
         }),
         dispatchItems: dispatchList,

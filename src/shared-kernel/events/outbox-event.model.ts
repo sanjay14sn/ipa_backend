@@ -3,7 +3,7 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-} from '@sequelize/core';
+} from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -11,10 +11,10 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { OutboxEventStatus } from '../enums/domain.enums';
+} from "@sequelize/core/decorators-legacy";
+import { OutboxEventStatus } from "../enums/domain.enums";
 
-@Table({ tableName: 'outbox_events', timestamps: true, updatedAt: false })
+@Table({ tableName: "outbox_events", timestamps: true, updatedAt: false })
 export class OutboxEvent extends Model<
   InferAttributes<OutboxEvent>,
   InferCreationAttributes<OutboxEvent>

@@ -2,7 +2,7 @@ import {
   ReceivableItemKind,
   ReceivableItemStatus,
   ReceivableStanding,
-} from '../../domain/value-objects/receivable-standing.value-object';
+} from "../../domain/value-objects/receivable-standing.value-object";
 
 export interface ReceivableSummaryItemDto {
   receivableItemId: number;
@@ -99,8 +99,7 @@ export interface ReceivableCompactSummaryDto {
   paidItemCount: number;
 }
 
-export interface ReceivableFranchiseeSummaryDto
-  extends ReceivableCompactSummaryDto {
+export interface ReceivableFranchiseeSummaryDto extends ReceivableCompactSummaryDto {
   initialPayableItem: ReceivableSummaryItemDto | null;
   nextDueItem: ReceivableSummaryItemDto | null;
   paymentHistoryCount: number;

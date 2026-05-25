@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { FranchiseApprovedEvent } from '@shared/events/domain-events.classes';
-import { InventoryQueryService } from '../services/inventory-query.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { FranchiseApprovedEvent } from "@shared/events/domain-events.classes";
+import { InventoryQueryService } from "../services/inventory-query.service";
 
 @Injectable()
 export class FranchiseApprovedListener {

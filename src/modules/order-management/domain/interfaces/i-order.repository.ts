@@ -1,4 +1,4 @@
-import { OrderAggregate } from '../entities/order.aggregate';
+import { OrderAggregate } from "../entities/order.aggregate";
 
 export interface IOrderRepository {
   create(order: OrderAggregate): Promise<OrderAggregate>;

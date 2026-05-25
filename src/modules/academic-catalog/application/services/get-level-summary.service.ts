@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { LevelService } from './level.service';
+import { Injectable } from "@nestjs/common";
+import { LevelService } from "./level.service";
 
 export type LevelSummaryView = {
   id: number;

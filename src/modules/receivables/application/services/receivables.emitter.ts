@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   ReceivablesAgreementHoldAppliedEvent,
   ReceivablesAgreementHoldClearedEvent,
@@ -8,7 +8,7 @@ import {
   ReceivablesInstallmentOverdueEvent,
   ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
-} from '@shared/events/domain-events.classes';
+} from "@shared/events/domain-events.classes";
 
 @Injectable()
 export class ReceivablesEventEmitter {
@@ -17,7 +17,7 @@ export class ReceivablesEventEmitter {
   emitInitialPayableCollected(event: ReceivablesInitialPayableCollectedEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.RECEIVABLES_INITIAL_PAYABLE_COLLECTED,
-      aggregateName: 'receivable-plan',
+      aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:${event.receivableItemId}`,
@@ -27,7 +27,7 @@ export class ReceivablesEventEmitter {
   emitInstallmentPaid(event: ReceivablesInstallmentPaidEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.RECEIVABLES_INSTALLMENT_PAID,
-      aggregateName: 'receivable-plan',
+      aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:${event.receivableItemId}`,
@@ -37,7 +37,7 @@ export class ReceivablesEventEmitter {
   emitInstallmentOverdue(event: ReceivablesInstallmentOverdueEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.RECEIVABLES_INSTALLMENT_OVERDUE,
-      aggregateName: 'receivable-plan',
+      aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:${event.receivableItemId}`,
@@ -47,7 +47,7 @@ export class ReceivablesEventEmitter {
   emitAgreementHoldApplied(event: ReceivablesAgreementHoldAppliedEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.RECEIVABLES_AGREEMENT_HOLD_APPLIED,
-      aggregateName: 'receivable-plan',
+      aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:${event.receivableItemId}:hold`,
@@ -57,7 +57,7 @@ export class ReceivablesEventEmitter {
   emitAgreementHoldCleared(event: ReceivablesAgreementHoldClearedEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.RECEIVABLES_AGREEMENT_HOLD_CLEARED,
-      aggregateName: 'receivable-plan',
+      aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:hold-cleared`,
@@ -69,11 +69,10 @@ export class ReceivablesEventEmitter {
   ) {
     return this.outbox.publish({
       eventName: DomainEvent.RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED,
-      aggregateName: 'receivable-plan',
+      aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:${event.receivableItemId}:${event.reminderType}`,
     });
   }
 }
-

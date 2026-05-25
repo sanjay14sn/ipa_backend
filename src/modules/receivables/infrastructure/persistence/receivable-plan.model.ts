@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
 } from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -15,13 +15,11 @@ import {
   BelongsTo,
   HasMany,
 } from "@sequelize/core/decorators-legacy";
-import {
-  ReceivableTemplate,
-  Franchise,
-  Franchisee,
-  Agreement,
-} from "@model-pool";
-import { ReceivableItem } from "./receivable-item.model";
+import { ReceivableTemplate } from "./receivable-template.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import type { ReceivableItem } from "./receivable-item.model";
 
 @Table({ tableName: "receivable_plans", timestamps: true })
 export class ReceivablePlan extends Model<
@@ -71,10 +69,12 @@ export class ReceivablePlan extends Model<
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Agreement, {
-    foreignKey: "agreementId",
-    inverse: { as: "plans", type: "hasMany" },
-  })
+  @BelongsTo(
+    () =>
+      require("../../../contracting/infrastructure/persistence/agreement.model")
+        .Agreement,
+    { foreignKey: "agreementId" },
+  )
   declare agreement: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.INTEGER)
@@ -106,7 +106,7 @@ export class ReceivablePlan extends Model<
   @Attribute(DataTypes.DATE)
   declare completedAt: Date | null;
 
-  @HasMany(() => ReceivableItem, {
+  @HasMany(() => require("./receivable-item.model").ReceivableItem, {
     foreignKey: "planId",
   })
   declare items: NonAttribute<ReceivableItem[] | null>;

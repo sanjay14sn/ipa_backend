@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { InventoryManagementStockBelowReorderPointDetectedEvent } from '@shared/events/domain-events.classes';
-import { CreateReplenishmentDraftService } from '../services/create-replenishment-draft.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { InventoryManagementStockBelowReorderPointDetectedEvent } from "@shared/events/domain-events.classes";
+import { CreateReplenishmentDraftService } from "../services/create-replenishment-draft.service";
 
 @Injectable()
 export class StockBelowReorderPointDetectedListener {

@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -13,26 +13,26 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Student } from './student.model';
-import { Level } from '../../../academic-catalog/infrastructure/persistence/level.model';
-import { CourseInstructor } from '../../../course-instructor/infrastructure/persistence/course-instructor.model';
+} from "@sequelize/core/decorators-legacy";
+import { Student } from "./student.model";
+import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import { CourseInstructor } from "../../../course-instructor/infrastructure/persistence/course-instructor.model";
 
 export type StudentLevelProgressionStatus =
-  | 'ENROLLED'
-  | 'UNDERGOING'
-  | 'COMPLETED'
-  | 'FAILED';
+  | "ENROLLED"
+  | "UNDERGOING"
+  | "COMPLETED"
+  | "FAILED";
 
-export type CertificateStatus = 'NONE' | 'PENDING' | 'ISSUED' | 'REJECTED';
-export type CertificateDispatchStatus = 'NOT_DISPATCHED' | 'DISPATCHED';
+export type CertificateStatus = "NONE" | "PENDING" | "ISSUED" | "REJECTED";
+export type CertificateDispatchStatus = "NOT_DISPATCHED" | "DISPATCHED";
 export type StudentProgressionLifecycleStatus =
-  | 'ACTIVE'
-  | 'EXTENDED'
-  | 'INVALIDATED'
-  | 'REACTIVATED';
+  | "ACTIVE"
+  | "EXTENDED"
+  | "INVALIDATED"
+  | "REACTIVATED";
 
-@Table({ tableName: 'student_level_progressions', timestamps: true })
+@Table({ tableName: "student_level_progressions", timestamps: true })
 export class StudentLevelProgression extends Model<
   InferAttributes<StudentLevelProgression>,
   InferCreationAttributes<StudentLevelProgression>
@@ -51,7 +51,7 @@ export class StudentLevelProgression extends Model<
   declare levelId: number;
 
   @Attribute(DataTypes.STRING)
-  @Default('ENROLLED')
+  @Default("ENROLLED")
   declare status: StudentLevelProgressionStatus;
 
   @Attribute(DataTypes.DECIMAL(5, 2))
@@ -77,7 +77,7 @@ export class StudentLevelProgression extends Model<
   declare completedAt: Date | null;
 
   @Attribute(DataTypes.STRING)
-  @Default('NONE')
+  @Default("NONE")
   declare certificateStatus: CertificateStatus;
 
   @Attribute(DataTypes.DATE)
@@ -97,7 +97,7 @@ export class StudentLevelProgression extends Model<
   // order header. Once `certificateDispatchStatus === 'DISPATCHED'`, the row
   // is locked from re-dispatch (idempotency guard enforced in the entity).
   @Attribute(DataTypes.STRING)
-  @Default('NOT_DISPATCHED')
+  @Default("NOT_DISPATCHED")
   declare certificateDispatchStatus: CertificateDispatchStatus;
 
   @Attribute(DataTypes.DATE)
@@ -107,7 +107,7 @@ export class StudentLevelProgression extends Model<
   declare dispatchOrderId: number | null;
 
   @Attribute(DataTypes.STRING)
-  @Default('ACTIVE')
+  @Default("ACTIVE")
   declare lifecycleStatus: StudentProgressionLifecycleStatus | null;
 
   @Attribute(DataTypes.DATEONLY)
@@ -135,12 +135,12 @@ export class StudentLevelProgression extends Model<
   declare createdAt: Date;
   declare updatedAt: Date;
 
-  @BelongsTo(() => Student, { foreignKey: 'studentId' })
+  @BelongsTo(() => Student, { foreignKey: "studentId" })
   declare student?: NonAttribute<Student | null>;
 
-  @BelongsTo(() => Level, { foreignKey: 'levelId' })
+  @BelongsTo(() => Level, { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'instructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }

@@ -1,16 +1,16 @@
-import { Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { FulfillmentShipmentCreatedEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { ShipmentStatus } from '@shared/enums/domain.enums';
-import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
-import { ShipmentAggregate } from '../../domain/entities/shipment.aggregate';
+import { Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { FulfillmentShipmentCreatedEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { ShipmentStatus } from "@shared/enums/domain.enums";
+import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import { ShipmentAggregate } from "../../domain/entities/shipment.aggregate";
 import {
   OrderNotFoundError,
   ShipmentAlreadyExistsForOrderError,
-} from '../../fulfillment.errors';
-import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
-import { GenerateDeliveryChallanService } from './generate-delivery-challan.service';
+} from "../../fulfillment.errors";
+import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
+import { GenerateDeliveryChallanService } from "./generate-delivery-challan.service";
 
 @Injectable()
 export class VerifyShipmentService {
@@ -54,7 +54,7 @@ export class VerifyShipmentService {
 
     await this.outbox.publish({
       eventName: DomainEvent.FULFILLMENT_SHIPMENT_CREATED,
-      aggregateName: 'shipment',
+      aggregateName: "shipment",
       aggregateId: props.id!,
       payload: new FulfillmentShipmentCreatedEvent(
         props.id!,

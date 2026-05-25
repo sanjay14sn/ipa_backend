@@ -1,5 +1,5 @@
-export { ShipmentRecord } from './shipment.model';
+import { ShipmentRecord } from "./shipment.model";
 
-import { ShipmentRecord } from './shipment.model';
+export { ShipmentRecord };
 
 export const fulfillmentModels = [ShipmentRecord];

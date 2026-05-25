@@ -7,17 +7,23 @@ import {
   Post,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
-import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { Transform, Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsOptional } from 'class-validator';
-import { CITrainingService } from '../application/services/ci-training.service';
+} from "@nestjs/common";
+import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
+import { FranchiseOperationalAccessGuard } from "@infra/auth/franchise-operational-access.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { Transform, Type } from "class-transformer";
+import {
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsInt,
+  IsOptional,
+} from "class-validator";
+import { CITrainingService } from "../application/services/ci-training.service";
 
 function toQueryArray(value: unknown): unknown[] | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
+  if (value === undefined || value === null || value === "") return undefined;
   return Array.isArray(value) ? value : [value];
 }
 
@@ -80,30 +86,30 @@ class EligibleCiQueryDto {
   @Type(() => Number)
   @IsArray()
   @IsInt({ each: true })
-  ['levelIds[]']?: number[];
+  ["levelIds[]"]?: number[];
 }
 
-@Controller('course-instructor')
+@Controller("course-instructor")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class CITrainingFranchiseeAuthController {
   constructor(private readonly training: CITrainingService) {}
 
-  @Get(':id/active-training-level')
-  activeLevel(@Param('id', ParseIntPipe) id: number) {
+  @Get(":id/active-training-level")
+  activeLevel(@Param("id", ParseIntPipe) id: number) {
     return this.training.getActiveTrainingLevel(id);
   }
 
-  @Get(':id/training-progress')
-  trainingProgress(@Param('id', ParseIntPipe) id: number) {
+  @Get(":id/training-progress")
+  trainingProgress(@Param("id", ParseIntPipe) id: number) {
     return this.training.getTrainingProgress(id);
   }
 
-  @Get(':id/training-packages')
-  trainingPackages(@Param('id', ParseIntPipe) id: number) {
+  @Get(":id/training-packages")
+  trainingPackages(@Param("id", ParseIntPipe) id: number) {
     return this.training.listTrainingPackagesForInstructor(id);
   }
 
-  @Get('ci-training/sessions')
+  @Get("ci-training/sessions")
   listTrainingSessions(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: FranchiseeSessionsQueryDto,
@@ -116,38 +122,42 @@ export class CITrainingFranchiseeAuthController {
     });
   }
 
-  @Get('ci-training/sessions/:id/assignments')
+  @Get("ci-training/sessions/:id/assignments")
   listSessionAssignments(
-    @Param('id', ParseIntPipe) sessionId: number,
+    @Param("id", ParseIntPipe) sessionId: number,
     @CurrentUser() user: FranchiseeJwtPayload,
   ) {
     return this.training.listSessionAssignmentsForFranchisee(sessionId, user);
   }
 
-  @Get('ci-training/sessions/:id/waiting')
+  @Get("ci-training/sessions/:id/waiting")
   listWaitingForSession(
-    @Param('id', ParseIntPipe) sessionId: number,
+    @Param("id", ParseIntPipe) sessionId: number,
     @CurrentUser() user: FranchiseeJwtPayload,
   ) {
     return this.training.listWaitingForSession(sessionId, user);
   }
 
-  @Post('ci-training/sessions/:id/bulk-assign')
+  @Post("ci-training/sessions/:id/bulk-assign")
   bulkAssignToSession(
-    @Param('id', ParseIntPipe) sessionId: number,
+    @Param("id", ParseIntPipe) sessionId: number,
     @Body() dto: BulkAssignSessionDto,
     @CurrentUser() user: FranchiseeJwtPayload,
   ) {
-    return this.training.franchiseeBulkAssignToSession(sessionId, user, dto.assignmentIds);
+    return this.training.franchiseeBulkAssignToSession(
+      sessionId,
+      user,
+      dto.assignmentIds,
+    );
   }
 
-  @Get('eligible-for-certificate')
+  @Get("eligible-for-certificate")
   eligibleForCertificate(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: EligibleCiQueryDto,
   ) {
     const levelIds = normalizedIds(query.levelIds);
-    const bracketLevelIds = normalizedIds(query['levelIds[]']);
+    const bracketLevelIds = normalizedIds(query["levelIds[]"]);
     const levelId =
       query.levelId != null && Number.isInteger(Number(query.levelId))
         ? [Number(query.levelId)]
@@ -155,7 +165,11 @@ export class CITrainingFranchiseeAuthController {
 
     return this.training.listEligibleForCertificate(
       user.franchiseId,
-      levelIds.length ? levelIds : bracketLevelIds.length ? bracketLevelIds : levelId,
+      levelIds.length
+        ? levelIds
+        : bracketLevelIds.length
+          ? bracketLevelIds
+          : levelId,
       query.programId,
     );
   }

@@ -1,5 +1,5 @@
-export { CertificateTemplate } from './certificate-template.model';
+import { CertificateTemplate } from "./certificate-template.model";
 
-export const certificationModels = [
-  require('./certificate-template.model').CertificateTemplate,
-];
+export { CertificateTemplate };
+
+export const certificationModels = [CertificateTemplate];

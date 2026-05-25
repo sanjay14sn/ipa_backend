@@ -1,17 +1,17 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { CourseInstructorJwtGuard } from '@infra/auth/course-instructor-jwt.guard';
-import { CourseInstructorJwtPayload } from '@infra/auth/auth.types';
-import { AbandonPaymentDto } from '../application/dto/abandon-payment.dto';
-import { VerifyPaymentDto } from '../application/dto/verify-payment.dto';
-import { PaymentService } from '../application/services/payment.service';
+import { Body, Controller, Post, UseGuards } from "@nestjs/common";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guard";
+import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
+import { AbandonPaymentDto } from "../application/dto/abandon-payment.dto";
+import { VerifyPaymentDto } from "../application/dto/verify-payment.dto";
+import { PaymentService } from "../application/services/payment.service";
 
-@Controller('ci/billing')
+@Controller("ci/billing")
 @UseGuards(CourseInstructorJwtGuard)
 export class BillingCiAuthController {
   constructor(private readonly payments: PaymentService) {}
 
-  @Post('payment/verify')
+  @Post("payment/verify")
   verify(
     @CurrentUser() user: CourseInstructorJwtPayload,
     @Body() dto: VerifyPaymentDto,
@@ -24,7 +24,7 @@ export class BillingCiAuthController {
     });
   }
 
-  @Post('payment/abandon')
+  @Post("payment/abandon")
   abandon(
     @CurrentUser() user: CourseInstructorJwtPayload,
     @Body() dto: AbandonPaymentDto,
@@ -38,4 +38,3 @@ export class BillingCiAuthController {
     });
   }
 }
-

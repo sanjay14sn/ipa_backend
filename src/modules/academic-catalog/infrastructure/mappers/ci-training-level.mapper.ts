@@ -1,8 +1,8 @@
-import { CITrainingLevel } from '../persistence/ci-training-level.model';
+import { CITrainingLevel } from "../persistence/ci-training-level.model";
 import {
   CITrainingLevelEntity,
   CITrainingLevelProps,
-} from '../../domain/entities/ci-training-level.entity';
+} from "../../domain/entities/ci-training-level.entity";
 
 export class CITrainingLevelMapper {
   static toDomain(model: CITrainingLevel): CITrainingLevelEntity {
@@ -27,7 +27,9 @@ export class CITrainingLevelMapper {
     return CITrainingLevelEntity.reconstitute(props);
   }
 
-  static toCreateValues(entity: CITrainingLevelEntity): Record<string, unknown> {
+  static toCreateValues(
+    entity: CITrainingLevelEntity,
+  ): Record<string, unknown> {
     const p = entity.toProps();
     return {
       programId: p.programId,
@@ -48,7 +50,9 @@ export class CITrainingLevelMapper {
     };
   }
 
-  static toUpdateValues(entity: CITrainingLevelEntity): Record<string, unknown> {
+  static toUpdateValues(
+    entity: CITrainingLevelEntity,
+  ): Record<string, unknown> {
     const p = entity.toProps();
     return {
       name: p.name,

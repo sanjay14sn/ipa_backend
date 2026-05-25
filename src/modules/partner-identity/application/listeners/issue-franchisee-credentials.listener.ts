@@ -1,15 +1,15 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
-import { FranchiseeRepository } from '../../infrastructure/repositories/franchisee.repository';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import * as bcrypt from "bcrypt";
+import { randomBytes } from "crypto";
+import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementDraftReadyEvent,
   FranchiseeCredentialsIssuedEvent,
-} from '@shared/events/domain-events.classes';
-import { EventIdempotencyRepository } from '@shared/repository/event-idempotency.repository';
+} from "@shared/events/domain-events.classes";
+import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
 
 @Injectable()
 export class IssueFranchiseeCredentialsListener {
@@ -20,7 +20,7 @@ export class IssueFranchiseeCredentialsListener {
   ) {}
 
   private issueTempPassword(): string {
-    return randomBytes(8).toString('hex');
+    return randomBytes(8).toString("hex");
   }
 
   @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true })

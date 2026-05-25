@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
-import { FranchiseNetworkService } from './franchise-network.service';
+import { Injectable } from "@nestjs/common";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
+import { FranchiseNetworkService } from "./franchise-network.service";
 
 @Injectable()
 export class FranchiseNetworkReadFacade {
@@ -17,7 +17,7 @@ export class FranchiseNetworkReadFacade {
   async listVisibleFranchiseIdsForAdmin(
     admin?: AdminJwtPayload,
   ): Promise<string[] | null> {
-    if (!admin || admin.adminRole === 'super') return null;
+    if (!admin || admin.adminRole === "super") return null;
     const page = await this.franchises.findAllPaginated(
       { page: 1, limit: 10_000 },
       { assignedAdminId: admin.sub },
@@ -26,23 +26,35 @@ export class FranchiseNetworkReadFacade {
   }
 
   franchiseContextForFranchisee(franchiseId: string, franchiseeId: number) {
-    return this.franchiseNetwork.franchiseContextForFranchisee(franchiseId, franchiseeId);
+    return this.franchiseNetwork.franchiseContextForFranchisee(
+      franchiseId,
+      franchiseeId,
+    );
   }
 
-  listApplicationsForAdmin(...args: Parameters<FranchiseNetworkService['listApplicationsForAdmin']>) {
+  listApplicationsForAdmin(
+    ...args: Parameters<FranchiseNetworkService["listApplicationsForAdmin"]>
+  ) {
     return this.franchiseNetwork.listApplicationsForAdmin(...args);
   }
 
-  listAllForAdmin(...args: Parameters<FranchiseNetworkService['listAllForAdmin']>) {
+  listAllForAdmin(
+    ...args: Parameters<FranchiseNetworkService["listAllForAdmin"]>
+  ) {
     return this.franchiseNetwork.listAllForAdmin(...args);
   }
 
-  listFranchiseesWithFranchises(...args: Parameters<FranchiseNetworkService['listFranchiseesWithFranchises']>) {
+  listFranchiseesWithFranchises(
+    ...args: Parameters<
+      FranchiseNetworkService["listFranchiseesWithFranchises"]
+    >
+  ) {
     return this.franchiseNetwork.listFranchiseesWithFranchises(...args);
   }
 
-  getApplicationDetailForAdmin(...args: Parameters<FranchiseNetworkService['getApplicationDetailForAdmin']>) {
+  getApplicationDetailForAdmin(
+    ...args: Parameters<FranchiseNetworkService["getApplicationDetailForAdmin"]>
+  ) {
     return this.franchiseNetwork.getApplicationDetailForAdmin(...args);
   }
 }
-

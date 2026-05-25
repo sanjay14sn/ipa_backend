@@ -1,5 +1,5 @@
 export const INVENTORY_REPLENISHMENT_READ_FACADE = Symbol(
-  'IInventoryReplenishmentReadFacade',
+  "IInventoryReplenishmentReadFacade",
 );
 
 export interface InventoryReplenishmentInputView {

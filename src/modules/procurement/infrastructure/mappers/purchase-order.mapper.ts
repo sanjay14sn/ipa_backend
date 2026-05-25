@@ -1,5 +1,5 @@
-import { PurchaseOrderAggregate } from '../../domain/entities/purchase-order.aggregate';
-import { PurchaseOrder } from '../persistence/purchase-order.model';
+import { PurchaseOrderAggregate } from "../../domain/entities/purchase-order.aggregate";
+import { PurchaseOrder } from "../persistence/purchase-order.model";
 
 export class PurchaseOrderMapper {
   static toDomain(model: PurchaseOrder, lines = []) {

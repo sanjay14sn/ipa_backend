@@ -1,7 +1,7 @@
-import { SupplierAggregate } from '../entities/supplier.aggregate';
-import { RepositoryCommandOptions } from './repository-options';
+import { SupplierAggregate } from "../entities/supplier.aggregate";
+import { RepositoryCommandOptions } from "./repository-options";
 
-export const SUPPLIER_REPOSITORY = Symbol('ISupplierRepository');
+export const SUPPLIER_REPOSITORY = Symbol("ISupplierRepository");
 
 export interface ISupplierRepository {
   findById(

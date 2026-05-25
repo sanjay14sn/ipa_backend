@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -13,12 +13,12 @@ import {
   NotNull,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
+} from "@sequelize/core/decorators-legacy";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
 
-@Table({ tableName: 'students', timestamps: true })
+@Table({ tableName: "students", timestamps: true })
 export class Student extends Model<
   InferAttributes<Student>,
   InferCreationAttributes<Student>
@@ -98,7 +98,7 @@ export class Student extends Model<
   declare isActive: boolean;
 
   @Attribute(DataTypes.STRING)
-  @Default('Not Requested')
+  @Default("Not Requested")
   declare idIssued: string;
 
   @Attribute(DataTypes.DATEONLY)
@@ -124,12 +124,12 @@ export class Student extends Model<
   @Default(false)
   declare materialsOrdered?: boolean;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
-  @BelongsTo(() => Level, { foreignKey: 'levelId' })
+  @BelongsTo(() => Level, { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 }

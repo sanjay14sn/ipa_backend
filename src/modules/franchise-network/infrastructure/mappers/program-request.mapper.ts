@@ -1,7 +1,9 @@
-import { ProgramRequest } from '../persistence/program-request.model';
-import { ProgramRequestProps } from '../../domain/entities/program-request.entity';
+import { ProgramRequest } from "../persistence/program-request.model";
+import { ProgramRequestProps } from "../../domain/entities/program-request.entity";
 
-export function programRequestToDomain(row: ProgramRequest): ProgramRequestProps {
+export function programRequestToDomain(
+  row: ProgramRequest,
+): ProgramRequestProps {
   return {
     id: row.id,
     franchiseId: row.franchiseId,

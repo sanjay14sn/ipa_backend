@@ -1,6 +1,9 @@
-import { Franchise } from '../persistence/franchise.model';
-import { FranchiseEntity, FranchiseProps } from '../../domain/entities/franchise.entity';
-import { FranchiseStatus, FranchiseType } from '@shared/enums/domain.enums';
+import { Franchise } from "../persistence/franchise.model";
+import {
+  FranchiseEntity,
+  FranchiseProps,
+} from "../../domain/entities/franchise.entity";
+import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
 
 export interface FranchiseReadDto {
   id: string;

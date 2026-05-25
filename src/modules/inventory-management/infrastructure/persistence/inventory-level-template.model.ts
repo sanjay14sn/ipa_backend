@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,11 +12,11 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
-import { InventoryItem } from './inventory-item.model';
+} from "@sequelize/core/decorators-legacy";
+import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import { InventoryItem } from "./inventory-item.model";
 
-@Table({ tableName: 'inventory_level_templates', timestamps: true })
+@Table({ tableName: "inventory_level_templates", timestamps: true })
 export class InventoryLevelTemplate extends Model<
   InferAttributes<InventoryLevelTemplate>,
   InferCreationAttributes<InventoryLevelTemplate>
@@ -38,9 +38,9 @@ export class InventoryLevelTemplate extends Model<
   @NotNull
   declare defaultQuantity: number;
 
-  @BelongsTo(() => Level, { foreignKey: 'levelId' })
+  @BelongsTo(() => Level, { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 }

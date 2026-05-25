@@ -1,14 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable } from "@nestjs/common";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   InventoryManagementOrderAllocatedEvent,
   InventoryManagementOrderBackorderedEvent,
   OrderManagementOrderPaidEvent,
-} from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { TransactionService } from '@infra/database/transaction.service';
-import { InventoryBalanceAggregate } from '../../domain/entities/inventory-balance.aggregate';
-import { InventoryBalanceRepository } from '../../infrastructure/repositories/inventory-balance.repository';
+} from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { TransactionService } from "@infra/database/transaction.service";
+import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
+import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
 
 @Injectable()
 export class AllocatePaidOrderService {
@@ -25,7 +25,11 @@ export class AllocatePaidOrderService {
     for (const item of event.items) {
       const result = await this.transactions.run(async (t) => {
         const current =
-          (await this.balances.findByItemAndLocationForUpdate(item.inventoryItemId, 1, t)) ??
+          (await this.balances.findByItemAndLocationForUpdate(
+            item.inventoryItemId,
+            1,
+            t,
+          )) ??
           (await this.balances.createAggregate(
             InventoryBalanceAggregate.create({
               inventoryItemId: item.inventoryItemId,
@@ -72,7 +76,7 @@ export class AllocatePaidOrderService {
       eventName: hasBackorder
         ? DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED
         : DomainEvent.INVENTORY_MANAGEMENT_ORDER_ALLOCATED,
-      aggregateName: 'inventory-balance',
+      aggregateName: "inventory-balance",
       aggregateId: event.orderId,
       payload: payload as any,
     });

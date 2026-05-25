@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
@@ -14,16 +14,16 @@ import {
   IsString,
   Min,
   ValidateNested,
-} from 'class-validator';
-import { FranchiseType } from '@shared/enums/domain.enums';
+} from "class-validator";
+import { FranchiseType } from "@shared/enums/domain.enums";
 
 export const PAYMENT_MODES = [
-  'cash',
-  'upi',
-  'bank-transfer',
-  'razorpay',
-  'cheque',
-  'other',
+  "cash",
+  "upi",
+  "bank-transfer",
+  "razorpay",
+  "cheque",
+  "other",
 ] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
 
@@ -36,8 +36,8 @@ export type PaymentMode = (typeof PAYMENT_MODES)[number];
  * payment maps to the agreement itself rather than to a receivable item.
  */
 export class PriorPaymentMatchDto {
-  @IsIn(['down-payment', 'installment', 'agreement-fee'])
-  kind: 'down-payment' | 'installment' | 'agreement-fee';
+  @IsIn(["down-payment", "installment", "agreement-fee"])
+  kind: "down-payment" | "installment" | "agreement-fee";
 
   @IsOptional()
   @IsInt()
@@ -114,10 +114,12 @@ export class ProgramSetupNoEmiDto {
 export class ProgramSetupWithEmiDto {
   @IsBoolean() enabled: true;
 
-  @IsNumber() @Min(0)
+  @IsNumber()
+  @Min(0)
   downPaymentAmount: number;
 
-  @IsInt() @Min(1)
+  @IsInt()
+  @Min(1)
   installmentMonths: number;
 
   @IsArray()
@@ -189,8 +191,8 @@ export class NewFranchiseeIdentityDto {
 }
 
 export class FranchiseeSelectorDto {
-  @IsIn(['existing', 'new'])
-  mode: 'existing' | 'new';
+  @IsIn(["existing", "new"])
+  mode: "existing" | "new";
 
   @IsOptional()
   @IsInt()

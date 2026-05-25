@@ -1,15 +1,15 @@
 import {
   OrderAggregate,
   OrderLineCategory,
-} from '../../domain/entities/order.aggregate';
-import { OrderLineRecord } from '../persistence/order-line.model';
-import { OrderRecord } from '../persistence/order.model';
+} from "../../domain/entities/order.aggregate";
+import { OrderLineRecord } from "../persistence/order-line.model";
+import { OrderRecord } from "../persistence/order.model";
 
 const ORDER_LINE_CATEGORIES = new Set<OrderLineCategory>([
-  'ROYALTY',
-  'MATERIAL',
-  'KIT',
-  'FEE',
+  "ROYALTY",
+  "MATERIAL",
+  "KIT",
+  "FEE",
 ]);
 
 function normaliseLineCategory(
@@ -35,15 +35,17 @@ export class OrderMapper {
       allocationStatus: record.allocationStatus,
       fulfillmentStatus: record.fulfillmentStatus,
       totalAmount: Number(record.totalAmount ?? 0),
-      subtotalAmount: record.subtotalAmount != null
-        ? Number(record.subtotalAmount)
-        : Number(record.totalAmount ?? 0),
+      subtotalAmount:
+        record.subtotalAmount != null
+          ? Number(record.subtotalAmount)
+          : Number(record.totalAmount ?? 0),
       gstAmount: record.gstAmount != null ? Number(record.gstAmount) : 0,
       isGstInclusive:
         record.isGstInclusive != null ? Boolean(record.isGstInclusive) : true,
       notes: record.notes ?? null,
       invoicePreview:
-        record.invoicePreview != null && typeof record.invoicePreview === 'object'
+        record.invoicePreview != null &&
+        typeof record.invoicePreview === "object"
           ? (record.invoicePreview as Record<string, unknown>)
           : null,
       createdBy: record.createdBy,

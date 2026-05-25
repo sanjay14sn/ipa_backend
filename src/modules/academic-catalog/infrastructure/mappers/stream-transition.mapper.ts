@@ -1,8 +1,8 @@
-import { StreamTransition } from '../persistence/stream-transition.model';
+import { StreamTransition } from "../persistence/stream-transition.model";
 import {
   StreamTransitionEntity,
   StreamTransitionProps,
-} from '../../domain/entities/stream-transition.entity';
+} from "../../domain/entities/stream-transition.entity";
 
 export class StreamTransitionMapper {
   static toDomain(model: StreamTransition): StreamTransitionEntity {

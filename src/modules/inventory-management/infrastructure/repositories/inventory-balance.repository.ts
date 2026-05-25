@@ -1,15 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { InventoryBalance } from '../persistence/inventory-balance.model';
-import { InventoryBalanceAggregate } from '../../domain/entities/inventory-balance.aggregate';
-import { InventoryBalanceMapper } from '../mappers/inventory-balance.mapper';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { InventoryBalance } from "../persistence/inventory-balance.model";
+import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
+import { InventoryBalanceMapper } from "../mappers/inventory-balance.mapper";
 
 @Injectable()
-export class InventoryBalanceRepository
-  extends BaseRepository<InventoryBalance, number>
-{
-  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+export class InventoryBalanceRepository extends BaseRepository<
+  InventoryBalance,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(InventoryBalance, sequelize);
   }
 
@@ -37,10 +38,10 @@ export class InventoryBalanceRepository
     locationId: number,
     t: Transaction,
   ): Promise<InventoryBalanceAggregate | null> {
-    const row = await super.findOne(
-      { inventoryItemId, locationId } as any,
-      { lock: Transaction.LOCK.UPDATE, transaction: t },
-    );
+    const row = await super.findOne({ inventoryItemId, locationId } as any, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+    });
     return row ? InventoryBalanceMapper.toDomain(row) : null;
   }
 
@@ -54,7 +55,10 @@ export class InventoryBalanceRepository
     } as any);
   }
 
-  async deleteByItemId(inventoryItemId: number, options?: { transaction?: Transaction }): Promise<void> {
+  async deleteByItemId(
+    inventoryItemId: number,
+    options?: { transaction?: Transaction },
+  ): Promise<void> {
     await this.destroy({ inventoryItemId } as any, options);
   }
 

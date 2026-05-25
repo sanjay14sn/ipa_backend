@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,18 +12,18 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { InventoryItem } from './inventory-item.model';
-import { CITrainingLevel } from '@academic-catalog/infrastructure/persistence/ci-training-level.model';
+} from "@sequelize/core/decorators-legacy";
+import { InventoryItem } from "./inventory-item.model";
+import { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
 
 @Table({
-  tableName: 'inventory_ci_training_level_templates',
+  tableName: "inventory_ci_training_level_templates",
   timestamps: true,
   indexes: [
     {
-      name: 'uq_inv_ci_tl_template_level_item',
+      name: "uq_inv_ci_tl_template_level_item",
       unique: true,
-      fields: ['ciTrainingLevelId', 'inventoryItemId'],
+      fields: ["ciTrainingLevelId", "inventoryItemId"],
     },
   ],
 })
@@ -48,9 +48,9 @@ export class InventoryCITrainingLevelTemplate extends Model<
   @NotNull
   declare defaultQuantity: number;
 
-  @BelongsTo(() => CITrainingLevel, { foreignKey: 'ciTrainingLevelId' })
+  @BelongsTo(() => CITrainingLevel, { foreignKey: "ciTrainingLevelId" })
   declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 }

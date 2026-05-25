@@ -1,5 +1,5 @@
-import { ErrorException } from '@shared/errors/error-exception';
-import { InventoryBalanceValidator } from '../validators/inventory-balance.validator';
+import { ErrorException } from "@shared/errors/error-exception";
+import { InventoryBalanceValidator } from "../validators/inventory-balance.validator";
 
 export type InventoryBalanceProps = {
   id?: number;
@@ -14,13 +14,13 @@ export type InventoryBalanceProps = {
 export class InventoryBalanceAggregate {
   constructor(private readonly props: InventoryBalanceProps) {}
 
-  static create(props: Omit<InventoryBalanceProps, 'id'>) {
-    InventoryBalanceValidator.assertNonNegative(props.onHandQty, 'onHandQty');
+  static create(props: Omit<InventoryBalanceProps, "id">) {
+    InventoryBalanceValidator.assertNonNegative(props.onHandQty, "onHandQty");
     InventoryBalanceValidator.assertNonNegative(
       props.reservedQty,
-      'reservedQty',
+      "reservedQty",
     );
-    InventoryBalanceValidator.assertNonNegative(props.onOrderQty, 'onOrderQty');
+    InventoryBalanceValidator.assertNonNegative(props.onOrderQty, "onOrderQty");
     return new InventoryBalanceAggregate(props);
   }
 
@@ -33,12 +33,9 @@ export class InventoryBalanceAggregate {
     shelfCommittedQty: number;
     shortQty: number;
   } {
-    InventoryBalanceValidator.assertNonNegative(orderedQty, 'orderedQty');
+    InventoryBalanceValidator.assertNonNegative(orderedQty, "orderedQty");
     if (orderedQty === 0) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        'orderedQty must be positive',
-      );
+      throw new ErrorException("BAD_REQUEST", "orderedQty must be positive");
     }
     const available = Math.max(0, this.props.onHandQty);
     const shelfCommittedQty = Math.min(orderedQty, available);
@@ -51,7 +48,7 @@ export class InventoryBalanceAggregate {
   }
 
   reduceOnOrderBy(qty: number): InventoryBalanceAggregate {
-    InventoryBalanceValidator.assertNonNegative(qty, 'qty');
+    InventoryBalanceValidator.assertNonNegative(qty, "qty");
     return new InventoryBalanceAggregate({
       ...this.props,
       onOrderQty: Math.max(0, this.props.onOrderQty - qty),
@@ -59,7 +56,7 @@ export class InventoryBalanceAggregate {
   }
 
   reserve(quantity: number) {
-    InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
+    InventoryBalanceValidator.assertNonNegative(quantity, "quantity");
     if (quantity === 0) {
       return { balance: this, reservedQty: 0, backorderedQty: 0 };
     }
@@ -77,7 +74,7 @@ export class InventoryBalanceAggregate {
     balance: InventoryBalanceAggregate;
     reservedDelta: number;
   } {
-    InventoryBalanceValidator.assertNonNegative(units, 'units');
+    InventoryBalanceValidator.assertNonNegative(units, "units");
     const availableFree = Math.max(0, this.availableQty());
     const reservedDelta = Math.min(units, availableFree);
     if (reservedDelta === 0) {
@@ -90,12 +87,12 @@ export class InventoryBalanceAggregate {
   }
 
   release(quantity: number) {
-    InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
+    InventoryBalanceValidator.assertNonNegative(quantity, "quantity");
     return this;
   }
 
   fulfill(quantity: number) {
-    InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
+    InventoryBalanceValidator.assertNonNegative(quantity, "quantity");
     return new InventoryBalanceAggregate({
       ...this.props,
       onHandQty: Math.max(this.props.onHandQty - quantity, 0),
@@ -103,8 +100,9 @@ export class InventoryBalanceAggregate {
   }
 
   receive(quantity: number, unitCost: number) {
-    InventoryBalanceValidator.assertNonNegative(quantity, 'quantity');
-    const currentInventoryCost = this.props.onHandQty * this.props.weightedAverageCost;
+    InventoryBalanceValidator.assertNonNegative(quantity, "quantity");
+    const currentInventoryCost =
+      this.props.onHandQty * this.props.weightedAverageCost;
     const incomingInventoryCost = quantity * unitCost;
     const nextOnHand = this.props.onHandQty + quantity;
     const nextWeightedAverageCost =
@@ -135,12 +133,12 @@ export class InventoryBalanceAggregate {
    */
   adjust(deltaQty: number, unitCost?: number): InventoryBalanceAggregate {
     if (deltaQty === 0) {
-      throw new ErrorException('BAD_REQUEST', 'deltaQty must be non-zero');
+      throw new ErrorException("BAD_REQUEST", "deltaQty must be non-zero");
     }
     if (deltaQty > 0) {
       const nextOnHand = this.props.onHandQty + deltaQty;
       if (unitCost !== undefined) {
-        InventoryBalanceValidator.assertNonNegative(unitCost, 'unitCost');
+        InventoryBalanceValidator.assertNonNegative(unitCost, "unitCost");
         const currentInventoryCost =
           this.props.onHandQty * this.props.weightedAverageCost;
         const incomingInventoryCost = deltaQty * unitCost;
@@ -163,8 +161,8 @@ export class InventoryBalanceAggregate {
     const nextOnHand = this.props.onHandQty + deltaQty;
     if (nextOnHand < 0) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Adjustment would push onHandQty below zero',
+        "BAD_REQUEST",
+        "Adjustment would push onHandQty below zero",
       );
     }
     return new InventoryBalanceAggregate({

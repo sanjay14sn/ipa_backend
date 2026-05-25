@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -13,14 +13,14 @@ import {
   NotNull,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { CIAgreementStatus } from '@shared/enums/domain.enums';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+} from "@sequelize/core/decorators-legacy";
+import { CIAgreementStatus } from "@shared/enums/domain.enums";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 
-@Table({ tableName: 'ci_agreements', timestamps: true })
+@Table({ tableName: "ci_agreements", timestamps: true })
 export class CIAgreementModel extends Model<
   InferAttributes<CIAgreementModel>,
   InferCreationAttributes<CIAgreementModel>
@@ -34,27 +34,27 @@ export class CIAgreementModel extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare courseInstructorId: number;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'courseInstructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "courseInstructorId" })
   declare courseInstructor?: NonAttribute<CourseInstructor | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare programId: number | null;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.STRING)

@@ -9,28 +9,26 @@ import {
   Req,
   Res,
   UseGuards,
-} from '@nestjs/common';
-import { Request, Response } from 'express';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { SuperAdminGuard } from '@infra/auth/super-admin.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import {
-  AdminJwtPayload,
-  COOKIE_ADMIN_REFRESH,
-} from '@infra/auth/auth.types';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { AdminAuthService } from '../application/services/admin-auth.service';
-import { AdminService } from '../application/services/admin.service';
-import { AdminDashboardQueryService } from '../application/services/admin-dashboard-query.service';
-import { CreateAdminDto } from '../application/dto/create-admin.dto';
-import { UpdateAdminDto } from '../application/dto/update-admin.dto';
+} from "@nestjs/common";
+import { Request, Response } from "express";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import { COOKIE_ADMIN_REFRESH } from "@infra/auth/auth.types";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { AdminAuthService } from "../application/services/admin-auth.service";
+import { AdminService } from "../application/services/admin.service";
+import { AdminDashboardQueryService } from "../application/services/admin-dashboard-query.service";
+import { CreateAdminDto } from "../application/dto/create-admin.dto";
+import { UpdateAdminDto } from "../application/dto/update-admin.dto";
 
-@Controller('admin/auth')
+@Controller("admin/auth")
 @UseGuards(AdminJwtGuard)
 export class PlatformAdminAdminAuthController {
   constructor(private readonly auth: AdminAuthService) {}
 
-  @Post('logout')
+  @Post("logout")
   async logout(
     @CurrentUser() user: AdminJwtPayload,
     @Req() req: Request,
@@ -42,13 +40,13 @@ export class PlatformAdminAdminAuthController {
     return this.auth.logout(user, res, refreshToken);
   }
 
-  @Get('me')
+  @Get("me")
   me(@CurrentUser() user: AdminJwtPayload) {
     return this.auth.me(user);
   }
 }
 
-@Controller('admin')
+@Controller("admin")
 @UseGuards(AdminJwtGuard)
 export class PlatformAdminManagementAdminAuthController {
   constructor(
@@ -68,13 +66,13 @@ export class PlatformAdminManagementAdminAuthController {
     return this.adminService.create(dto, admin.sub);
   }
 
-  @Patch(':id')
+  @Patch(":id")
   @UseGuards(SuperAdminGuard)
-  update(@Param('id') id: string, @Body() dto: UpdateAdminDto) {
+  update(@Param("id") id: string, @Body() dto: UpdateAdminDto) {
     return this.adminService.update(Number(id), dto);
   }
 
-  @Get('dashboard')
+  @Get("dashboard")
   dashboard(@CurrentUser() admin: AdminJwtPayload) {
     return this.dashboardQuery.getOverview(admin);
   }

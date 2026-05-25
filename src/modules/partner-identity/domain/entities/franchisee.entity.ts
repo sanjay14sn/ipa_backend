@@ -1,4 +1,4 @@
-import { FranchiseeAlreadyInactiveError } from '../../partner-identity.errors';
+import { FranchiseeAlreadyInactiveError } from "../../partner-identity.errors";
 
 export interface FranchiseeProps {
   id: number;
@@ -11,7 +11,12 @@ export class FranchiseeEntity {
   private constructor(private readonly props: FranchiseeProps) {}
 
   static create(): FranchiseeEntity {
-    return new FranchiseeEntity({ id: 0, isActive: true, refreshToken: null, franchiseeSignature: null });
+    return new FranchiseeEntity({
+      id: 0,
+      isActive: true,
+      refreshToken: null,
+      franchiseeSignature: null,
+    });
   }
 
   static reconstitute(props: FranchiseeProps): FranchiseeEntity {

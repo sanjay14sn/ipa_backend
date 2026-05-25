@@ -1,5 +1,5 @@
-import { InventoryItemAggregate } from '../../domain/entities/inventory-item.aggregate';
-import { InventoryItem } from '../persistence/inventory-item.model';
+import { InventoryItemAggregate } from "../../domain/entities/inventory-item.aggregate";
+import { InventoryItem } from "../persistence/inventory-item.model";
 
 export class InventoryItemMapper {
   static toDomain(model: InventoryItem) {

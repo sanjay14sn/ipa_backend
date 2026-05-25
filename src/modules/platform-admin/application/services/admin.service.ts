@@ -1,16 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import * as bcrypt from 'bcrypt';
-import { AdminRepository } from '../../infrastructure/repositories/admin.repository';
-import { ErrorException } from '@shared/errors/error-exception';
-import { CreateAdminDto } from '../dto/create-admin.dto';
-import { UpdateAdminDto } from '../dto/update-admin.dto';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
+import { Injectable } from "@nestjs/common";
+import * as bcrypt from "bcrypt";
+import { AdminRepository } from "../../infrastructure/repositories/admin.repository";
+import { ErrorException } from "@shared/errors/error-exception";
+import { CreateAdminDto } from "../dto/create-admin.dto";
+import { UpdateAdminDto } from "../dto/update-admin.dto";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
 
 @Injectable()
 export class AdminService {
-  constructor(
-    private readonly adminRepo: AdminRepository,
-  ) {}
+  constructor(private readonly adminRepo: AdminRepository) {}
 
   private toAdminSummary(admin: any) {
     return {
@@ -40,17 +38,19 @@ export class AdminService {
   }
 
   async create(dto: CreateAdminDto, createdByAdminId: number) {
-    const exists = await this.adminRepo.findOne({ emailId: dto.emailId } as any);
-    if (exists) throw new ErrorException('BAD_REQUEST', 'Email exists');
+    const exists = await this.adminRepo.findOne({
+      emailId: dto.emailId,
+    } as any);
+    if (exists) throw new ErrorException("BAD_REQUEST", "Email exists");
     const state = dto.state.trim();
-    if (!state) throw new ErrorException('BAD_REQUEST', 'State is required');
+    if (!state) throw new ErrorException("BAD_REQUEST", "State is required");
     const hash = await bcrypt.hash(dto.password, 10);
     const created = await this.adminRepo.create({
       name: dto.name,
       emailId: dto.emailId,
       phone: dto.phone,
       password: hash,
-      role: 'staff',
+      role: "staff",
       state,
       createdByAdminId,
     } as any);
@@ -59,21 +59,23 @@ export class AdminService {
 
   async update(id: number, dto: UpdateAdminDto) {
     const admin = await this.adminRepo.findById(id);
-    if (!admin) throw new ErrorException('ADMIN_NOT_FOUND');
+    if (!admin) throw new ErrorException("ADMIN_NOT_FOUND");
 
-    if (admin.role === 'super') {
+    if (admin.role === "super") {
       if (dto.state !== undefined || dto.isActive !== undefined) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'Superadmin region and status cannot be changed',
+          "BAD_REQUEST",
+          "Superadmin region and status cannot be changed",
         );
       }
     }
 
     if (dto.emailId && dto.emailId !== admin.emailId) {
-      const exists = await this.adminRepo.findOne({ emailId: dto.emailId } as any);
+      const exists = await this.adminRepo.findOne({
+        emailId: dto.emailId,
+      } as any);
       if (exists && exists.id !== id) {
-        throw new ErrorException('BAD_REQUEST', 'Email exists');
+        throw new ErrorException("BAD_REQUEST", "Email exists");
       }
     }
 
@@ -84,8 +86,8 @@ export class AdminService {
     if (dto.isActive !== undefined) patch.isActive = dto.isActive;
     if (dto.state !== undefined) {
       const state = dto.state.trim();
-      if (!state && admin.role !== 'super') {
-        throw new ErrorException('BAD_REQUEST', 'State is required');
+      if (!state && admin.role !== "super") {
+        throw new ErrorException("BAD_REQUEST", "State is required");
       }
       patch.state = state || null;
     }
@@ -95,7 +97,7 @@ export class AdminService {
 
     await this.adminRepo.update({ id } as any, patch as any);
     const updated = await this.adminRepo.findById(id);
-    if (!updated) throw new ErrorException('ADMIN_NOT_FOUND');
+    if (!updated) throw new ErrorException("ADMIN_NOT_FOUND");
     return this.toAdminSummary(updated);
   }
 }

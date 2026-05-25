@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,10 +14,11 @@ import {
   PrimaryKey,
   Table,
   Unique,
-} from '@sequelize/core/decorators-legacy';
-import { ReceivablePlan, ReceivableItem } from "@model-pool";
+} from "@sequelize/core/decorators-legacy";
+import { ReceivablePlan } from "./receivable-plan.model";
+import type { ReceivableItem } from "./receivable-item.model";
 
-@Table({ tableName: 'receivable_actions', timestamps: true, updatedAt: false })
+@Table({ tableName: "receivable_actions", timestamps: true, updatedAt: false })
 export class ReceivableAction extends Model<
   InferAttributes<ReceivableAction>,
   InferCreationAttributes<ReceivableAction>
@@ -32,11 +33,11 @@ export class ReceivableAction extends Model<
   declare planId: number;
 
   @BelongsTo(() => ReceivablePlan, {
-    foreignKey: 'planId',
+    foreignKey: "planId",
   })
   declare plan: NonAttribute<ReceivablePlan | null>;
 
-  @BelongsTo(() => ReceivableItem, {
+  @BelongsTo(() => require("./receivable-item.model").ReceivableItem, {
     foreignKey: "itemId",
     inverse: { as: "actions", type: "hasMany" },
   })

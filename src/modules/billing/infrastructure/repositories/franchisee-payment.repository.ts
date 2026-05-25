@@ -89,11 +89,14 @@ export class FranchiseePaymentRepository extends BaseRepository<
     if (franchiseeId != null) {
       where.franchiseeId = franchiseeId;
     }
-    return this.findOne(where as any, {
-      lock: Transaction.LOCK.UPDATE,
-      transaction: t,
-      order: [['paidAt', 'DESC']],
-    } as any);
+    return this.findOne(
+      where as any,
+      {
+        lock: Transaction.LOCK.UPDATE,
+        transaction: t,
+        order: [["paidAt", "DESC"]],
+      } as any,
+    );
   }
 
   async findCompletedFeesForAgreementResolution(

@@ -3,7 +3,7 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-} from '@sequelize/core';
+} from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -11,9 +11,9 @@ import {
   NotNull,
   Unique,
   Table,
- Default,
-} from '@sequelize/core/decorators-legacy';
-@Table({ tableName: 'admin', timestamps: true })
+  Default,
+} from "@sequelize/core/decorators-legacy";
+@Table({ tableName: "admin", timestamps: true })
 export class Admin extends Model<
   InferAttributes<Admin>,
   InferCreationAttributes<Admin>
@@ -45,8 +45,8 @@ export class Admin extends Model<
   declare refreshToken: string | null;
 
   @Attribute(DataTypes.STRING)
-  @Default('staff')
-  declare role: 'super' | 'staff';
+  @Default("staff")
+  declare role: "super" | "staff";
 
   @Attribute(DataTypes.STRING)
   declare state: string | null;

@@ -10,24 +10,24 @@ import {
   Put,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { CreateInventoryItemDto } from '../application/dto/create-inventory-item.dto';
-import { UpdateInventoryItemDto } from '../application/dto/update-inventory-item.dto';
-import { CreateStockAdjustmentDto } from '../application/dto/create-stock-adjustment.dto';
-import { AssignProgramKitDto } from '../application/dto/assign-program-kit.dto';
-import { AssignCiTrainingLevelItemDto } from '../application/dto/assign-ci-training-level-item.dto';
-import { BulkAssignProgramKitDto } from '../application/dto/bulk-assign-program-kit.dto';
-import { BulkAssignLevelItemDto } from '../application/dto/bulk-assign-level-item.dto';
-import { BulkAssignTrainingLevelItemDto } from '../application/dto/bulk-assign-training-level-item.dto';
-import { UpdateProgramKitDto } from '../application/dto/update-program-kit.dto';
-import { SetFranchiseProgramKitSelectionDto } from '../application/dto/set-franchise-program-kit-selection.dto';
-import { CreateInventoryItemService } from '../application/services/create-inventory-item.service';
-import { UpdateInventoryItemService } from '../application/services/update-inventory-item.service';
-import { ApplyStockAdjustmentService } from '../application/services/apply-stock-adjustment.service';
-import { InventoryQueryService } from '../application/services/inventory-query.service';
+} from "@nestjs/common";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { CreateInventoryItemDto } from "../application/dto/create-inventory-item.dto";
+import { UpdateInventoryItemDto } from "../application/dto/update-inventory-item.dto";
+import { CreateStockAdjustmentDto } from "../application/dto/create-stock-adjustment.dto";
+import { AssignProgramKitDto } from "../application/dto/assign-program-kit.dto";
+import { AssignCiTrainingLevelItemDto } from "../application/dto/assign-ci-training-level-item.dto";
+import { BulkAssignProgramKitDto } from "../application/dto/bulk-assign-program-kit.dto";
+import { BulkAssignLevelItemDto } from "../application/dto/bulk-assign-level-item.dto";
+import { BulkAssignTrainingLevelItemDto } from "../application/dto/bulk-assign-training-level-item.dto";
+import { UpdateProgramKitDto } from "../application/dto/update-program-kit.dto";
+import { SetFranchiseProgramKitSelectionDto } from "../application/dto/set-franchise-program-kit-selection.dto";
+import { CreateInventoryItemService } from "../application/services/create-inventory-item.service";
+import { UpdateInventoryItemService } from "../application/services/update-inventory-item.service";
+import { ApplyStockAdjustmentService } from "../application/services/apply-stock-adjustment.service";
+import { InventoryQueryService } from "../application/services/inventory-query.service";
 
 @Controller()
 export class InventoryManagementAdminAuthController {
@@ -38,25 +38,25 @@ export class InventoryManagementAdminAuthController {
     private readonly queries: InventoryQueryService,
   ) {}
 
-  @Get('inventory')
+  @Get("inventory")
   @UseGuards(AdminJwtGuard)
   listAll() {
     return this.queries.listAll();
   }
 
-  @Get('inventory/paginated')
+  @Get("inventory/paginated")
   @UseGuards(AdminJwtGuard)
   listPaginated(
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
-    @Query('search') search?: string,
-    @Query('programId') programId?: number,
-    @Query('levelId') levelId?: number,
-    @Query('status') status?: string,
-    @Query('category') category?: string,
-    @Query('lowStock') lowStock?: string,
-    @Query('sortBy') sortBy?: string,
-    @Query('sortOrder') sortOrder?: string,
+    @Query("page") page?: number,
+    @Query("limit") limit?: number,
+    @Query("search") search?: string,
+    @Query("programId") programId?: number,
+    @Query("levelId") levelId?: number,
+    @Query("status") status?: string,
+    @Query("category") category?: string,
+    @Query("lowStock") lowStock?: string,
+    @Query("sortBy") sortBy?: string,
+    @Query("sortOrder") sortOrder?: string,
   ) {
     return this.queries.listPaginated({
       page,
@@ -66,30 +66,30 @@ export class InventoryManagementAdminAuthController {
       levelId,
       status,
       category,
-      lowStock: lowStock === 'true' || lowStock === '1',
+      lowStock: lowStock === "true" || lowStock === "1",
       sortBy,
       sortOrder,
     });
   }
 
-  @Get('inventory/level/:levelId/items')
+  @Get("inventory/level/:levelId/items")
   @UseGuards(AdminJwtGuard)
-  listForLevel(@Param('levelId', ParseIntPipe) levelId: number) {
+  listForLevel(@Param("levelId", ParseIntPipe) levelId: number) {
     return this.queries.listForLevel(levelId);
   }
 
-  @Get('inventory/training-level/:trainingLevelId/items')
+  @Get("inventory/training-level/:trainingLevelId/items")
   @UseGuards(AdminJwtGuard)
   listForTrainingLevel(
-    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+    @Param("trainingLevelId", ParseIntPipe) trainingLevelId: number,
   ) {
     return this.queries.listForTrainingLevel(trainingLevelId);
   }
 
-  @Post('inventory/level/:levelId/items/assign')
+  @Post("inventory/level/:levelId/items/assign")
   @UseGuards(AdminJwtGuard)
   async assignLevelItem(
-    @Param('levelId', ParseIntPipe) levelId: number,
+    @Param("levelId", ParseIntPipe) levelId: number,
     @Body() body: { inventoryId: number; defaultQuantity?: number },
   ) {
     await this.queries.replaceLevelTemplate(
@@ -97,32 +97,32 @@ export class InventoryManagementAdminAuthController {
       body.inventoryId,
       body.defaultQuantity ?? 1,
     );
-    return { message: 'Item assigned to level' };
+    return { message: "Item assigned to level" };
   }
 
-  @Post('inventory/level/:levelId/items/bulk-assign')
+  @Post("inventory/level/:levelId/items/bulk-assign")
   @UseGuards(AdminJwtGuard)
   async bulkAssignLevelItems(
-    @Param('levelId', ParseIntPipe) levelId: number,
+    @Param("levelId", ParseIntPipe) levelId: number,
     @Body() dto: BulkAssignLevelItemDto,
   ) {
     return this.queries.bulkAssignLevelItems(levelId, dto.items);
   }
 
-  @Delete('inventory/level/:levelId/items/:inventoryId')
+  @Delete("inventory/level/:levelId/items/:inventoryId")
   @UseGuards(AdminJwtGuard)
   async unassignLevelItem(
-    @Param('levelId', ParseIntPipe) levelId: number,
-    @Param('inventoryId', ParseIntPipe) inventoryId: number,
+    @Param("levelId", ParseIntPipe) levelId: number,
+    @Param("inventoryId", ParseIntPipe) inventoryId: number,
   ) {
     await this.queries.removeLevelTemplate(levelId, inventoryId);
-    return { message: 'Item removed from level' };
+    return { message: "Item removed from level" };
   }
 
-  @Post('inventory/training-level/:trainingLevelId/items/assign')
+  @Post("inventory/training-level/:trainingLevelId/items/assign")
   @UseGuards(AdminJwtGuard)
   async assignTrainingLevelItem(
-    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+    @Param("trainingLevelId", ParseIntPipe) trainingLevelId: number,
     @Body() dto: AssignCiTrainingLevelItemDto,
   ) {
     await this.queries.replaceTrainingLevelTemplate(
@@ -130,101 +130,104 @@ export class InventoryManagementAdminAuthController {
       dto.inventoryId,
       dto.defaultQuantity ?? 1,
     );
-    return { message: 'Item assigned to training level' };
+    return { message: "Item assigned to training level" };
   }
 
-  @Post('inventory/training-level/:trainingLevelId/items/bulk-assign')
+  @Post("inventory/training-level/:trainingLevelId/items/bulk-assign")
   @UseGuards(AdminJwtGuard)
   async bulkAssignTrainingLevelItems(
-    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
+    @Param("trainingLevelId", ParseIntPipe) trainingLevelId: number,
     @Body() dto: BulkAssignTrainingLevelItemDto,
   ) {
-    return this.queries.bulkAssignTrainingLevelItems(trainingLevelId, dto.items);
+    return this.queries.bulkAssignTrainingLevelItems(
+      trainingLevelId,
+      dto.items,
+    );
   }
 
-  @Delete('inventory/training-level/:trainingLevelId/items/:inventoryId')
+  @Delete("inventory/training-level/:trainingLevelId/items/:inventoryId")
   @UseGuards(AdminJwtGuard)
   async unassignTrainingLevelItem(
-    @Param('trainingLevelId', ParseIntPipe) trainingLevelId: number,
-    @Param('inventoryId', ParseIntPipe) inventoryId: number,
+    @Param("trainingLevelId", ParseIntPipe) trainingLevelId: number,
+    @Param("inventoryId", ParseIntPipe) inventoryId: number,
   ) {
     await this.queries.removeTrainingLevelTemplate(
       trainingLevelId,
       inventoryId,
     );
-    return { message: 'Item removed from training level' };
+    return { message: "Item removed from training level" };
   }
 
-  @Get('inventory/kit-items')
+  @Get("inventory/kit-items")
   @UseGuards(AdminJwtGuard)
   listKitItems() {
     return this.queries.listKitItems();
   }
 
-  @Get('inventory/program/:programId/kit-items')
+  @Get("inventory/program/:programId/kit-items")
   @UseGuards(AdminJwtGuard)
-  listProgramKitItems(@Param('programId', ParseIntPipe) programId: number) {
+  listProgramKitItems(@Param("programId", ParseIntPipe) programId: number) {
     return this.queries.listProgramKitItems(programId);
   }
 
-  @Post('inventory/program/:programId/kit-items/assign')
+  @Post("inventory/program/:programId/kit-items/assign")
   @UseGuards(AdminJwtGuard)
   assignProgramKitItem(
-    @Param('programId', ParseIntPipe) programId: number,
+    @Param("programId", ParseIntPipe) programId: number,
     @Body() dto: AssignProgramKitDto,
   ) {
     return this.queries.assignProgramKitItem(programId, dto);
   }
 
-  @Post('inventory/program/:programId/kit-items/bulk-assign')
+  @Post("inventory/program/:programId/kit-items/bulk-assign")
   @UseGuards(AdminJwtGuard)
   async bulkAssignProgramKitItems(
-    @Param('programId', ParseIntPipe) programId: number,
+    @Param("programId", ParseIntPipe) programId: number,
     @Body() dto: BulkAssignProgramKitDto,
   ) {
     return this.queries.bulkAssignProgramKitItems(programId, dto.items);
   }
 
-  @Patch('inventory/program/:programId/kit-items/:programKitId')
+  @Patch("inventory/program/:programId/kit-items/:programKitId")
   @UseGuards(AdminJwtGuard)
   updateProgramKitItem(
-    @Param('programId', ParseIntPipe) programId: number,
-    @Param('programKitId', ParseIntPipe) programKitId: number,
+    @Param("programId", ParseIntPipe) programId: number,
+    @Param("programKitId", ParseIntPipe) programKitId: number,
     @Body() dto: UpdateProgramKitDto,
   ) {
     return this.queries.updateProgramKitItem(programId, programKitId, dto);
   }
 
-  @Delete('inventory/program/:programId/kit-items/:programKitId')
+  @Delete("inventory/program/:programId/kit-items/:programKitId")
   @UseGuards(AdminJwtGuard)
   async removeProgramKitItem(
-    @Param('programId', ParseIntPipe) programId: number,
-    @Param('programKitId', ParseIntPipe) programKitId: number,
+    @Param("programId", ParseIntPipe) programId: number,
+    @Param("programKitId", ParseIntPipe) programKitId: number,
   ) {
     await this.queries.removeProgramKitItem(programId, programKitId);
-    return { message: 'Program kit item removed' };
+    return { message: "Program kit item removed" };
   }
 
-  @Get('inventory/franchise/:franchiseId/starting-kits')
+  @Get("inventory/franchise/:franchiseId/starting-kits")
   @UseGuards(AdminJwtGuard)
-  listAllFranchiseKitItems(@Param('franchiseId') franchiseId: string) {
+  listAllFranchiseKitItems(@Param("franchiseId") franchiseId: string) {
     return this.queries.listAllFranchiseKitItems(franchiseId);
   }
 
-  @Get('inventory/franchise/:franchiseId/program/:programId/kit-items')
+  @Get("inventory/franchise/:franchiseId/program/:programId/kit-items")
   @UseGuards(AdminJwtGuard)
   listFranchiseProgramKitItems(
-    @Param('franchiseId') franchiseId: string,
-    @Param('programId', ParseIntPipe) programId: number,
+    @Param("franchiseId") franchiseId: string,
+    @Param("programId", ParseIntPipe) programId: number,
   ) {
     return this.queries.listFranchiseProgramKitItems(franchiseId, programId);
   }
 
-  @Put('inventory/franchise/:franchiseId/program/:programId/kit-items')
+  @Put("inventory/franchise/:franchiseId/program/:programId/kit-items")
   @UseGuards(AdminJwtGuard)
   setFranchiseProgramKitItems(
-    @Param('franchiseId') franchiseId: string,
-    @Param('programId', ParseIntPipe) programId: number,
+    @Param("franchiseId") franchiseId: string,
+    @Param("programId", ParseIntPipe) programId: number,
     @Body() dto: SetFranchiseProgramKitSelectionDto,
   ) {
     return this.queries.setFranchiseProgramKitItems(
@@ -234,47 +237,47 @@ export class InventoryManagementAdminAuthController {
     );
   }
 
-  @Get('inventory/agreement/:agreementId/kit-items')
+  @Get("inventory/agreement/:agreementId/kit-items")
   @UseGuards(AdminJwtGuard)
   listAgreementKitItems(
-    @Param('agreementId', ParseIntPipe) agreementId: number,
+    @Param("agreementId", ParseIntPipe) agreementId: number,
   ) {
     return this.queries.listAgreementKitItems(agreementId);
   }
 
-  @Put('inventory/agreement/:agreementId/kit-items')
+  @Put("inventory/agreement/:agreementId/kit-items")
   @UseGuards(AdminJwtGuard)
   setAgreementKitItems(
-    @Param('agreementId', ParseIntPipe) agreementId: number,
+    @Param("agreementId", ParseIntPipe) agreementId: number,
     @Body() dto: SetFranchiseProgramKitSelectionDto,
   ) {
     return this.queries.setAgreementKitItems(agreementId, dto);
   }
 
-  @Get('inventory/monitoring')
+  @Get("inventory/monitoring")
   @UseGuards(AdminJwtGuard)
   monitoring() {
     return this.queries.getMonitoringSummary();
   }
 
-  @Post('inventory')
+  @Post("inventory")
   @UseGuards(AdminJwtGuard)
   create(@Body() dto: CreateInventoryItemDto) {
     return this.createInventoryItem.execute(dto);
   }
 
-  @Patch('inventory/update/:id')
+  @Patch("inventory/update/:id")
   @UseGuards(AdminJwtGuard)
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() dto: UpdateInventoryItemDto,
   ) {
     return this.updateInventoryItem.execute(id, dto);
   }
 
-  @Delete('inventory/:id')
+  @Delete("inventory/:id")
   @UseGuards(AdminJwtGuard)
-  remove(@Param('id', ParseIntPipe) id: number) {
+  remove(@Param("id", ParseIntPipe) id: number) {
     return this.queries.deleteItem(id);
   }
 
@@ -286,7 +289,7 @@ export class InventoryManagementAdminAuthController {
    * zero. Every adjustment is persisted in `stock_adjustments` with the
    * supplied reason.
    */
-  @Post('inventory/stock-adjustments')
+  @Post("inventory/stock-adjustments")
   @UseGuards(AdminJwtGuard)
   adjustStock(
     @Body() dto: CreateStockAdjustmentDto,

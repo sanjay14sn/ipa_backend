@@ -1,8 +1,8 @@
-import { Injectable } from '@nestjs/common';
-import { Op } from '@sequelize/core';
-import { DispatchOrderItemRecord } from '../persistence/dispatch-order-item.model';
+import { Injectable } from "@nestjs/common";
+import { Op } from "@sequelize/core";
+import { DispatchOrderItemRecord } from "../persistence/dispatch-order-item.model";
 
-export type DispatchItemType = 'CERTIFICATE' | 'ID_CARD';
+export type DispatchItemType = "CERTIFICATE" | "ID_CARD";
 
 export interface CreateDispatchOrderItemData {
   orderId: number;
@@ -29,14 +29,16 @@ export class DispatchOrderItemRepository {
   }
 
   findByOrderId(orderId: number): Promise<DispatchOrderItemRecord[]> {
-    return DispatchOrderItemRecord.findAll({ where: { orderId } as any } as any);
+    return DispatchOrderItemRecord.findAll({
+      where: { orderId } as any,
+    } as any);
   }
 
   findByOrderIds(orderIds: number[]): Promise<DispatchOrderItemRecord[]> {
     if (!orderIds.length) return Promise.resolve([]);
     return DispatchOrderItemRecord.findAll({
       where: { orderId: { [Op.in]: orderIds } } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 

@@ -1,18 +1,21 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
-import { ProgramRequestRepository } from '../../infrastructure/repositories/program-request.repository';
-import { FranchiseRepository } from '../../infrastructure/repositories/franchise.repository';
-import { ProgramRequestEntity } from '../../domain/entities/program-request.entity';
-import { programRequestToDomain } from '../../infrastructure/mappers/program-request.mapper';
-import { AgreementsService } from '../../../contracting/application/services/agreements.service';
-import { ReceivableTemplateService } from '../../../receivables/application/services/receivable-template.service';
-import { ProgramRequestStatus } from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
-import { ListQueryDto, PaginatedResult } from '@shared/pagination/pagination.dto';
-import { RequestProgramDto } from '../dto/request-program.dto';
-import { ApproveProgramRequestDto } from '../dto/approve-program-request.dto';
-import { ProgramRequestEventEmitter } from '../../events/program-request.emitter';
-import { ProgramRequestActivatedEvent } from '@shared/events/domain-events.classes';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { ProgramRequestRepository } from "../../infrastructure/repositories/program-request.repository";
+import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
+import { ProgramRequestEntity } from "../../domain/entities/program-request.entity";
+import { programRequestToDomain } from "../../infrastructure/mappers/program-request.mapper";
+import { AgreementsService } from "../../../contracting/application/services/agreements.service";
+import { ReceivableTemplateService } from "../../../receivables/application/services/receivable-template.service";
+import { ProgramRequestStatus } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
+import {
+  ListQueryDto,
+  PaginatedResult,
+} from "@shared/pagination/pagination.dto";
+import { RequestProgramDto } from "../dto/request-program.dto";
+import { ApproveProgramRequestDto } from "../dto/approve-program-request.dto";
+import { ProgramRequestEventEmitter } from "../../events/program-request.emitter";
+import { ProgramRequestActivatedEvent } from "@shared/events/domain-events.classes";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 /**
  * Builds the `sourceDraftId` used to key a program agreement's onboarding
@@ -81,7 +84,12 @@ function toRow(row: any): ProgramRequestRow {
     rejectionReason: row.rejectionReason ?? null,
     cancelledAt: row.cancelledAt ?? null,
     franchise: franchise
-      ? { id: franchise.id, name: franchise.name, city: franchise.city, state: franchise.state }
+      ? {
+          id: franchise.id,
+          name: franchise.name,
+          city: franchise.city,
+          state: franchise.state,
+        }
       : undefined,
     program: program ? { id: program.id, name: program.name } : undefined,
     franchisee: franchisee
@@ -107,7 +115,7 @@ export class ProgramRequestService {
   ) {}
 
   private isSuperAdmin(admin: AdminJwtPayload): boolean {
-    return admin.adminRole === 'super';
+    return admin.adminRole === "super";
   }
 
   private async assertAdminCanAccessFranchise(
@@ -117,7 +125,7 @@ export class ProgramRequestService {
     if (this.isSuperAdmin(admin)) return;
     const franchise = await this.franchiseRepo.findById(franchiseId);
     if (!franchise || franchise.assignedAdminId !== admin.sub) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
   }
 
@@ -127,7 +135,7 @@ export class ProgramRequestService {
   ): Promise<{ id: number }> {
     const franchise = await this.franchiseRepo.findById(dto.franchiseId);
     if (!franchise || franchise.franchiseeId !== franchiseeId) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
 
     // Block if a program request is already pending/approved for this franchise + program.
@@ -136,16 +144,17 @@ export class ProgramRequestService {
       dto.programId,
     );
     if (existing && BLOCKING_REQUEST_STATUSES.includes(existing.status)) {
-      throw new ErrorException('PROGRAM_REQUEST_EXISTS');
+      throw new ErrorException("PROGRAM_REQUEST_EXISTS");
     }
 
     // Block if a non-void/non-expired agreement already covers this franchise + program
-    const hasAgreement = await this.agreementsService.hasActiveAgreementForProgram(
-      dto.franchiseId,
-      dto.programId,
-    );
+    const hasAgreement =
+      await this.agreementsService.hasActiveAgreementForProgram(
+        dto.franchiseId,
+        dto.programId,
+      );
     if (hasAgreement) {
-      throw new ErrorException('PROGRAM_AGREEMENT_EXISTS');
+      throw new ErrorException("PROGRAM_AGREEMENT_EXISTS");
     }
 
     const entity = ProgramRequestEntity.create({
@@ -177,7 +186,8 @@ export class ProgramRequestService {
     return rows
       .filter(
         (row) =>
-          row.status === ProgramRequestStatus.Pending && row.agreementId == null,
+          row.status === ProgramRequestStatus.Pending &&
+          row.agreementId == null,
       )
       .map(toRow);
   }
@@ -247,14 +257,14 @@ export class ProgramRequestService {
   ): Promise<void> {
     const adminId = admin.sub;
     const row = await this.programRequestRepo.findByIdWithIncludes(id);
-    if (!row) throw new ErrorException('NOT_FOUND');
+    if (!row) throw new ErrorException("NOT_FOUND");
 
     await this.assertAdminCanAccessFranchise(row.franchiseId, admin);
 
     if (row.status !== ProgramRequestStatus.Pending) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Program request must be in Pending status to approve',
+        "INVALID_STATE",
+        "Program request must be in Pending status to approve",
       );
     }
 
@@ -279,8 +289,8 @@ export class ProgramRequestService {
         termsDto.payroll.installmentMonths < 1
       ) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'installmentMonths is required when installment is true',
+          "BAD_REQUEST",
+          "installmentMonths is required when installment is true",
         );
       }
       await this.receivableTemplates.upsertOnboardingTemplate({
@@ -306,25 +316,26 @@ export class ProgramRequestService {
     // Create the agreement directly as Approved with all terms — no
     // intermediate Draft step. Emits AgreementIssued for downstream
     // listeners (receivables, notifications).
-    const agreement = await this.agreementsService.createApprovedForProgramRequest({
-      franchiseId: row.franchiseId,
-      franchiseeId: row.franchiseeId,
-      programId: row.programId,
-      title: `Program Agreement – ${programName}`,
-      tenure: termsDto.payroll.tenure,
-      franchiseFee: termsDto.payroll.franchiseFee,
-      monthlyFee: termsDto.payroll.monthlyFee,
-      materialCost: termsDto.payroll.materialCost,
-      kitCost: termsDto.payroll.kitCost,
-      royalty: termsDto.payroll.royalty,
-      ciShare: termsDto.payroll.ciShare,
-      franchiseShare: termsDto.payroll.franchiseShare,
-      gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
-      gstRoyalty: termsDto.payroll.gstRoyalty,
-      gstMaterialCost: termsDto.payroll.gstMaterialCost,
-      installment: termsDto.payroll.installment,
-      createdBy: adminId,
-    });
+    const agreement =
+      await this.agreementsService.createApprovedForProgramRequest({
+        franchiseId: row.franchiseId,
+        franchiseeId: row.franchiseeId,
+        programId: row.programId,
+        title: `Program Agreement – ${programName}`,
+        tenure: termsDto.payroll.tenure,
+        franchiseFee: termsDto.payroll.franchiseFee,
+        monthlyFee: termsDto.payroll.monthlyFee,
+        materialCost: termsDto.payroll.materialCost,
+        kitCost: termsDto.payroll.kitCost,
+        royalty: termsDto.payroll.royalty,
+        ciShare: termsDto.payroll.ciShare,
+        franchiseShare: termsDto.payroll.franchiseShare,
+        gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
+        gstRoyalty: termsDto.payroll.gstRoyalty,
+        gstMaterialCost: termsDto.payroll.gstMaterialCost,
+        installment: termsDto.payroll.installment,
+        createdBy: adminId,
+      });
 
     // Link the new agreement to the request and flip request → Approved.
     const entity = ProgramRequestEntity.reconstitute(
@@ -341,7 +352,7 @@ export class ProgramRequestService {
   ): Promise<void> {
     const adminId = admin.sub;
     const row = await this.programRequestRepo.findByIdWithIncludes(id);
-    if (!row) throw new ErrorException('NOT_FOUND');
+    if (!row) throw new ErrorException("NOT_FOUND");
 
     await this.assertAdminCanAccessFranchise(row.franchiseId, admin);
 
@@ -352,15 +363,12 @@ export class ProgramRequestService {
     await this.programRequestRepo.save(rejected.toProps());
   }
 
-  async cancelProgramRequest(
-    id: number,
-    franchiseeId: number,
-  ): Promise<void> {
+  async cancelProgramRequest(id: number, franchiseeId: number): Promise<void> {
     const row = await this.programRequestRepo.findByIdWithIncludes(id);
-    if (!row) throw new ErrorException('NOT_FOUND');
+    if (!row) throw new ErrorException("NOT_FOUND");
 
     if (row.franchiseeId !== franchiseeId) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
 
     const entity = ProgramRequestEntity.reconstitute(

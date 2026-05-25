@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
-import { UpdateInventoryItemDto } from '../dto/update-inventory-item.dto';
-import { InventoryItemRepository } from '../../infrastructure/repositories/inventory-item.repository';
-import { InventoryItemNotFoundError } from '../../inventory-management.errors';
+import { Injectable } from "@nestjs/common";
+import { UpdateInventoryItemDto } from "../dto/update-inventory-item.dto";
+import { InventoryItemRepository } from "../../infrastructure/repositories/inventory-item.repository";
+import { InventoryItemNotFoundError } from "../../inventory-management.errors";
 
 @Injectable()
 export class UpdateInventoryItemService {

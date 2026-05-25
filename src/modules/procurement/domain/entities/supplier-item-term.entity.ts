@@ -1,4 +1,4 @@
-import { ErrorException } from '@shared/errors/error-exception';
+import { ErrorException } from "@shared/errors/error-exception";
 
 export type SupplierItemTermProps = {
   id?: number;
@@ -15,11 +15,14 @@ export type SupplierItemTermProps = {
 export class SupplierItemTermEntity {
   constructor(private readonly props: SupplierItemTermProps) {}
 
-  static create(props: Omit<SupplierItemTermProps, 'id'>) {
-    if (!Number.isInteger(props.inventoryItemId) || props.inventoryItemId <= 0) {
+  static create(props: Omit<SupplierItemTermProps, "id">) {
+    if (
+      !Number.isInteger(props.inventoryItemId) ||
+      props.inventoryItemId <= 0
+    ) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Inventory item is required for supplier sourcing',
+        "BAD_REQUEST",
+        "Inventory item is required for supplier sourcing",
       );
     }
 
@@ -38,14 +41,14 @@ export class SupplierItemTermEntity {
   }
 
   updateFromInput(
-    input: Partial<Omit<SupplierItemTermProps, 'id' | 'inventoryItemId'>>,
+    input: Partial<Omit<SupplierItemTermProps, "id" | "inventoryItemId">>,
   ) {
     return new SupplierItemTermEntity({
       ...this.props,
       supplierSku:
         input.supplierSku !== undefined
           ? input.supplierSku?.trim() || null
-          : this.props.supplierSku ?? null,
+          : (this.props.supplierSku ?? null),
       isPreferred: input.isPreferred ?? this.props.isPreferred,
       currentUnitCost: input.currentUnitCost ?? this.props.currentUnitCost,
       leadTimeDays: input.leadTimeDays ?? this.props.leadTimeDays,
@@ -53,8 +56,8 @@ export class SupplierItemTermEntity {
       casePack: input.casePack ?? this.props.casePack,
       lastReceivedAt:
         input.lastReceivedAt !== undefined
-          ? input.lastReceivedAt ?? null
-          : this.props.lastReceivedAt ?? null,
+          ? (input.lastReceivedAt ?? null)
+          : (this.props.lastReceivedAt ?? null),
     });
   }
 

@@ -1,7 +1,7 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
-import { Op, literal } from '@sequelize/core';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { ErrorException } from '@shared/errors/error-exception';
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Op, literal } from "@sequelize/core";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ErrorException } from "@shared/errors/error-exception";
 import {
   OrderAllocationStatus,
   OrderFulfillmentStatus,
@@ -9,37 +9,35 @@ import {
   OrderPaymentStatus,
   OrderType,
   ShipmentStatus,
-} from '@shared/enums/domain.enums';
-import { FranchiseRepository } from '@franchise-network/infrastructure/repositories/franchise.repository';
-import { InventoryItemRepository } from '@inventory-management/infrastructure/repositories/inventory-item.repository';
-import { InventoryBalanceRepository } from '@inventory-management/infrastructure/repositories/inventory-balance.repository';
-import { InventoryLevelTemplateRepository } from '@inventory-management/infrastructure/repositories/inventory-level-template.repository';
-import { ProgramKitRepository } from '@inventory-management/infrastructure/repositories/program-kit.repository';
-import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
-import { StudentLevelProgressionRepository } from '@students/infrastructure/repositories/student-level-progression.repository';
-import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
-import {
-  BillingReadFacade,
-} from '@billing/application/services/billing-read.facade';
-import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
-import { ShipmentReadRepository } from '../../infrastructure/repositories/shipment-read.repository';
-import { DispatchOrderItemRepository } from '../../infrastructure/repositories/dispatch-order-item.repository';
-import { OrderRecord } from '../../infrastructure/persistence/order.model';
-import { evaluateOrderCancellationEligibility } from '../../domain/policies/order-cancellation.policy';
+} from "@shared/enums/domain.enums";
+import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { InventoryItemRepository } from "@inventory-management/infrastructure/repositories/inventory-item.repository";
+import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
+import { InventoryLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-level-template.repository";
+import { ProgramKitRepository } from "@inventory-management/infrastructure/repositories/program-kit.repository";
+import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
+import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
+import { BillingReadFacade } from "@billing/application/services/billing-read.facade";
+import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { OrderLineRepository } from "../../infrastructure/repositories/order-line.repository";
+import { ShipmentReadRepository } from "../../infrastructure/repositories/shipment-read.repository";
+import { DispatchOrderItemRepository } from "../../infrastructure/repositories/dispatch-order-item.repository";
+import { OrderRecord } from "../../infrastructure/persistence/order.model";
+import { evaluateOrderCancellationEligibility } from "../../domain/policies/order-cancellation.policy";
 import {
   instructorIdsFromInvoicePreview,
   studentIdsFromInvoicePreview,
-} from '../utils/invoice-preview-participants';
-import { DispatchOrderItemAdminDto } from '../dto/dispatch-order-item-admin.dto';
+} from "../utils/invoice-preview-participants";
+import { DispatchOrderItemAdminDto } from "../dto/dispatch-order-item-admin.dto";
 
 type OrderListParams = {
   page?: number;
   limit?: number;
   search?: string;
   status?: string;
-  phase?: 'orders' | 'shipping';
+  phase?: "orders" | "shipping";
   franchiseId?: string;
   /** Direct program scope from the frontend store (preferred). */
   programId?: number;
@@ -110,22 +108,24 @@ export class OrderQueryService {
 
     const progById = new Map<number, any>();
     for (const p of progRows as any[]) {
-      const plain = typeof p.get === 'function' ? p.get({ plain: true }) : p;
+      const plain = typeof p.get === "function" ? p.get({ plain: true }) : p;
       progById.set(plain.id, plain);
     }
     const levelById = new Map<number, any>();
     for (const l of levelRows as any[]) {
-      const plain = typeof l.get === 'function' ? l.get({ plain: true }) : l;
+      const plain = typeof l.get === "function" ? l.get({ plain: true }) : l;
       levelById.set(plain.id, plain);
     }
 
     for (const row of plainRows) {
-      const prog = row.progressionId ? progById.get(row.progressionId) : undefined;
+      const prog = row.progressionId
+        ? progById.get(row.progressionId)
+        : undefined;
       const lvlFromProg = prog?.level;
       const lvl =
         row.levelId != null && Number(row.levelId) > 0
-          ? levelById.get(row.levelId) ?? lvlFromProg
-          : lvlFromProg ?? null;
+          ? (levelById.get(row.levelId) ?? lvlFromProg)
+          : (lvlFromProg ?? null);
       const inst = prog?.instructor;
       const marksNum =
         row.marksObtained != null
@@ -148,17 +148,19 @@ export class OrderQueryService {
 
       const dto: DispatchOrderItemAdminDto = {
         id: row.id,
-        itemType: String(row.itemType ?? ''),
+        itemType: String(row.itemType ?? ""),
         studentId: Number(row.studentId),
-        studentName: String(row.studentName ?? ''),
-        rollNo: String(row.rollNo ?? ''),
+        studentName: String(row.studentName ?? ""),
+        rollNo: String(row.rollNo ?? ""),
         levelId: row.levelId != null ? Number(row.levelId) : null,
-        progressionId: row.progressionId != null ? Number(row.progressionId) : null,
+        progressionId:
+          row.progressionId != null ? Number(row.progressionId) : null,
         levelCode: lvl?.code != null ? String(lvl.code) : null,
         levelName: lvl?.name != null ? String(lvl.name) : null,
         marksDisplay,
         instructorName: inst?.name != null ? String(inst.name) : null,
-        instructorCode: inst?.instructorCode != null ? String(inst.instructorCode) : null,
+        instructorCode:
+          inst?.instructorCode != null ? String(inst.instructorCode) : null,
       };
       const bucket = result.get(row.orderId) ?? [];
       bucket.push(dto);
@@ -173,7 +175,7 @@ export class OrderQueryService {
   }
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === 'super';
+    return admin?.adminRole === "super";
   }
 
   private async getVisibleFranchiseIdsForAdmin(
@@ -194,17 +196,18 @@ export class OrderQueryService {
     const all = await this.listInternal({
       ...params,
       franchiseId,
-      audience: 'franchisee',
+      audience: "franchisee",
       programId,
     });
     return this.paginate(all, params.page, params.limit ?? 10_000);
   }
 
   async listForAdmin(params: OrderListParams = {}, admin?: AdminJwtPayload) {
-    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
+    const visibleFranchiseIds =
+      await this.getVisibleFranchiseIdsForAdmin(admin);
     const all = await this.listInternal({
       ...params,
-      audience: 'admin',
+      audience: "admin",
       franchiseId: params.franchiseId,
       franchiseIds: visibleFranchiseIds ?? undefined,
     });
@@ -213,7 +216,7 @@ export class OrderQueryService {
 
   async findForFranchise(orderId: number, franchiseId: string) {
     const [row] = await this.listInternal({
-      audience: 'franchisee',
+      audience: "franchisee",
       franchiseId,
       orderId,
     });
@@ -221,9 +224,10 @@ export class OrderQueryService {
   }
 
   async findForAdmin(orderId: number, admin?: AdminJwtPayload) {
-    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
+    const visibleFranchiseIds =
+      await this.getVisibleFranchiseIdsForAdmin(admin);
     const [row] = await this.listInternal({
-      audience: 'admin',
+      audience: "admin",
       orderId,
       franchiseIds: visibleFranchiseIds ?? undefined,
     });
@@ -238,20 +242,23 @@ export class OrderQueryService {
     const order = await this.orders.findById(orderId);
     if (!order) return;
 
-    const allowed = await this.franchises.findByIdAndAdmin((order as any).franchiseId, admin.sub);
+    const allowed = await this.franchises.findByIdAndAdmin(
+      (order as any).franchiseId,
+      admin.sub,
+    );
     if (!allowed) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
   }
 
   private async listInternal(params: {
-    audience: 'admin' | 'franchisee';
+    audience: "admin" | "franchisee";
     franchiseId?: string;
     franchiseIds?: string[];
     orderId?: number;
     search?: string;
     status?: string;
-    phase?: 'orders' | 'shipping';
+    phase?: "orders" | "shipping";
     programId?: number;
   }) {
     /** Load `invoice_preview` for all rows so participant counts stay correct when `order_items` rows are clubbed (unified); response still omits full preview on list. */
@@ -277,11 +284,16 @@ export class OrderQueryService {
     const [lines, shipments, franchises] = await Promise.all([
       this.orderLines.findByOrderIds(orderIds),
       this.shipmentRead.findByOrderIds(orderIds),
-      this.franchises.findByIds([...new Set(rows.map((row) => row.franchiseId))]),
+      this.franchises.findByIds([
+        ...new Set(rows.map((row) => row.franchiseId)),
+      ]),
     ]);
 
-    const inventoryItemIds = [...new Set(lines.map((l: any) => l.inventoryItemId))];
-    const inventoryItems = await this.inventoryItems.findByIds(inventoryItemIds);
+    const inventoryItemIds = [
+      ...new Set(lines.map((l: any) => l.inventoryItemId)),
+    ];
+    const inventoryItems =
+      await this.inventoryItems.findByIds(inventoryItemIds);
 
     const studentIdsInLines = [
       ...new Set(
@@ -304,9 +316,14 @@ export class OrderQueryService {
     const shipmentByOrderId = new Map(
       shipments.map((shipment) => [shipment.orderId, shipment]),
     );
-    const franchiseById = new Map(franchises.map((franchise) => [franchise.id, franchise]));
-    const inventoryById = new Map(inventoryItems.map((item) => [item.id, item]));
-    const dispatchByOrderId = await this.loadEnrichedDispatchByOrderIds(orderIds);
+    const franchiseById = new Map(
+      franchises.map((franchise) => [franchise.id, franchise]),
+    );
+    const inventoryById = new Map(
+      inventoryItems.map((item) => [item.id, item]),
+    );
+    const dispatchByOrderId =
+      await this.loadEnrichedDispatchByOrderIds(orderIds);
 
     let mapped = rows.map((row) => {
       const orderLineRows = linesByOrderId.get(row.id) ?? [];
@@ -321,14 +338,18 @@ export class OrderQueryService {
       });
 
       const dispatchList = dispatchByOrderId.get(row.id) ?? [];
-      const lineQtySum = orderLineRows.reduce((sum, line) => sum + line.quantity, 0);
+      const lineQtySum = orderLineRows.reduce(
+        (sum, line) => sum + line.quantity,
+        0,
+      );
       const dispatchCount = dispatchList.length;
       const previewRecord =
-        row.invoicePreview != null && typeof row.invoicePreview === 'object'
+        row.invoicePreview != null && typeof row.invoicePreview === "object"
           ? (row.invoicePreview as Record<string, unknown>)
           : null;
       const invoiceStudentIds = studentIdsFromInvoicePreview(previewRecord);
-      const invoiceInstructorIds = instructorIdsFromInvoicePreview(previewRecord);
+      const invoiceInstructorIds =
+        instructorIdsFromInvoicePreview(previewRecord);
 
       const studentIdSet = new Set<number>(invoiceStudentIds);
       for (const line of orderLineRows) {
@@ -337,8 +358,7 @@ export class OrderQueryService {
       for (const d of dispatchList) {
         studentIdSet.add(d.studentId);
       }
-      const totalStudents =
-        studentIdSet.size > 0 ? studentIdSet.size : null;
+      const totalStudents = studentIdSet.size > 0 ? studentIdSet.size : null;
 
       const instructorIdSet = new Set<number>(invoiceInstructorIds);
       for (const line of orderLineRows) {
@@ -362,7 +382,7 @@ export class OrderQueryService {
           (row as any).isGstInclusive != null
             ? Boolean((row as any).isGstInclusive)
             : true,
-        status: params.audience === 'admin' ? adminStatus : franchiseeStatus,
+        status: params.audience === "admin" ? adminStatus : franchiseeStatus,
         adminStatus,
         franchiseeStatus,
         orderType: row.orderType,
@@ -370,7 +390,7 @@ export class OrderQueryService {
         invoicePreview:
           includeInvoicePreview &&
           row.invoicePreview != null &&
-          typeof row.invoicePreview === 'object'
+          typeof row.invoicePreview === "object"
             ? (row.invoicePreview as Record<string, unknown>)
             : null,
         paymentStatus: row.paymentStatus,
@@ -401,7 +421,8 @@ export class OrderQueryService {
         totalStudents,
         totalInstructors,
         orderItems: orderLineRows.map((line: any) => {
-          const student = line.studentId != null ? studentById.get(line.studentId) : null;
+          const student =
+            line.studentId != null ? studentById.get(line.studentId) : null;
           return {
             id: line.id,
             inventoryItemId: line.inventoryItemId,
@@ -430,7 +451,11 @@ export class OrderQueryService {
                 }
               : null,
             student: student
-              ? { id: student.id, name: student.name, rollNo: student.rollNo ?? null }
+              ? {
+                  id: student.id,
+                  name: student.name,
+                  rollNo: student.rollNo ?? null,
+                }
               : null,
           };
         }),
@@ -454,28 +479,30 @@ export class OrderQueryService {
       };
     });
 
-    if (params.phase === 'orders') {
+    if (params.phase === "orders") {
       mapped = mapped.filter((row) =>
         [
-          'Pending allocation',
-          'Backordered',
-          'Allocated',
-          'Ready to ship',
-          'Verified',
-          'Shipped',
-          'Delivered',
-          'Cancelled',
-          'Pending payment',
+          "Pending allocation",
+          "Backordered",
+          "Allocated",
+          "Ready to ship",
+          "Verified",
+          "Shipped",
+          "Delivered",
+          "Cancelled",
+          "Pending payment",
         ].includes(row.adminStatus),
       );
     }
 
-    if (params.phase === 'shipping') {
+    if (params.phase === "shipping") {
       mapped = mapped.filter((row) => {
-        if (row.adminStatus === 'Cancelled') {
+        if (row.adminStatus === "Cancelled") {
           return row.shipment !== null;
         }
-        return ['Ready to ship', 'Verified', 'Shipped', 'Delivered'].includes(row.adminStatus);
+        return ["Ready to ship", "Verified", "Shipped", "Delivered"].includes(
+          row.adminStatus,
+        );
       });
     }
 
@@ -483,13 +510,15 @@ export class OrderQueryService {
       const needle = params.search.trim().toLowerCase();
       mapped = mapped.filter((row) => {
         const dispatchHaystack =
-          (row as any).dispatchItems?.flatMap?.((d: DispatchOrderItemAdminDto) => [
-            d.studentName,
-            d.rollNo,
-            d.instructorName,
-            d.levelCode,
-            d.levelName,
-          ]) ?? [];
+          (row as any).dispatchItems?.flatMap?.(
+            (d: DispatchOrderItemAdminDto) => [
+              d.studentName,
+              d.rollNo,
+              d.instructorName,
+              d.levelCode,
+              d.levelName,
+            ],
+          ) ?? [];
         return [
           row.id,
           row.referenceId,
@@ -503,11 +532,11 @@ export class OrderQueryService {
       });
     }
 
-    if (params.status?.trim() && params.status !== 'all') {
+    if (params.status?.trim() && params.status !== "all") {
       const needle = params.status.trim().toLowerCase();
       mapped = mapped.filter((row) => {
         const candidates =
-          params.audience === 'admin'
+          params.audience === "admin"
             ? [row.adminStatus, row.allocationStatus, row.fulfillmentStatus]
             : [row.franchiseeStatus];
         return candidates.some(
@@ -533,51 +562,53 @@ export class OrderQueryService {
   }
 
   private toAdminStatus(order: any, shipment: any | null) {
-    if (order.status === OrderLifecycleStatus.CANCELLED) return 'Cancelled';
+    if (order.status === OrderLifecycleStatus.CANCELLED) return "Cancelled";
     if (shipment) {
       switch ((shipment as any).status) {
         case ShipmentStatus.VERIFIED:
-          return 'Verified';
+          return "Verified";
         case ShipmentStatus.SHIPPED:
-          return 'Shipped';
+          return "Shipped";
         case ShipmentStatus.DELIVERED:
-          return 'Delivered';
+          return "Delivered";
         case ShipmentStatus.CANCELLED:
-          return 'Cancelled';
+          return "Cancelled";
         default:
-          return 'Ready to ship';
+          return "Ready to ship";
       }
     }
-    if (order.paymentStatus !== OrderPaymentStatus.PAID) return 'Pending payment';
+    if (order.paymentStatus !== OrderPaymentStatus.PAID)
+      return "Pending payment";
     if (order.allocationStatus === OrderAllocationStatus.BACKORDERED) {
-      return 'Backordered';
+      return "Backordered";
     }
     if (order.fulfillmentStatus === OrderFulfillmentStatus.READY_TO_SHIP) {
-      return 'Ready to ship';
+      return "Ready to ship";
     }
     if (order.allocationStatus === OrderAllocationStatus.ALLOCATED) {
-      return 'Allocated';
+      return "Allocated";
     }
-    return 'Pending allocation';
+    return "Pending allocation";
   }
 
   private toFranchiseeStatus(order: any, shipment: any | null) {
-    if (order.status === OrderLifecycleStatus.CANCELLED) return 'Cancelled';
-    if ((shipment as any)?.status === ShipmentStatus.DELIVERED) return 'Delivered';
-    if ((shipment as any)?.status === ShipmentStatus.SHIPPED) return 'Shipped';
-    if (order.paymentStatus === OrderPaymentStatus.PENDING) return 'Pending';
-    return 'Processing';
+    if (order.status === OrderLifecycleStatus.CANCELLED) return "Cancelled";
+    if ((shipment as any)?.status === ShipmentStatus.DELIVERED)
+      return "Delivered";
+    if ((shipment as any)?.status === ShipmentStatus.SHIPPED) return "Shipped";
+    if (order.paymentStatus === OrderPaymentStatus.PENDING) return "Pending";
+    return "Processing";
   }
 
   async findStudentOrderHistory(studentId: number, franchiseId: string) {
     const student = await this.students.findById(studentId);
     if (!student || (student as any).franchiseId !== franchiseId) {
-      throw new ErrorException('NOT_FOUND', 'Student not found');
+      throw new ErrorException("NOT_FOUND", "Student not found");
     }
 
     const sid = Number(studentId);
     if (!Number.isInteger(sid) || sid <= 0) {
-      throw new ErrorException('BAD_REQUEST', 'Invalid student id');
+      throw new ErrorException("BAD_REQUEST", "Invalid student id");
     }
     const linesByFk = await this.orderLines.findByStudentId(studentId);
 
@@ -598,7 +629,15 @@ export class OrderQueryService {
           ),
         ],
       } as any,
-      attributes: ['id', 'referenceId', 'orderType', 'paymentStatus', 'status', 'totalAmount', 'createdAt'],
+      attributes: [
+        "id",
+        "referenceId",
+        "orderType",
+        "paymentStatus",
+        "status",
+        "totalAmount",
+        "createdAt",
+      ],
     } as any);
 
     const orderIdSet = new Set<number>([
@@ -623,12 +662,17 @@ export class OrderQueryService {
     );
     const allLines = await this.orderLines.findByOrderIds(orderIds);
 
-    const orderInventoryItemIds = [...new Set(allLines.map((l) => l.inventoryItemId))];
-    const levelTemplates = await this.levelTemplates.findByInventoryItemIds(orderInventoryItemIds);
+    const orderInventoryItemIds = [
+      ...new Set(allLines.map((l) => l.inventoryItemId)),
+    ];
+    const levelTemplates = await this.levelTemplates.findByInventoryItemIds(
+      orderInventoryItemIds,
+    );
 
     const levelIdsByInventoryItemId = new Map<number, number[]>();
     for (const template of levelTemplates) {
-      const bucket = levelIdsByInventoryItemId.get(template.inventoryItemId) ?? [];
+      const bucket =
+        levelIdsByInventoryItemId.get(template.inventoryItemId) ?? [];
       bucket.push(template.levelId);
       levelIdsByInventoryItemId.set(template.inventoryItemId, bucket);
     }
@@ -644,7 +688,9 @@ export class OrderQueryService {
       const orderLineRows = linesByOrderId.get(order.id) ?? [];
       const levelIds = [
         ...new Set(
-          orderLineRows.flatMap((l) => levelIdsByInventoryItemId.get(l.inventoryItemId) ?? []),
+          orderLineRows.flatMap(
+            (l) => levelIdsByInventoryItemId.get(l.inventoryItemId) ?? [],
+          ),
         ),
       ];
       return {
@@ -673,19 +719,22 @@ export class OrderQueryService {
     };
   }
 
-  async listAvailableItemsForStudents(studentIds: number[], franchiseId: string) {
+  async listAvailableItemsForStudents(
+    studentIds: number[],
+    franchiseId: string,
+  ) {
     if (!studentIds?.length) {
-      throw new ErrorException('BAD_REQUEST', 'studentIds required');
+      throw new ErrorException("BAD_REQUEST", "studentIds required");
     }
 
     const studentRows = await this.students.findByIds(studentIds);
 
     if (studentRows.length !== [...new Set(studentIds)].length) {
-      throw new ErrorException('STUDENT_NOT_FOUND');
+      throw new ErrorException("STUDENT_NOT_FOUND");
     }
 
     if (studentRows.some((s: any) => s.franchiseId !== franchiseId)) {
-      throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+      throw new ErrorException("FORBIDDEN", "Student not in franchise");
     }
 
     const levelIds = [...new Set(studentRows.map((s: any) => s.levelId))];
@@ -726,13 +775,21 @@ export class OrderQueryService {
       templatesByLevelId.set(t.levelId, bucket);
     }
 
-    const kitInventoryItemIds = new Set(programKitRows.map((k) => k.inventoryItemId));
-    const inventoryById = new Map(activeInventoryItems.map((item) => [item.id, item]));
+    const kitInventoryItemIds = new Set(
+      programKitRows.map((k) => k.inventoryItemId),
+    );
+    const inventoryById = new Map(
+      activeInventoryItems.map((item) => [item.id, item]),
+    );
 
     return studentRows.map((student: any) => {
       const studentTemplates = templatesByLevelId.get(student.levelId) ?? [];
-      const levelItemIds = new Set(studentTemplates.map((t: any) => t.inventoryItemId));
-      const studentInventoryItemIds = [...new Set([...levelItemIds, ...kitInventoryItemIds])];
+      const levelItemIds = new Set(
+        studentTemplates.map((t: any) => t.inventoryItemId),
+      );
+      const studentInventoryItemIds = [
+        ...new Set([...levelItemIds, ...kitInventoryItemIds]),
+      ];
 
       const items = studentInventoryItemIds
         .map((id) => inventoryById.get(id))
@@ -756,17 +813,19 @@ export class OrderQueryService {
     });
   }
 
-  async listDispatchEligible(franchiseId: string): Promise<DispatchEligibleOrderRow[]> {
+  async listDispatchEligible(
+    franchiseId: string,
+  ): Promise<DispatchEligibleOrderRow[]> {
     const rows = await OrderRecord.findAll({
       where: {
         franchiseId,
         status: { [Op.ne]: OrderLifecycleStatus.CANCELLED },
       } as any,
       include: [
-        { association: 'shipment', required: false },
-        { association: 'dispatchItems', required: false },
+        { association: "shipment", required: false },
+        { association: "dispatchItems", required: false },
       ],
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any);
 
     return (rows as any[])

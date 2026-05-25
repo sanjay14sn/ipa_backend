@@ -1,22 +1,22 @@
-import { Injectable } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
-import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
-import { Request, Response } from 'express';
-import { FranchiseeRepository } from '../../infrastructure/repositories/franchisee.repository';
-import { ErrorException } from '@shared/errors/error-exception';
+import { Injectable } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { ConfigService } from "@nestjs/config";
+import * as bcrypt from "bcrypt";
+import { randomUUID } from "crypto";
+import { Request, Response } from "express";
+import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
+import { ErrorException } from "@shared/errors/error-exception";
 import {
   COOKIE_FRANCHISEE_ACCESS,
   COOKIE_FRANCHISEE_REFRESH,
-  FranchiseeJwtPayload,
   refreshJtiDenyKey,
-} from '@infra/auth/auth.types';
-import { parseExpiresToSeconds } from '@infra/auth/jwt-expires.util';
-import { RedisService } from '@infra/cache/redis.service';
-import { LoginFranchiseeDto } from '../dto/login-franchisee.dto';
-import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
-import { FranchiseStatus } from '@shared/enums/domain.enums';
+} from "@infra/auth/auth.types";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { parseExpiresToSeconds } from "@infra/auth/jwt-expires.util";
+import { RedisService } from "@infra/cache/redis.service";
+import { LoginFranchiseeDto } from "../dto/login-franchisee.dto";
+import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import { FranchiseStatus } from "@shared/enums/domain.enums";
 
 @Injectable()
 export class FranchiseeAuthService {
@@ -29,15 +29,11 @@ export class FranchiseeAuthService {
   ) {}
 
   private accessExpiresIn(): string {
-    return (
-      this.config.get<string>('jwt.franchiseeAccessExpires') ?? '15m'
-    );
+    return this.config.get<string>("jwt.franchiseeAccessExpires") ?? "15m";
   }
 
   private refreshExpiresIn(): string {
-    return (
-      this.config.get<string>('jwt.franchiseeRefreshExpires') ?? '7d'
-    );
+    return this.config.get<string>("jwt.franchiseeRefreshExpires") ?? "7d";
   }
 
   private refreshTtlSeconds(): number {
@@ -45,38 +41,43 @@ export class FranchiseeAuthService {
   }
 
   private signAccess(payload: FranchiseeJwtPayload) {
-    return this.jwt.sign(payload as any, {
-      secret: this.config.get<string>('jwt.franchiseeAccessSecret'),
-      expiresIn: this.accessExpiresIn(),
-    } as any);
+    return this.jwt.sign(
+      payload as any,
+      {
+        secret: this.config.get<string>("jwt.franchiseeAccessSecret"),
+        expiresIn: this.accessExpiresIn(),
+      } as any,
+    );
   }
 
   /** Refresh tokens carry a unique `jti` for Redis denylist on logout. */
   private signRefresh(payload: FranchiseeJwtPayload): { token: string } {
     const jti = randomUUID();
     const body = { ...payload, jti };
-    const token = this.jwt.sign(body as any, {
-      secret: this.config.get<string>('jwt.franchiseeRefreshSecret'),
-      expiresIn: this.refreshExpiresIn(),
-    } as any);
+    const token = this.jwt.sign(
+      body as any,
+      {
+        secret: this.config.get<string>("jwt.franchiseeRefreshSecret"),
+        expiresIn: this.refreshExpiresIn(),
+      } as any,
+    );
     return { token };
   }
 
   setCookies(res: Response, access: string, refresh: string) {
-    const isProd = process.env.NODE_ENV === 'production';
-    const accessMs =
-      parseExpiresToSeconds(this.accessExpiresIn(), 900) * 1000;
+    const isProd = process.env.NODE_ENV === "production";
+    const accessMs = parseExpiresToSeconds(this.accessExpiresIn(), 900) * 1000;
     const refreshMs =
       parseExpiresToSeconds(this.refreshExpiresIn(), 604800) * 1000;
     res.cookie(COOKIE_FRANCHISEE_ACCESS, access, {
       httpOnly: true,
-      sameSite: 'strict',
+      sameSite: "strict",
       secure: isProd,
       maxAge: accessMs,
     });
     res.cookie(COOKIE_FRANCHISEE_REFRESH, refresh, {
       httpOnly: true,
-      sameSite: 'strict',
+      sameSite: "strict",
       secure: isProd,
       maxAge: refreshMs,
     });
@@ -89,22 +90,27 @@ export class FranchiseeAuthService {
 
   private async pickDefaultFranchise(franchiseeId: number) {
     const pick =
-      await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(franchiseeId);
-    if (!pick) throw new ErrorException('INVALID_PASSWORD', 'No active franchise');
+      await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(
+        franchiseeId,
+      );
+    if (!pick)
+      throw new ErrorException("INVALID_PASSWORD", "No active franchise");
     return pick;
   }
 
   private async ensureCredentialsIssued(franchiseeId: number) {
     const franchisee = await this.franchiseeRepo.findById(franchiseeId);
-    if (!franchisee) throw new ErrorException('FRANCHISEE_NOT_FOUND');
+    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
     if (franchisee.credentialsIssuedAt) return;
 
     const existingActive =
-      await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(franchiseeId);
+      await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(
+        franchiseeId,
+      );
     if (!existingActive) {
       throw new ErrorException(
-        'INVALID_PASSWORD',
-        'Credentials have not been issued yet',
+        "INVALID_PASSWORD",
+        "Credentials have not been issued yet",
       );
     }
 
@@ -123,7 +129,7 @@ export class FranchiseeAuthService {
     res: Response,
   ): Promise<FranchiseeJwtPayload | null> {
     const raw = req.cookies?.[COOKIE_FRANCHISEE_REFRESH];
-    if (!raw || typeof raw !== 'string') return null;
+    if (!raw || typeof raw !== "string") return null;
     try {
       const { access, newRefresh, payload } =
         await this.rotateFranchiseeSession(raw);
@@ -142,62 +148,77 @@ export class FranchiseeAuthService {
     let decoded: FranchiseeJwtPayload;
     try {
       decoded = this.jwt.verify<FranchiseeJwtPayload>(refreshToken, {
-        secret: this.config.get<string>('jwt.franchiseeRefreshSecret'),
+        secret: this.config.get<string>("jwt.franchiseeRefreshSecret"),
       });
     } catch {
-      throw new ErrorException('UNAUTHORIZED');
+      throw new ErrorException("UNAUTHORIZED");
     }
-    if (decoded.role !== 'franchisee') {
-      throw new ErrorException('UNAUTHORIZED');
+    if (decoded.role !== "franchisee") {
+      throw new ErrorException("UNAUTHORIZED");
     }
     if (decoded.jti) {
       const denied = await this.redis.get(refreshJtiDenyKey(decoded.jti));
-      if (denied) throw new ErrorException('UNAUTHORIZED');
+      if (denied) throw new ErrorException("UNAUTHORIZED");
     }
     const payload: FranchiseeJwtPayload = {
       sub: decoded.sub,
       franchiseId: decoded.franchiseId,
-      role: 'franchisee',
+      role: "franchisee",
     };
     const franchisee = await this.franchiseeRepo.findById(payload.sub);
-    if (!franchisee?.refreshToken) throw new ErrorException('UNAUTHORIZED');
+    if (!franchisee?.refreshToken) throw new ErrorException("UNAUTHORIZED");
     const valid = await bcrypt.compare(refreshToken, franchisee.refreshToken);
-    if (!valid) throw new ErrorException('UNAUTHORIZED');
+    if (!valid) throw new ErrorException("UNAUTHORIZED");
     const access = this.signAccess(payload);
     const { token: newRefresh } = this.signRefresh(payload);
-    await this.franchiseeRepo.update({ id: franchisee.id } as any, {
-      refreshToken: await bcrypt.hash(newRefresh, 10),
-    } as any);
+    await this.franchiseeRepo.update(
+      { id: franchisee.id } as any,
+      {
+        refreshToken: await bcrypt.hash(newRefresh, 10),
+      } as any,
+    );
     return { access, newRefresh, payload };
   }
 
   async login(dto: LoginFranchiseeDto, res: Response) {
-    const franchisee = await this.franchiseeRepo.findOne({ email: dto.email } as any);
+    const franchisee = await this.franchiseeRepo.findOne({
+      email: dto.email,
+    } as any);
     const rawHash = franchisee
-      ? (typeof (franchisee as { password?: string | null }).password === 'string'
-          ? (franchisee as { password: string }).password
-          : (franchisee as { get?: (k: string) => unknown }).get?.('password'))
+      ? typeof (franchisee as { password?: string | null }).password ===
+        "string"
+        ? (franchisee as { password: string }).password
+        : (franchisee as { get?: (k: string) => unknown }).get?.("password")
       : undefined;
     // Use constant-time fake bcrypt when user is missing to prevent timing enumeration
-    const passwordHash = (typeof rawHash === 'string' && rawHash)
-      ? rawHash
-      : '$2b$10$invalidhashthatisnevervalidXXXXXXXXXXXXXXXXXXXXXXXXX';
+    const passwordHash =
+      typeof rawHash === "string" && rawHash
+        ? rawHash
+        : "$2b$10$invalidhashthatisnevervalidXXXXXXXXXXXXXXXXXXXXXXXXX";
     const ok = await bcrypt.compare(dto.password, passwordHash);
-    if (!franchisee || !ok) throw new ErrorException('INVALID_CREDENTIALS', 'Invalid credentials');
+    if (!franchisee || !ok)
+      throw new ErrorException("INVALID_CREDENTIALS", "Invalid credentials");
     await this.ensureCredentialsIssued(franchisee.id);
     const franchise = await this.pickDefaultFranchise(franchisee.id);
     const payload: FranchiseeJwtPayload = {
       sub: franchisee.id,
       franchiseId: franchise.id,
-      role: 'franchisee',
+      role: "franchisee",
     };
     const access = this.signAccess(payload);
     const { token: refresh } = this.signRefresh(payload);
-    await this.franchiseeRepo.update({ id: franchisee.id } as any, {
-      refreshToken: await bcrypt.hash(refresh, 10),
-    } as any);
+    await this.franchiseeRepo.update(
+      { id: franchisee.id } as any,
+      {
+        refreshToken: await bcrypt.hash(refresh, 10),
+      } as any,
+    );
     this.setCookies(res, access, refresh);
-    return { franchiseeId: franchisee.id, franchiseId: franchise.id, role: 'franchisee' };
+    return {
+      franchiseeId: franchisee.id,
+      franchiseId: franchise.id,
+      role: "franchisee",
+    };
   }
 
   async refresh(token: string, res: Response) {
@@ -215,44 +236,54 @@ export class FranchiseeAuthService {
     if (refreshToken) {
       try {
         const pl = this.jwt.verify<FranchiseeJwtPayload>(refreshToken, {
-          secret: this.config.get<string>('jwt.franchiseeRefreshSecret'),
+          secret: this.config.get<string>("jwt.franchiseeRefreshSecret"),
         });
         if (pl.jti) {
-          await this.redis.set(refreshJtiDenyKey(pl.jti), '1', ttl);
+          await this.redis.set(refreshJtiDenyKey(pl.jti), "1", ttl);
         }
       } catch {
         /* ignore invalid refresh on logout */
       }
     }
-    await this.franchiseeRepo.update({ id: user.sub } as any, {
-      refreshToken: null,
-    } as any);
+    await this.franchiseeRepo.update(
+      { id: user.sub } as any,
+      {
+        refreshToken: null,
+      } as any,
+    );
     this.clearCookies(res);
     return { ok: true };
   }
 
-  async switchFranchise(user: FranchiseeJwtPayload, franchiseId: string, res: Response) {
+  async switchFranchise(
+    user: FranchiseeJwtPayload,
+    franchiseId: string,
+    res: Response,
+  ) {
     const franchise = await this.franchiseRepo.findByIdAndFranchisee(
       franchiseId,
       user.sub,
     );
-    if (!franchise) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!franchise) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (
       franchise.status !== FranchiseStatus.Active &&
       franchise.status !== FranchiseStatus.Approved
     ) {
-      throw new ErrorException('INVALID_STATE', 'Franchise not allowed');
+      throw new ErrorException("INVALID_STATE", "Franchise not allowed");
     }
     const payload: FranchiseeJwtPayload = {
       sub: user.sub,
       franchiseId: franchise.id,
-      role: 'franchisee',
+      role: "franchisee",
     };
     const access = this.signAccess(payload);
     const { token: refresh } = this.signRefresh(payload);
-    await this.franchiseeRepo.update({ id: user.sub } as any, {
-      refreshToken: await bcrypt.hash(refresh, 10),
-    } as any);
+    await this.franchiseeRepo.update(
+      { id: user.sub } as any,
+      {
+        refreshToken: await bcrypt.hash(refresh, 10),
+      } as any,
+    );
     this.setCookies(res, access, refresh);
     return { franchiseId: franchise.id };
   }

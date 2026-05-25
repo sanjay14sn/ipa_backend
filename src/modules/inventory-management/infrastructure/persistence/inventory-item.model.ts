@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,21 +14,21 @@ import {
   PrimaryKey,
   Table,
   Unique,
-} from '@sequelize/core/decorators-legacy';
+} from "@sequelize/core/decorators-legacy";
 import {
   InventoryLifecycleStatus,
   InventoryType,
-} from '@shared/enums/domain.enums';
-import { InventoryBalance } from './inventory-balance.model';
-import { InventoryReservation } from './inventory-reservation.model';
-import { InventoryLevelTemplate } from './inventory-level-template.model';
-import { ProgramKit } from './program-kit.model';
-import { SupplierItemTerm } from '@procurement/infrastructure/persistence/supplier-item-term.model';
-import { PurchaseOrderLine } from '@procurement/infrastructure/persistence/purchase-order-line.model';
-import { PurchaseReceiptLine } from '@procurement/infrastructure/persistence/purchase-receipt-line.model';
-import { OrderLineRecord } from '@order-management/infrastructure/persistence/order-line.model';
+} from "@shared/enums/domain.enums";
+import { InventoryBalance } from "./inventory-balance.model";
+import { InventoryReservation } from "./inventory-reservation.model";
+import { InventoryLevelTemplate } from "./inventory-level-template.model";
+import { ProgramKit } from "./program-kit.model";
+import { SupplierItemTerm } from "@procurement/infrastructure/persistence/supplier-item-term.model";
+import { PurchaseOrderLine } from "@procurement/infrastructure/persistence/purchase-order-line.model";
+import { PurchaseReceiptLine } from "@procurement/infrastructure/persistence/purchase-receipt-line.model";
+import { OrderLineRecord } from "@order-management/infrastructure/persistence/order-line.model";
 
-@Table({ tableName: 'inventory_items', timestamps: true })
+@Table({ tableName: "inventory_items", timestamps: true })
 export class InventoryItem extends Model<
   InferAttributes<InventoryItem>,
   InferCreationAttributes<InventoryItem>
@@ -90,33 +90,33 @@ export class InventoryItem extends Model<
   @Default(0)
   declare unitPrice: number;
 
-  @HasMany(() => InventoryBalance, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => InventoryBalance, { foreignKey: "inventoryItemId" })
   declare balances?: NonAttribute<InventoryBalance[]>;
 
-  @HasMany(() => InventoryReservation, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => InventoryReservation, { foreignKey: "inventoryItemId" })
   declare reservations?: NonAttribute<InventoryReservation[]>;
 
-  @HasMany(() => InventoryLevelTemplate, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => InventoryLevelTemplate, { foreignKey: "inventoryItemId" })
   declare levelTemplates?: NonAttribute<InventoryLevelTemplate[]>;
 
   @HasMany(() => ProgramKit, {
     foreignKey: {
-      name: 'inventoryItemId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
+      name: "inventoryItemId",
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
     },
   })
   declare programKits?: NonAttribute<ProgramKit[]>;
 
-  @HasMany(() => SupplierItemTerm, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => SupplierItemTerm, { foreignKey: "inventoryItemId" })
   declare supplierTerms?: NonAttribute<SupplierItemTerm[]>;
 
-  @HasMany(() => PurchaseOrderLine, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => PurchaseOrderLine, { foreignKey: "inventoryItemId" })
   declare purchaseOrderLines?: NonAttribute<PurchaseOrderLine[]>;
 
-  @HasMany(() => PurchaseReceiptLine, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => PurchaseReceiptLine, { foreignKey: "inventoryItemId" })
   declare purchaseReceiptLines?: NonAttribute<PurchaseReceiptLine[]>;
 
-  @HasMany(() => OrderLineRecord, { foreignKey: 'inventoryItemId' })
+  @HasMany(() => OrderLineRecord, { foreignKey: "inventoryItemId" })
   declare orderLines?: NonAttribute<OrderLineRecord[]>;
 }

@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { PaymentService } from '../services/payment.service';
+import { Injectable } from "@nestjs/common";
+import { PaymentService } from "../services/payment.service";
 
 @Injectable()
 export class BillingCommandFacade {

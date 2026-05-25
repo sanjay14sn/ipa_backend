@@ -1,9 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { OrderManagementOrderPaidEvent } from '@shared/events/domain-events.classes';
-import { EventIdempotencyRepository } from '@shared/repository/event-idempotency.repository';
-import { AllocatePaidOrderService } from '../services/allocate-paid-order.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
+import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { AllocatePaidOrderService } from "../services/allocate-paid-order.service";
 
 @Injectable()
 export class OrderPaidListener {

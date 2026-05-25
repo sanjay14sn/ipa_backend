@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,17 +14,17 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { CITrainingLevel } from '@academic-catalog/infrastructure/persistence/ci-training-level.model';
-import { CITrainingAssignment } from './ci-training-assignment.model';
+} from "@sequelize/core/decorators-legacy";
+import { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
+import { CITrainingAssignment } from "./ci-training-assignment.model";
 
 @Table({
-  tableName: 'ci_training_sessions',
+  tableName: "ci_training_sessions",
   timestamps: true,
   indexes: [
     {
-      name: 'idx_ci_training_sessions_level_region_date',
-      fields: ['trainingLevelId', 'region', 'sessionDate'],
+      name: "idx_ci_training_sessions_level_region_date",
+      fields: ["trainingLevelId", "region", "sessionDate"],
     },
   ],
 })
@@ -57,9 +57,9 @@ export class CITrainingSession extends Model<
   declare isActive: boolean;
 
   @Attribute(DataTypes.STRING)
-  @Default('OPEN')
+  @Default("OPEN")
   @NotNull
-  declare status: 'OPEN' | 'COMPLETED';
+  declare status: "OPEN" | "COMPLETED";
 
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
@@ -67,10 +67,9 @@ export class CITrainingSession extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => CITrainingLevel, { foreignKey: 'trainingLevelId' })
+  @BelongsTo(() => CITrainingLevel, { foreignKey: "trainingLevelId" })
   declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
 
-  @HasMany(() => CITrainingAssignment, { foreignKey: 'sessionId' })
+  @HasMany(() => CITrainingAssignment, { foreignKey: "sessionId" })
   declare assignments?: NonAttribute<CITrainingAssignment[]>;
 }
-

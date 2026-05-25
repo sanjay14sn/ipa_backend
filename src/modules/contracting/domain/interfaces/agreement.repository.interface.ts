@@ -1,4 +1,4 @@
-import { AgreementEntity } from '../entities/agreement.entity';
+import { AgreementEntity } from "../entities/agreement.entity";
 
 export interface IAgreementRepository {
   findEntityById(id: number): Promise<AgreementEntity | null>;

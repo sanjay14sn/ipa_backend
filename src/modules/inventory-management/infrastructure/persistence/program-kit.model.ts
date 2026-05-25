@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,27 +14,27 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { InventoryItem } from './inventory-item.model';
-import { FranchiseProgramKit } from './franchise-program-kit.model';
+} from "@sequelize/core/decorators-legacy";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import { InventoryItem } from "./inventory-item.model";
+import { FranchiseProgramKit } from "./franchise-program-kit.model";
 
 @Table({
-  tableName: 'program_kit',
+  tableName: "program_kit",
   timestamps: true,
   indexes: [
     {
       unique: true,
-      fields: ['programId', 'inventoryItemId'],
-      name: 'program_kit_program_id_inventory_item_id_unique',
+      fields: ["programId", "inventoryItemId"],
+      name: "program_kit_program_id_inventory_item_id_unique",
     },
     {
-      fields: ['programId'],
-      name: 'program_kit_program_id',
+      fields: ["programId"],
+      name: "program_kit_program_id",
     },
     {
-      fields: ['inventoryItemId'],
-      name: 'program_kit_inventory_item_id',
+      fields: ["inventoryItemId"],
+      name: "program_kit_inventory_item_id",
     },
   ],
 })
@@ -51,7 +51,7 @@ export class ProgramKit extends Model<
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.INTEGER)
@@ -60,9 +60,9 @@ export class ProgramKit extends Model<
 
   @BelongsTo(() => InventoryItem, {
     foreignKey: {
-      name: 'inventoryItemId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
+      name: "inventoryItemId",
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
     },
   })
   declare inventoryItem?: InventoryItem;
@@ -77,9 +77,9 @@ export class ProgramKit extends Model<
 
   @HasMany(() => FranchiseProgramKit, {
     foreignKey: {
-      name: 'programKitId',
-      onDelete: 'CASCADE',
-      onUpdate: 'CASCADE',
+      name: "programKitId",
+      onDelete: "CASCADE",
+      onUpdate: "CASCADE",
     },
   })
   declare franchiseAssignments?: NonAttribute<FranchiseProgramKit[]>;

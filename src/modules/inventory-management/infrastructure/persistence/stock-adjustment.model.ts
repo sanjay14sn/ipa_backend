@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -12,11 +12,11 @@ import {
   NotNull,
   PrimaryKey,
   Table,
-} from '@sequelize/core/decorators-legacy';
-import { InventoryItem } from './inventory-item.model';
-import { InventoryLocation } from './inventory-location.model';
+} from "@sequelize/core/decorators-legacy";
+import { InventoryItem } from "./inventory-item.model";
+import { InventoryLocation } from "./inventory-location.model";
 
-@Table({ tableName: 'stock_adjustments', timestamps: true })
+@Table({ tableName: "stock_adjustments", timestamps: true })
 export class StockAdjustment extends Model<
   InferAttributes<StockAdjustment>,
   InferCreationAttributes<StockAdjustment>
@@ -49,9 +49,9 @@ export class StockAdjustment extends Model<
   @NotNull
   declare adjustedBy: number;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: 'inventoryItemId' })
+  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 
-  @BelongsTo(() => InventoryLocation, { foreignKey: 'locationId' })
+  @BelongsTo(() => InventoryLocation, { foreignKey: "locationId" })
   declare location?: NonAttribute<InventoryLocation | null>;
 }

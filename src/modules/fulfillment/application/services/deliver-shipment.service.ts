@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
-import { TransactionService } from '@infra/database/transaction.service';
-import { InventoryBalanceRepository } from '@inventory-management/infrastructure/repositories/inventory-balance.repository';
-import { InventoryReservationRepository } from '@inventory-management/infrastructure/repositories/inventory-reservation.repository';
-import { OrderRepository } from '@order-management/infrastructure/repositories/order.repository';
-import { OrderLineRepository } from '@order-management/infrastructure/repositories/order-line.repository';
-import { ShipmentNotFoundError } from '../../fulfillment.errors';
-import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
+import { Injectable } from "@nestjs/common";
+import { TransactionService } from "@infra/database/transaction.service";
+import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
+import { InventoryReservationRepository } from "@inventory-management/infrastructure/repositories/inventory-reservation.repository";
+import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
+import { OrderLineRepository } from "@order-management/infrastructure/repositories/order-line.repository";
+import { ShipmentNotFoundError } from "../../fulfillment.errors";
+import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
 
 @Injectable()
 export class DeliverShipmentService {
@@ -20,12 +20,17 @@ export class DeliverShipmentService {
 
   async execute(shipmentId: number) {
     return this.transactions.run(async (t) => {
-      const shipment = await this.shipments.findAggregateByIdForUpdate(shipmentId, t);
+      const shipment = await this.shipments.findAggregateByIdForUpdate(
+        shipmentId,
+        t,
+      );
       if (!shipment) throw new ShipmentNotFoundError();
 
       const orderId = shipment.toProps().orderId;
 
-      await this.shipments.updateAggregate(shipment.deliver(), { transaction: t });
+      await this.shipments.updateAggregate(shipment.deliver(), {
+        transaction: t,
+      });
 
       const lines = await this.orderLines.findByOrderId(orderId, t);
 
@@ -45,7 +50,9 @@ export class DeliverShipmentService {
             t,
           );
           if (balance) {
-            await this.balances.updateAggregate(balance.fulfill(qty), { transaction: t });
+            await this.balances.updateAggregate(balance.fulfill(qty), {
+              transaction: t,
+            });
           }
         }
       }

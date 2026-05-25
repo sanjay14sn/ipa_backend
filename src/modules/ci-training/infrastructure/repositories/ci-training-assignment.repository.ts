@@ -1,14 +1,14 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { CITrainingAssignment } from '../persistence/ci-training-assignment.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { CITrainingAssignment } from "../persistence/ci-training-assignment.model";
 
 @Injectable()
 export class CITrainingAssignmentRepository extends BaseRepository<
   CITrainingAssignment,
   number
 > {
-  constructor(@Inject('SEQUELIZE') s: Sequelize) {
+  constructor(@Inject("SEQUELIZE") s: Sequelize) {
     super(CITrainingAssignment, s);
   }
 
@@ -20,9 +20,9 @@ export class CITrainingAssignmentRepository extends BaseRepository<
     await this.update(
       {
         trainingId,
-        status: { [Op.in]: ['WAITING', 'ASSIGNED'] },
+        status: { [Op.in]: ["WAITING", "ASSIGNED"] },
       } as any,
-      { status: 'CANCELLED', updatedBy: null } as any,
+      { status: "CANCELLED", updatedBy: null } as any,
     );
   }
 
@@ -30,16 +30,16 @@ export class CITrainingAssignmentRepository extends BaseRepository<
     return this.findOne(
       {
         trainingId,
-        status: { [Op.in]: ['WAITING', 'ASSIGNED'] },
+        status: { [Op.in]: ["WAITING", "ASSIGNED"] },
       } as any,
-      { order: [['id', 'DESC']] } as any,
+      { order: [["id", "DESC"]] } as any,
     );
   }
 
   findLatestByTraining(trainingId: number) {
     return this.findOne(
       { trainingId } as any,
-      { order: [['id', 'DESC']] } as any,
+      { order: [["id", "DESC"]] } as any,
     );
   }
 
@@ -48,9 +48,9 @@ export class CITrainingAssignmentRepository extends BaseRepository<
       where: {
         region: { [Op.iLike]: region },
         trainingLevelId,
-        status: 'WAITING',
+        status: "WAITING",
       } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 
@@ -58,32 +58,32 @@ export class CITrainingAssignmentRepository extends BaseRepository<
     return this.findAll({
       where: {
         instructorId,
-        status: 'ASSIGNED',
+        status: "ASSIGNED",
       } as any,
       include: [
         {
-          association: 'session',
+          association: "session",
           required: true,
           where: {
             sessionDate: { [Op.gte]: day },
           },
         },
       ],
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 
   listByInstructor(instructorId: number) {
     return this.findAll({
       where: { instructorId } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 
   listBySession(sessionId: number) {
     return this.findAll({
       where: { sessionId } as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 
@@ -91,13 +91,13 @@ export class CITrainingAssignmentRepository extends BaseRepository<
     region?: string;
     trainingLevelId?: number;
   }) {
-    const where: Record<string, unknown> = { status: 'WAITING' };
+    const where: Record<string, unknown> = { status: "WAITING" };
     if (filter.region) where.region = { [Op.iLike]: filter.region };
     if (filter.trainingLevelId) where.trainingLevelId = filter.trainingLevelId;
 
     return this.findAll({
       where: where as any,
-      order: [['id', 'ASC']],
+      order: [["id", "ASC"]],
     } as any);
   }
 }

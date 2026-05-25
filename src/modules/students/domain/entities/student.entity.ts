@@ -3,17 +3,17 @@ import {
   StudentIdAlreadyRequestedError,
   StudentIdAlreadyIssuedError,
   StudentIdNotRequestedError,
-} from '../../students.errors';
+} from "../../students.errors";
 
-export type IdCardStatus = 'Not Requested' | 'Requested' | 'Issued';
+export type IdCardStatus = "Not Requested" | "Requested" | "Issued";
 export type StudentLifecycleStatus =
-  | 'ACTIVE'
-  | 'AT_RISK'
-  | 'EXTENDED'
-  | 'INVALIDATED'
-  | 'REACTIVATED';
+  | "ACTIVE"
+  | "AT_RISK"
+  | "EXTENDED"
+  | "INVALIDATED"
+  | "REACTIVATED";
 export type StudentLifecycleInvalidationReason =
-  'CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE';
+  "CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE";
 
 export interface StudentProps {
   id: number;
@@ -44,18 +44,25 @@ export class StudentEntity {
   }
 
   requestIdCard(): StudentEntity {
-    if (this.props.idIssued === 'Requested') throw new StudentIdAlreadyRequestedError();
-    if (this.props.idIssued === 'Issued') throw new StudentIdAlreadyIssuedError();
+    if (this.props.idIssued === "Requested")
+      throw new StudentIdAlreadyRequestedError();
+    if (this.props.idIssued === "Issued")
+      throw new StudentIdAlreadyIssuedError();
     return new StudentEntity({
       ...this.props,
-      idIssued: 'Requested',
+      idIssued: "Requested",
       idRequestedAt: new Date(),
     });
   }
 
   issueIdCard(issuedAt: string): StudentEntity {
-    if (this.props.idIssued !== 'Requested') throw new StudentIdNotRequestedError();
-    return new StudentEntity({ ...this.props, idIssued: 'Issued', idIssueDate: issuedAt });
+    if (this.props.idIssued !== "Requested")
+      throw new StudentIdNotRequestedError();
+    return new StudentEntity({
+      ...this.props,
+      idIssued: "Issued",
+      idIssueDate: issuedAt,
+    });
   }
 
   toProps(): StudentProps {
@@ -77,5 +84,4 @@ export class StudentEntity {
       idRequestedAt: this.props.idRequestedAt,
     };
   }
-
 }

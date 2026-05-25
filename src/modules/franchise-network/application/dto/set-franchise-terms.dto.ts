@@ -5,8 +5,8 @@ import {
   IsOptional,
   Min,
   ValidateIf,
-} from 'class-validator';
-import { Type } from 'class-transformer';
+} from "class-validator";
+import { Type } from "class-transformer";
 
 export class SetFranchiseTermsDto {
   @Type(() => Number)

@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable } from "@nestjs/common";
 import {
   InvalidReceivableTemplateError,
   ReceivableTemplateNotFoundError,
-} from '../../receivables.errors';
-import { ReceivableTemplateAggregate } from '../../domain/entities/receivable-template.aggregate';
-import { ReceivableTemplateRepository } from '../../infrastructure/repositories/receivable-template.repository';
+} from "../../receivables.errors";
+import { ReceivableTemplateAggregate } from "../../domain/entities/receivable-template.aggregate";
+import { ReceivableTemplateRepository } from "../../infrastructure/repositories/receivable-template.repository";
 
 @Injectable()
 export class ReceivableTemplateService {
@@ -37,19 +37,21 @@ export class ReceivableTemplateService {
     franchiseeId: number;
     franchiseFeePrincipal: number;
   }) {
-    const template = await this.templates.findBySourceDraft(input.sourceDraftId);
+    const template = await this.templates.findBySourceDraft(
+      input.sourceDraftId,
+    );
     if (!template) {
       return {
         ready: false,
         templateId: null,
-        reason: 'Receivable template is missing',
+        reason: "Receivable template is missing",
       };
     }
     if (!template.matchesApprovalInput(input)) {
       return {
         ready: false,
         templateId: template.toProps().id,
-        reason: 'Receivable template does not match the approval terms',
+        reason: "Receivable template does not match the approval terms",
       };
     }
     return {
@@ -67,7 +69,7 @@ export class ReceivableTemplateService {
     const readiness = await this.getApprovalReadiness(input);
     if (!readiness.ready) {
       throw new InvalidReceivableTemplateError(
-        readiness.reason ?? 'Receivable template is not ready for approval',
+        readiness.reason ?? "Receivable template is not ready for approval",
       );
     }
     if (readiness.templateId == null) {
@@ -76,4 +78,3 @@ export class ReceivableTemplateService {
     return readiness;
   }
 }
-

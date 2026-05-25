@@ -1,15 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { StockAdjustment } from '../persistence/stock-adjustment.model';
-import { StockAdjustmentAggregate } from '../../domain/entities/stock-adjustment.aggregate';
-import { StockAdjustmentMapper } from '../mappers/stock-adjustment.mapper';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { StockAdjustment } from "../persistence/stock-adjustment.model";
+import { StockAdjustmentAggregate } from "../../domain/entities/stock-adjustment.aggregate";
+import { StockAdjustmentMapper } from "../mappers/stock-adjustment.mapper";
 
 @Injectable()
-export class StockAdjustmentRepository
-  extends BaseRepository<StockAdjustment, number>
-{
-  constructor(@Inject('SEQUELIZE') sequelize: Sequelize) {
+export class StockAdjustmentRepository extends BaseRepository<
+  StockAdjustment,
+  number
+> {
+  constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(StockAdjustment, sequelize);
   }
 
@@ -30,7 +31,7 @@ export class StockAdjustmentRepository
   ): Promise<StockAdjustmentAggregate[]> {
     const rows = await this.findAll({
       where: { inventoryItemId } as any,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
       limit: options?.limit,
     } as any);
     return rows.map((r) => StockAdjustmentMapper.toDomain(r));
@@ -42,7 +43,7 @@ export class StockAdjustmentRepository
     if (!inventoryItemIds.length) return [];
     const rows = await this.findAll({
       where: { inventoryItemId: { [Op.in]: inventoryItemIds } } as any,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any);
     return rows.map((r) => StockAdjustmentMapper.toDomain(r));
   }

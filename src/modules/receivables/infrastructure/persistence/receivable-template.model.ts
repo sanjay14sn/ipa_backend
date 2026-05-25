@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
 } from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -21,8 +21,9 @@ import {
   RECEIVABLE_CYCLE_DAY,
   RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
 } from "../../domain/value-objects/receivable-cycle-policy.value-object";
-import { Franchise, Franchisee } from "@model-pool";
-import { ReceivablePlan } from "./receivable-plan.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { ReceivablePlan } from "./receivable-plan.model";
 
 @Table({ tableName: "receivable_templates", timestamps: true })
 export class ReceivableTemplate extends Model<
@@ -83,7 +84,9 @@ export class ReceivableTemplate extends Model<
   @Default(RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS)
   declare shortMonthThresholdDays: number;
 
-  @HasMany(() => ReceivablePlan, { foreignKey: "templateId" })
+  @HasMany(() => require("./receivable-plan.model").ReceivablePlan, {
+    foreignKey: "templateId",
+  })
   declare plans: NonAttribute<ReceivablePlan[] | null>;
 
   declare createdAt: Date;

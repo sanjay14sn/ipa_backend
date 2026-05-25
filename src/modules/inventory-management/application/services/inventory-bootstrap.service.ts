@@ -1,5 +1,5 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { InventoryBootstrapRepository } from '../../infrastructure/repositories/inventory-bootstrap.repository';
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import { InventoryBootstrapRepository } from "../../infrastructure/repositories/inventory-bootstrap.repository";
 
 @Injectable()
 export class InventoryBootstrapService implements OnModuleInit {
@@ -30,15 +30,15 @@ export class InventoryBootstrapService implements OnModuleInit {
     for (const row of sourceRows) {
       await this.bootstrapRepo.createInventoryItem({
         id: row.id,
-        sku: `INV-${String(row.id).padStart(6, '0')}`,
+        sku: `INV-${String(row.id).padStart(6, "0")}`,
         itemCode: row.sku ?? null,
         isoCode: null,
         name: row.name,
         description: row.description ?? null,
         category: row.category ?? null,
-        lifecycleStatus: 'ACTIVE',
-        inventoryType: 'SALEABLE',
-        unitOfMeasurement: 'Numbers',
+        lifecycleStatus: "ACTIVE",
+        inventoryType: "SALEABLE",
+        unitOfMeasurement: "Numbers",
         reorderPoint: row.restockThreshold ?? 0,
         safetyStock: row.restockThreshold ?? 0,
         reorderCycleDays: 30,
@@ -55,7 +55,9 @@ export class InventoryBootstrapService implements OnModuleInit {
       });
     }
 
-    this.logger.log(`Seeded ${sourceRows.length} inventory items from source tables`);
+    this.logger.log(
+      `Seeded ${sourceRows.length} inventory items from source tables`,
+    );
   }
 
   private async seedLevelTemplatesIfNeeded() {
@@ -73,6 +75,8 @@ export class InventoryBootstrapService implements OnModuleInit {
       })),
     );
 
-    this.logger.log(`Seeded ${sourceRows.length} level templates from source tables`);
+    this.logger.log(
+      `Seeded ${sourceRows.length} level templates from source tables`,
+    );
   }
 }

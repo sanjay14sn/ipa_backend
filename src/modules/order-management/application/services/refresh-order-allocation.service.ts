@@ -1,15 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { TransactionService } from '@infra/database/transaction.service';
-import { InventoryBalanceRepository } from '@inventory-management/infrastructure/repositories/inventory-balance.repository';
+import { Injectable, Logger } from "@nestjs/common";
+import { TransactionService } from "@infra/database/transaction.service";
+import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
 import {
   OrderAllocationStatus,
   OrderLifecycleStatus,
-} from '@shared/enums/domain.enums';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { OrderManagementOrderReadyToShipEvent } from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { OrderNotFoundError } from '../../order-management.errors';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
+} from "@shared/enums/domain.enums";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { OrderManagementOrderReadyToShipEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { OrderNotFoundError } from "../../order-management.errors";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
 
 export type RefreshOrderAllocationResult = {
   orderId: number;
@@ -36,7 +36,7 @@ export class RefreshOrderAllocationService {
     let totalReservedDelta = 0;
     let allocationStatus: OrderAllocationStatus =
       OrderAllocationStatus.PENDING_ALLOCATION;
-    let message = 'No backordered lines to refresh';
+    let message = "No backordered lines to refresh";
 
     await this.transactions.run(async (t) => {
       const order = await this.orders.findAggregateByIdForUpdate(orderId, t);
@@ -46,7 +46,7 @@ export class RefreshOrderAllocationService {
       allocationStatus = props.allocationStatus;
 
       if (props.status !== OrderLifecycleStatus.ACTIVE) {
-        message = 'Order is not active';
+        message = "Order is not active";
         return;
       }
       if (props.allocationStatus !== OrderAllocationStatus.BACKORDERED) {
@@ -58,7 +58,7 @@ export class RefreshOrderAllocationService {
         (line) => line.backorderedQty > 0 && line.id != null,
       );
       if (backorderedLines.length === 0) {
-        message = 'No backordered lines to refresh';
+        message = "No backordered lines to refresh";
         return;
       }
 
@@ -91,7 +91,7 @@ export class RefreshOrderAllocationService {
       }
 
       if (lineUpdates.length === 0) {
-        message = 'Inventory still insufficient — no lines could be reserved';
+        message = "Inventory still insufficient — no lines could be reserved";
         return;
       }
 
@@ -124,7 +124,7 @@ export class RefreshOrderAllocationService {
     if (readyToShip) {
       await this.outbox.publish({
         eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_READY_TO_SHIP,
-        aggregateName: 'order',
+        aggregateName: "order",
         aggregateId: (readyToShip as OrderManagementOrderReadyToShipEvent)
           .orderId,
         payload: readyToShip as any,

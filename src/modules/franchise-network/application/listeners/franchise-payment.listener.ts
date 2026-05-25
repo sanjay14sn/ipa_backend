@@ -1,18 +1,18 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { AgreementsService } from '../../../contracting/application/services/agreements.service';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { AgreementsService } from "../../../contracting/application/services/agreements.service";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   PaymentVerifiedEvent,
   ReceivablesInitialPayableCollectedEvent,
-} from '@shared/events/domain-events.classes';
+} from "@shared/events/domain-events.classes";
 import {
   AgreementStatus,
   AgreementType,
   PaymentType,
-} from '@shared/enums/domain.enums';
-import { FranchiseNetworkService } from '../services/franchise-network.service';
-import { ProgramRequestService } from '../services/program-request.service';
+} from "@shared/enums/domain.enums";
+import { FranchiseNetworkService } from "../services/franchise-network.service";
+import { ProgramRequestService } from "../services/program-request.service";
 
 @Injectable()
 export class FranchisePaymentListener {

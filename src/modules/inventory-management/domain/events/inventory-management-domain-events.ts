@@ -1,4 +1,4 @@
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { DomainEvent } from "@shared/events/domain-events.enum";
 
 export const inventoryManagementDomainEvents = [
   DomainEvent.INVENTORY_MANAGEMENT_ORDER_ALLOCATED,

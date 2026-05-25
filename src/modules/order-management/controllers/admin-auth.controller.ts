@@ -8,18 +8,18 @@ import {
   Query,
   Body,
   UseGuards,
-} from '@nestjs/common';
-import { AdminJwtGuard } from '@infra/auth/admin-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { MarkOrderPaidService } from '../application/services/mark-order-paid.service';
-import { CancelOrderService } from '../application/services/cancel-order.service';
-import { AdminCancelOrderBodyDto } from '../application/dto/admin-cancel-order.dto';
-import { OrderQueryService } from '../application/services/order-query.service';
-import { AttachDispatchItemToOrderService } from '../application/services/attach-dispatch-item-to-order.service';
-import { RefreshOrderAllocationService } from '../application/services/refresh-order-allocation.service';
+} from "@nestjs/common";
+import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { MarkOrderPaidService } from "../application/services/mark-order-paid.service";
+import { CancelOrderService } from "../application/services/cancel-order.service";
+import { AdminCancelOrderBodyDto } from "../application/dto/admin-cancel-order.dto";
+import { OrderQueryService } from "../application/services/order-query.service";
+import { AttachDispatchItemToOrderService } from "../application/services/attach-dispatch-item-to-order.service";
+import { RefreshOrderAllocationService } from "../application/services/refresh-order-allocation.service";
 
-@Controller('admin/order')
+@Controller("admin/order")
 @UseGuards(AdminJwtGuard)
 export class OrderManagementAdminAuthController {
   constructor(
@@ -33,41 +33,47 @@ export class OrderManagementAdminAuthController {
   @Get()
   list(
     @CurrentUser() admin: AdminJwtPayload,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
-    @Query('search') search?: string,
-    @Query('status') status?: string,
-    @Query('phase') phase?: 'orders' | 'shipping',
-    @Query('franchiseId') franchiseId?: string,
+    @Query("page") page?: number,
+    @Query("limit") limit?: number,
+    @Query("search") search?: string,
+    @Query("status") status?: string,
+    @Query("phase") phase?: "orders" | "shipping",
+    @Query("franchiseId") franchiseId?: string,
   ) {
-    return this.queries.listForAdmin({
-      page,
-      limit,
-      search,
-      status,
-      phase,
-      franchiseId,
-    }, admin);
+    return this.queries.listForAdmin(
+      {
+        page,
+        limit,
+        search,
+        status,
+        phase,
+        franchiseId,
+      },
+      admin,
+    );
   }
 
-  @Get('by-franchise')
+  @Get("by-franchise")
   async byFranchise(
     @CurrentUser() admin: AdminJwtPayload,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
-    @Query('search') search?: string,
-    @Query('status') status?: string,
-    @Query('phase') phase?: 'orders' | 'shipping',
-    @Query('franchiseId') franchiseId?: string,
+    @Query("page") page?: number,
+    @Query("limit") limit?: number,
+    @Query("search") search?: string,
+    @Query("status") status?: string,
+    @Query("phase") phase?: "orders" | "shipping",
+    @Query("franchiseId") franchiseId?: string,
   ) {
-    const result = await this.queries.listForAdmin({
-      page,
-      limit,
-      search,
-      status,
-      phase,
-      franchiseId,
-    }, admin);
+    const result = await this.queries.listForAdmin(
+      {
+        page,
+        limit,
+        search,
+        status,
+        phase,
+        franchiseId,
+      },
+      admin,
+    );
     const data = result.rows.reduce(
       (acc, row) => {
         const key = row.franchise?.name ?? row.franchiseId;
@@ -91,38 +97,38 @@ export class OrderManagementAdminAuthController {
     };
   }
 
-  @Get('dispatch-eligible')
-  listDispatchEligible(@Query('franchiseId') franchiseId: string) {
+  @Get("dispatch-eligible")
+  listDispatchEligible(@Query("franchiseId") franchiseId: string) {
     return this.queries.listDispatchEligible(franchiseId);
   }
 
-  @Patch('dispatch-items/:itemId/attach')
+  @Patch("dispatch-items/:itemId/attach")
   attachDispatchItem(
-    @Param('itemId', ParseIntPipe) itemId: number,
-    @Body('orderId', ParseIntPipe) orderId: number,
+    @Param("itemId", ParseIntPipe) itemId: number,
+    @Body("orderId", ParseIntPipe) orderId: number,
   ) {
     return this.attachItem.execute(itemId, orderId);
   }
 
-  @Get(':id')
+  @Get(":id")
   detail(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.queries.findForAdmin(id, admin);
   }
 
-  @Post(':id/pay')
+  @Post(":id/pay")
   markPaid(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.markOrderPaid.execute(id, admin);
   }
 
-  @Post(':id/cancel')
+  @Post(":id/cancel")
   cancel(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @Body() body: AdminCancelOrderBodyDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
@@ -131,8 +137,8 @@ export class OrderManagementAdminAuthController {
     });
   }
 
-  @Post(':id/refresh-allocation')
-  refreshAllocationForOrder(@Param('id', ParseIntPipe) id: number) {
+  @Post(":id/refresh-allocation")
+  refreshAllocationForOrder(@Param("id", ParseIntPipe) id: number) {
     return this.refreshAllocation.execute(id);
   }
 }

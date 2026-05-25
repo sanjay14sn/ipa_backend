@@ -1,9 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { FranchiseApprovedEvent, AgreementDraftReadyEvent } from '@shared/events/domain-events.classes';
-import { AgreementsService } from '../services/agreements.service';
-import { AgreementsEventEmitter } from '../../events/agreements.emitter';
+import { Injectable, Logger } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import {
+  FranchiseApprovedEvent,
+  AgreementDraftReadyEvent,
+} from "@shared/events/domain-events.classes";
+import { AgreementsService } from "../services/agreements.service";
+import { AgreementsEventEmitter } from "../../events/agreements.emitter";
 
 @Injectable()
 export class FranchiseApprovedListener {
@@ -20,7 +23,11 @@ export class FranchiseApprovedListener {
     try {
       await this.agreements.sendForSignature(event.draftId, event.approvedBy);
       await this.agreementsEmitter.emitAgreementDraftReady(
-        new AgreementDraftReadyEvent(event.franchiseId, event.franchiseeId, event.draftId),
+        new AgreementDraftReadyEvent(
+          event.franchiseId,
+          event.franchiseeId,
+          event.draftId,
+        ),
       );
     } catch (err) {
       this.logger.error(

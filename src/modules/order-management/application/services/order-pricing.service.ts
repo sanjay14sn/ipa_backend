@@ -1,16 +1,16 @@
-import { Injectable } from '@nestjs/common';
-import { ErrorException } from '@shared/errors/error-exception';
-import { FranchiseNetworkService } from '@franchise-network/application/services/franchise-network.service';
-import { LevelRepository } from '@academic-catalog/infrastructure/repositories/level.repository';
-import { StudentRepository } from '@students/infrastructure/repositories/student.repository';
-import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
-import { CITrainingRepository } from '@ci-training/infrastructure/repositories/ci-training.repository';
-import { InventoryCITrainingLevelTemplateRepository } from '@inventory-management/infrastructure/repositories/inventory-ci-training-level-template.repository';
-import { InventoryLevelTemplateRepository } from '@inventory-management/infrastructure/repositories/inventory-level-template.repository';
-import { ProgramKitRepository } from '@inventory-management/infrastructure/repositories/program-kit.repository';
-import { FranchiseProgramKitRepository } from '@inventory-management/infrastructure/repositories/franchise-program-kit.repository';
-import { InventoryItemRepository } from '@inventory-management/infrastructure/repositories/inventory-item.repository';
-import { StreamRepository } from '@academic-catalog/infrastructure/repositories/stream.repository';
+import { Injectable } from "@nestjs/common";
+import { ErrorException } from "@shared/errors/error-exception";
+import { FranchiseNetworkService } from "@franchise-network/application/services/franchise-network.service";
+import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
+import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
+import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
+import { CITrainingRepository } from "@ci-training/infrastructure/repositories/ci-training.repository";
+import { InventoryCITrainingLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-ci-training-level-template.repository";
+import { InventoryLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-level-template.repository";
+import { ProgramKitRepository } from "@inventory-management/infrastructure/repositories/program-kit.repository";
+import { FranchiseProgramKitRepository } from "@inventory-management/infrastructure/repositories/franchise-program-kit.repository";
+import { InventoryItemRepository } from "@inventory-management/infrastructure/repositories/inventory-item.repository";
+import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
 
 @Injectable()
 export class OrderPricingService {
@@ -40,11 +40,16 @@ export class OrderPricingService {
 
     if (programIds.length === 0) return selectedByProgramId;
 
-    const programKits = await this.programKits.findActiveProgramKitsWithItem(programIds);
+    const programKits =
+      await this.programKits.findActiveProgramKitsWithItem(programIds);
     if (programKits.length === 0) return selectedByProgramId;
 
     const programKitIds = programKits.map((kit) => kit.id);
-    const selectionRows = await this.franchiseProgramKits.findByFranchiseAndProgramKitIds(franchiseId, programKitIds);
+    const selectionRows =
+      await this.franchiseProgramKits.findByFranchiseAndProgramKitIds(
+        franchiseId,
+        programKitIds,
+      );
 
     const selectionsByProgramKitId = new Map<number, any[]>();
     for (const row of selectionRows) {
@@ -61,7 +66,10 @@ export class OrderPricingService {
         candidates.find((row) => row.agreementId == null);
       if (!selected) continue;
 
-      const quantity = Math.max(1, Number(selected.quantity ?? kit.defaultQuantity ?? 1));
+      const quantity = Math.max(
+        1,
+        Number(selected.quantity ?? kit.defaultQuantity ?? 1),
+      );
       const bucket = selectedByProgramId.get(kit.programId) ?? [];
       bucket.push({
         inventoryItemId: kit.inventoryItemId,
@@ -74,23 +82,27 @@ export class OrderPricingService {
     return selectedByProgramId;
   }
 
-  async previewForStudents(studentIds: number[], franchiseId: string, options?: { excludeKitItems?: boolean }) {
+  async previewForStudents(
+    studentIds: number[],
+    franchiseId: string,
+    options?: { excludeKitItems?: boolean },
+  ) {
     if (!studentIds?.length) {
-      throw new ErrorException('BAD_REQUEST', 'studentIds required');
+      throw new ErrorException("BAD_REQUEST", "studentIds required");
     }
 
     const uniqueIds = [...new Set(studentIds)];
     const rows = await this.students.findByIds(uniqueIds);
     if (rows.length !== uniqueIds.length) {
-      throw new ErrorException('STUDENT_NOT_FOUND');
+      throw new ErrorException("STUDENT_NOT_FOUND");
     }
 
     const byId = new Map(rows.map((row) => [row.id, row]));
     const students = studentIds.map((id) => {
       const student = byId.get(id);
-      if (!student) throw new ErrorException('STUDENT_NOT_FOUND');
+      if (!student) throw new ErrorException("STUDENT_NOT_FOUND");
       if (student.franchiseId !== franchiseId) {
-        throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+        throw new ErrorException("FORBIDDEN", "Student not in franchise");
       }
       return student;
     });
@@ -103,13 +115,22 @@ export class OrderPricingService {
     const uniqueProgramIds = [...new Set(students.map((s) => s.programId))];
     await Promise.all(
       uniqueProgramIds.map(async (programId) => {
-        const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(franchiseId, programId);
-        if (!terms) throw new ErrorException('BAD_REQUEST', `No signed agreement terms for program ${programId}`);
+        const terms =
+          await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
+            franchiseId,
+            programId,
+          );
+        if (!terms)
+          throw new ErrorException(
+            "BAD_REQUEST",
+            `No signed agreement terms for program ${programId}`,
+          );
         termsCache.set(programId, terms);
       }),
     );
 
-    const levelTemplates = await this.levelTemplates.findByLevelIdsWithItem(uniqueLevelIds);
+    const levelTemplates =
+      await this.levelTemplates.findByLevelIdsWithItem(uniqueLevelIds);
     const templatesByLevelId = new Map<number, any[]>();
     for (const template of levelTemplates) {
       const bucket = templatesByLevelId.get(template.levelId) ?? [];
@@ -139,7 +160,7 @@ export class OrderPricingService {
 
     for (const student of students) {
       const level = levelById.get(student.levelId);
-      if (!level) throw new ErrorException('NOT_FOUND', 'Level not found');
+      if (!level) throw new ErrorException("NOT_FOUND", "Level not found");
       const terms = termsCache.get(student.programId)!;
 
       const isFirstLevel = level.displayOrder === 1;
@@ -154,13 +175,18 @@ export class OrderPricingService {
       // Material cost: gstMaterialCost=false → add 18% surcharge for materials only.
       const materialCostNet = Number(terms.materialCost ?? 0);
       const materialCostGst =
-        terms.gstMaterialCost === false ? roundPaise(materialCostNet * 0.18) : 0;
+        terms.gstMaterialCost === false
+          ? roundPaise(materialCostNet * 0.18)
+          : 0;
       const materialCost = roundPaise(materialCostNet + materialCostGst);
 
       // Kit cost: NEVER attracts GST per business rule, regardless of gstMaterialCost.
       // (Historical bug: prior code multiplied kitCost by 1.18 when gstMaterialCost=false.)
-      const kitCostNet =
-        options?.excludeKitItems ? 0 : (isFirstLevel ? Number(terms.kitCost ?? 0) : 0);
+      const kitCostNet = options?.excludeKitItems
+        ? 0
+        : isFirstLevel
+          ? Number(terms.kitCost ?? 0)
+          : 0;
       const kitCostGst = 0;
       const kitCost = roundPaise(kitCostNet);
 
@@ -183,12 +209,23 @@ export class OrderPricingService {
       });
     }
 
-    const totalAmount = studentBreakdown.reduce((sum, s) => sum + s.totalPrice, 0);
-    const priceByStudentId = new Map(studentBreakdown.map((row) => [row.studentId, row.totalPrice]));
-    const breakdownByStudentId = new Map(studentBreakdown.map((row) => [row.studentId, row]));
+    const totalAmount = studentBreakdown.reduce(
+      (sum, s) => sum + s.totalPrice,
+      0,
+    );
+    const priceByStudentId = new Map(
+      studentBreakdown.map((row) => [row.studentId, row.totalPrice]),
+    );
+    const breakdownByStudentId = new Map(
+      studentBreakdown.map((row) => [row.studentId, row]),
+    );
 
     const firstLevelProgramIds = [
-      ...new Set(studentBreakdown.filter((row) => row.isFirstLevel).map((row) => row.programId)),
+      ...new Set(
+        studentBreakdown
+          .filter((row) => row.isFirstLevel)
+          .map((row) => row.programId),
+      ),
     ];
     const agreementIdByProgramId = new Map<number, number | null>();
     for (const row of studentBreakdown) {
@@ -211,38 +248,45 @@ export class OrderPricingService {
       totalPrice: number;
       studentId?: number;
       inventoryItemId?: number;
-      itemType?: 'LEVEL' | 'KIT' | 'FEE';
+      itemType?: "LEVEL" | "KIT" | "FEE";
     }> = [];
 
     for (const student of students) {
       const breakdown = breakdownByStudentId.get(student.id);
       if (!breakdown) continue;
 
-      const levelItems = (templatesByLevelId.get(student.levelId) ?? []).map((template) => ({
-        inventoryItemId: template.inventoryItemId,
-        quantity: Math.max(1, Number(template.defaultQuantity ?? 1)),
-        name: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
-        itemType: 'LEVEL' as const,
-      }));
-      const kitItems = (!options?.excludeKitItems && breakdown.isFirstLevel)
-        ? (selectedKitsByProgramId.get(student.programId) ?? []).map((kit) => ({
-            inventoryItemId: kit.inventoryItemId,
-            quantity: Math.max(1, Number(kit.quantity ?? 1)),
-            name: kit.name,
-            itemType: 'KIT' as const,
-          }))
-        : [];
+      const levelItems = (templatesByLevelId.get(student.levelId) ?? []).map(
+        (template) => ({
+          inventoryItemId: template.inventoryItemId,
+          quantity: Math.max(1, Number(template.defaultQuantity ?? 1)),
+          name:
+            (template as any).inventoryItem?.name ??
+            `Item ${template.inventoryItemId}`,
+          itemType: "LEVEL" as const,
+        }),
+      );
+      const kitItems =
+        !options?.excludeKitItems && breakdown.isFirstLevel
+          ? (selectedKitsByProgramId.get(student.programId) ?? []).map(
+              (kit) => ({
+                inventoryItemId: kit.inventoryItemId,
+                quantity: Math.max(1, Number(kit.quantity ?? 1)),
+                name: kit.name,
+                itemType: "KIT" as const,
+              }),
+            )
+          : [];
 
       const orderableItems = [...levelItems, ...kitItems];
       if (orderableItems.length === 0) {
         lines.push({
-          code: 'PROGRAM_FEES',
+          code: "PROGRAM_FEES",
           description: `${student.name} - Program Fees`,
           quantity: 1,
           unitPrice: Number(priceByStudentId.get(student.id) ?? 0),
           totalPrice: Number(priceByStudentId.get(student.id) ?? 0),
           studentId: student.id,
-          itemType: 'FEE',
+          itemType: "FEE",
         });
         continue;
       }
@@ -254,7 +298,7 @@ export class OrderPricingService {
         const totalPrice = priced ? 0 : studentPrice;
         priced = true;
         lines.push({
-          code: item.itemType === 'KIT' ? 'KIT_ITEM' : 'LEVEL_ITEM',
+          code: item.itemType === "KIT" ? "KIT_ITEM" : "LEVEL_ITEM",
           description: `${student.name} - ${item.name}`,
           quantity: item.quantity,
           unitPrice,
@@ -301,31 +345,42 @@ export class OrderPricingService {
     }>;
   }> {
     if (!instructorIds?.length) {
-      throw new ErrorException('BAD_REQUEST', 'instructorIds required');
+      throw new ErrorException("BAD_REQUEST", "instructorIds required");
     }
 
     const uniqueIds = [...new Set(instructorIds)];
     const instructors = await this.instructors.findByIds(uniqueIds);
 
     if (instructors.length !== uniqueIds.length) {
-      throw new ErrorException('NOT_FOUND', 'One or more instructors not found');
+      throw new ErrorException(
+        "NOT_FOUND",
+        "One or more instructors not found",
+      );
     }
     if (instructors.some((ci) => ci.franchiseId !== franchiseId)) {
-      throw new ErrorException('FORBIDDEN', 'Instructor not in franchise');
+      throw new ErrorException("FORBIDDEN", "Instructor not in franchise");
     }
 
     const instructorById = new Map(instructors.map((i) => [i.id, i]));
 
-    const activeTrainings = await this.ciTrainings.findActiveByInstructorIds(uniqueIds);
-    const eligibleTrainings = activeTrainings.filter((t) => !t.materialsOrdered);
+    const activeTrainings =
+      await this.ciTrainings.findActiveByInstructorIds(uniqueIds);
+    const eligibleTrainings = activeTrainings.filter(
+      (t) => !t.materialsOrdered,
+    );
 
     const activeByInstructor = new Map<number, any>();
     for (const training of eligibleTrainings) {
       activeByInstructor.set(training.instructorId, training);
     }
 
-    const activeLevelIds = [...new Set(eligibleTrainings.map((t) => t.trainingLevelId))];
-    const templates = await this.ciLevelTemplates.findByTrainingLevelIdsWithItem(activeLevelIds);
+    const activeLevelIds = [
+      ...new Set(eligibleTrainings.map((t) => t.trainingLevelId)),
+    ];
+    const templates =
+      await this.ciLevelTemplates.findByTrainingLevelIdsWithItem(
+        activeLevelIds,
+      );
 
     const templatesByLevelId = new Map<number, any[]>();
     for (const template of templates) {
@@ -346,11 +401,15 @@ export class OrderPricingService {
     for (const id of uniqueIds) {
       const activeTraining = activeByInstructor.get(id);
       if (!activeTraining) continue;
-      for (const template of templatesByLevelId.get(activeTraining.trainingLevelId) ?? []) {
+      for (const template of templatesByLevelId.get(
+        activeTraining.trainingLevelId,
+      ) ?? []) {
         const qty = Math.max(1, Number(template.defaultQuantity ?? 1));
         lines.push({
-          code: 'CI_MATERIALS',
-          description: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
+          code: "CI_MATERIALS",
+          description:
+            (template as any).inventoryItem?.name ??
+            `Item ${template.inventoryItemId}`,
           quantity: qty,
           unitPrice: 0,
           totalPrice: 0,
@@ -369,7 +428,8 @@ export class OrderPricingService {
     for (const id of uniqueIds) {
       const activeTraining = activeByInstructor.get(id);
       if (!activeTraining) continue;
-      const levelTemplates = templatesByLevelId.get(activeTraining.trainingLevelId) ?? [];
+      const levelTemplates =
+        templatesByLevelId.get(activeTraining.trainingLevelId) ?? [];
       if (levelTemplates.length === 0) continue;
       const ins = instructorById.get(id);
       if (!ins) continue;
@@ -378,13 +438,21 @@ export class OrderPricingService {
         name: ins.name,
         instructorCode: ins.instructorCode,
         items: levelTemplates.map((template) => ({
-          name: (template as any).inventoryItem?.name ?? `Item ${template.inventoryItemId}`,
+          name:
+            (template as any).inventoryItem?.name ??
+            `Item ${template.inventoryItemId}`,
           quantity: Math.max(1, Number(template.defaultQuantity ?? 1)),
         })),
       });
     }
 
-    return { franchiseId, instructorIds: uniqueIds, lines, totalAmount: 0, instructorGroups };
+    return {
+      franchiseId,
+      instructorIds: uniqueIds,
+      lines,
+      totalAmount: 0,
+      instructorGroups,
+    };
   }
 
   /**
@@ -414,7 +482,7 @@ export class OrderPricingService {
         quantity: number;
         studentId?: number;
         inventoryItemId?: number;
-        itemType?: 'LEVEL' | 'KIT' | 'FEE';
+        itemType?: "LEVEL" | "KIT" | "FEE";
       }>;
     },
     orderedStudentIds: number[],
@@ -436,7 +504,7 @@ export class OrderPricingService {
       name: string;
       quantity: number;
       inventoryItemId?: number;
-      itemType: 'LEVEL' | 'KIT' | 'FEE';
+      itemType: "LEVEL" | "KIT" | "FEE";
     }>;
   }> {
     const byBreakdown = new Map(preview.students.map((s) => [s.studentId, s]));
@@ -450,16 +518,20 @@ export class OrderPricingService {
     return orderedStudentIds.map((id) => {
       const bd = byBreakdown.get(id);
       if (!bd) {
-        throw new ErrorException('STUDENT_NOT_FOUND', `Student ${id} missing from preview`);
+        throw new ErrorException(
+          "STUDENT_NOT_FOUND",
+          `Student ${id} missing from preview`,
+        );
       }
       const items = (linesByStudent.get(id) ?? []).map((line) => {
-        const idx = line.description.indexOf(' - ');
-        const name = idx !== -1 ? line.description.slice(idx + 3) : line.description;
+        const idx = line.description.indexOf(" - ");
+        const name =
+          idx !== -1 ? line.description.slice(idx + 3) : line.description;
         return {
           name,
           quantity: line.quantity,
           inventoryItemId: line.inventoryItemId,
-          itemType: (line.itemType ?? 'FEE') as 'LEVEL' | 'KIT' | 'FEE',
+          itemType: (line.itemType ?? "FEE") as "LEVEL" | "KIT" | "FEE",
         };
       });
       return {
@@ -482,13 +554,17 @@ export class OrderPricingService {
   }
 
   private async _previewStartingKits(
-    items: Array<{ streamId: number; tshirtItemId: number | null; quantity: number }>,
+    items: Array<{
+      streamId: number;
+      tshirtItemId: number | null;
+      quantity: number;
+    }>,
     franchiseId: string,
   ) {
     const uniqueStreamIds = [...new Set(items.map((i) => i.streamId))];
     const streams = await this.streams.findByIds(uniqueStreamIds);
     if (streams.length !== uniqueStreamIds.length) {
-      throw new ErrorException('NOT_FOUND', 'One or more streams not found');
+      throw new ErrorException("NOT_FOUND", "One or more streams not found");
     }
 
     // Group rows by streamId — multiple rows per stream accumulate qty + tshirtBreakdown.
@@ -498,7 +574,10 @@ export class OrderPricingService {
     >();
     for (const row of items) {
       const bucket = rowsByStreamId.get(row.streamId) ?? [];
-      bucket.push({ tshirtItemId: row.tshirtItemId ?? null, quantity: row.quantity });
+      bucket.push({
+        tshirtItemId: row.tshirtItemId ?? null,
+        quantity: row.quantity,
+      });
       rowsByStreamId.set(row.streamId, bucket);
     }
 
@@ -519,12 +598,17 @@ export class OrderPricingService {
 
     const firstLevels = await Promise.all(
       streams.map((s) =>
-        this.levels.findByStreamProgramDisplayOrder(s.id, s.programId!, 1).then((lv) => {
-          if (!lv) {
-            throw new ErrorException('BAD_REQUEST', `Stream ${s.id} has no first level configured`);
-          }
-          return lv;
-        }),
+        this.levels
+          .findByStreamProgramDisplayOrder(s.id, s.programId!, 1)
+          .then((lv) => {
+            if (!lv) {
+              throw new ErrorException(
+                "BAD_REQUEST",
+                `Stream ${s.id} has no first level configured`,
+              );
+            }
+            return lv;
+          }),
       ),
     );
     const firstLevelIds = firstLevels.map((lv) => lv.id);
@@ -533,13 +617,14 @@ export class OrderPricingService {
     const termsByProgramId = new Map<number, any>();
     await Promise.all(
       programIds.map(async (programId) => {
-        const terms = await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
-          franchiseId,
-          programId,
-        );
+        const terms =
+          await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
+            franchiseId,
+            programId,
+          );
         if (!terms) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `No signed agreement terms for program ${programId}`,
           );
         }
@@ -547,7 +632,8 @@ export class OrderPricingService {
       }),
     );
 
-    const levelTemplates = await this.levelTemplates.findByLevelIdsWithItem(firstLevelIds);
+    const levelTemplates =
+      await this.levelTemplates.findByLevelIdsWithItem(firstLevelIds);
     const templatesByLevelId = new Map<number, any[]>();
     for (const t of levelTemplates) {
       const bucket = templatesByLevelId.get(t.levelId) ?? [];
@@ -590,7 +676,10 @@ export class OrderPricingService {
       const totalQty = rows.reduce((sum, r) => sum + r.quantity, 0);
       const terms = termsByProgramId.get(firstLevel.programId)!;
 
-      const durationInMonths = Math.max(1, Number(firstLevel.durationInMonths ?? 1));
+      const durationInMonths = Math.max(
+        1,
+        Number(firstLevel.durationInMonths ?? 1),
+      );
 
       // Royalty: gstRoyalty=false → 18% surcharge; gstRoyalty=true → already inclusive.
       const royaltyNet = Number(terms.royalty ?? 0) * durationInMonths;
@@ -608,8 +697,10 @@ export class OrderPricingService {
       const lineTotal = unitPrice * totalQty;
       totalAmount += lineTotal;
 
-      const levelTemplatesForGroup = templatesByLevelId.get(firstLevel.id) ?? [];
-      const kitRowsForGroup = selectedKitsByProgramId.get(firstLevel.programId) ?? [];
+      const levelTemplatesForGroup =
+        templatesByLevelId.get(firstLevel.id) ?? [];
+      const kitRowsForGroup =
+        selectedKitsByProgramId.get(firstLevel.programId) ?? [];
       startingKitGroups.push({
         streamId: stream.id,
         streamName: stream.name,
@@ -636,7 +727,7 @@ export class OrderPricingService {
           tshirtName:
             r.tshirtItemId == null
               ? null
-              : tshirtNameById.get(r.tshirtItemId) ?? 'Unknown t-shirt',
+              : (tshirtNameById.get(r.tshirtItemId) ?? "Unknown t-shirt"),
           quantity: r.quantity,
         })),
       });
@@ -649,7 +740,11 @@ export class OrderPricingService {
     dto: {
       studentIds?: number[];
       instructorIds?: number[];
-      startingKitItems?: Array<{ streamId: number; tshirtItemId: number | null; quantity: number }>;
+      startingKitItems?: Array<{
+        streamId: number;
+        tshirtItemId: number | null;
+        quantity: number;
+      }>;
     },
     franchiseId: string,
   ) {
@@ -659,8 +754,8 @@ export class OrderPricingService {
 
     if (!hasStudents && !hasCIs && !hasKits) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'At least one of studentIds, instructorIds, or startingKitItems is required',
+        "BAD_REQUEST",
+        "At least one of studentIds, instructorIds, or startingKitItems is required",
       );
     }
 
@@ -688,7 +783,7 @@ export class OrderPricingService {
         name: string;
         quantity: number;
         inventoryItemId?: number;
-        itemType: 'LEVEL' | 'KIT' | 'FEE';
+        itemType: "LEVEL" | "KIT" | "FEE";
       }>;
     }> = [];
 
@@ -715,19 +810,31 @@ export class OrderPricingService {
     }> = [];
 
     if (hasStudents) {
-      const studentPreview = await this.previewForStudents(dto.studentIds!, franchiseId);
-      studentGroups = this._studentGroupsFromStudentPreview(studentPreview, dto.studentIds!);
+      const studentPreview = await this.previewForStudents(
+        dto.studentIds!,
+        franchiseId,
+      );
+      studentGroups = this._studentGroupsFromStudentPreview(
+        studentPreview,
+        dto.studentIds!,
+      );
       totalAmount += Number(studentPreview.totalAmount);
     }
 
     if (hasCIs) {
-      const ciPreview = await this.previewForInstructors(dto.instructorIds!, franchiseId);
+      const ciPreview = await this.previewForInstructors(
+        dto.instructorIds!,
+        franchiseId,
+      );
       instructorGroups = ciPreview.instructorGroups;
       // CI is always free; totalAmount unchanged
     }
 
     if (hasKits) {
-      const kitPreview = await this._previewStartingKits(dto.startingKitItems!, franchiseId);
+      const kitPreview = await this._previewStartingKits(
+        dto.startingKitItems!,
+        franchiseId,
+      );
       totalAmount += Number(kitPreview.totalAmount);
       startingKitGroups = kitPreview.startingKitGroups;
     }
@@ -735,12 +842,17 @@ export class OrderPricingService {
     // Sum GST across all groups; subtotal = total − gst keeps the UI math exact.
     const roundPaiseTotal = (n: number) => Math.round(n * 100) / 100;
     const studentGst = studentGroups.reduce(
-      (sum, g) => sum + Number(g.royaltyGst) + Number(g.materialCostGst) + Number(g.kitCostGst),
+      (sum, g) =>
+        sum +
+        Number(g.royaltyGst) +
+        Number(g.materialCostGst) +
+        Number(g.kitCostGst),
       0,
     );
     const kitGst = startingKitGroups.reduce(
       (sum, g) =>
-        sum + (Number(g.royaltyGstUnit) + Number(g.kitGstUnit)) * Number(g.quantity),
+        sum +
+        (Number(g.royaltyGstUnit) + Number(g.kitGstUnit)) * Number(g.quantity),
       0,
     );
     const gstAmount = roundPaiseTotal(studentGst + kitGst);
@@ -763,27 +875,34 @@ export class OrderPricingService {
   async previewCustomOrder(
     dto: {
       studentIds: number[];
-      customItems: Array<{ studentId: number; inventoryItemId: number; quantity: number }>;
+      customItems: Array<{
+        studentId: number;
+        inventoryItemId: number;
+        quantity: number;
+      }>;
     },
     franchiseId: string,
   ) {
     if (!dto.studentIds?.length) {
-      throw new ErrorException('BAD_REQUEST', 'studentIds required');
+      throw new ErrorException("BAD_REQUEST", "studentIds required");
     }
 
     const uniqueStudentIds = [...new Set(dto.studentIds)];
     const students = await this.students.findByIds(uniqueStudentIds);
 
     if (students.length !== uniqueStudentIds.length) {
-      throw new ErrorException('STUDENT_NOT_FOUND');
+      throw new ErrorException("STUDENT_NOT_FOUND");
     }
     if (students.some((s) => s.franchiseId !== franchiseId)) {
-      throw new ErrorException('FORBIDDEN', 'Student not in franchise');
+      throw new ErrorException("FORBIDDEN", "Student not in franchise");
     }
 
     const studentIdSet = new Set(uniqueStudentIds);
     if (dto.customItems.some((item) => !studentIdSet.has(item.studentId))) {
-      throw new ErrorException('BAD_REQUEST', 'customItems contain studentId not in studentIds');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "customItems contain studentId not in studentIds",
+      );
     }
 
     const levelIds = [...new Set(students.map((s) => s.levelId))];
@@ -799,17 +918,24 @@ export class OrderPricingService {
       ...programKits.map((k) => k.inventoryItemId),
     ]);
 
-    const invalidItems = dto.customItems.filter((item) => !allowedInventoryItemIds.has(item.inventoryItemId));
+    const invalidItems = dto.customItems.filter(
+      (item) => !allowedInventoryItemIds.has(item.inventoryItemId),
+    );
     if (invalidItems.length > 0) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        `Items not available for order: ${[...new Set(invalidItems.map((i) => i.inventoryItemId))].join(', ')}`,
+        "BAD_REQUEST",
+        `Items not available for order: ${[...new Set(invalidItems.map((i) => i.inventoryItemId))].join(", ")}`,
       );
     }
 
-    const inventoryItemIds = [...new Set(dto.customItems.map((item) => item.inventoryItemId))];
-    const inventoryItems = await this.inventoryItems.findActiveByIds(inventoryItemIds);
-    const priceById = new Map(inventoryItems.map((item) => [item.id, Number(item.unitPrice ?? 0)]));
+    const inventoryItemIds = [
+      ...new Set(dto.customItems.map((item) => item.inventoryItemId)),
+    ];
+    const inventoryItems =
+      await this.inventoryItems.findActiveByIds(inventoryItemIds);
+    const priceById = new Map(
+      inventoryItems.map((item) => [item.id, Number(item.unitPrice ?? 0)]),
+    );
 
     const lines = dto.customItems.map((item) => ({
       studentId: item.studentId,

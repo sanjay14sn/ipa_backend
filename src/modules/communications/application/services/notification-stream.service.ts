@@ -1,7 +1,7 @@
-import { Injectable, MessageEvent } from '@nestjs/common';
-import { Request } from 'express';
-import { Observable, Subject } from 'rxjs';
-import { NotificationRecipientType } from '@shared/enums/domain.enums';
+import { Injectable, MessageEvent } from "@nestjs/common";
+import { Request } from "express";
+import { Observable, Subject } from "rxjs";
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
 
 type StreamKey = `${NotificationRecipientType}:${number}`;
 interface UserStream {
@@ -13,10 +13,7 @@ interface UserStream {
 export class NotificationStreamService {
   private readonly streams = new Map<StreamKey, UserStream>();
 
-  private key(
-    userId: number,
-    userType: NotificationRecipientType,
-  ): StreamKey {
+  private key(userId: number, userType: NotificationRecipientType): StreamKey {
     return `${userType}:${userId}`;
   }
 
@@ -61,12 +58,12 @@ export class NotificationStreamService {
         }
       };
 
-      req.on('close', cleanup);
-      req.on('end', cleanup);
+      req.on("close", cleanup);
+      req.on("end", cleanup);
 
       return () => {
-        req.off('close', cleanup);
-        req.off('end', cleanup);
+        req.off("close", cleanup);
+        req.off("end", cleanup);
         subscription.unsubscribe();
       };
     });
@@ -78,12 +75,12 @@ export class NotificationStreamService {
     data: unknown,
   ) {
     const eventData =
-      typeof data === 'string' || (typeof data === 'object' && data !== null)
+      typeof data === "string" || (typeof data === "object" && data !== null)
         ? data
         : { value: data };
 
     this.ensureStream(userId, userType).subject.next({
-      type: 'notification',
+      type: "notification",
       data: eventData,
     });
   }

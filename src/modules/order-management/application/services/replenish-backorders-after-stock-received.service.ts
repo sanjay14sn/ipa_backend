@@ -1,20 +1,22 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { TransactionService } from '@infra/database/transaction.service';
-import { InventoryBalanceRepository } from '@inventory-management/infrastructure/repositories/inventory-balance.repository';
-import { InventoryBalanceAggregate } from '@inventory-management/domain/entities/inventory-balance.aggregate';
-import { OrderAllocationStatus } from '@shared/enums/domain.enums';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+import { Injectable, Logger } from "@nestjs/common";
+import { TransactionService } from "@infra/database/transaction.service";
+import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
+import { InventoryBalanceAggregate } from "@inventory-management/domain/entities/inventory-balance.aggregate";
+import { OrderAllocationStatus } from "@shared/enums/domain.enums";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   InventoryManagementStockReceivedEvent,
   OrderManagementOrderReadyToShipEvent,
-} from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
-import { OrderRepository } from '../../infrastructure/repositories/order.repository';
-import { OrderLineRepository } from '../../infrastructure/repositories/order-line.repository';
+} from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { OrderLineRepository } from "../../infrastructure/repositories/order-line.repository";
 
 @Injectable()
 export class ReplenishBackordersAfterStockReceivedService {
-  private readonly logger = new Logger(ReplenishBackordersAfterStockReceivedService.name);
+  private readonly logger = new Logger(
+    ReplenishBackordersAfterStockReceivedService.name,
+  );
 
   constructor(
     private readonly transactions: TransactionService,
@@ -50,7 +52,11 @@ export class ReplenishBackordersAfterStockReceivedService {
     for (const inventoryItemId of inventoryItemIds) {
       await this.transactions.run(async (t) => {
         let currentBalance =
-          (await this.balances.findByItemAndLocationForUpdate(inventoryItemId, 1, t)) ??
+          (await this.balances.findByItemAndLocationForUpdate(
+            inventoryItemId,
+            1,
+            t,
+          )) ??
           (await this.balances.createAggregate(
             InventoryBalanceAggregate.create({
               inventoryItemId,
@@ -63,15 +69,19 @@ export class ReplenishBackordersAfterStockReceivedService {
             { transaction: t },
           ));
 
-        const lines = await this.orderLines.findActiveBackorderedLinesForInventoryItems(
-          [inventoryItemId],
-          t,
-        );
+        const lines =
+          await this.orderLines.findActiveBackorderedLinesForInventoryItems(
+            [inventoryItemId],
+            t,
+          );
 
         for (const line of lines) {
           let readyToShip: OrderManagementOrderReadyToShipEvent | null = null;
           try {
-            const order = await this.orders.findAggregateByIdForUpdate(line.orderId, t);
+            const order = await this.orders.findAggregateByIdForUpdate(
+              line.orderId,
+              t,
+            );
             if (!order) {
               this.logger.warn(
                 `Skipping backorder replenishment for order line ${line.id}: order ${line.orderId} not found`,
@@ -79,9 +89,8 @@ export class ReplenishBackordersAfterStockReceivedService {
               continue;
             }
 
-            const { balance: nextBal, reservedDelta } = currentBalance.reserveFromAvailable(
-              line.backorderedQty,
-            );
+            const { balance: nextBal, reservedDelta } =
+              currentBalance.reserveFromAvailable(line.backorderedQty);
             if (reservedDelta === 0) break;
 
             const nextReserved = line.reservedQty + reservedDelta;
@@ -95,7 +104,9 @@ export class ReplenishBackordersAfterStockReceivedService {
               },
             ]);
 
-            const saved = await this.orders.updateAggregate(updated, { transaction: t });
+            const saved = await this.orders.updateAggregate(updated, {
+              transaction: t,
+            });
             if (!saved) {
               this.logger.warn(
                 `Skipping backorder replenishment for order line ${line.id}: order ${line.orderId} missing after update`,
@@ -126,7 +137,7 @@ export class ReplenishBackordersAfterStockReceivedService {
           if (readyToShip) {
             await this.outbox.publish({
               eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_READY_TO_SHIP,
-              aggregateName: 'order',
+              aggregateName: "order",
               aggregateId: readyToShip.orderId,
               payload: readyToShip as any,
               transaction: t,

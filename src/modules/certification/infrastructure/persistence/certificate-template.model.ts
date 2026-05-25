@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
@@ -13,10 +13,10 @@ import {
   NotNull,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
+} from "@sequelize/core/decorators-legacy";
+import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 
-@Table({ tableName: 'certificate_template', timestamps: true })
+@Table({ tableName: "certificate_template", timestamps: true })
 export class CertificateTemplate extends Model<
   InferAttributes<CertificateTemplate>,
   InferCreationAttributes<CertificateTemplate>
@@ -30,7 +30,7 @@ export class CertificateTemplate extends Model<
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.STRING)

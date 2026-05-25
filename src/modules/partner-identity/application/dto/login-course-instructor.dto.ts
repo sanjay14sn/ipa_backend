@@ -1,4 +1,4 @@
-import { IsEmail, IsString } from 'class-validator';
+import { IsEmail, IsString } from "class-validator";
 
 export class LoginCourseInstructorDto {
   @IsEmail()
@@ -7,4 +7,3 @@ export class LoginCourseInstructorDto {
   @IsString()
   password: string;
 }
-

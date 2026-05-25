@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { CITrainingService } from './ci-training.service';
+import { Injectable } from "@nestjs/common";
+import { CITrainingService } from "./ci-training.service";
 
 @Injectable()
 export class CITrainingReadFacade {
@@ -10,7 +10,11 @@ export class CITrainingReadFacade {
     levelIds: number[],
     programId?: number,
   ) {
-    return this.training.listEligibleForCertificate(franchiseId, levelIds, programId);
+    return this.training.listEligibleForCertificate(
+      franchiseId,
+      levelIds,
+      programId,
+    );
   }
 
   getInstructorOnboardingTrainingState(instructorId: number) {

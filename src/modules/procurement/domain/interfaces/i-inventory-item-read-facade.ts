@@ -1,6 +1,4 @@
-export const INVENTORY_ITEM_READ_FACADE = Symbol(
-  'IInventoryItemReadFacade',
-);
+export const INVENTORY_ITEM_READ_FACADE = Symbol("IInventoryItemReadFacade");
 
 export interface InventoryItemSummaryView {
   id: number;

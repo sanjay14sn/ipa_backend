@@ -3,8 +3,8 @@ import {
   InferAttributes,
   InferCreationAttributes,
   Model,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   AutoIncrement,
@@ -14,13 +14,13 @@ import {
   PrimaryKey,
   Table,
   Unique,
-} from '@sequelize/core/decorators-legacy';
-import { ShipmentStatus } from '@shared/enums/domain.enums';
-import { OrderRecord } from '@order-management/infrastructure/persistence/order.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
+} from "@sequelize/core/decorators-legacy";
+import { ShipmentStatus } from "@shared/enums/domain.enums";
+import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 
-@Table({ tableName: 'shipments', timestamps: true })
+@Table({ tableName: "shipments", timestamps: true })
 export class ShipmentRecord extends Model<
   InferAttributes<ShipmentRecord>,
   InferCreationAttributes<ShipmentRecord>
@@ -35,21 +35,21 @@ export class ShipmentRecord extends Model<
   @NotNull
   declare orderId: number;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: 'orderId' })
+  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
   @Attribute(DataTypes.STRING)
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.STRING)

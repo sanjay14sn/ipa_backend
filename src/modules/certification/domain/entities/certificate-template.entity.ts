@@ -14,7 +14,9 @@ export interface CertificateTemplateProps {
 export class CertificateTemplateEntity {
   private constructor(private readonly props: CertificateTemplateProps) {}
 
-  static reconstitute(props: CertificateTemplateProps): CertificateTemplateEntity {
+  static reconstitute(
+    props: CertificateTemplateProps,
+  ): CertificateTemplateEntity {
     return new CertificateTemplateEntity(props);
   }
 

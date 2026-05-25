@@ -1,13 +1,13 @@
-import { Injectable } from '@nestjs/common';
-import { InventoryQueryService } from '@inventory-management/application/services/inventory-query.service';
+import { Injectable } from "@nestjs/common";
+import { InventoryQueryService } from "@inventory-management/application/services/inventory-query.service";
 import {
   IInventoryItemReadFacade,
   InventoryItemSummaryView,
-} from '../../domain/interfaces/i-inventory-item-read-facade';
+} from "../../domain/interfaces/i-inventory-item-read-facade";
 import {
   IInventoryReplenishmentReadFacade,
   InventoryReplenishmentInputView,
-} from '../../domain/interfaces/i-inventory-replenishment-read-facade';
+} from "../../domain/interfaces/i-inventory-replenishment-read-facade";
 
 @Injectable()
 export class InventoryReadGateway

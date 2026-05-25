@@ -1,10 +1,10 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { ShipmentStatus } from '@shared/enums/domain.enums';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { OrderManagementOrderCancelledEvent } from '@shared/events/domain-events.classes';
-import { CancelShipmentService } from '../services/cancel-shipment.service';
-import { ShipmentRepository } from '../../infrastructure/repositories/shipment.repository';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { ShipmentStatus } from "@shared/enums/domain.enums";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { OrderManagementOrderCancelledEvent } from "@shared/events/domain-events.classes";
+import { CancelShipmentService } from "../services/cancel-shipment.service";
+import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
 
 @Injectable()
 export class OrderCancelledListener {

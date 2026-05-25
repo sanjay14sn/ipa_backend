@@ -91,7 +91,7 @@ export class LevelRepository extends BaseRepository<Level, number> {
   async findIdsByProgramId(programId: number): Promise<number[]> {
     const rows = await this.findAll({
       where: { programId } as any,
-      attributes: ['id'],
+      attributes: ["id"],
     } as any);
     return rows.map((r) => r.id);
   }

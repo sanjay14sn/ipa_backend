@@ -1,5 +1,5 @@
-import { ReceivableTemplateAggregate } from '../../domain/entities/receivable-template.aggregate';
-import { ReceivableTemplate } from '../persistence/receivable-template.model';
+import { ReceivableTemplateAggregate } from "../../domain/entities/receivable-template.aggregate";
+import { ReceivableTemplate } from "../persistence/receivable-template.model";
 
 export class ReceivableTemplateMapper {
   static toDomain(model: ReceivableTemplate) {
@@ -22,4 +22,3 @@ export class ReceivableTemplateMapper {
     });
   }
 }
-

@@ -1,24 +1,24 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
-import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
-import { ReceivablePlan } from '@receivables/infrastructure/persistence/receivable-plan.model';
-import { ReceivableItem } from '@receivables/infrastructure/persistence/receivable-item.model';
-import { ReceivableTemplate } from '@receivables/infrastructure/persistence/receivable-template.model';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
+import { ReceivableItem } from "@receivables/infrastructure/persistence/receivable-item.model";
+import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
 import {
   ReceivablePlanAggregate,
   ReceivablePlanProps,
-} from '@receivables/domain/entities/receivable-plan.aggregate';
-import { ReceivablePlanMapper } from '@receivables/infrastructure/mappers/receivable-plan.mapper';
-import { AgreementMapper } from '@contracting/infrastructure/mappers/agreement.mapper';
-import { AgreementEntity } from '@contracting/domain/entities/agreement.entity';
+} from "@receivables/domain/entities/receivable-plan.aggregate";
+import { ReceivablePlanMapper } from "@receivables/infrastructure/mappers/receivable-plan.mapper";
+import { AgreementMapper } from "@contracting/infrastructure/mappers/agreement.mapper";
+import { AgreementEntity } from "@contracting/domain/entities/agreement.entity";
 import {
   RECEIVABLE_CYCLE_DAY,
   RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
-} from '@receivables/domain/value-objects/receivable-cycle-policy.value-object';
-import { ErrorException } from '@shared/errors/error-exception';
+} from "@receivables/domain/value-objects/receivable-cycle-policy.value-object";
+import { ErrorException } from "@shared/errors/error-exception";
 import {
   AgreementStatus,
   FranchiseStatus,
@@ -26,7 +26,7 @@ import {
   PaymentPayerType,
   PaymentRecordStatus,
   PaymentType,
-} from '@shared/enums/domain.enums';
+} from "@shared/enums/domain.enums";
 
 interface TxOpts {
   transaction: Transaction;
@@ -74,7 +74,7 @@ export interface CreateFranchiseePaymentInput {
 
 @Injectable()
 export class AdminFranchiseSetupRepository {
-  constructor(@Inject('SEQUELIZE') private readonly sequelize: Sequelize) {}
+  constructor(@Inject("SEQUELIZE") private readonly sequelize: Sequelize) {}
 
   /* ---------- franchisee list (lightweight) ---------- */
 
@@ -82,13 +82,13 @@ export class AdminFranchiseSetupRepository {
     { id: number; name: string; email: string }[]
   > {
     const rows = await Franchisee.findAll({
-      attributes: ['id', 'name', 'email'],
-      order: [['name', 'ASC']],
+      attributes: ["id", "name", "email"],
+      order: [["name", "ASC"]],
     });
     return rows.map((r) => ({
-      id: r.getDataValue('id') as number,
-      name: r.getDataValue('name') as string,
-      email: r.getDataValue('email') as string,
+      id: r.getDataValue("id") as number,
+      name: r.getDataValue("name") as string,
+      email: r.getDataValue("email") as string,
     }));
   }
 
@@ -165,13 +165,18 @@ export class AdminFranchiseSetupRepository {
           rejectionReason: null,
           assignedAdminId: input.assignedAdminId,
           assignedAt: input.assignedAdminId ? new Date() : null,
-          assignedByAdminId: input.assignedAdminId ? input.approvedByAdminId : null,
+          assignedByAdminId: input.assignedAdminId
+            ? input.approvedByAdminId
+            : null,
         } as any,
         { transaction: opts.transaction },
       );
     } catch (e: any) {
-      if (e?.name === 'SequelizeUniqueConstraintError') {
-        throw new ErrorException('BAD_REQUEST', 'Franchise name must be unique');
+      if (e?.name === "SequelizeUniqueConstraintError") {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "Franchise name must be unique",
+        );
       }
       throw e;
     }
@@ -189,17 +194,17 @@ export class AdminFranchiseSetupRepository {
     paymentId: number,
     opts: TxOpts,
   ) {
-    await Agreement.update(
-      { paymentId } as any,
-      { where: { id: agreementId } as any, transaction: opts.transaction },
-    );
+    await Agreement.update({ paymentId } as any, {
+      where: { id: agreementId } as any,
+      transaction: opts.transaction,
+    });
   }
 
   async updateAgreementStatusToValid(agreementId: number, opts: TxOpts) {
-    await Agreement.update(
-      { status: AgreementStatus.Valid } as any,
-      { where: { id: agreementId } as any, transaction: opts.transaction },
-    );
+    await Agreement.update({ status: AgreementStatus.Valid } as any, {
+      where: { id: agreementId } as any,
+      transaction: opts.transaction,
+    });
   }
 
   /* ---------- receivable template + plan ---------- */
@@ -223,7 +228,10 @@ export class AdminFranchiseSetupRepository {
       gstInclusive: boolean | null;
     },
     opts: TxOpts,
-  ): Promise<{ plan: ReceivablePlanAggregate; itemIds: { id: number; sortOrder: number }[] }> {
+  ): Promise<{
+    plan: ReceivablePlanAggregate;
+    itemIds: { id: number; sortOrder: number }[];
+  }> {
     const t = opts.transaction;
 
     const template = await ReceivableTemplate.create(
@@ -299,15 +307,15 @@ export class AdminFranchiseSetupRepository {
       itemRows.find((item) => item.isInitialPayable)?.id ?? null;
     if (initialPayableItemId == null) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Receivable plan is missing an initial payable item',
+        "BAD_REQUEST",
+        "Receivable plan is missing an initial payable item",
       );
     }
 
-    await ReceivablePlan.update(
-      { initialPayableItemId } as any,
-      { where: { id: row.id } as any, transaction: t },
-    );
+    await ReceivablePlan.update({ initialPayableItemId } as any, {
+      where: { id: row.id } as any,
+      transaction: t,
+    });
     row.initialPayableItemId = initialPayableItemId;
 
     const hydrated = ReceivablePlanMapper.toDomain(row, itemRows);
@@ -366,7 +374,7 @@ export class AdminFranchiseSetupRepository {
           .slice(2, 10)}`,
         razorpayPaymentId: null,
         amount: input.amount,
-        currency: 'INR',
+        currency: "INR",
         status: PaymentRecordStatus.Completed,
         method: input.method,
         bank: null,
@@ -388,10 +396,10 @@ export class AdminFranchiseSetupRepository {
     receivableItemId: number,
     opts: TxOpts,
   ) {
-    await FranchiseePayment.update(
-      { receivableItemId } as any,
-      { where: { id: paymentId } as any, transaction: opts.transaction },
-    );
+    await FranchiseePayment.update({ receivableItemId } as any, {
+      where: { id: paymentId } as any,
+      transaction: opts.transaction,
+    });
   }
 
   /* ---------- helpers ---------- */

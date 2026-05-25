@@ -7,20 +7,20 @@ import {
   ParseIntPipe,
   Query,
   UseGuards,
-} from '@nestjs/common';
-import { Type, Transform } from 'class-transformer';
-import { IsArray, IsInt, IsOptional } from 'class-validator';
-import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
-import { FranchiseOperationalAccessGuard } from '@infra/auth/franchise-operational-access.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { CIService } from '../application/services/ci.service';
-import { CreateCiApplicationDto } from '../application/dto/create-ci-application.dto';
-import { CITrainingReadFacade } from '../../ci-training/application/services/ci-training-read.facade';
+} from "@nestjs/common";
+import { Type, Transform } from "class-transformer";
+import { IsArray, IsInt, IsOptional } from "class-validator";
+import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
+import { FranchiseOperationalAccessGuard } from "@infra/auth/franchise-operational-access.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { CIService } from "../application/services/ci.service";
+import { CreateCiApplicationDto } from "../application/dto/create-ci-application.dto";
+import { CITrainingReadFacade } from "../../ci-training/application/services/ci-training-read.facade";
 
 function toQueryArray(value: unknown): unknown[] | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
+  if (value === undefined || value === null || value === "") return undefined;
   return Array.isArray(value) ? value : [value];
 }
 
@@ -55,14 +55,14 @@ class EligibleCiQueryDto {
   @Type(() => Number)
   @IsArray()
   @IsInt({ each: true })
-  ['levelIds[]']?: number[];
+  ["levelIds[]"]?: number[];
 }
 
 function eligibleLevelIds(query: EligibleCiQueryDto): number[] {
   const levelIds = normalizedIds(query.levelIds);
   if (levelIds.length) return levelIds;
 
-  const bracketLevelIds = normalizedIds(query['levelIds[]']);
+  const bracketLevelIds = normalizedIds(query["levelIds[]"]);
   if (bracketLevelIds.length) return bracketLevelIds;
 
   if (query.levelId != null) {
@@ -78,7 +78,7 @@ function eligibleProgramId(query: EligibleCiQueryDto): number | undefined {
   return Number.isInteger(programId) && programId > 0 ? programId : undefined;
 }
 
-@Controller('course-instructor')
+@Controller("course-instructor")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class CourseInstructorFranchiseeAuthController {
   constructor(
@@ -90,15 +90,15 @@ export class CourseInstructorFranchiseeAuthController {
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: ListQueryDto,
-    @Query('programId') programIdRaw?: string,
-    @Query('agreementId') agreementIdRaw?: string,
+    @Query("programId") programIdRaw?: string,
+    @Query("agreementId") agreementIdRaw?: string,
   ) {
     const programId =
-      programIdRaw != null && programIdRaw !== ''
+      programIdRaw != null && programIdRaw !== ""
         ? Number(programIdRaw)
         : undefined;
     const agreementId =
-      agreementIdRaw != null && agreementIdRaw !== ''
+      agreementIdRaw != null && agreementIdRaw !== ""
         ? Number(agreementIdRaw)
         : undefined;
     return this.ci.listForFranchise(user.franchiseId, query, {
@@ -129,7 +129,7 @@ export class CourseInstructorFranchiseeAuthController {
     });
   }
 
-  @Get('eligible-for-certificate')
+  @Get("eligible-for-certificate")
   eligibleForCertificate(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: EligibleCiQueryDto,
@@ -141,18 +141,18 @@ export class CourseInstructorFranchiseeAuthController {
     );
   }
 
-  @Get(':id')
+  @Get(":id")
   getOne(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
   ) {
     return this.ci.getForFranchise(id, user.franchiseId);
   }
 
-  @Get(':id/onboarding-status')
+  @Get(":id/onboarding-status")
   onboardingStatus(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
   ) {
     return this.ci.getOnboardingStatusForFranchise(id, user.franchiseId);
   }

@@ -1,28 +1,28 @@
-import { Injectable } from '@nestjs/common';
-import { randomBytes } from 'crypto';
-import * as bcrypt from 'bcrypt';
-import { addMonths } from 'date-fns';
-import { Transaction } from '@sequelize/core';
-import { TransactionService } from '@infra/database/transaction.service';
-import { EventPublisher } from '@shared/events/event-publisher';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import { FranchiseeCredentialsIssuedEvent } from '@shared/events/domain-events.classes';
-import { ErrorException } from '@shared/errors/error-exception';
-import { AgreementType, PaymentType } from '@shared/enums/domain.enums';
+import { Injectable } from "@nestjs/common";
+import { randomBytes } from "crypto";
+import * as bcrypt from "bcrypt";
+import { addMonths } from "date-fns";
+import { Transaction } from "@sequelize/core";
+import { TransactionService } from "@infra/database/transaction.service";
+import { EventPublisher } from "@shared/events/event-publisher";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { FranchiseeCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
+import { ErrorException } from "@shared/errors/error-exception";
+import { AgreementType, PaymentType } from "@shared/enums/domain.enums";
 import {
   generateFranchiseId,
   normalizeFranchiseGeo,
-} from '@shared/ids/franchise-geo-ids';
-import { AgreementEntity } from '@contracting/domain/entities/agreement.entity';
-import { ProgramReadRepository } from '@franchise-network/infrastructure/repositories/program-read.repository';
-import { AdminRepository } from '@platform-admin/infrastructure/repositories/admin.repository';
-import { AdminFranchiseSetupRepository } from '../../infrastructure/repositories/admin-franchise-setup.repository';
+} from "@shared/ids/franchise-geo-ids";
+import { AgreementEntity } from "@contracting/domain/entities/agreement.entity";
+import { ProgramReadRepository } from "@franchise-network/infrastructure/repositories/program-read.repository";
+import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
+import { AdminFranchiseSetupRepository } from "../../infrastructure/repositories/admin-franchise-setup.repository";
 import {
   PriorPaymentDto,
   ProgramSetupDto,
   SetupExistingFranchiseDto,
   SetupExistingFranchiseResult,
-} from '../dto/setup-existing-franchise.dto';
+} from "../dto/setup-existing-franchise.dto";
 
 interface ResolvedFranchisee {
   id: number;
@@ -77,7 +77,10 @@ export class AdminFranchiseSetupService {
         { transaction: t },
       );
       if (nameTaken) {
-        throw new ErrorException('BAD_REQUEST', 'Franchise name already exists');
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "Franchise name already exists",
+        );
       }
 
       await this.repo.createFranchise(
@@ -147,18 +150,18 @@ export class AdminFranchiseSetupService {
   /* ---------- validation ---------- */
 
   private assertDtoShape(dto: SetupExistingFranchiseDto) {
-    if (dto.franchisee.mode === 'existing') {
+    if (dto.franchisee.mode === "existing") {
       if (!dto.franchisee.franchiseeId) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'franchisee.franchiseeId is required when mode=existing',
+          "BAD_REQUEST",
+          "franchisee.franchiseeId is required when mode=existing",
         );
       }
     } else {
       if (!dto.franchisee.newFranchisee) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'franchisee.newFranchisee payload is required when mode=new',
+          "BAD_REQUEST",
+          "franchisee.newFranchisee payload is required when mode=new",
         );
       }
     }
@@ -167,7 +170,7 @@ export class AdminFranchiseSetupService {
     for (const p of dto.programs) {
       if (seen.has(p.programId)) {
         throw new ErrorException(
-          'BAD_REQUEST',
+          "BAD_REQUEST",
           `Duplicate programId ${p.programId} in setup`,
         );
       }
@@ -182,25 +185,25 @@ export class AdminFranchiseSetupService {
       if (p.installmentEnabled) {
         if (!p.emi) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: emi block required when installmentEnabled=true`,
           );
         }
         if (p.emi.downPaymentAmount > franchiseFee) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: down payment exceeds franchise fee`,
           );
         }
         if (advanceSum + p.emi.downPaymentAmount > franchiseFee + 0.001) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: advance payments (${advanceSum}) + down payment (${p.emi.downPaymentAmount}) exceed franchise fee (${franchiseFee})`,
           );
         }
         if (advanceSum >= franchiseFee - 0.001) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: nothing unpaid — use installmentEnabled=false`,
           );
         }
@@ -211,7 +214,7 @@ export class AdminFranchiseSetupService {
         );
         if (paidSum > principal + 0.001) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: prior payments (${paidSum}) exceed franchise fee (${principal})`,
           );
         }
@@ -221,22 +224,19 @@ export class AdminFranchiseSetupService {
       } else {
         if (!p.lumpSum) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: lumpSum block required when installmentEnabled=false`,
           );
         }
         if (advanceSum > franchiseFee + 0.001) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: advance payments (${advanceSum}) exceed franchise fee (${franchiseFee})`,
           );
         }
-        if (
-          !p.lumpSum.lumpSumPayment &&
-          advanceSum < franchiseFee - 0.001
-        ) {
+        if (!p.lumpSum.lumpSumPayment && advanceSum < franchiseFee - 0.001) {
           throw new ErrorException(
-            'BAD_REQUEST',
+            "BAD_REQUEST",
             `Program ${p.programId}: lump-sum agreement must be fully paid via advancePayments or lumpSumPayment`,
           );
         }
@@ -249,16 +249,16 @@ export class AdminFranchiseSetupService {
     pp: PriorPaymentDto,
     emi: { downPaymentAmount: number; installmentMonths: number },
   ) {
-    if (pp.matches.kind === 'agreement-fee') {
+    if (pp.matches.kind === "agreement-fee") {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Program ${programId}: agreement-fee match is only valid on lump-sum agreements`,
       );
     }
-    if (pp.matches.kind === 'down-payment') {
+    if (pp.matches.kind === "down-payment") {
       if (emi.downPaymentAmount <= 0) {
         throw new ErrorException(
-          'BAD_REQUEST',
+          "BAD_REQUEST",
           `Program ${programId}: down-payment match but no down payment configured`,
         );
       }
@@ -266,7 +266,7 @@ export class AdminFranchiseSetupService {
     }
     if (!pp.matches.sequenceNumber) {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Program ${programId}: installment match requires sequenceNumber`,
       );
     }
@@ -275,7 +275,7 @@ export class AdminFranchiseSetupService {
       pp.matches.sequenceNumber > emi.installmentMonths
     ) {
       throw new ErrorException(
-        'BAD_REQUEST',
+        "BAD_REQUEST",
         `Program ${programId}: installment sequenceNumber ${pp.matches.sequenceNumber} out of range 1..${emi.installmentMonths}`,
       );
     }
@@ -287,8 +287,8 @@ export class AdminFranchiseSetupService {
       const found = new Set(programs.map((p) => p.id));
       const missing = ids.filter((id) => !found.has(id));
       throw new ErrorException(
-        'BAD_REQUEST',
-        `Unknown programId(s): ${missing.join(', ')}`,
+        "BAD_REQUEST",
+        `Unknown programId(s): ${missing.join(", ")}`,
       );
     }
   }
@@ -306,13 +306,13 @@ export class AdminFranchiseSetupService {
     dto: SetupExistingFranchiseDto,
     t: Transaction,
   ): Promise<ResolvedFranchisee> {
-    if (dto.franchisee.mode === 'existing') {
+    if (dto.franchisee.mode === "existing") {
       const existing = await this.repo.findFranchiseeById(
         dto.franchisee.franchiseeId!,
         { transaction: t },
       );
       if (!existing) {
-        throw new ErrorException('FRANCHISEE_NOT_FOUND');
+        throw new ErrorException("FRANCHISEE_NOT_FOUND");
       }
       return {
         id: existing.id,
@@ -332,8 +332,8 @@ export class AdminFranchiseSetupService {
     });
     if (dupEmail) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'An account with this email already exists',
+        "BAD_REQUEST",
+        "An account with this email already exists",
       );
     }
     const dupPhone = await this.repo.findFranchiseeByPhone(phone, {
@@ -341,12 +341,12 @@ export class AdminFranchiseSetupService {
     });
     if (dupPhone) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'An account with this phone already exists',
+        "BAD_REQUEST",
+        "An account with this phone already exists",
       );
     }
 
-    const plainPassword = randomBytes(12).toString('hex');
+    const plainPassword = randomBytes(12).toString("hex");
     const passwordHash = await bcrypt.hash(plainPassword, 10);
 
     const row = await this.repo.createFranchisee(
@@ -426,7 +426,11 @@ export class AdminFranchiseSetupService {
       installment,
       createdBy: adminId,
     });
-    const signed = approved.useExistingSignature(franchiseeId, adminId, signedAt);
+    const signed = approved.useExistingSignature(
+      franchiseeId,
+      adminId,
+      signedAt,
+    );
 
     // Insert as Approved+signed=true; we'll update status to Valid below when
     // the payment(s) are linked. This keeps the entity transitions legal at
@@ -440,8 +444,13 @@ export class AdminFranchiseSetupService {
     // FranchiseePayment rows are linked to the agreement but NOT matched to
     // any receivable item — the receivable plan below is sized to cover only
     // the unpaid remainder.
+    //
+    // `firstPaymentId` tracks the first FranchiseePayment row created in the
+    // entire setupProgram() run (advance, lump, or prior). It becomes
+    // `agreement.paymentId` at the end so the agreement always has a single
+    // source-of-truth payment reference regardless of installment vs lump-sum.
     let advanceSum = 0;
-    let firstAdvancePaymentId: number | null = null;
+    let firstPaymentId: number | null = null;
     for (const ap of program.advancePayments ?? []) {
       const payment = await this.repo.createFranchiseePayment(
         {
@@ -457,7 +466,7 @@ export class AdminFranchiseSetupService {
         { transaction: t },
       );
       advanceSum += Number(ap.amount) || 0;
-      if (firstAdvancePaymentId === null) firstAdvancePaymentId = payment.id;
+      if (firstPaymentId === null) firstPaymentId = payment.id;
     }
 
     if (!installment) {
@@ -476,19 +485,12 @@ export class AdminFranchiseSetupService {
           },
           { transaction: t },
         );
-        await this.repo.setAgreementPaymentId(agreementId, payment.id, {
+        if (firstPaymentId === null) firstPaymentId = payment.id;
+      }
+      if (firstPaymentId !== null) {
+        await this.repo.setAgreementPaymentId(agreementId, firstPaymentId, {
           transaction: t,
         });
-        await this.repo.updateAgreementStatusToValid(agreementId, {
-          transaction: t,
-        });
-      } else if (firstAdvancePaymentId !== null) {
-        // Fully-paid lump-sum agreement covered entirely by advance payments.
-        await this.repo.setAgreementPaymentId(
-          agreementId,
-          firstAdvancePaymentId,
-          { transaction: t },
-        );
         await this.repo.updateAgreementStatusToValid(agreementId, {
           transaction: t,
         });
@@ -522,7 +524,10 @@ export class AdminFranchiseSetupService {
 
     const itemsByMatch = new Map<string, number>();
     for (const itemProps of planProps.items) {
-      const key = this.matchKey(itemProps.kind, itemProps.sequenceNumber ?? null);
+      const key = this.matchKey(
+        itemProps.kind,
+        itemProps.sequenceNumber ?? null,
+      );
       const persistedId = itemIds.find(
         (i) => i.sortOrder === itemProps.sortOrder,
       )?.id;
@@ -538,7 +543,7 @@ export class AdminFranchiseSetupService {
       const itemId = itemsByMatch.get(key);
       if (!itemId) {
         throw new ErrorException(
-          'BAD_REQUEST',
+          "BAD_REQUEST",
           `Program ${program.programId}: no receivable item matches ${key}`,
         );
       }
@@ -556,6 +561,7 @@ export class AdminFranchiseSetupService {
         },
         { transaction: t },
       );
+      if (firstPaymentId === null) firstPaymentId = paymentRow.id;
 
       await this.repo.linkPaymentToReceivableItem(paymentRow.id, itemId, {
         transaction: t,
@@ -564,7 +570,7 @@ export class AdminFranchiseSetupService {
       await this.repo.updateReceivableItem(
         itemId,
         {
-          status: 'paid',
+          status: "paid",
           paidAt: new Date(pp.paidAt),
           paymentId: paymentRow.id,
         },
@@ -589,7 +595,7 @@ export class AdminFranchiseSetupService {
       const firstDue = new Date(emi.firstDueDate);
       let installmentIndex = 0;
       for (const itemProps of planProps.items) {
-        if (itemProps.kind !== 'installment') continue;
+        if (itemProps.kind !== "installment") continue;
         const itemId = itemIds.find(
           (i) => i.sortOrder === itemProps.sortOrder,
         )?.id;
@@ -609,15 +615,15 @@ export class AdminFranchiseSetupService {
     let standing: string;
     let completedAt: Date | null = null;
     if (allPaid) {
-      standing = 'completed';
+      standing = "completed";
       completedAt = new Date();
     } else if (paidItemIds.size > 0) {
       // At least the initial item was paid via priorPayments → plan is current.
-      standing = 'current';
+      standing = "current";
     } else {
       // No items paid yet (regardless of whether anchorPaidAt was pre-set for
       // explicit due dates) → franchisee remains restricted until first payment.
-      standing = 'awaiting-initial-payment';
+      standing = "awaiting-initial-payment";
     }
     await this.repo.updateReceivablePlanStanding(
       planProps.id,
@@ -628,16 +634,16 @@ export class AdminFranchiseSetupService {
     // Promote the agreement to Valid once the initial payable is paid OR
     // when advance payments arrived against the agreement (money has been
     // received even if no specific receivable item was matched yet).
-    if (anchorPaidAt) {
-      await this.repo.updateAgreementStatusToValid(agreementId, {
-        transaction: t,
-      });
-    } else if (firstAdvancePaymentId !== null) {
-      await this.repo.setAgreementPaymentId(
-        agreementId,
-        firstAdvancePaymentId,
-        { transaction: t },
-      );
+    // In both cases, set `agreement.paymentId` to the first payment created
+    // (advance OR prior) so the agreement carries a single primary-payment
+    // reference for admin views and audit trails.
+    const shouldActivate = anchorPaidAt != null || firstPaymentId !== null;
+    if (shouldActivate) {
+      if (firstPaymentId !== null) {
+        await this.repo.setAgreementPaymentId(agreementId, firstPaymentId, {
+          transaction: t,
+        });
+      }
       await this.repo.updateAgreementStatusToValid(agreementId, {
         transaction: t,
       });
@@ -647,7 +653,7 @@ export class AdminFranchiseSetupService {
   }
 
   private matchKey(kind: string, sequenceNumber: number | null): string {
-    if (kind === 'installment') return `installment:${sequenceNumber ?? ''}`;
+    if (kind === "installment") return `installment:${sequenceNumber ?? ""}`;
     return kind;
   }
 }

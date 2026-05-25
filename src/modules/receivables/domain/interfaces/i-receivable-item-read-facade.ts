@@ -11,4 +11,3 @@ export interface IReceivableItemReadFacade {
     franchiseId: string;
   } | null>;
 }
-

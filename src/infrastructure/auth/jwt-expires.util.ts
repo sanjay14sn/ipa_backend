@@ -3,7 +3,7 @@ export function parseExpiresToSeconds(
   exp: string | undefined,
   fallbackSec: number,
 ): number {
-  if (!exp || typeof exp !== 'string') return fallbackSec;
+  if (!exp || typeof exp !== "string") return fallbackSec;
   const s = exp.trim();
   const plain = /^(\d+)$/.exec(s);
   if (plain) return parseInt(plain[1], 10);
@@ -11,8 +11,8 @@ export function parseExpiresToSeconds(
   if (!m) return fallbackSec;
   const n = parseInt(m[1], 10);
   const u = m[2].toLowerCase();
-  if (u === 's') return n;
-  if (u === 'm') return n * 60;
-  if (u === 'h') return n * 3600;
+  if (u === "s") return n;
+  if (u === "m") return n * 60;
+  if (u === "h") return n * 3600;
   return n * 86400;
 }

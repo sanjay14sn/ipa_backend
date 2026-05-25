@@ -1,4 +1,4 @@
-import { NotificationType } from './notification-types';
+import { NotificationType } from "./notification-types";
 
 export interface NotificationAction {
   label: string;
@@ -13,15 +13,21 @@ export interface NotificationContent {
 
 type NotificationMetadata = Record<string, unknown>;
 
-function readNumber(metadata: NotificationMetadata, key: string): number | null {
+function readNumber(
+  metadata: NotificationMetadata,
+  key: string,
+): number | null {
   const value = metadata[key];
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-function readString(metadata: NotificationMetadata, key: string): string | null {
+function readString(
+  metadata: NotificationMetadata,
+  key: string,
+): string | null {
   const value = metadata[key];
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 export function buildNotificationContent(
@@ -30,131 +36,146 @@ export function buildNotificationContent(
 ): NotificationContent {
   switch (type) {
     case NotificationType.ORDER_SHIPPED: {
-      const orderId = readNumber(metadata, 'orderId');
+      const orderId = readNumber(metadata, "orderId");
       return {
-        title: 'Order shipped',
+        title: "Order shipped",
         body: orderId
           ? `Order #${orderId} has been shipped.`
-          : 'An order has been shipped.',
-        action: { label: 'View order', href: '/admin/operations?tab=orders' },
+          : "An order has been shipped.",
+        action: { label: "View order", href: "/admin/operations?tab=orders" },
       };
     }
     case NotificationType.ORDER_BACKORDERED: {
-      const orderId = readNumber(metadata, 'orderId');
+      const orderId = readNumber(metadata, "orderId");
       return {
-        title: 'Order backordered',
+        title: "Order backordered",
         body: orderId
           ? `Order #${orderId} is waiting for stock before shipment.`
-          : 'An order is waiting for stock before shipment.',
-        action: { label: 'View order', href: '/admin/operations?tab=orders' },
+          : "An order is waiting for stock before shipment.",
+        action: { label: "View order", href: "/admin/operations?tab=orders" },
       };
     }
     case NotificationType.LOW_STOCK: {
-      const itemName = readString(metadata, 'itemName');
-      const locationCode = readString(metadata, 'locationCode');
-      const availableQty = readNumber(metadata, 'availableQty');
-      const reorderPoint = readNumber(metadata, 'reorderPoint');
+      const itemName = readString(metadata, "itemName");
+      const locationCode = readString(metadata, "locationCode");
+      const availableQty = readNumber(metadata, "availableQty");
+      const reorderPoint = readNumber(metadata, "reorderPoint");
       const hasFullData =
-        itemName && locationCode && availableQty !== null && reorderPoint !== null;
+        itemName &&
+        locationCode &&
+        availableQty !== null &&
+        reorderPoint !== null;
       return {
-        title: 'Low stock detected',
+        title: "Low stock detected",
         body: hasFullData
           ? `${itemName} at ${locationCode} has ${availableQty} available against reorder point ${reorderPoint}.`
-          : 'An inventory item is below its reorder point.',
-        action: { label: 'View inventory', href: '/admin/inventory' },
+          : "An inventory item is below its reorder point.",
+        action: { label: "View inventory", href: "/admin/inventory" },
       };
     }
     case NotificationType.AGREEMENT_PENDING_SIGNATURE:
       return {
-        title: 'Agreement ready for signature',
-        body:
-          'Please review and sign your agreement. Payment will be available after signing.',
-        action: { label: 'Open agreement', href: '/franchisee/agreement' },
+        title: "Agreement ready for signature",
+        body: "Please review and sign your agreement. Payment will be available after signing.",
+        action: { label: "Open agreement", href: "/franchisee/agreement" },
       };
     case NotificationType.PAYMENT_RECEIVED:
       return {
-        title: 'Payment received',
-        body: 'Your payment was recorded successfully.',
-        action: { label: 'View payments', href: '/franchisee/franchise' },
+        title: "Payment received",
+        body: "Your payment was recorded successfully.",
+        action: { label: "View payments", href: "/franchisee/franchise" },
       };
     case NotificationType.FRANCHISE_APPROVED:
       return {
-        title: 'Franchise approved',
-        body: 'A franchise application was approved.',
+        title: "Franchise approved",
+        body: "A franchise application was approved.",
         action: {
-          label: 'View franchises',
-          href: '/admin/franchise?tab=applications',
+          label: "View franchises",
+          href: "/admin/franchise?tab=applications",
         },
       };
     case NotificationType.RECEIVABLE_ITEM_PAID:
       return {
-        title: 'Installment payment recorded',
-        body: 'Your installment payment was recorded successfully.',
-        action: { label: 'View agreement', href: '/franchisee/franchise' },
+        title: "Installment payment recorded",
+        body: "Your installment payment was recorded successfully.",
+        action: { label: "View agreement", href: "/franchisee/franchise" },
       };
     case NotificationType.RECEIVABLE_REMINDER:
       return {
-        title: 'Payment reminder',
-        body: 'A scheduled payment needs your attention.',
-        action: { label: 'View agreement', href: '/franchisee/franchise' },
+        title: "Payment reminder",
+        body: "A scheduled payment needs your attention.",
+        action: { label: "View agreement", href: "/franchisee/franchise" },
       };
     case NotificationType.AGREEMENT_HOLD_APPLIED:
       return {
-        title: 'Agreement access restricted',
-        body: 'Please resolve the payment issue to restore operational access.',
-        action: { label: 'View agreement', href: '/franchisee/franchise' },
+        title: "Agreement access restricted",
+        body: "Please resolve the payment issue to restore operational access.",
+        action: { label: "View agreement", href: "/franchisee/franchise" },
       };
     case NotificationType.AGREEMENT_HOLD_CLEARED:
       return {
-        title: 'Agreement access restored',
-        body: 'Your operational access has been restored.',
-        action: { label: 'View agreement', href: '/franchisee/franchise' },
+        title: "Agreement access restored",
+        body: "Your operational access has been restored.",
+        action: { label: "View agreement", href: "/franchisee/franchise" },
       };
     case NotificationType.ORDER_PLACED:
     case NotificationType.ORDER_CREATED: {
-      const orderId = readNumber(metadata, 'orderId');
+      const orderId = readNumber(metadata, "orderId");
       return {
-        title: 'Order created',
-        body: orderId ? `Order #${orderId} is being processed.` : 'Your order is being processed.',
-        action: { label: 'View orders', href: '/franchisee/orders' },
+        title: "Order created",
+        body: orderId
+          ? `Order #${orderId} is being processed.`
+          : "Your order is being processed.",
+        action: { label: "View orders", href: "/franchisee/orders" },
       };
     }
     case NotificationType.ORDER_CANCELLED: {
-      const orderId = readNumber(metadata, 'orderId');
+      const orderId = readNumber(metadata, "orderId");
       return {
-        title: 'Order cancelled',
-        body: orderId ? `Order #${orderId} was cancelled.` : 'An order was cancelled.',
-        action: { label: 'View orders', href: '/franchisee/orders' },
+        title: "Order cancelled",
+        body: orderId
+          ? `Order #${orderId} was cancelled.`
+          : "An order was cancelled.",
+        action: { label: "View orders", href: "/franchisee/orders" },
       };
     }
     case NotificationType.REPLENISHMENT_DRAFT_CREATED:
       return {
-        title: 'Draft purchase order created',
-        body: 'A draft purchase order is ready for review.',
-        action: { label: 'View procurement', href: '/admin/operations?tab=procurement' },
+        title: "Draft purchase order created",
+        body: "A draft purchase order is ready for review.",
+        action: {
+          label: "View procurement",
+          href: "/admin/operations?tab=procurement",
+        },
       };
     case NotificationType.CI_CREDENTIALS_ISSUED:
       return {
-        title: 'Course instructor credentials issued',
-        body: 'Course instructor portal credentials were issued.',
-        action: { label: 'View instructors', href: '/admin/course-instructors' },
+        title: "Course instructor credentials issued",
+        body: "Course instructor portal credentials were issued.",
+        action: {
+          label: "View instructors",
+          href: "/admin/course-instructors",
+        },
       };
     case NotificationType.CI_AGREEMENT_ISSUED:
       return {
-        title: 'CI agreement pending signature',
-        body: 'A course instructor agreement is awaiting signature.',
-        action: { label: 'View agreements', href: '/admin/franchise?tab=agreements' },
+        title: "CI agreement pending signature",
+        body: "A course instructor agreement is awaiting signature.",
+        action: {
+          label: "View agreements",
+          href: "/admin/franchise?tab=agreements",
+        },
       };
     case NotificationType.SHIPMENT_CREATED:
       return {
-        title: 'Shipment created',
-        body: 'A shipment was created for an order.',
-        action: { label: 'View shipping', href: '/admin/shipping' },
+        title: "Shipment created",
+        body: "A shipment was created for an order.",
+        action: { label: "View shipping", href: "/admin/shipping" },
       };
     default:
       return {
-        title: 'Notification',
-        body: 'There is a new update in your account.',
+        title: "Notification",
+        body: "There is a new update in your account.",
       };
   }
 }

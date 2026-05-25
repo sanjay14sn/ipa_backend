@@ -1,26 +1,26 @@
-import { Injectable } from '@nestjs/common';
-import { ProgramRepository } from '../../infrastructure/repositories/program.repository';
-import { StreamRepository } from '../../infrastructure/repositories/stream.repository';
-import { LevelRepository } from '../../infrastructure/repositories/level.repository';
-import { StreamTransitionRepository } from '../../infrastructure/repositories/stream-transition.repository';
-import { StreamMapper } from '../../infrastructure/mappers/stream.mapper';
-import { StreamTransitionMapper } from '../../infrastructure/mappers/stream-transition.mapper';
-import { StreamEntity } from '../../domain/entities/stream.entity';
-import { StreamTransitionEntity } from '../../domain/entities/stream-transition.entity';
-import type { StreamProps } from '../../domain/entities/stream.entity';
-import type { StreamTransitionProps } from '../../domain/entities/stream-transition.entity';
-import type { StreamUpdatePatch } from '../../domain/entities/stream.entity';
-import type { StreamTransitionUpdatePatch } from '../../domain/entities/stream-transition.entity';
+import { Injectable } from "@nestjs/common";
+import { ProgramRepository } from "../../infrastructure/repositories/program.repository";
+import { StreamRepository } from "../../infrastructure/repositories/stream.repository";
+import { LevelRepository } from "../../infrastructure/repositories/level.repository";
+import { StreamTransitionRepository } from "../../infrastructure/repositories/stream-transition.repository";
+import { StreamMapper } from "../../infrastructure/mappers/stream.mapper";
+import { StreamTransitionMapper } from "../../infrastructure/mappers/stream-transition.mapper";
+import { StreamEntity } from "../../domain/entities/stream.entity";
+import { StreamTransitionEntity } from "../../domain/entities/stream-transition.entity";
+import type { StreamProps } from "../../domain/entities/stream.entity";
+import type { StreamTransitionProps } from "../../domain/entities/stream-transition.entity";
+import type { StreamUpdatePatch } from "../../domain/entities/stream.entity";
+import type { StreamTransitionUpdatePatch } from "../../domain/entities/stream-transition.entity";
 import {
   ProgramNotFoundError,
   StreamNotFoundError,
   StreamTransitionNotFoundError,
-} from '../../academic-catalog.errors';
-import { ErrorException } from '@shared/errors/error-exception';
-import { CreateStreamDto } from '../dto/create-stream.dto';
-import { UpdateStreamDto } from '../dto/update-stream.dto';
-import { CreateStreamTransitionDto } from '../dto/create-stream-transition.dto';
-import { UpdateStreamTransitionDto } from '../dto/update-stream-transition.dto';
+} from "../../academic-catalog.errors";
+import { ErrorException } from "@shared/errors/error-exception";
+import { CreateStreamDto } from "../dto/create-stream.dto";
+import { UpdateStreamDto } from "../dto/update-stream.dto";
+import { CreateStreamTransitionDto } from "../dto/create-stream-transition.dto";
+import { UpdateStreamTransitionDto } from "../dto/update-stream-transition.dto";
 
 @Injectable()
 export class StreamService {
@@ -42,17 +42,18 @@ export class StreamService {
       direct.length > 0
         ? direct.map((r) => StreamMapper.toDomain(r).toProps())
         : await (async () => {
-            const streamIds = await this.levelRepo.findStreamIdsForProgram(programId);
+            const streamIds =
+              await this.levelRepo.findStreamIdsForProgram(programId);
             if (streamIds.length === 0) return [];
             const streams = await this.streamRepo.findByIds(streamIds);
             return streams.map((r) => StreamMapper.toDomain(r).toProps());
           })();
 
     const counts = await Promise.all(
-      baseStreams.map(async (stream) => [
-        stream.id,
-        await this.levelRepo.countByStreamId(stream.id),
-      ] as const),
+      baseStreams.map(
+        async (stream) =>
+          [stream.id, await this.levelRepo.countByStreamId(stream.id)] as const,
+      ),
     );
 
     const countMap = new Map(counts);
@@ -101,7 +102,8 @@ export class StreamService {
     if (dto.displayOrder !== undefined) patch.displayOrder = dto.displayOrder;
     if (dto.description !== undefined) patch.description = dto.description;
     if (dto.isActive !== undefined) patch.isActive = dto.isActive;
-    if (dto.hasStartingKit !== undefined) patch.hasStartingKit = dto.hasStartingKit;
+    if (dto.hasStartingKit !== undefined)
+      patch.hasStartingKit = dto.hasStartingKit;
     const entity = StreamMapper.toDomain(row).update(patch, adminId);
     const [n] = await this.streamRepo.update(
       { id } as any,
@@ -146,8 +148,8 @@ export class StreamService {
     const toPid = await this.resolveStreamProgramId(dto.toStreamId);
     if (fromPid !== dto.programId || toPid !== dto.programId) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Streams must belong to the specified program',
+        "BAD_REQUEST",
+        "Streams must belong to the specified program",
       );
     }
     const targetLevel = await this.levelRepo.findByStreamProgramDisplayOrder(
@@ -157,8 +159,8 @@ export class StreamService {
     );
     if (!targetLevel) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Target level (display order) not found in destination stream',
+        "BAD_REQUEST",
+        "Target level (display order) not found in destination stream",
       );
     }
     const existing = await this.streamTransitionRepo.findExistingForFromStream(
@@ -167,8 +169,8 @@ export class StreamService {
     );
     if (existing) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'A transition for this stream already exists; update or delete it first',
+        "BAD_REQUEST",
+        "A transition for this stream already exists; update or delete it first",
       );
     }
     const row = await this.streamTransitionRepo.create(
@@ -199,17 +201,14 @@ export class StreamService {
     if (dto.toLevelDisplayOrder !== undefined)
       patch.toLevelDisplayOrder = dto.toLevelDisplayOrder;
 
-    const entity = StreamTransitionMapper.toDomain(row).update(
-      patch,
-      adminId,
-    );
+    const entity = StreamTransitionMapper.toDomain(row).update(patch, adminId);
 
     const fromPid = await this.resolveStreamProgramId(fromStreamId);
     const toPid = await this.resolveStreamProgramId(toStreamId);
     if (fromPid !== programId || toPid !== programId) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Streams must belong to the specified program',
+        "BAD_REQUEST",
+        "Streams must belong to the specified program",
       );
     }
     const targetLevel = await this.levelRepo.findByStreamProgramDisplayOrder(
@@ -219,8 +218,8 @@ export class StreamService {
     );
     if (!targetLevel) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'Target level (display order) not found in destination stream',
+        "BAD_REQUEST",
+        "Target level (display order) not found in destination stream",
       );
     }
 
@@ -235,8 +234,8 @@ export class StreamService {
       );
       if (clash) {
         throw new ErrorException(
-          'BAD_REQUEST',
-          'Another transition already uses this fromStream',
+          "BAD_REQUEST",
+          "Another transition already uses this fromStream",
         );
       }
     }

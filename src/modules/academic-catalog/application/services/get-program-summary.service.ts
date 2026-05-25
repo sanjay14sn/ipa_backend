@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
-import { ProgramService } from './program.service';
+import { Injectable } from "@nestjs/common";
+import { ProgramService } from "./program.service";
 
 export type ProgramSummaryView = {
   id: number;
@@ -12,8 +12,12 @@ export type ProgramSummaryView = {
 export class GetProgramSummaryService {
   constructor(private readonly programs: ProgramService) {}
 
-  async getProgramSummary(programId: number): Promise<ProgramSummaryView | null> {
-    const program = await this.programs.programFindById(programId).catch(() => null);
+  async getProgramSummary(
+    programId: number,
+  ): Promise<ProgramSummaryView | null> {
+    const program = await this.programs
+      .programFindById(programId)
+      .catch(() => null);
     if (!program) return null;
 
     return {

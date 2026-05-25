@@ -2,8 +2,8 @@ import {
   PaymentPayerType,
   PaymentRecordStatus,
   PaymentType,
-} from '@shared/enums/domain.enums';
-import { PaymentAlreadySettledError } from '../../billing.errors';
+} from "@shared/enums/domain.enums";
+import { PaymentAlreadySettledError } from "../../billing.errors";
 
 export interface CapturedPaymentDetails {
   method?: string;
@@ -72,36 +72,85 @@ export class FranchiseePaymentEntity {
     return new FranchiseePaymentEntity(props);
   }
 
-  get id() { return this.props.id; }
-  get payerType() { return this.props.payerType; }
-  get franchiseeId() { return this.props.franchiseeId; }
-  get courseInstructorId() { return this.props.courseInstructorId; }
-  get franchiseId() { return this.props.franchiseId; }
-  get type() { return this.props.type; }
-  get orderId() { return this.props.orderId; }
-  get agreementId() { return this.props.agreementId; }
-  get receivableItemId() { return this.props.receivableItemId; }
-  get status() { return this.props.status; }
-  get paidAt() { return this.props.paidAt; }
-  get acquirerData() { return this.props.acquirerData; }
-  get method() { return this.props.method ?? null; }
-  get bank() { return this.props.bank ?? null; }
-  get wallet() { return this.props.wallet ?? null; }
-  get vpa() { return this.props.vpa ?? null; }
-  get email() { return this.props.email ?? null; }
-  get contact() { return this.props.contact ?? null; }
-  get fee() { return this.props.fee ?? null; }
-  get tax() { return this.props.tax ?? null; }
-  get gatewayFeeTaxAmount() { return this.props.gatewayFeeTaxAmount ?? this.props.tax ?? null; }
-  get goodsGstAmount() { return this.props.goodsGstAmount ?? null; }
+  get id() {
+    return this.props.id;
+  }
+  get payerType() {
+    return this.props.payerType;
+  }
+  get franchiseeId() {
+    return this.props.franchiseeId;
+  }
+  get courseInstructorId() {
+    return this.props.courseInstructorId;
+  }
+  get franchiseId() {
+    return this.props.franchiseId;
+  }
+  get type() {
+    return this.props.type;
+  }
+  get orderId() {
+    return this.props.orderId;
+  }
+  get agreementId() {
+    return this.props.agreementId;
+  }
+  get receivableItemId() {
+    return this.props.receivableItemId;
+  }
+  get status() {
+    return this.props.status;
+  }
+  get paidAt() {
+    return this.props.paidAt;
+  }
+  get acquirerData() {
+    return this.props.acquirerData;
+  }
+  get method() {
+    return this.props.method ?? null;
+  }
+  get bank() {
+    return this.props.bank ?? null;
+  }
+  get wallet() {
+    return this.props.wallet ?? null;
+  }
+  get vpa() {
+    return this.props.vpa ?? null;
+  }
+  get email() {
+    return this.props.email ?? null;
+  }
+  get contact() {
+    return this.props.contact ?? null;
+  }
+  get fee() {
+    return this.props.fee ?? null;
+  }
+  get tax() {
+    return this.props.tax ?? null;
+  }
+  get gatewayFeeTaxAmount() {
+    return this.props.gatewayFeeTaxAmount ?? this.props.tax ?? null;
+  }
+  get goodsGstAmount() {
+    return this.props.goodsGstAmount ?? null;
+  }
 
-  complete(razorpayPaymentId: string, details?: CapturedPaymentDetails): FranchiseePaymentEntity {
+  complete(
+    razorpayPaymentId: string,
+    details?: CapturedPaymentDetails,
+  ): FranchiseePaymentEntity {
     if (this.props.status !== PaymentRecordStatus.Pending) {
       throw new PaymentAlreadySettledError();
     }
     const mergedAcquirerData: Record<string, unknown> = {
       ...(this.props.acquirerData ?? {}),
-      ...(details?.acquirer_data ? { razorpayAcquirerData: details.acquirer_data } : {}),
+      ...(details?.acquirer_data
+        ? { razorpayAcquirerData: details.acquirer_data }
+        : {}),
       ...(details?.card ? { card: details.card } : {}),
     };
     const gatewayFeeTax = details?.tax != null ? details.tax / 100 : null;

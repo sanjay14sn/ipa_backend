@@ -1,18 +1,18 @@
-import { Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
-import { NotificationService } from '../services/notification.service';
+import { Injectable } from "@nestjs/common";
+import { OnEvent } from "@nestjs/event-emitter";
+import { NotificationService } from "../services/notification.service";
 import {
   NotificationRecipientType,
   PaymentType,
-} from '@shared/enums/domain.enums';
-import { DomainEvent } from '@shared/events/domain-events.enum';
+} from "@shared/enums/domain.enums";
+import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementDraftReadyEvent,
   CIAgreementIssuedEvent,
   CourseInstructorCredentialsIssuedEvent,
   FranchiseApprovedEvent,
   FulfillmentShipmentCreatedEvent,
-InventoryManagementOrderBackorderedEvent,
+  InventoryManagementOrderBackorderedEvent,
   InventoryManagementStockBelowReorderPointDetectedEvent,
   OrderCancelledEvent,
   OrderCreatedFreeEvent,
@@ -24,9 +24,9 @@ InventoryManagementOrderBackorderedEvent,
   ReceivablesAgreementHoldClearedEvent,
   ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
-} from '@shared/events/domain-events.classes';
-import { PaymentPayerType } from '@shared/enums/domain.enums';
-import { NotificationType } from '../../domain/notification-types';
+} from "@shared/events/domain-events.classes";
+import { PaymentPayerType } from "@shared/enums/domain.enums";
+import { NotificationType } from "../../domain/notification-types";
 
 @Injectable()
 export class NotificationEventListener {
@@ -38,7 +38,7 @@ export class NotificationEventListener {
       recipientId: 1,
       recipientType: NotificationRecipientType.admin,
       type: NotificationType.FRANCHISE_APPROVED,
-      title: 'Franchise approved',
+      title: "Franchise approved",
       body: `Franchise ${event.franchiseId} was approved`,
     });
   }
@@ -50,7 +50,7 @@ export class NotificationEventListener {
         recipientId: event.franchiseeId,
         recipientType: NotificationRecipientType.franchisee,
         type: NotificationType.AGREEMENT_PENDING_SIGNATURE,
-        title: 'Agreement ready for signature',
+        title: "Agreement ready for signature",
         body: `Please review and sign your agreement for ${event.franchiseId}. Payment will be available after signing.`,
         metadata:
           event.agreementId != null
@@ -71,7 +71,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.PAYMENT_RECEIVED,
-      title: 'Payment received',
+      title: "Payment received",
       body: `Your ${event.paymentType} payment was recorded`,
       metadata: { paymentId: event.paymentId, paymentType: event.paymentType },
     });
@@ -83,11 +83,11 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.RECEIVABLE_ITEM_PAID,
-      title: 'Installment payment recorded',
+      title: "Installment payment recorded",
       body:
-        event.kind === 'down-payment'
-          ? 'Your down payment was recorded successfully.'
-          : `Your installment ${event.sequenceNumber ?? ''} payment was recorded successfully.`.trim(),
+        event.kind === "down-payment"
+          ? "Your down payment was recorded successfully."
+          : `Your installment ${event.sequenceNumber ?? ""} payment was recorded successfully.`.trim(),
       metadata: {
         agreementId: event.agreementId,
         planId: event.planId,
@@ -108,11 +108,11 @@ export class NotificationEventListener {
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.RECEIVABLE_REMINDER,
       title:
-        event.reminderType === 'due-today'
-          ? 'Installment due today'
-          : 'Installment overdue',
+        event.reminderType === "due-today"
+          ? "Installment due today"
+          : "Installment overdue",
       body:
-        event.reminderType === 'due-today'
+        event.reminderType === "due-today"
           ? `${event.label} is due today.`
           : `${event.label} is overdue. Please complete the payment to avoid agreement hold.`,
       metadata: {
@@ -133,7 +133,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.AGREEMENT_HOLD_APPLIED,
-      title: 'Agreement access restricted',
+      title: "Agreement access restricted",
       body: event.holdReason,
       metadata: {
         agreementId: event.agreementId,
@@ -152,8 +152,8 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.AGREEMENT_HOLD_CLEARED,
-      title: 'Agreement access restored',
-      body: 'Your receivable compliance issue is cleared and operational access has been restored.',
+      title: "Agreement access restored",
+      body: "Your receivable compliance issue is cleared and operational access has been restored.",
       metadata: {
         agreementId: event.agreementId,
         planId: event.planId,
@@ -168,7 +168,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.ORDER_PLACED,
-      title: 'Order paid',
+      title: "Order paid",
       body: `Order #${event.orderId} is being processed`,
     });
   }
@@ -179,7 +179,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.ORDER_CREATED,
-      title: 'Order created',
+      title: "Order created",
       body: `Order #${event.orderId}`,
     });
   }
@@ -190,7 +190,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.ORDER_SHIPPED,
-      title: 'Order shipped',
+      title: "Order shipped",
       body: `Order #${event.orderId} â€” DC: ${event.dcPdfPath}`,
       metadata: { orderId: event.orderId, dcPdfPath: event.dcPdfPath },
     });
@@ -202,7 +202,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.ORDER_CANCELLED,
-      title: 'Order cancelled',
+      title: "Order cancelled",
       body: `Order #${event.orderId} was cancelled`,
     });
   }
@@ -217,7 +217,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.ORDER_BACKORDERED,
-      title: 'Order backordered',
+      title: "Order backordered",
       body: `Order #${event.orderId} is waiting for stock before shipment.`,
       metadata: { orderId: event.orderId, franchiseId: event.franchiseId },
     });
@@ -234,7 +234,7 @@ export class NotificationEventListener {
       recipientId: 1,
       recipientType: NotificationRecipientType.admin,
       type: NotificationType.LOW_STOCK,
-      title: 'Low stock detected',
+      title: "Low stock detected",
       body: `${event.itemName} at ${event.locationCode} has only ${event.availableQty} available against reorder point ${event.reorderPoint}.`,
       metadata: {
         inventoryItemId: event.inventoryItemId,
@@ -256,7 +256,7 @@ export class NotificationEventListener {
       recipientId: 1,
       recipientType: NotificationRecipientType.admin,
       type: NotificationType.REPLENISHMENT_DRAFT_CREATED,
-      title: 'Draft purchase order created',
+      title: "Draft purchase order created",
       body: `Draft purchase order #${event.purchaseOrderId} is ready for supplier ${event.supplierName}.`,
       metadata: {
         purchaseOrderId: event.purchaseOrderId,
@@ -266,15 +266,20 @@ export class NotificationEventListener {
   }
 
   @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true })
-  async handleCICredentialsIssued(event: CourseInstructorCredentialsIssuedEvent) {
+  async handleCICredentialsIssued(
+    event: CourseInstructorCredentialsIssuedEvent,
+  ) {
     await this.notifications
       .send({
         recipientId: 1,
         recipientType: NotificationRecipientType.admin,
         type: NotificationType.CI_CREDENTIALS_ISSUED,
-        title: 'Course instructor credentials issued',
-        body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? 'no email'})`,
-        metadata: { instructorId: event.instructorId, instructorCode: event.instructorCode },
+        title: "Course instructor credentials issued",
+        body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? "no email"})`,
+        metadata: {
+          instructorId: event.instructorId,
+          instructorCode: event.instructorCode,
+        },
       })
       .catch(() => undefined);
   }
@@ -286,7 +291,7 @@ export class NotificationEventListener {
         recipientId: 1,
         recipientType: NotificationRecipientType.admin,
         type: NotificationType.CI_AGREEMENT_ISSUED,
-        title: 'CI agreement pending signature',
+        title: "CI agreement pending signature",
         body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
         metadata: {
           agreementId: event.agreementId,
@@ -303,7 +308,7 @@ export class NotificationEventListener {
       recipientId: event.franchiseeId,
       recipientType: NotificationRecipientType.franchisee,
       type: NotificationType.SHIPMENT_CREATED,
-      title: 'Shipment created',
+      title: "Shipment created",
       body: `Shipment #${event.shipmentId} was created for order #${event.orderId}.`,
       metadata: {
         shipmentId: event.shipmentId,
@@ -313,4 +318,3 @@ export class NotificationEventListener {
     });
   }
 }
-
