@@ -62,5 +62,38 @@ export class CITrainingRepository extends BaseRepository<CITraining, number> {
       );
     }
   }
+
+  async bulkUpdateCompletionState(
+    updates: Array<{
+      id: number;
+      paid?: boolean;
+      isCompleted?: boolean;
+      marks?: number | null;
+    }>,
+    t?: Transaction,
+  ): Promise<void> {
+    if (!updates.length) return;
+
+    // Group rows by identical payload so we can issue one UPDATE per group
+    // (typically 1-3 groups: paid+completed+marks, paid+not-completed, neither).
+    const groups = new Map<string, { ids: number[]; payload: Record<string, unknown> }>();
+    for (const update of updates) {
+      const payload: Record<string, unknown> = {};
+      if (update.paid !== undefined) payload.paid = update.paid;
+      if (update.isCompleted !== undefined) payload.isCompleted = update.isCompleted;
+      if (update.marks !== undefined) payload.marks = update.marks;
+      const key = JSON.stringify(payload);
+      const entry = groups.get(key);
+      if (entry) entry.ids.push(update.id);
+      else groups.set(key, { ids: [update.id], payload });
+    }
+
+    for (const { ids, payload } of groups.values()) {
+      await CITraining.update(
+        payload as any,
+        { where: { id: { [Op.in]: ids } } as any, transaction: t },
+      );
+    }
+  }
 }
 
