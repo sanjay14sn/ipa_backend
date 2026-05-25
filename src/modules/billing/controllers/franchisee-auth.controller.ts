@@ -1,28 +1,31 @@
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
-import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { PaymentPayerType, PaymentType } from '@shared/enums/domain.enums';
-import { ErrorException } from '@shared/errors/error-exception';
-import { AbandonPaymentDto } from '../application/dto/abandon-payment.dto';
-import { InitiateAgreementPaymentDto } from '../application/dto/initiate-agreement-payment.dto';
-import { InitiatePaymentDto } from '../application/dto/initiate-payment.dto';
-import { InitiateReceivableItemPaymentDto } from '../application/dto/initiate-receivable-item-payment.dto';
-import { VerifyPaymentDto } from '../application/dto/verify-payment.dto';
-import { PaymentService } from '../application/services/payment.service';
+import { Body, Controller, Post, UseGuards } from "@nestjs/common";
+import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { PaymentPayerType, PaymentType } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
+import { AbandonPaymentDto } from "../application/dto/abandon-payment.dto";
+import { InitiateAgreementPaymentDto } from "../application/dto/initiate-agreement-payment.dto";
+import { InitiatePaymentDto } from "../application/dto/initiate-payment.dto";
+import { InitiateReceivableItemPaymentDto } from "../application/dto/initiate-receivable-item-payment.dto";
+import { VerifyPaymentDto } from "../application/dto/verify-payment.dto";
+import { PaymentService } from "../application/services/payment.service";
 
-@Controller('billing')
+@Controller("billing")
 @UseGuards(FranchiseeJwtGuard)
 export class BillingFranchiseeAuthController {
   constructor(private readonly payments: PaymentService) {}
 
-  @Post('payment/initiate')
+  @Post("payment/initiate")
   initiate(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: InitiatePaymentDto,
   ) {
     if (dto.type === PaymentType.CI_TRAINING_FEE) {
-      throw new ErrorException('FORBIDDEN', 'CI training fee must be paid through the CI portal');
+      throw new ErrorException(
+        "FORBIDDEN",
+        "CI training fee must be paid through the CI portal",
+      );
     }
     return this.payments.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
@@ -31,11 +34,16 @@ export class BillingFranchiseeAuthController {
       type: dto.type,
       amount: dto.amount,
       orderId: dto.orderId ?? null,
+      // For ORDER_PAYMENT the order doesn't exist yet (it's created after
+      // Razorpay verify), so the client sends the GST portion from
+      // `previewUnified`. Agreement / receivable-item flows derive this
+      // server-side; this endpoint takes the client value as-is.
+      goodsGstAmount: dto.goodsGstAmount ?? null,
       acquirerData: dto.acquirerData ?? null,
     });
   }
 
-  @Post('payment/initiate-agreement')
+  @Post("payment/initiate-agreement")
   initiateAgreement(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: InitiateAgreementPaymentDto,
@@ -46,7 +54,7 @@ export class BillingFranchiseeAuthController {
     });
   }
 
-  @Post('payment/initiate-receivable-item')
+  @Post("payment/initiate-receivable-item")
   initiateReceivableItem(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: InitiateReceivableItemPaymentDto,
@@ -57,7 +65,7 @@ export class BillingFranchiseeAuthController {
     });
   }
 
-  @Post('payment/verify')
+  @Post("payment/verify")
   verify(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: VerifyPaymentDto,
@@ -68,7 +76,7 @@ export class BillingFranchiseeAuthController {
     });
   }
 
-  @Post('payment/abandon')
+  @Post("payment/abandon")
   abandon(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: AbandonPaymentDto,
