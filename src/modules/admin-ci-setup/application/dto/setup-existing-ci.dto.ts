@@ -46,6 +46,7 @@ export class SetupExistingCIValidityDto {
 
 export class SetupExistingCIDto {
   @IsString() @IsNotEmpty() franchiseId: string;
+  @IsInt() @Min(1) programId: number;
 
   @ValidateNested() @Type(() => SetupExistingCICIDto)
   ci: SetupExistingCICIDto;
