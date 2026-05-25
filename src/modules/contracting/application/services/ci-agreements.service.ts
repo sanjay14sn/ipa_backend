@@ -3,6 +3,7 @@ import { CIAgreementRepository, CIAgreementView } from '../../infrastructure/rep
 import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
 import { AgreementsEventEmitter } from '../../events/agreements.emitter';
 import { AgreementNotFoundError } from '../../contracting.errors';
+import { ErrorException } from '@shared/errors/error-exception';
 import { assertSignaturePath } from '../../domain/validators/agreement.validator';
 import { FranchiseeSignatureService } from '../../../partner-identity/application/services/franchisee-signature.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
@@ -203,5 +204,56 @@ export class CIAgreementsService {
     );
     if (affected === 0) throw new AgreementNotFoundError();
     return { ok: true };
+  }
+
+  /**
+   * Creates a fully-signed CI agreement for an existing CI being back-filled
+   * via the admin "Setup Existing CI" wizard. Validates date inputs, derives
+   * ciShare from the franchise's latest signed program agreement, and inserts
+   * the row in `Signed` status with the historical signing date.
+   */
+  async createBackSignedForExistingCI(input: {
+    instructorId: number;
+    instructorCode: string;
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    validFrom: string;
+    validUntil: string;
+    signedAt: string;
+    title?: string;
+  }) {
+    if (input.validUntil <= input.validFrom) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'validUntil must be after validFrom',
+      );
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    if (input.signedAt > today) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'agreementSignedAt cannot be in the future',
+      );
+    }
+
+    const franchiseAgreement = await this.agreements.findLatestSignedForFranchiseProgram(
+      input.franchiseId,
+      input.programId,
+    );
+    const ciShare = franchiseAgreement?.ciShare ?? null;
+
+    return this.ciAgreements.createBackSignedCiAgreement({
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      courseInstructorId: input.instructorId,
+      programId: input.programId,
+      title:
+        input.title ?? `Course Instructor Agreement ${input.instructorCode}`,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      ciShare,
+      signedAt: new Date(input.signedAt),
+    });
   }
 }

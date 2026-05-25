@@ -8,6 +8,7 @@ import { CIAgreementEntity, CIAgreementProps } from '../../domain/entities/ci-ag
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+import { CIAgreementStatus } from '@shared/enums/domain.enums';
 
 function rowToProps(row: CIAgreementModel): CIAgreementProps {
   return {
@@ -102,6 +103,43 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       validUntil: input.validUntil,
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
+      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
+    } as any);
+    return rowToProps(row as CIAgreementModel);
+  }
+
+  /**
+   * Creates a CI agreement that is already fully signed by both parties.
+   * Used by the admin "Setup Existing CI" wizard to back-fill a CI whose
+   * agreement was signed in the real world before being entered into the
+   * system.
+   */
+  async createBackSignedCiAgreement(input: {
+    franchiseId: string;
+    franchiseeId: number;
+    courseInstructorId: number;
+    programId: number | null;
+    title: string;
+    validFrom: string;
+    validUntil: string;
+    tenure?: number | null;
+    ciShare?: number | null;
+    signedAt: Date;
+  }): Promise<CIAgreementProps> {
+    const row = await CIAgreementModel.create({
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      courseInstructorId: input.courseInstructorId,
+      programId: input.programId,
+      title: input.title,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      tenure: input.tenure ?? null,
+      ciShare: input.ciShare ?? null,
+      ciSignedAt: input.signedAt,
+      franchiseeSignedAt: input.signedAt,
+      dateOfSigning: input.signedAt,
+      status: CIAgreementStatus.Signed,
       expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     } as any);
     return rowToProps(row as CIAgreementModel);
