@@ -33,6 +33,8 @@ export interface CIAgreementDetailView {
   validFrom: string | null;
   validUntil: string | null;
   dateOfSigning: Date | null;
+  ciSignedAt: Date | null;
+  franchiseeSignedAt: Date | null;
   ciShare: number | null;
   franchisee: { name: string; centreName: string; centreAddress: string } | null;
   instructor: { name: string; address: string | null; phone: string | null } | null;
@@ -59,6 +61,8 @@ function toDetailView(
     validFrom: view.validFrom,
     validUntil: view.validUntil,
     dateOfSigning: view.dateOfSigning,
+    ciSignedAt: view.ciSignedAt,
+    franchiseeSignedAt: view.franchiseeSignedAt,
     ciShare: view.ciShare,
     franchisee: {
       name: view.franchiseeName,
