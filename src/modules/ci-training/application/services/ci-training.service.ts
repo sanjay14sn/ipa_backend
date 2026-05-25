@@ -305,6 +305,49 @@ export class CITrainingService {
     return this.bootstrapTrainingsForApprovedInstructor(ci.id);
   }
 
+  async applyCompletionState(input: {
+    instructorId: number;
+    completedThrough: number | null;
+    packagePaidFlags: Map<number, boolean>;
+  }): Promise<void> {
+    const packages = await this.packageAssignments.findActiveByInstructor(
+      input.instructorId,
+    );
+    const packageOrderById = new Map(
+      packages.map((p) => [p.id, p.packageOrder]),
+    );
+    const links = await this.packageLevels.findByPackages(
+      packages.map((p) => p.id),
+    );
+
+    // Map trainingLevelId -> packageOrder
+    const packageOrderByLevel = new Map<number, number>();
+    for (const link of links) {
+      const order = packageOrderById.get(link.packageId);
+      if (order != null) packageOrderByLevel.set(link.trainingLevelId, order);
+    }
+
+    const trainings = await this.getTrainingsOrdered(input.instructorId);
+    const updates = trainings.map((row) => {
+      const packageOrder = packageOrderByLevel.get(row.trainingLevelId);
+      const paid =
+        packageOrder != null &&
+        (input.packagePaidFlags.get(packageOrder) ?? false);
+      const isCompleted =
+        input.completedThrough != null &&
+        row.displayOrder <= input.completedThrough;
+      return {
+        id: row.id,
+        paid: isCompleted ? true : paid,
+        isCompleted,
+        marks: isCompleted ? 80 : null,
+      };
+    });
+
+    await this.trainings.bulkUpdateCompletionState(updates);
+    await this.evaluateProgressAndAssign(input.instructorId);
+  }
+
   async listTrainingPackagesForInstructorByAdmin(
     instructorId: number,
     admin: AdminJwtPayload,
