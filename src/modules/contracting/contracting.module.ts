@@ -1,27 +1,30 @@
-import { Module, forwardRef } from '@nestjs/common';
-import { AgreementRepository } from './infrastructure/repositories/agreement.repository';
-import { CIAgreementRepository } from './infrastructure/repositories/ci-agreement.repository';
-import { AgreementsService } from './application/services/agreements.service';
-import { AgreementSwitcherService } from './application/services/agreement-switcher.service';
-import { CIAgreementsService } from './application/services/ci-agreements.service';
-import { AgreementsEventEmitter } from './events/agreements.emitter';
-import { BillingModule } from '../billing/billing.module';
-import { FranchiseNetworkModule } from '../franchise-network/franchise-network.module';
-import { FranchiseOnboardingModule } from '../franchise-onboarding/franchise-onboarding.module';
-import { OperationsModule } from '../operations/operations.module';
-import { ReceivablesModule } from '../receivables/receivables.module';
-import { CITrainingModule } from '@ci-training/ci-training.module';
-import { PartnerIdentityModule } from '../partner-identity/partner-identity.module';
-import { ContractingAdminAuthController } from './controllers/admin-auth.controller';
-import { ContractingFranchiseeAuthController } from './controllers/franchisee-auth.controller';
-import { ContractingFranchiseeCiAgreementController } from './controllers/franchisee-ci-agreement.controller';
-import { ContractingCiAuthController } from './controllers/ci-auth.controller';
-import { AgreementDetailViewService } from './application/services/agreement-detail-view.service';
-import { AgreementScheduleBDataService } from './application/services/agreement-schedule-b-data.service';
-import { AgreementScheduleBPdfService } from './application/services/agreement-schedule-b-pdf.service';
-import { ContractingReadFacade } from './application/services/contracting-read.facade';
-import { IssueCiAgreementListener } from './application/listeners/issue-ci-agreement.listener';
-import { FranchiseApprovedListener } from './application/listeners/franchise-approved.listener';
+import { Module, forwardRef } from "@nestjs/common";
+import { AgreementRepository } from "./infrastructure/repositories/agreement.repository";
+import { CIAgreementRepository } from "./infrastructure/repositories/ci-agreement.repository";
+import { AgreementSignatureAuditRepository } from "./infrastructure/repositories/agreement-signature-audit.repository";
+import { AgreementSignatureAuditService } from "./application/services/agreement-signature-audit.service";
+import { AgreementsService } from "./application/services/agreements.service";
+import { AgreementSwitcherService } from "./application/services/agreement-switcher.service";
+import { CIAgreementsService } from "./application/services/ci-agreements.service";
+import { AgreementsEventEmitter } from "./events/agreements.emitter";
+import { BillingModule } from "../billing/billing.module";
+import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
+import { FranchiseOnboardingModule } from "../franchise-onboarding/franchise-onboarding.module";
+import { OperationsModule } from "../operations/operations.module";
+import { ReceivablesModule } from "../receivables/receivables.module";
+import { CITrainingModule } from "@ci-training/ci-training.module";
+import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
+import { ContractingAdminAuthController } from "./controllers/admin-auth.controller";
+import { ContractingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
+import { ContractingFranchiseeCiAgreementController } from "./controllers/franchisee-ci-agreement.controller";
+import { ContractingCiAuthController } from "./controllers/ci-auth.controller";
+import { AgreementDetailViewService } from "./application/services/agreement-detail-view.service";
+import { AgreementScheduleBDataService } from "./application/services/agreement-schedule-b-data.service";
+import { AgreementScheduleBPdfService } from "./application/services/agreement-schedule-b-pdf.service";
+import { ContractingReadFacade } from "./application/services/contracting-read.facade";
+import { IssueCiAgreementListener } from "./application/listeners/issue-ci-agreement.listener";
+import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
+import { RecordSignedPdfHashListener } from "./application/listeners/record-signed-pdf-hash.listener";
 
 @Module({
   imports: [
@@ -42,6 +45,8 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
   providers: [
     AgreementRepository,
     CIAgreementRepository,
+    AgreementSignatureAuditRepository,
+    AgreementSignatureAuditService,
     AgreementsEventEmitter,
     AgreementsService,
     AgreementSwitcherService,
@@ -52,11 +57,13 @@ import { FranchiseApprovedListener } from './application/listeners/franchise-app
     ContractingReadFacade,
     IssueCiAgreementListener,
     FranchiseApprovedListener,
+    RecordSignedPdfHashListener,
   ],
   exports: [
     AgreementsService,
     AgreementSwitcherService,
     CIAgreementsService,
+    AgreementSignatureAuditService,
     AgreementsEventEmitter,
     AgreementDetailViewService,
     AgreementScheduleBDataService,

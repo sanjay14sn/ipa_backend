@@ -1,7 +1,11 @@
-export { Agreement } from './agreement.model';
-export { CIAgreementModel } from './ci-agreement.model';
+import { Agreement } from "./agreement.model";
+import { CIAgreementModel } from "./ci-agreement.model";
+import { AgreementSignatureAudit } from "./agreement-signature-audit.model";
 
-import { Agreement } from './agreement.model';
-import { CIAgreementModel } from './ci-agreement.model';
+export { Agreement, CIAgreementModel, AgreementSignatureAudit };
 
-export const contractingModels = [Agreement, CIAgreementModel];
+export const contractingModels = [
+  Agreement,
+  CIAgreementModel,
+  AgreementSignatureAudit,
+];

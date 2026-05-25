@@ -6,31 +6,28 @@ import {
   ParseIntPipe,
   Post,
   Query,
+  Req,
   Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
-} from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import * as fs from 'fs';
-import * as path from 'path';
-import type { Response } from 'express';
-import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { AgreementDetailViewService } from '../application/services/agreement-detail-view.service';
-import { AgreementScheduleBPdfService } from '../application/services/agreement-schedule-b-pdf.service';
-import { AgreementsService } from '../application/services/agreements.service';
-import { AgreementSwitcherService } from '../application/services/agreement-switcher.service';
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import type { Request, Response } from "express";
+import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
+import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
+import { AgreementsService } from "../application/services/agreements.service";
+import { AgreementSwitcherService } from "../application/services/agreement-switcher.service";
+import {
+  SignatureSanitizerService,
+  UploadedSignatureBuffer,
+} from "../../partner-identity/application/services/signature-sanitizer.service";
 
-type UploadedSignatureFile = {
-  buffer?: Buffer;
-  originalname?: string;
-};
-
-@Controller('agreement')
+@Controller("agreement")
 @UseGuards(FranchiseeJwtGuard)
 export class ContractingFranchiseeAuthController {
   constructor(
@@ -38,6 +35,7 @@ export class ContractingFranchiseeAuthController {
     private readonly detailView: AgreementDetailViewService,
     private readonly scheduleB: AgreementScheduleBPdfService,
     private readonly switcher: AgreementSwitcherService,
+    private readonly signatureSanitizer: SignatureSanitizerService,
   ) {}
 
   @Get()
@@ -53,22 +51,22 @@ export class ContractingFranchiseeAuthController {
    * per program-scope the franchisee can act on, with a derived lifecycle status.
    * Drives the second-level switcher below the franchise picker on the frontend.
    */
-  @Get('switcher')
+  @Get("switcher")
   switcherFeed(@CurrentUser() user: FranchiseeJwtPayload) {
     return this.switcher.listForFranchisee(user.franchiseId, user.sub);
   }
 
-  @Get(':id')
+  @Get(":id")
   one(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
   ) {
     return this.detailView.getForFranchisee(id, user.sub);
   }
 
-  @Get(':id/schedule-b-pdf')
+  @Get(":id/schedule-b-pdf")
   async scheduleBMine(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
     @Res() res: Response,
   ) {
@@ -77,9 +75,9 @@ export class ContractingFranchiseeAuthController {
       user.sub,
     );
     const pdf = await this.scheduleB.buildBuffer(agreement);
-    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
-      'Content-Disposition',
+      "Content-Disposition",
       `attachment; filename="IPA-agreement-${id}-schedule-b.pdf"`,
     );
     res.send(Buffer.from(pdf));
@@ -100,38 +98,50 @@ export class ContractingFranchiseeAuthController {
    * until payment is linked (separate flow), at which point it transitions
    * to `Valid`.
    */
-  @Post(':id/sign')
-  @UseInterceptors(FileInterceptor('signature'))
+  @Post(":id/sign")
+  @UseInterceptors(FileInterceptor("signature"))
   sign(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
-    @UploadedFile() file?: UploadedSignatureFile,
-    @Body() body?: { useExisting?: boolean | string },
+    @Req() req: Request,
+    @UploadedFile() file?: UploadedSignatureBuffer,
+    @Body()
+    body?: {
+      useExisting?: boolean | string;
+      signatureMethod?: "drawn" | "typed";
+      consentVersion?: string;
+    },
   ) {
     // Frontend may send `useExisting` as a form-data string ('true') or
     // boolean — normalize both.
     const useExisting =
-      body?.useExisting === true || body?.useExisting === 'true';
+      body?.useExisting === true || body?.useExisting === "true";
 
     let uploadedPath: string | undefined;
     if (file?.buffer?.length) {
-      const dir = path.join(
-        resolveProjectRoot(),
-        'uploads',
-        'agreement-signatures',
-      );
-      fs.mkdirSync(dir, { recursive: true });
-      const ext = path.extname(file.originalname || '') || '.png';
-      const name = `ag-${id}-${Date.now()}${ext}`;
-      const full = path.join(dir, name);
-      fs.writeFileSync(full, file.buffer);
-      uploadedPath = `agreement-signatures/${name}`;
+      const saved = this.signatureSanitizer.saveSignature(file, `ag-${id}`);
+      uploadedPath = saved.relativePath;
     }
     return this.agreements.submitSignature({
       agreementId: id,
       franchiseeId: user.sub,
       useExisting,
       uploadedPath,
+      signatureMethod: body?.signatureMethod,
+      consentVersion: body?.consentVersion,
+      ipAddress: extractClientIp(req),
+      userAgent:
+        typeof req.headers["user-agent"] === "string"
+          ? req.headers["user-agent"]
+          : null,
     });
   }
+}
+
+function extractClientIp(req: Request): string | null {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.length > 0) {
+    return forwarded.split(",")[0].trim();
+  }
+  return req.ip ?? req.socket?.remoteAddress ?? null;
 }

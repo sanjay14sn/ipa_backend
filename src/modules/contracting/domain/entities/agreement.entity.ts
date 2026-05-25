@@ -1,9 +1,9 @@
-import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
+import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
 import {
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
   AgreementPaymentAlreadyLinkedError,
-} from '../../contracting.errors';
+} from "../../contracting.errors";
 
 export interface AgreementProps {
   id: number;
@@ -37,8 +37,6 @@ export interface AgreementProps {
   installment: boolean | null;
   validFrom: string | null;
   validUntil: string | null;
-  ciSignature: string | null;
-  ciSignedAt: Date | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
   createdAt?: Date | null;
@@ -90,7 +88,7 @@ export class AgreementEntity {
   private constructor(private readonly props: AgreementProps) {
     if (props.type === AgreementType.NEW_PROGRAM && props.programId == null) {
       throw new AgreementInvalidTransitionError(
-        'NEW_PROGRAM agreement missing programId',
+        "NEW_PROGRAM agreement missing programId",
         props.status,
       );
     }
@@ -155,8 +153,6 @@ export class AgreementEntity {
       installment: input.installment ?? null,
       validFrom: null,
       validUntil: null,
-      ciSignature: null,
-      ciSignedAt: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -221,8 +217,6 @@ export class AgreementEntity {
       installment: input.installment,
       validFrom: null,
       validUntil: null,
-      ciSignature: null,
-      ciSignedAt: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -236,9 +230,15 @@ export class AgreementEntity {
    * Admin updates payroll / terms on a Draft agreement (legacy path —
    * production flow uses `createApproved` directly).
    */
-  updateTerms(terms: AgreementTermsUpdateInput, updatedBy: number): AgreementEntity {
+  updateTerms(
+    terms: AgreementTermsUpdateInput,
+    updatedBy: number,
+  ): AgreementEntity {
     if (this.props.status !== AgreementStatus.Draft) {
-      throw new AgreementInvalidTransitionError('updateTerms', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "updateTerms",
+        this.props.status,
+      );
     }
     return new AgreementEntity({
       ...this.props,
@@ -264,9 +264,12 @@ export class AgreementEntity {
    * Admin promotes a Draft agreement to Approved by filling all terms.
    * Used by legacy paths that already created a Draft row.
    */
-  approve(terms: AgreementTermsUpdateInput, updatedBy: number): AgreementEntity {
+  approve(
+    terms: AgreementTermsUpdateInput,
+    updatedBy: number,
+  ): AgreementEntity {
     if (this.props.status !== AgreementStatus.Draft) {
-      throw new AgreementInvalidTransitionError('approve', this.props.status);
+      throw new AgreementInvalidTransitionError("approve", this.props.status);
     }
     return new AgreementEntity({
       ...this.props,
@@ -322,10 +325,13 @@ export class AgreementEntity {
     signedAtOverride?: Date,
   ): AgreementEntity {
     if (this.props.status !== AgreementStatus.Approved) {
-      throw new AgreementInvalidTransitionError('sign', this.props.status);
+      throw new AgreementInvalidTransitionError("sign", this.props.status);
     }
     if (this.props.signed) {
-      throw new AgreementInvalidTransitionError('sign (already signed)', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "sign (already signed)",
+        this.props.status,
+      );
     }
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
@@ -346,11 +352,14 @@ export class AgreementEntity {
    */
   linkPayment(paymentId: number): AgreementEntity {
     if (this.props.status !== AgreementStatus.Approved) {
-      throw new AgreementInvalidTransitionError('linkPayment', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "linkPayment",
+        this.props.status,
+      );
     }
     if (!this.props.signed) {
       throw new AgreementInvalidTransitionError(
-        'linkPayment before signing',
+        "linkPayment before signing",
         this.props.status,
       );
     }
@@ -375,19 +384,19 @@ export class AgreementEntity {
   activateOnInstallmentInitialPayment(): AgreementEntity {
     if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError(
-        'activateOnInstallmentInitialPayment',
+        "activateOnInstallmentInitialPayment",
         this.props.status,
       );
     }
     if (!this.props.signed) {
       throw new AgreementInvalidTransitionError(
-        'activateOnInstallmentInitialPayment before signing',
+        "activateOnInstallmentInitialPayment before signing",
         this.props.status,
       );
     }
     if (this.props.installment !== true) {
       throw new AgreementInvalidTransitionError(
-        'activateOnInstallmentInitialPayment on non-installment',
+        "activateOnInstallmentInitialPayment on non-installment",
         this.props.status,
       );
     }
@@ -397,34 +406,10 @@ export class AgreementEntity {
     });
   }
 
-  /** CI signs a CI_AGREEMENT row. CI flow keeps its own conventions. */
-  ciSign(
-    signaturePath: string,
-    instructorId: number,
-    updatedBy: number,
-  ): AgreementEntity {
-    if (this.props.type !== AgreementType.CI_AGREEMENT) {
-      throw new AgreementInvalidTransitionError('ciSign', this.props.status);
-    }
-    if (this.props.status !== AgreementStatus.Approved) {
-      throw new AgreementInvalidTransitionError('ciSign', this.props.status);
-    }
-    if (this.props.courseInstructorId !== instructorId) {
-      throw new AgreementForbiddenError();
-    }
-    const signedAt = new Date();
-    return new AgreementEntity({
-      ...this.props,
-      ciSignature: signaturePath,
-      ciSignedAt: signedAt,
-      updatedBy,
-    });
-  }
-
   /** Admin temporarily suspends a Valid agreement. */
   suspend(updatedBy: number, reason?: string | null): AgreementEntity {
     if (this.props.status !== AgreementStatus.Valid) {
-      throw new AgreementInvalidTransitionError('suspend', this.props.status);
+      throw new AgreementInvalidTransitionError("suspend", this.props.status);
     }
     const metadata = reason
       ? { ...(this.props.metadata ?? {}), suspendReason: reason }
@@ -440,7 +425,10 @@ export class AgreementEntity {
   /** Admin reactivates a Suspended agreement back to Valid. */
   reactivate(updatedBy: number): AgreementEntity {
     if (this.props.status !== AgreementStatus.Suspended) {
-      throw new AgreementInvalidTransitionError('reactivate', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "reactivate",
+        this.props.status,
+      );
     }
     const metadata = { ...(this.props.metadata ?? {}) };
     delete (metadata as Record<string, unknown>).suspendReason;
@@ -458,7 +446,10 @@ export class AgreementEntity {
    */
   voidAgreement(updatedBy?: number, reason?: string | null): AgreementEntity {
     if (this.props.status === AgreementStatus.Void) {
-      throw new AgreementInvalidTransitionError('void (already void)', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "void (already void)",
+        this.props.status,
+      );
     }
     const metadata = reason
       ? { ...(this.props.metadata ?? {}), voidReason: reason }
@@ -478,11 +469,14 @@ export class AgreementEntity {
    */
   assertSignedForPayment(): void {
     if (this.props.status !== AgreementStatus.Approved) {
-      throw new AgreementInvalidTransitionError('initiate payment for', this.props.status);
+      throw new AgreementInvalidTransitionError(
+        "initiate payment for",
+        this.props.status,
+      );
     }
     if (!this.props.signed) {
       throw new AgreementInvalidTransitionError(
-        'initiate payment before signing',
+        "initiate payment before signing",
         this.props.status,
       );
     }
@@ -500,7 +494,7 @@ export class AgreementEntity {
   assertSignedForReceivableItemPayment(): void {
     if (this.props.installment !== true) {
       throw new AgreementInvalidTransitionError(
-        'initiate installment payment on non-installment',
+        "initiate installment payment on non-installment",
         this.props.status,
       );
     }
@@ -509,13 +503,13 @@ export class AgreementEntity {
       this.props.status !== AgreementStatus.Valid
     ) {
       throw new AgreementInvalidTransitionError(
-        'initiate installment payment for',
+        "initiate installment payment for",
         this.props.status,
       );
     }
     if (!this.props.signed) {
       throw new AgreementInvalidTransitionError(
-        'initiate installment payment before signing',
+        "initiate installment payment before signing",
         this.props.status,
       );
     }

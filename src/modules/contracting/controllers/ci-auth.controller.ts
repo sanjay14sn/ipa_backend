@@ -9,57 +9,47 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
-} from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import * as fs from 'fs';
-import * as path from 'path';
-import { CourseInstructorJwtGuard } from '@infra/auth/course-instructor-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { CourseInstructorJwtPayload } from '@infra/auth/auth.types';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { SignAgreementDto } from '../application/dto/sign-agreement.dto';
-import { CIAgreementsService } from '../application/services/ci-agreements.service';
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
+import { SignAgreementDto } from "../application/dto/sign-agreement.dto";
+import { CIAgreementsService } from "../application/services/ci-agreements.service";
+import {
+  SignatureSanitizerService,
+  UploadedSignatureBuffer,
+} from "../../partner-identity/application/services/signature-sanitizer.service";
 
-type UploadedSignatureFile = {
-  buffer?: Buffer;
-  originalname?: string;
-};
-
-@Controller('ci/agreement')
+@Controller("ci/agreement")
 @UseGuards(CourseInstructorJwtGuard)
 export class ContractingCiAuthController {
-  constructor(private readonly ciAgreements: CIAgreementsService) {}
+  constructor(
+    private readonly ciAgreements: CIAgreementsService,
+    private readonly signatureSanitizer: SignatureSanitizerService,
+  ) {}
 
   @Get()
   me(@CurrentUser() user: CourseInstructorJwtPayload) {
     return this.ciAgreements.getForInstructor(user.instructorId);
   }
 
-  @Post(':id/sign')
-  @UseInterceptors(FileInterceptor('signature'))
+  @Post(":id/sign")
+  @UseInterceptors(FileInterceptor("signature"))
   sign(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: CourseInstructorJwtPayload,
     @Body() dto: SignAgreementDto,
-    @UploadedFile() file?: UploadedSignatureFile,
+    @UploadedFile() file?: UploadedSignatureBuffer,
   ) {
     let signaturePath = dto?.signaturePath?.trim();
     if (file?.buffer?.length) {
-      const dir = path.join(
-        resolveProjectRoot(),
-        'uploads',
-        'agreement-signatures',
-      );
-      fs.mkdirSync(dir, { recursive: true });
-      const ext = path.extname(file.originalname || '') || '.png';
-      const name = `ci-ag-${id}-${Date.now()}${ext}`;
-      const full = path.join(dir, name);
-      fs.writeFileSync(full, file.buffer);
-      signaturePath = `agreement-signatures/${name}`;
+      const saved = this.signatureSanitizer.saveSignature(file, `ci-ag-${id}`);
+      signaturePath = saved.relativePath;
     }
     if (!signaturePath) {
       throw new BadRequestException(
-        'signature file or signaturePath is required',
+        "signature file or signaturePath is required",
       );
     }
     return this.ciAgreements.signAsInstructor({

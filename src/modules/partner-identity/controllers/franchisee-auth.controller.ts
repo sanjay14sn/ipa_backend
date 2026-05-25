@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -9,30 +8,24 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
-} from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import * as fs from 'fs';
-import * as path from 'path';
-import { Request, Response } from 'express';
-import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { Request, Response } from "express";
+import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import { COOKIE_FRANCHISEE_REFRESH } from "@infra/auth/auth.types";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { FranchiseNetworkReadFacade } from "../../franchise-network/application/services/franchise-network-read.facade";
+import { FranchiseeAuthService } from "../application/services/franchisee-auth.service";
+import { FranchiseeService } from "../application/services/franchisee.service";
+import { FranchiseeSignatureService } from "../application/services/franchisee-signature.service";
 import {
-  COOKIE_FRANCHISEE_REFRESH,
-  FranchiseeJwtPayload,
-} from '@infra/auth/auth.types';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { FranchiseNetworkReadFacade } from '../../franchise-network/application/services/franchise-network-read.facade';
-import { FranchiseeAuthService } from '../application/services/franchisee-auth.service';
-import { FranchiseeService } from '../application/services/franchisee.service';
-import { FranchiseeSignatureService } from '../application/services/franchisee-signature.service';
-import { SwitchFranchiseDto } from '../application/dto/switch-franchise.dto';
+  SignatureSanitizerService,
+  UploadedSignatureBuffer,
+} from "../application/services/signature-sanitizer.service";
+import { SwitchFranchiseDto } from "../application/dto/switch-franchise.dto";
 
-type UploadedSignatureFile = {
-  buffer?: Buffer;
-  originalname?: string;
-};
-
-@Controller('franchisee/auth')
+@Controller("franchisee/auth")
 @UseGuards(FranchiseeJwtGuard)
 export class PartnerIdentityFranchiseeAuthController {
   constructor(
@@ -40,9 +33,10 @@ export class PartnerIdentityFranchiseeAuthController {
     private readonly franchiseeService: FranchiseeService,
     private readonly franchiseNetwork: FranchiseNetworkReadFacade,
     private readonly franchiseeSignatureService: FranchiseeSignatureService,
+    private readonly signatureSanitizer: SignatureSanitizerService,
   ) {}
 
-  @Post('logout')
+  @Post("logout")
   logout(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Req() req: Request,
@@ -54,7 +48,7 @@ export class PartnerIdentityFranchiseeAuthController {
     return this.auth.logout(user, res, refreshToken);
   }
 
-  @Get('me')
+  @Get("me")
   async me(@CurrentUser() user: FranchiseeJwtPayload) {
     const profile = await this.franchiseeService.meProfile(user.sub);
     const franchise = await this.franchiseNetwork.franchiseContextForFranchisee(
@@ -64,7 +58,7 @@ export class PartnerIdentityFranchiseeAuthController {
     return { ...profile, franchise: franchise ?? undefined };
   }
 
-  @Post('switch')
+  @Post("switch")
   switch(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: SwitchFranchiseDto,
@@ -73,27 +67,20 @@ export class PartnerIdentityFranchiseeAuthController {
     return this.auth.switchFranchise(user, dto.franchiseId, res);
   }
 
-  @Post('me/signature')
-  @UseInterceptors(FileInterceptor('signature'))
+  @Post("me/signature")
+  @UseInterceptors(FileInterceptor("signature"))
   async replaceSignature(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @UploadedFile() file?: UploadedSignatureFile,
+    @UploadedFile() file?: UploadedSignatureBuffer,
   ) {
-    if (!file?.buffer?.length) {
-      throw new BadRequestException('signature file is required');
-    }
-    const dir = path.join(
-      resolveProjectRoot(),
-      'uploads',
-      'agreement-signatures',
+    const saved = this.signatureSanitizer.saveSignature(
+      file ?? {},
+      `franchisee-${user.sub}`,
     );
-    fs.mkdirSync(dir, { recursive: true });
-    const ext = path.extname(file.originalname || '') || '.png';
-    const name = `franchisee-${user.sub}-${Date.now()}${ext}`;
-    const full = path.join(dir, name);
-    fs.writeFileSync(full, file.buffer);
-    const uploadedPath = `agreement-signatures/${name}`;
-    await this.franchiseeSignatureService.replaceSignature(user.sub, uploadedPath);
+    await this.franchiseeSignatureService.replaceSignature(
+      user.sub,
+      saved.relativePath,
+    );
     return { ok: true };
   }
 }

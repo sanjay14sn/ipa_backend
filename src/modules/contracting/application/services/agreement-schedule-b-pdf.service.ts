@@ -1,12 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import * as fs from 'fs';
-import * as path from 'path';
-import puppeteer from 'puppeteer';
-import type { AgreementProps } from '@contracting/domain/entities/agreement.entity';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import type { AgreementScheduleBView } from '../dto/agreement-schedule-b-view.dto';
-import { AgreementScheduleBDataService } from './agreement-schedule-b-data.service';
-import { FranchiseeRepository } from '../../../partner-identity/infrastructure/repositories/franchisee.repository';
+import { Injectable } from "@nestjs/common";
+import * as fs from "fs";
+import * as path from "path";
+import puppeteer from "puppeteer";
+import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import { resolveProjectRoot } from "@infra/paths/project-root";
+import type { AgreementScheduleBView } from "../dto/agreement-schedule-b-view.dto";
+import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.service";
+import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 
 type ScheduleBHtmlModel = AgreementScheduleBView & {
   signatureDataUrl: string | null;
@@ -14,17 +14,17 @@ type ScheduleBHtmlModel = AgreementScheduleBView & {
 
 function escapeHtml(text: string): string {
   const map: Record<string, string> = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#039;',
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
   };
   return text.replace(/[&<>"']/g, (m) => map[m]);
 }
 
 function fmtMoney(n: number): string {
-  return new Intl.NumberFormat('en-IN', {
+  return new Intl.NumberFormat("en-IN", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(n);
@@ -43,29 +43,35 @@ function rsTableCell(n: number, inclusiveGst: boolean): string {
 }
 
 function signatureToDataUrl(stored: string | null | undefined): string | null {
-  if (!stored || stored.startsWith('http') || stored.startsWith('data:')) {
+  if (!stored || stored.startsWith("http") || stored.startsWith("data:")) {
     return null;
   }
-  const rel = stored.replace(/^\/+/, '');
-  if (!rel.startsWith('agreement-signatures/')) {
+  const rel = stored.replace(/^\/+/, "");
+  if (!rel.startsWith("agreement-signatures/")) {
     return null;
   }
-  const full = path.join(resolveProjectRoot(), 'uploads', rel);
+  const full = path.join(resolveProjectRoot(), "uploads", rel);
   if (!fs.existsSync(full)) {
     return null;
   }
   const ext = path.extname(full).toLowerCase();
+  if (ext === ".svg") {
+    // Read as UTF-8 text so the embedded font-face / style tag survives the
+    // base64 round-trip cleanly; Chromium decodes it back to text on render.
+    const svg = fs.readFileSync(full, "utf-8");
+    return `data:image/svg+xml;base64,${Buffer.from(svg, "utf-8").toString("base64")}`;
+  }
   const mime =
-    ext === '.png'
-      ? 'image/png'
-      : ext === '.jpg' || ext === '.jpeg'
-        ? 'image/jpeg'
+    ext === ".png"
+      ? "image/png"
+      : ext === ".jpg" || ext === ".jpeg"
+        ? "image/jpeg"
         : null;
   if (!mime) {
     return null;
   }
   const buf = fs.readFileSync(full);
-  return `data:${mime};base64,${buf.toString('base64')}`;
+  return `data:${mime};base64,${buf.toString("base64")}`;
 }
 
 function buildScheduleHtml(m: ScheduleBHtmlModel): string {
@@ -247,15 +253,15 @@ function buildScheduleHtml(m: ScheduleBHtmlModel): string {
 
   <br/>
 
-  ${item('1. DATE (SHALL BE KNOWN AS AN EFFECTIVE DATE):', m.effectiveDate)}
-  ${item('2. NAME:', m.franchiseeName)}
-  ${item('3. ADDRESS:', m.franchiseeAddress)}
-  ${item('4. CENTRE NAME:', m.centreName)}
+  ${item("1. DATE (SHALL BE KNOWN AS AN EFFECTIVE DATE):", m.effectiveDate)}
+  ${item("2. NAME:", m.franchiseeName)}
+  ${item("3. ADDRESS:", m.franchiseeAddress)}
+  ${item("4. CENTRE NAME:", m.centreName)}
   <p class="sched-item sched-sub"><span class="sched-lbl">CENTRE ADDRESS:</span> ${escapeHtml(m.centreAddress)}</p>
-  ${item('5. FRANCHISE FEES:', lineRsInclusive(m.franchiseFee, m.gstFranchiseFee))}
-  ${item('6. TENURE OF AGREEMENT:', `${m.tenureMonths} MONTHS`)}
-  ${item('7. REGISTRATION CHARGES:', lineRsInclusive(m.kitCost, m.gstFranchiseFee))}
-  ${item('8. COURSE MATERIAL CHARGES PER LEVEL (FROM LEVEL 2 ONWARDS):', lineRsInclusive(m.materialCost, m.gstMaterialCost))}
+  ${item("5. FRANCHISE FEES:", lineRsInclusive(m.franchiseFee, m.gstFranchiseFee))}
+  ${item("6. TENURE OF AGREEMENT:", `${m.tenureMonths} MONTHS`)}
+  ${item("7. REGISTRATION CHARGES:", lineRsInclusive(m.kitCost, m.gstFranchiseFee))}
+  ${item("8. COURSE MATERIAL CHARGES PER LEVEL (FROM LEVEL 2 ONWARDS):", lineRsInclusive(m.materialCost, m.gstMaterialCost))}
 
   <h2 class="sec-royalty">9. ROYALTY BREAK UP</h2>
 
@@ -312,7 +318,9 @@ export class AgreementScheduleBPdfService {
   ) {}
 
   async buildBuffer(agreement: AgreementProps): Promise<Uint8Array> {
-    const franchisee = await this.franchiseeRepo.findById(agreement.franchiseeId);
+    const franchisee = await this.franchiseeRepo.findById(
+      agreement.franchiseeId,
+    );
     const model: ScheduleBHtmlModel = {
       ...(await this.scheduleB.build(agreement)),
       signatureDataUrl: signatureToDataUrl(franchisee?.franchiseeSignature),
@@ -321,20 +329,20 @@ export class AgreementScheduleBPdfService {
     const html = buildScheduleHtml(model);
     const browser = await puppeteer.launch({
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
     });
 
     try {
       const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: 'load' });
+      await page.setContent(html, { waitUntil: "load" });
       return await page.pdf({
-        format: 'A4',
+        format: "A4",
         printBackground: false,
         margin: {
-          top: '11mm',
-          right: '11mm',
-          bottom: '11mm',
-          left: '11mm',
+          top: "11mm",
+          right: "11mm",
+          bottom: "11mm",
+          left: "11mm",
         },
       });
     } finally {

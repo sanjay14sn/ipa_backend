@@ -8,26 +8,25 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
-} from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import * as fs from 'fs';
-import * as path from 'path';
-import { FranchiseeJwtGuard } from '@infra/auth/franchisee-jwt.guard';
-import { CurrentUser } from '@infra/auth/current-user.decorator';
-import { FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { resolveProjectRoot } from '@infra/paths/project-root';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { CIAgreementsService } from '../application/services/ci-agreements.service';
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { CIAgreementsService } from "../application/services/ci-agreements.service";
+import {
+  SignatureSanitizerService,
+  UploadedSignatureBuffer,
+} from "../../partner-identity/application/services/signature-sanitizer.service";
 
-type UploadedSignatureFile = {
-  buffer?: Buffer;
-  originalname?: string;
-};
-
-@Controller('contracting/ci-agreements')
+@Controller("contracting/ci-agreements")
 @UseGuards(FranchiseeJwtGuard)
 export class ContractingFranchiseeCiAgreementController {
-  constructor(private readonly ciAgreements: CIAgreementsService) {}
+  constructor(
+    private readonly ciAgreements: CIAgreementsService,
+    private readonly signatureSanitizer: SignatureSanitizerService,
+  ) {}
 
   @Get()
   list(
@@ -37,34 +36,25 @@ export class ContractingFranchiseeCiAgreementController {
     return this.ciAgreements.listForFranchisee(user.sub, query);
   }
 
-  @Get(':id')
+  @Get(":id")
   getOne(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
   ) {
     return this.ciAgreements.getForFranchisee(id, user.sub);
   }
 
-  @Post(':id/sign-franchisee')
-  @UseInterceptors(FileInterceptor('signature'))
+  @Post(":id/sign-franchisee")
+  @UseInterceptors(FileInterceptor("signature"))
   signFranchisee(
-    @Param('id', ParseIntPipe) id: number,
+    @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
-    @UploadedFile() file?: UploadedSignatureFile,
+    @UploadedFile() file?: UploadedSignatureBuffer,
   ) {
     let uploadedPath: string | undefined;
     if (file?.buffer?.length) {
-      const dir = path.join(
-        resolveProjectRoot(),
-        'uploads',
-        'agreement-signatures',
-      );
-      fs.mkdirSync(dir, { recursive: true });
-      const ext = path.extname(file.originalname || '') || '.png';
-      const name = `ci-ag-${id}-${Date.now()}${ext}`;
-      const full = path.join(dir, name);
-      fs.writeFileSync(full, file.buffer);
-      uploadedPath = `agreement-signatures/${name}`;
+      const saved = this.signatureSanitizer.saveSignature(file, `ci-ag-${id}`);
+      uploadedPath = saved.relativePath;
     }
     return this.ciAgreements.signAsFranchisee({
       agreementId: id,

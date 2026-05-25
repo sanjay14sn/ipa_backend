@@ -1,15 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { Op, Sequelize, Transaction } from '@sequelize/core';
-import { BaseRepository } from '@shared/repository/base.repository';
-import { Agreement } from '../persistence/agreement.model';
-import { AgreementMapper } from '../mappers/agreement.mapper';
-import { AgreementEntity, AgreementProps } from '../../domain/entities/agreement.entity';
-import { IAgreementRepository } from '../../domain/interfaces/agreement.repository.interface';
-import { ErrorException } from '@shared/errors/error-exception';
+import { Inject, Injectable } from "@nestjs/common";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { BaseRepository } from "@shared/repository/base.repository";
+import { Agreement } from "../persistence/agreement.model";
+import { AgreementMapper } from "../mappers/agreement.mapper";
 import {
-  AgreementStatus,
-  AgreementType,
-} from '@shared/enums/domain.enums';
+  AgreementEntity,
+  AgreementProps,
+} from "../../domain/entities/agreement.entity";
+import { IAgreementRepository } from "../../domain/interfaces/agreement.repository.interface";
+import { ErrorException } from "@shared/errors/error-exception";
+import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
 
 /** Lean projection used for the switcher feed — avoids domain-entity reconstitution. */
 export type SwitcherAgreementRow = {
@@ -33,8 +33,8 @@ export type SwitcherAgreementRow = {
    *  compatibility with consumers that key off the boolean directly. */
   paymentLinked: boolean;
 };
-import { PaginationService } from '@shared/pagination/pagination.service';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
+import { PaginationService } from "@shared/pagination/pagination.service";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
 
 @Injectable()
 export class AgreementRepository
@@ -42,7 +42,7 @@ export class AgreementRepository
   implements IAgreementRepository
 {
   constructor(
-    @Inject('SEQUELIZE') s: Sequelize,
+    @Inject("SEQUELIZE") s: Sequelize,
     private readonly pagination: PaginationService,
   ) {
     super(Agreement, s);
@@ -51,7 +51,7 @@ export class AgreementRepository
   private assertProgramId(row: Agreement, context: string): void {
     if (row.programId == null) {
       throw new ErrorException(
-        'NOT_FOUND',
+        "NOT_FOUND",
         `Agreement ${context} missing programId`,
       );
     }
@@ -82,12 +82,12 @@ export class AgreementRepository
 
   async findAllForAdmin(franchiseId?: string): Promise<AgreementEntity[]> {
     const where: Record<string, unknown> = {};
-    if (franchiseId != null && franchiseId !== '') {
+    if (franchiseId != null && franchiseId !== "") {
       where.franchiseId = franchiseId;
     }
     const rows = await (this.model as typeof Agreement).findAll({
       where: where as any,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any);
     return this.mapRowsToEntities(rows as Agreement[]);
   }
@@ -107,7 +107,7 @@ export class AgreementRepository
     if (franchiseId != null) where.franchiseId = franchiseId;
     const rows = await (this.model as typeof Agreement).findAll({
       where: where as any,
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any);
     return this.mapRowsToEntities(rows as Agreement[]);
   }
@@ -121,7 +121,7 @@ export class AgreementRepository
         status: AgreementStatus.Valid,
         type: { [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.RENEWAL] },
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     if (!row) return null;
     this.assertProgramId(row as Agreement, String(row.id));
@@ -144,7 +144,7 @@ export class AgreementRepository
         franchiseId,
         type: AgreementType.NEW_FRANCHISE,
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     if (!row) return null;
     return this.rowToProps(row as Agreement);
@@ -156,7 +156,10 @@ export class AgreementRepository
   ): Promise<AgreementEntity> {
     const p = entity.toProps();
     if (!p.id) {
-      throw new ErrorException('BAD_REQUEST', 'Cannot save agreement without id');
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Cannot save agreement without id",
+      );
     }
     await this.update(
       { id: p.id } as any,
@@ -168,7 +171,7 @@ export class AgreementRepository
       options?.transaction,
     );
     if (!reloaded) {
-      throw new ErrorException('NOT_FOUND', 'Agreement missing after save');
+      throw new ErrorException("NOT_FOUND", "Agreement missing after save");
     }
     return reloaded;
   }
@@ -190,8 +193,8 @@ export class AgreementRepository
     const p = entity.toProps();
     if (p.id !== 0) {
       throw new ErrorException(
-        'BAD_REQUEST',
-        'createWithProgram expects a new entity (id 0)',
+        "BAD_REQUEST",
+        "createWithProgram expects a new entity (id 0)",
       );
     }
     const row = await this.create({
@@ -219,8 +222,6 @@ export class AgreementRepository
       installment: p.installment,
       validFrom: p.validFrom,
       validUntil: p.validUntil,
-      ciSignature: p.ciSignature,
-      ciSignedAt: p.ciSignedAt,
       paymentId: p.paymentId,
       franchiseeSignedAt: p.franchiseeSignedAt,
       dateOfSigning: p.dateOfSigning,
@@ -239,20 +240,18 @@ export class AgreementRepository
     validUntil: string;
     title: string;
   }): Promise<AgreementProps> {
-    const row = await Agreement.create(
-      {
-        type: AgreementType.CI_AGREEMENT,
-        status: AgreementStatus.Approved,
-        franchiseId: input.franchiseId,
-        franchiseeId: input.franchiseeId,
-        programId: input.programId,
-        courseInstructorId: input.instructorId,
-        title: input.title,
-        validFrom: input.validFrom,
-        validUntil: input.validUntil,
-        expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
-      } as any,
-    );
+    const row = await Agreement.create({
+      type: AgreementType.CI_AGREEMENT,
+      status: AgreementStatus.Approved,
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      courseInstructorId: input.instructorId,
+      title: input.title,
+      validFrom: input.validFrom,
+      validUntil: input.validUntil,
+      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
+    } as any);
     return this.rowToProps(row as Agreement);
   }
 
@@ -260,24 +259,33 @@ export class AgreementRepository
     franchiseeId: number,
     query: ListQueryDto,
     franchiseId?: string,
-  ): Promise<{ rows: AgreementProps[]; total: number; page: number; limit: number }> {
+  ): Promise<{
+    rows: AgreementProps[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
     const staticWhere: Record<string, unknown> = { franchiseeId };
-    if (franchiseId != null && franchiseId !== '') {
+    if (franchiseId != null && franchiseId !== "") {
       staticWhere.franchiseId = franchiseId;
     }
     const extraWhere: Record<string, unknown> = {};
-    if (query.status != null && query.status !== '') {
+    if (query.status != null && query.status !== "") {
       extraWhere.status = query.status;
     }
-    if (query.type != null && query.type !== '') {
+    if (query.type != null && query.type !== "") {
       extraWhere.type = query.type;
     }
-    const page = await this.pagination.paginateWithQuery<Agreement>(Agreement, query, {
-      staticWhere,
-      extraWhere,
-      searchFields: ['title'],
-      defaultSortField: 'createdAt',
-    });
+    const page = await this.pagination.paginateWithQuery<Agreement>(
+      Agreement,
+      query,
+      {
+        staticWhere,
+        extraWhere,
+        searchFields: ["title"],
+        defaultSortField: "createdAt",
+      },
+    );
     const rows = (page.rows as Agreement[]).map((r) => this.rowToProps(r));
     return {
       rows,
@@ -299,31 +307,45 @@ export class AgreementRepository
     const staticWhere: Record<string, unknown> = {};
     if (franchiseIds) {
       if (franchiseIds.length === 0) {
-        return { rows: [], total: 0, page: query.page ?? 1, limit: query.limit ?? 20 };
+        return {
+          rows: [],
+          total: 0,
+          page: query.page ?? 1,
+          limit: query.limit ?? 20,
+        };
       }
       staticWhere.franchiseId = { [Op.in]: franchiseIds };
     }
     const franchiseId = query.franchiseId;
-    if (franchiseId != null && franchiseId !== '') {
+    if (franchiseId != null && franchiseId !== "") {
       if (franchiseIds && !franchiseIds.includes(franchiseId)) {
-        return { rows: [], total: 0, page: query.page ?? 1, limit: query.limit ?? 20 };
+        return {
+          rows: [],
+          total: 0,
+          page: query.page ?? 1,
+          limit: query.limit ?? 20,
+        };
       }
       staticWhere.franchiseId = franchiseId;
     }
     const extraWhere: Record<string, unknown> = {};
-    if (query.status != null && query.status !== '') {
+    if (query.status != null && query.status !== "") {
       extraWhere.status = query.status;
     }
-    if (query.type != null && query.type !== '') {
+    if (query.type != null && query.type !== "") {
       extraWhere.type = query.type;
     }
-    const page = await this.pagination.paginateWithQuery<Agreement>(Agreement, query, {
-      staticWhere:
-        Object.keys(staticWhere).length > 0 ? staticWhere : undefined,
-      extraWhere,
-      searchFields: ['title'],
-      defaultSortField: 'createdAt',
-    });
+    const page = await this.pagination.paginateWithQuery<Agreement>(
+      Agreement,
+      query,
+      {
+        staticWhere:
+          Object.keys(staticWhere).length > 0 ? staticWhere : undefined,
+        extraWhere,
+        searchFields: ["title"],
+        defaultSortField: "createdAt",
+      },
+    );
     const rows = (page.rows as Agreement[]).map((r) => this.rowToProps(r));
     return {
       rows,
@@ -347,7 +369,7 @@ export class AgreementRepository
         franchiseId,
         status: { [Op.in]: [AgreementStatus.Valid, AgreementStatus.Approved] },
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return (rows as Agreement[]).map((r) => this.rowToProps(r));
   }
@@ -362,7 +384,7 @@ export class AgreementRepository
         status: AgreementStatus.Valid,
         programId,
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
   }
@@ -383,17 +405,19 @@ export class AgreementRepository
       where: where as any,
       include: [
         {
-          association: 'program' as const,
-          attributes: ['id', 'name', 'code'],
+          association: "program" as const,
+          attributes: ["id", "name", "code"],
           required: false,
         },
       ],
-      order: [['createdAt', 'DESC']],
+      order: [["createdAt", "DESC"]],
     } as any);
     return (rows as Agreement[]).map((row) => {
-      const program = (row as any).program as
-        | { id?: number; name?: string; code?: string }
-        | null;
+      const program = (row as any).program as {
+        id?: number;
+        name?: string;
+        code?: string;
+      } | null;
       return {
         agreementId: row.id,
         franchiseId: row.franchiseId,
@@ -421,9 +445,9 @@ export class AgreementRepository
     const rows = await (this.model as typeof Agreement).findAll({
       where: { franchiseId: { [Op.in]: franchiseIds } } as any,
       order: [
-        ['franchiseId', 'ASC'],
-        ['programId', 'ASC'],
-        ['id', 'DESC'],
+        ["franchiseId", "ASC"],
+        ["programId", "ASC"],
+        ["id", "DESC"],
       ],
     } as any);
     return (rows as Agreement[]).map((r) => this.rowToProps(r));
@@ -441,7 +465,7 @@ export class AgreementRepository
           [Op.in]: [AgreementStatus.Draft, AgreementStatus.Approved],
         },
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return (rows as Agreement[]).map((r) => this.rowToProps(r));
   }
@@ -451,7 +475,7 @@ export class AgreementRepository
   ): Promise<AgreementProps | null> {
     const row = await (this.model as typeof Agreement).findOne({
       where: { franchiseId, status: AgreementStatus.Draft } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
   }
@@ -466,7 +490,7 @@ export class AgreementRepository
         status: AgreementStatus.Draft,
         programId,
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
   }
@@ -529,10 +553,12 @@ export class AgreementRepository
       where: {
         franchiseId,
         programId,
-        type: { [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.NEW_PROGRAM] },
+        type: {
+          [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.NEW_PROGRAM],
+        },
         status: { [Op.notIn]: [AgreementStatus.Void] },
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
   }
@@ -548,7 +574,7 @@ export class AgreementRepository
     if (programId != null) where.programId = programId;
     const row = await (this.model as typeof Agreement).findOne({
       where: where as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     if (!row) return null;
     if (row.programId == null) return null;
@@ -563,7 +589,7 @@ export class AgreementRepository
         type: AgreementType.CI_AGREEMENT,
         courseInstructorId: instructorId,
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
   }
@@ -577,7 +603,7 @@ export class AgreementRepository
         courseInstructorId: instructorId,
         status: AgreementStatus.Valid,
       } as any,
-      order: [['id', 'DESC']],
+      order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
   }
@@ -613,15 +639,24 @@ export class AgreementRepository
   async findCiAgreementsForFranchiseePaginated(
     franchiseeId: number,
     query: ListQueryDto,
-  ): Promise<{ rows: AgreementProps[]; total: number; page: number; limit: number }> {
-    const page = await this.pagination.paginateWithQuery<Agreement>(Agreement, query, {
-      staticWhere: {
-        franchiseeId,
-        type: AgreementType.CI_AGREEMENT,
+  ): Promise<{
+    rows: AgreementProps[];
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    const page = await this.pagination.paginateWithQuery<Agreement>(
+      Agreement,
+      query,
+      {
+        staticWhere: {
+          franchiseeId,
+          type: AgreementType.CI_AGREEMENT,
+        },
+        searchFields: ["title"],
+        defaultSortField: "id",
       },
-      searchFields: ['title'],
-      defaultSortField: 'id',
-    });
+    );
     return {
       rows: (page.rows as Agreement[]).map((row) => this.rowToProps(row)),
       total: page.total,

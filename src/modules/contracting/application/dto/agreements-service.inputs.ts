@@ -1,4 +1,4 @@
-import { AgreementType } from '@shared/enums/domain.enums';
+import { AgreementType } from "@shared/enums/domain.enums";
 
 export interface CreateOrUpdateDraftWithTermsInput {
   franchiseId: string;
@@ -77,4 +77,9 @@ export interface SubmitAgreementSignatureInput {
    */
   useExisting?: boolean;
   uploadedPath?: string;
+  /** Audit-trail metadata captured at the controller boundary. */
+  signatureMethod?: "drawn" | "typed";
+  consentVersion?: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
 }

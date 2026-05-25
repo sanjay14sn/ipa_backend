@@ -1,5 +1,8 @@
-import { Agreement } from '../persistence/agreement.model';
-import { AgreementEntity, AgreementProps } from '../../domain/entities/agreement.entity';
+import { Agreement } from "../persistence/agreement.model";
+import {
+  AgreementEntity,
+  AgreementProps,
+} from "../../domain/entities/agreement.entity";
 
 export class AgreementMapper {
   static toDomain(model: Agreement): AgreementEntity {
@@ -19,8 +22,7 @@ export class AgreementMapper {
       expiresAt: model.expiresAt ?? null,
       franchiseFee:
         model.franchiseFee != null ? Number(model.franchiseFee) : null,
-      monthlyFee:
-        model.monthlyFee != null ? Number(model.monthlyFee) : null,
+      monthlyFee: model.monthlyFee != null ? Number(model.monthlyFee) : null,
       materialCost:
         model.materialCost != null ? Number(model.materialCost) : null,
       kitCost: model.kitCost != null ? Number(model.kitCost) : null,
@@ -34,16 +36,13 @@ export class AgreementMapper {
       installment: model.installment ?? null,
       validFrom: model.validFrom ?? null,
       validUntil: model.validUntil ?? null,
-      ciSignature: model.ciSignature ?? null,
-      ciSignedAt: model.ciSignedAt ?? null,
       franchiseeSignedAt: model.franchiseeSignedAt ?? null,
       dateOfSigning: model.dateOfSigning ?? null,
       createdAt: (model as { createdAt?: Date | null }).createdAt ?? null,
       paymentId: model.paymentId ?? null,
       createdBy: model.createdBy ?? null,
       updatedBy: model.updatedBy ?? null,
-      pendingSince:
-        (model as { updatedAt?: Date | null }).updatedAt ?? null,
+      pendingSince: (model as { updatedAt?: Date | null }).updatedAt ?? null,
     };
     return AgreementEntity.reconstitute(props);
   }
@@ -76,8 +75,6 @@ export class AgreementMapper {
       installment: p.installment,
       validFrom: p.validFrom,
       validUntil: p.validUntil,
-      ciSignature: p.ciSignature,
-      ciSignedAt: p.ciSignedAt,
       franchiseeSignedAt: p.franchiseeSignedAt,
       dateOfSigning: p.dateOfSigning,
       paymentId: p.paymentId,

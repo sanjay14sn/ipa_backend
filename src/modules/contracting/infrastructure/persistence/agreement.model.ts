@@ -3,29 +3,28 @@ import {
   InferAttributes,
   InferCreationAttributes,
   DataTypes,
-  NonAttribute,
-} from '@sequelize/core';
+} from "@sequelize/core";
+import type { NonAttribute } from "@sequelize/core";
 import {
   Attribute,
   PrimaryKey,
   AutoIncrement,
   BelongsTo,
-  HasOne,
   NotNull,
   Unique,
   Table,
   Default,
-} from '@sequelize/core/decorators-legacy';
-import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
-import { Program } from '@academic-catalog/infrastructure/persistence/program.model';
-import { FranchiseePayment } from '@billing/infrastructure/persistence/franchisee-payment.model';
-import { ReceivablePlan } from '@receivables/infrastructure/persistence/receivable-plan.model';
-import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
+} from "@sequelize/core/decorators-legacy";
+import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import type { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 
 /** DB table per migrations/scripts (e.g. `001_agreements_payroll_drop_legacy.sql`). */
-@Table({ tableName: 'agreements', timestamps: true })
+@Table({ tableName: "agreements", timestamps: true })
 export class Agreement extends Model<
   InferAttributes<Agreement>,
   InferCreationAttributes<Agreement>
@@ -60,27 +59,47 @@ export class Agreement extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: 'franchiseId' })
+  @BelongsTo(
+    () =>
+      require("../../../franchise-network/infrastructure/persistence/franchise.model")
+        .Franchise,
+    { foreignKey: "franchiseId" },
+  )
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: 'franchiseeId' })
+  @BelongsTo(
+    () =>
+      require("../../../partner-identity/infrastructure/persistence/franchisee.model")
+        .Franchisee,
+    { foreignKey: "franchiseeId" },
+  )
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   /** Single program this agreement covers (many agreements â†’ one program each). */
   @Attribute(DataTypes.INTEGER)
   declare programId: number | null;
 
-  @BelongsTo(() => Program, { foreignKey: 'programId' })
+  @BelongsTo(
+    () =>
+      require("../../../academic-catalog/infrastructure/persistence/program.model")
+        .Program,
+    { foreignKey: "programId" },
+  )
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare paymentId: number | null;
 
-  @BelongsTo(() => FranchiseePayment, { foreignKey: 'paymentId' })
+  @BelongsTo(
+    () =>
+      require("../../../billing/infrastructure/persistence/franchisee-payment.model")
+        .FranchiseePayment,
+    { foreignKey: "paymentId" },
+  )
   declare payment?: NonAttribute<FranchiseePayment | null>;
 
   @Attribute(DataTypes.STRING)
@@ -140,17 +159,11 @@ export class Agreement extends Model<
   @Attribute(DataTypes.INTEGER)
   declare courseInstructorId: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: 'courseInstructorId' })
+  @BelongsTo(() => CourseInstructor, { foreignKey: "courseInstructorId" })
   declare courseInstructor?: NonAttribute<CourseInstructor | null>;
 
   @Attribute(DataTypes.DATE)
   declare franchiseeSignedAt: Date | null;
-
-  @Attribute(DataTypes.STRING)
-  declare ciSignature: string | null;
-
-  @Attribute(DataTypes.DATE)
-  declare ciSignedAt: Date | null;
 
   @Attribute(DataTypes.DATE)
   declare dateOfSigning: Date | null;
@@ -167,6 +180,6 @@ export class Agreement extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @HasOne(() => ReceivablePlan, { foreignKey: 'agreementId' })
+  /** Loaded via eager include or `ReceivablePlan` BelongsTo; no parent @HasOne to avoid ESM/bootstrap cycles with Bun. */
   declare receivablePlan?: NonAttribute<ReceivablePlan | null>;
 }

@@ -1,31 +1,32 @@
-import { Injectable } from '@nestjs/common';
-import { addMonths } from 'date-fns';
-import { Transaction } from '@sequelize/core';
-import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
+import { Injectable } from "@nestjs/common";
+import { addMonths } from "date-fns";
+import { Transaction } from "@sequelize/core";
+import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
 import {
   AgreementEntity,
   AgreementProps,
-} from '../../domain/entities/agreement.entity';
+} from "../../domain/entities/agreement.entity";
 import {
   AgreementStatus,
   AgreementType,
   FranchiseStatus,
   PaymentType,
-} from '@shared/enums/domain.enums';
-import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
-import { FranchiseePaymentRepository } from '../../../billing/infrastructure/repositories/franchisee-payment.repository';
-import { FranchiseeSignatureService } from '../../../partner-identity/application/services/franchisee-signature.service';
-import { TransactionService } from '@infra/database/transaction.service';
-import { ErrorException } from '@shared/errors/error-exception';
-import { AdminJwtPayload } from '@infra/auth/auth.types';
-import { AgreementNotFoundError } from '../../contracting.errors';
+} from "@shared/enums/domain.enums";
+import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import { FranchiseePaymentRepository } from "../../../billing/infrastructure/repositories/franchisee-payment.repository";
+import { FranchiseeSignatureService } from "../../../partner-identity/application/services/franchisee-signature.service";
+import { TransactionService } from "@infra/database/transaction.service";
+import { ErrorException } from "@shared/errors/error-exception";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { AgreementNotFoundError } from "../../contracting.errors";
 import {
   AgreementIssuedEvent,
   AgreementSignedEvent,
   CIAgreementIssuedEvent,
-} from '@shared/events/domain-events.classes';
-import { AgreementsEventEmitter } from '../../events/agreements.emitter';
-import { ListQueryDto } from '@shared/pagination/pagination.dto';
+} from "@shared/events/domain-events.classes";
+import { AgreementsEventEmitter } from "../../events/agreements.emitter";
+import { AgreementSignatureAuditService } from "./agreement-signature-audit.service";
+import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
   AdminSetDraftAgreementTermsInput,
   BulkCreateDraftAgreementsRow,
@@ -34,7 +35,7 @@ import {
   CreateOrUpdateDraftWithTermsInput,
   LinkPaymentOnVerifiedFeePaymentInput,
   SubmitAgreementSignatureInput,
-} from '../dto/agreements-service.inputs';
+} from "../dto/agreements-service.inputs";
 
 @Injectable()
 export class AgreementsService {
@@ -45,6 +46,7 @@ export class AgreementsService {
     private readonly agreementsEmitter: AgreementsEventEmitter,
     private readonly franchiseeSignature: FranchiseeSignatureService,
     private readonly transactions: TransactionService,
+    private readonly signatureAudit: AgreementSignatureAuditService,
   ) {}
 
   /** Returns true when an active (non-Void, non-Expired) NEW_FRANCHISE or NEW_PROGRAM
@@ -74,12 +76,12 @@ export class AgreementsService {
     if (!entity) throw new AgreementNotFoundError();
     const props = entity.toProps();
     if (props.franchiseId !== franchiseId) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
     if (props.programId == null) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Agreement is not bound to a program',
+        "INVALID_STATE",
+        "Agreement is not bound to a program",
       );
     }
     return props.programId;
@@ -103,7 +105,7 @@ export class AgreementsService {
       programId,
     );
     if (!existing) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
   }
 
@@ -131,7 +133,7 @@ export class AgreementsService {
   }
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === 'super';
+    return admin?.adminRole === "super";
   }
 
   private async getVisibleFranchiseIdsForAdmin(
@@ -154,7 +156,7 @@ export class AgreementsService {
 
     const franchise = await this.franchiseRepo.findById(franchiseId);
     if (!franchise || franchise.assignedAdminId !== admin.sub) {
-      throw new ErrorException('FORBIDDEN');
+      throw new ErrorException("FORBIDDEN");
     }
   }
 
@@ -184,7 +186,9 @@ export class AgreementsService {
     // from completing the payment step. Lump-sum fee payments have a null
     // `receivableItemId` on the row AND in the acquirer JSON.
     const isLumpSumFeeRow = (row: (typeof rows)[number]): boolean => {
-      if ((row as { receivableItemId?: number | null }).receivableItemId != null) {
+      if (
+        (row as { receivableItemId?: number | null }).receivableItemId != null
+      ) {
         return false;
       }
       const d = row.acquirerData as { receivableItemId?: number } | null;
@@ -298,8 +302,8 @@ export class AgreementsService {
     await this.assertAdminCanAccessFranchise(p.franchiseId, adminScope);
     if (p.status !== AgreementStatus.Draft) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Terms can only be set on draft agreements',
+        "INVALID_STATE",
+        "Terms can only be set on draft agreements",
       );
     }
     const programId = p.programId ?? dto.programId;
@@ -450,7 +454,7 @@ export class AgreementsService {
       return this.toPlain(props);
     }
     if (props.programId == null) {
-      throw new ErrorException('INVALID_STATE', 'Draft missing programId');
+      throw new ErrorException("INVALID_STATE", "Draft missing programId");
     }
     const next = entity.approve(
       {
@@ -474,7 +478,11 @@ export class AgreementsService {
     const saved = await this.agreementRepo.save(next);
     const savedProps = saved.toProps();
     await this.agreementsEmitter.emitAgreementIssued(
-      new AgreementIssuedEvent(savedProps.id, savedProps.franchiseId, savedProps.franchiseeId),
+      new AgreementIssuedEvent(
+        savedProps.id,
+        savedProps.franchiseId,
+        savedProps.franchiseeId,
+      ),
     );
     return this.toPlain(savedProps);
   }
@@ -484,7 +492,7 @@ export class AgreementsService {
     const page = await this.agreementRepo.findPaginatedForFranchisee(
       franchiseeId,
       query,
-      franchiseId != null && franchiseId !== '' ? franchiseId : undefined,
+      franchiseId != null && franchiseId !== "" ? franchiseId : undefined,
     );
     return {
       rows: page.rows.map((p) => this.toPlain(p)),
@@ -495,7 +503,8 @@ export class AgreementsService {
   }
 
   async listForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
-    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
+    const visibleFranchiseIds =
+      await this.getVisibleFranchiseIdsForAdmin(admin);
     const page = await this.agreementRepo.findPaginatedForAdmin(
       query,
       visibleFranchiseIds ?? undefined,
@@ -511,7 +520,10 @@ export class AgreementsService {
   async getAgreementForAdmin(agreementId: number, admin?: AdminJwtPayload) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
-    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
+    await this.assertAdminCanAccessFranchise(
+      entity.toProps().franchiseId,
+      admin,
+    );
     return this.toPlain(entity.toProps());
   }
 
@@ -548,8 +560,8 @@ export class AgreementsService {
       );
     if (!agreement) return false;
     const year = asOf.getFullYear();
-    const month = String(asOf.getMonth() + 1).padStart(2, '0');
-    const date = String(asOf.getDate()).padStart(2, '0');
+    const month = String(asOf.getMonth() + 1).padStart(2, "0");
+    const date = String(asOf.getDate()).padStart(2, "0");
     const day = `${year}-${month}-${date}`;
     if (!agreement.validFrom || !agreement.validUntil) return false;
     return agreement.validFrom <= day && day <= agreement.validUntil;
@@ -589,85 +601,6 @@ export class AgreementsService {
       ),
     );
     return created;
-  }
-
-  async signCiAgreementAsInstructor(input: {
-    agreementId: number;
-    instructorId: number;
-    signaturePath: string;
-  }) {
-    if (!input.signaturePath?.trim()) {
-      throw new ErrorException('BAD_REQUEST', 'signature path required');
-    }
-    const entity = await this.agreementRepo.findCiAgreementByIdForInstructor(
-      input.agreementId,
-      input.instructorId,
-    );
-    if (!entity) throw new AgreementNotFoundError();
-    const next = entity.ciSign(
-      input.signaturePath,
-      input.instructorId,
-      input.instructorId,
-    );
-    const saved = await this.agreementRepo.save(next);
-    return this.toPlain(saved.toProps());
-  }
-
-  async signCiAgreementAsFranchisee(input: {
-    agreementId: number;
-    franchiseeId: number;
-    uploadedPath?: string;
-  }) {
-    const entity = await this.agreementRepo.findCiAgreementByIdForFranchisee(
-      input.agreementId,
-      input.franchiseeId,
-    );
-    if (!entity) throw new AgreementNotFoundError();
-    const p = entity.toProps();
-    if (!p.ciSignedAt) {
-      throw new ErrorException(
-        'INVALID_STATE',
-        'Course instructor must sign first',
-      );
-    }
-
-    await this.franchiseeSignature.resolveOrCaptureSignature(
-      input.franchiseeId,
-      input.uploadedPath,
-    );
-
-    // CI agreements don't go through the payment step — franchisee signing
-    // is the activation. We flip `signed=true` then move straight to `Valid`
-    // (mirroring the linkPayment transition that program/franchise
-    // agreements use).
-    const signedEntity = entity.uploadAndSign(input.franchiseeId, input.franchiseeId);
-    // CI agreements skip payment — for them, signed=true is enough to be
-    // considered active. Persist as Valid by short-circuiting via
-    // linkPayment with paymentId=0 would feel wrong; instead, persist
-    // signed=true and let downstream listeners treat CI activation as
-    // signing without a payment row.
-    const out = await this.transactions.run(async (t) => {
-      const saved = await this.agreementRepo.save(signedEntity, { transaction: t });
-      const props = saved.toProps();
-      if (props.programId == null) {
-        throw new ErrorException('INVALID_STATE', 'Agreement missing programId');
-      }
-      await this.agreementsEmitter.emitAgreementSigned(
-        new AgreementSignedEvent(
-          props.id,
-          props.franchiseId,
-          props.franchiseeId,
-          props.type,
-          props.programId,
-          props.paymentId,
-          props.expiresAt,
-          props.tenure,
-        ),
-        t,
-      );
-      return props;
-    });
-    return this.toPlain(out);
   }
 
   /** Billing: load agreement for payment initiation (franchisee-scoped). */
@@ -815,11 +748,11 @@ export class AgreementsService {
   ) {
     await this.assertAdminCanAccessFranchise(franchiseId, adminScope);
     const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException('FRANCHISE_NOT_FOUND');
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (f.status !== FranchiseStatus.Active) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Renewal is only for active franchises',
+        "INVALID_STATE",
+        "Renewal is only for active franchises",
       );
     }
     const latest =
@@ -828,15 +761,15 @@ export class AgreementsService {
       );
     if (!latest) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'No signed franchise agreement to renew from',
+        "INVALID_STATE",
+        "No signed franchise agreement to renew from",
       );
     }
     const prev = latest.toProps();
     if (prev.programId == null) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Signed agreement is missing programId',
+        "INVALID_STATE",
+        "Signed agreement is missing programId",
       );
     }
     const tenure =
@@ -881,7 +814,7 @@ export class AgreementsService {
   async expireAgreement(agreementId: number, adminId: number) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
-    const next = entity.voidAgreement(adminId, 'expired');
+    const next = entity.voidAgreement(adminId, "expired");
     const saved = await this.agreementRepo.save(next);
     return this.toPlain(saved.toProps());
   }
@@ -967,12 +900,12 @@ export class AgreementsService {
 
     if (props.status !== AgreementStatus.Approved) {
       throw new ErrorException(
-        'INVALID_STATE',
-        'Agreement cannot be signed in its current status',
+        "INVALID_STATE",
+        "Agreement cannot be signed in its current status",
       );
     }
     if (props.signed) {
-      throw new ErrorException('INVALID_STATE', 'Agreement is already signed');
+      throw new ErrorException("INVALID_STATE", "Agreement is already signed");
     }
 
     // Use-existing vs upload path:
@@ -980,17 +913,15 @@ export class AgreementsService {
     //     it (throws if none) without writing.
     //   - upload path: persist the new signature to the franchisee record.
     const useExisting = input.useExisting === true;
-    if (useExisting) {
-      await this.franchiseeSignature.resolveOrCaptureSignature(
-        input.franchiseeId,
-        undefined,
-      );
-    } else {
-      await this.franchiseeSignature.resolveOrCaptureSignature(
-        input.franchiseeId,
-        input.uploadedPath,
-      );
-    }
+    const signaturePath = useExisting
+      ? await this.franchiseeSignature.resolveOrCaptureSignature(
+          input.franchiseeId,
+          undefined,
+        )
+      : await this.franchiseeSignature.resolveOrCaptureSignature(
+          input.franchiseeId,
+          input.uploadedPath,
+        );
 
     let nextEntity = useExisting
       ? entity.useExistingSignature(input.franchiseeId, input.franchiseeId)
@@ -1009,14 +940,39 @@ export class AgreementsService {
     }
 
     const p = await this.transactions.run(async (t) => {
-      const saved = await this.agreementRepo.save(nextEntity, { transaction: t });
+      const saved = await this.agreementRepo.save(nextEntity, {
+        transaction: t,
+      });
       const propsAfterSave = saved.toProps();
       if (propsAfterSave.programId == null) {
         throw new ErrorException(
-          'INVALID_STATE',
-          'Agreement missing programId after sign',
+          "INVALID_STATE",
+          "Agreement missing programId after sign",
         );
       }
+      await this.signatureAudit.record(
+        {
+          agreementKind: "franchisee_agreement",
+          agreementId: propsAfterSave.id,
+          signerKind: "franchisee",
+          signerId: input.franchiseeId,
+          signaturePath,
+          signatureMethod: useExisting ? null : (input.signatureMethod ?? null),
+          consentVersion: input.consentVersion ?? null,
+          ipAddress: input.ipAddress ?? null,
+          userAgent: input.userAgent ?? null,
+          documentSnapshotBefore: JSON.stringify({
+            id: propsAfterSave.id,
+            type: propsAfterSave.type,
+            franchiseId: propsAfterSave.franchiseId,
+            programId: propsAfterSave.programId,
+            tenure: propsAfterSave.tenure,
+            franchiseFee: propsAfterSave.franchiseFee,
+            monthlyFee: propsAfterSave.monthlyFee,
+          }),
+        },
+        { transaction: t },
+      );
       await this.agreementsEmitter.emitAgreementSigned(
         new AgreementSignedEvent(
           propsAfterSave.id,
