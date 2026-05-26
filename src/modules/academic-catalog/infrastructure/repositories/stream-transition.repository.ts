@@ -43,4 +43,20 @@ export class StreamTransitionRepository extends BaseRepository<
   ): Promise<StreamTransition | null> {
     return this.findOne({ programId, fromStreamId } as any);
   }
+
+  /**
+   * Reverse lookup — given a target stream + displayOrder (the "landing"
+   * position of a transition), return every `StreamTransition` that lands
+   * there. Used by `LevelService.getEligiblePreviousLevels` to surface
+   * cross-stream previous-level candidates.
+   */
+  async findIncomingForTarget(
+    toStreamId: number,
+    toLevelDisplayOrder: number,
+  ): Promise<StreamTransition[]> {
+    return this.findAll({
+      where: { toStreamId, toLevelDisplayOrder } as any,
+      order: [["id", "ASC"]],
+    } as any);
+  }
 }

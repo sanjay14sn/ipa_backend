@@ -38,6 +38,35 @@ export class CourseInstructorRepository extends BaseRepository<
     } as any);
   }
 
+  /**
+   * Bulk-import lookup: instructor codes (unique) → minimal
+   * `{id, instructorCode, franchiseId}` rows. `franchiseId` is included so
+   * callers can enforce cross-aggregate rules (e.g. a transfer student's
+   * previous CI must belong to the same franchise).
+   */
+  async findByInstructorCodes(
+    codes: string[],
+  ): Promise<
+    Array<{
+      id: number;
+      instructorCode: string;
+      franchiseId: string;
+      name: string;
+    }>
+  > {
+    if (!codes.length) return [];
+    const rows = await this.findAll({
+      where: { instructorCode: { [Op.in]: codes } } as any,
+      attributes: ["id", "instructorCode", "franchiseId", "name"],
+    } as any);
+    return rows.map((r) => ({
+      id: r.id,
+      instructorCode: r.instructorCode,
+      franchiseId: r.franchiseId,
+      name: r.name,
+    }));
+  }
+
   async listForFranchise(
     franchiseId: string,
     query: ListQueryDto,

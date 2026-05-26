@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import * as path from "path";
 import * as fs from "fs";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { Resvg } from "@resvg/resvg-js";
 import { ErrorException } from "@shared/errors/error-exception";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
@@ -14,7 +15,7 @@ import { StudentsReadFacade } from "../facades/students-read.facade";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import { LevelRepository } from "../../../academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "../../../academic-catalog/infrastructure/repositories/stream-transition.repository";
-import { ProgramRepository } from "../../../academic-catalog/infrastructure/repositories/program.repository";
+import { StreamRepository } from "../../../academic-catalog/infrastructure/repositories/stream.repository";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../../../certification/infrastructure/repositories/certificate-template.repository";
@@ -29,7 +30,7 @@ export class StudentLevelProgressionService {
     private readonly studentRepo: StudentRepository,
     private readonly levels: LevelRepository,
     private readonly streamTransitions: StreamTransitionRepository,
-    private readonly programs: ProgramRepository,
+    private readonly streams: StreamRepository,
     private readonly franchisees: FranchiseeRepository,
     private readonly franchises: FranchiseRepository,
     private readonly certTemplates: CertificateTemplateRepository,
@@ -374,37 +375,16 @@ export class StudentLevelProgressionService {
   private async advanceStudentAfterCertificate(
     studentId: number,
     completedLevelId: number,
-    programId: number,
+    _programId: number,
     adminId: number,
   ): Promise<void> {
+    // Direct lookup via the denormalized chain — covers both same-stream
+    // progression and cross-stream transitions in one read. `null` means
+    // the student has reached the terminal level of their pathway.
     const completedLevel = await this.levels.findById(completedLevelId);
-    if (!completedLevel) return;
+    if (!completedLevel?.nextLevelId) return;
 
-    let nextLevelId: number | null = null;
-
-    const nextInStream = await this.levels.findNextAfterDisplayOrder(
-      completedLevel.streamId,
-      completedLevel.displayOrder,
-    );
-    if (nextInStream) {
-      nextLevelId = nextInStream.id;
-    } else {
-      const transition =
-        await this.streamTransitions.findOneForProgramFromStream(
-          programId,
-          completedLevel.streamId,
-        );
-      if (!transition) return;
-      const transitionLevel = await this.levels.findByStreamProgramDisplayOrder(
-        transition.toStreamId,
-        programId,
-        transition.toLevelDisplayOrder,
-      );
-      if (!transitionLevel) return;
-      nextLevelId = transitionLevel.id;
-    }
-
-    if (!nextLevelId) return;
+    const nextLevelId = completedLevel.nextLevelId;
     await this.studentRepo.updateLevel(studentId, nextLevelId, adminId);
     // Create a fresh progression row for the next level so the student's
     // certificate history (completed level) and new enrollment are separate rows.
@@ -430,9 +410,11 @@ export class StudentLevelProgressionService {
       const franchise = await this.franchises.findById(
         student.franchiseId as any,
       );
-      const program = await this.programs.findById(student.programId);
+      const stream = level
+        ? await this.streams.findById(level.streamId)
+        : null;
       const franchiseeRaw = franchisee?.get({ plain: true }) as
-        | { name?: string }
+        | { name?: string; franchiseeSignature?: string | null }
         | undefined;
       const franchiseRaw = franchise?.get({ plain: true }) as
         | { name?: string }
@@ -440,11 +422,10 @@ export class StudentLevelProgressionService {
 
       const fields: Record<string, string> = {
         student_name: student.name ?? "",
-        student_level: level?.name ?? "",
-        student_program: program?.name ?? String(student.programId),
+        student_level: level ? String(level.displayOrder) : "",
+        student_program: stream?.name ?? "",
         franchise_name: franchiseRaw?.name ?? student.franchiseId,
         year: String(new Date().getFullYear()),
-        franchisee: franchiseeRaw?.name ?? "",
       };
 
       const templatePath = path.isAbsolute(template!.templatePdfPath)
@@ -456,12 +437,43 @@ export class StudentLevelProgressionService {
       const coords = template!.fieldCoordinates as Record<string, any>;
       const pages = pdfDoc.getPages();
 
+      const signaturePng = await this.renderFranchiseeSignaturePng(
+        franchiseeRaw?.franchiseeSignature ?? null,
+      );
+
       for (const [key, coord] of Object.entries(coords)) {
-        const text = fields[key] ?? "";
         const rect: number[] | undefined = coord.rect;
         const size: number = coord.size ?? 13;
         const pageIndex = (coord.page ?? 1) - 1;
         const page = pages[pageIndex] ?? pages[0];
+
+        if (key === "franchisee") {
+          if (!signaturePng || !rect || rect.length < 4) continue;
+          const rectWidth = rect[2] - rect[0];
+          const rectHeight = rect[3] - rect[1];
+          const png = await pdfDoc.embedPng(signaturePng);
+          const aspect = png.width / png.height;
+          // Admins typically size the rect for a single line of text. A
+          // signature needs to render visibly larger (like a handwritten
+          // signature above the line), so target ~3x rect height with a
+          // floor for tiny rects, and cap the width so wide typed
+          // signatures don't bleed across the page.
+          const targetHeight = Math.max(rectHeight * 3, 36);
+          const maxWidth = Math.max(rectWidth * 2.5, 180);
+          let drawH = targetHeight;
+          let drawW = drawH * aspect;
+          if (drawW > maxWidth) {
+            drawW = maxWidth;
+            drawH = drawW / aspect;
+          }
+          const rectCenterX = (rect[0] + rect[2]) / 2;
+          const x = rectCenterX - drawW / 2;
+          const y = rect[1];
+          page.drawImage(png, { x, y, width: drawW, height: drawH });
+          continue;
+        }
+
+        const text = fields[key] ?? "";
         let x: number;
         let y: number;
         if (rect && rect.length >= 4) {
@@ -480,6 +492,26 @@ export class StudentLevelProgressionService {
       return await pdfDoc.save();
     } catch (e) {
       this.log.warn(`PDF generation failed for progression ${row!.id}: ${e}`);
+      return null;
+    }
+  }
+
+  private async renderFranchiseeSignaturePng(
+    relPath: string | null,
+  ): Promise<Buffer | null> {
+    if (!relPath) return null;
+    const abs = path.isAbsolute(relPath)
+      ? relPath
+      : path.join(resolveProjectRoot(), "uploads", relPath);
+    try {
+      if (!fs.existsSync(abs)) return null;
+      const svg = fs.readFileSync(abs, "utf-8");
+      const png = new Resvg(svg, { fitTo: { mode: "width", value: 512 } })
+        .render()
+        .asPng();
+      return Buffer.from(png);
+    } catch (e) {
+      this.log.warn(`Signature rasterization failed (${abs}): ${e}`);
       return null;
     }
   }

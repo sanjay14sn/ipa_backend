@@ -67,6 +67,16 @@ export class Level extends Model<
   @Attribute(DataTypes.INTEGER)
   declare ciTrainingLevelId: number | null;
 
+  /**
+   * Self-FK to the level a student progresses to after completing this one.
+   * Within a stream this is the next-higher-displayOrder level (auto-
+   * maintained by `LevelService.recomputeSameStreamChain`). For the LAST
+   * level of a stream it may point cross-stream (a stream transition) or
+   * be null (terminal level, no next).
+   */
+  @Attribute(DataTypes.INTEGER)
+  declare nextLevelId: number | null;
+
   @Attribute(DataTypes.INTEGER)
   @Default(3)
   declare durationInMonths: number;

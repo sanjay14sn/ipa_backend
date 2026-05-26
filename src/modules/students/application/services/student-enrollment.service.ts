@@ -9,6 +9,7 @@ import { EnrollStudentDto } from "../dto/enroll-student.dto";
 import { StudentLevelProgressionService } from "./student-level-progression.service";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
+import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
 import {
   generateStudentRollNo,
@@ -22,6 +23,7 @@ export class StudentEnrollmentService {
     private readonly progression: StudentLevelProgressionService,
     private readonly franchises: FranchiseRepository,
     private readonly levels: LevelRepository,
+    private readonly streamTransitions: StreamTransitionRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
   ) {}
@@ -172,6 +174,12 @@ export class StudentEnrollmentService {
     return input;
   }
 
+  /**
+   * Single-rule check under the denormalized model: a level is a valid
+   * predecessor of `currentLevelId` iff its `nextLevelId` equals
+   * `currentLevelId`. This covers BOTH same-stream chains and cross-stream
+   * transitions in one comparison.
+   */
   private async assertPreviousLevelIsBeforeCurrent(
     previousLevelId: number,
     currentLevelId: number,
@@ -182,26 +190,14 @@ export class StudentEnrollmentService {
         "previousLevel must be different from current level",
       );
     }
-    const [prev, curr] = await Promise.all([
-      this.levels.findById(previousLevelId),
-      this.levels.findById(currentLevelId),
-    ]);
+    const prev = await this.levels.findById(previousLevelId);
     if (!prev) {
       throw new ErrorException("NOT_FOUND", "Previous level not found");
     }
-    if (!curr) {
-      throw new ErrorException("NOT_FOUND", "Current level not found");
-    }
-    if (prev.streamId !== curr.streamId) {
+    if (prev.nextLevelId !== currentLevelId) {
       throw new ErrorException(
         "BAD_REQUEST",
-        "previousLevel must belong to the same stream as the current level",
-      );
-    }
-    if (prev.displayOrder >= curr.displayOrder) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "previousLevel must come before the current level",
+        "previousLevel is not a valid predecessor of the current level",
       );
     }
   }

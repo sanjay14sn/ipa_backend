@@ -16,7 +16,8 @@
     "hash-legacy-passwords": "node scripts/hash-legacy-passwords.cjs",
     "seed:admin": "node scripts/seed-sample-admin.cjs",
     "seed:inventory": "node scripts/seed-inventory-items.cjs",
-    "seed:catalog-academic": "node scripts/seed-catalog-academic-sample.cjs"
+    "seed:catalog-academic": "node scripts/seed-catalog-academic-sample.cjs",
+    "backfill:level-next": "node scripts/backfill-level-next-id.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.19",
@@ -26,6 +27,7 @@
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.1.19",
     "@nestjs/schedule": "^6.1.3",
+    "@resvg/resvg-js": "^2.6.2",
     "@sequelize/core": "^7.0.0-alpha.48",
     "@sequelize/postgres": "^7.0.0-alpha.48",
     "bcrypt": "^6.0.0",

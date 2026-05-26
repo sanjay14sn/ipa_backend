@@ -1,5 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { ContractingModule } from "../contracting/contracting.module";
+import { BulkImportModule } from "../bulk-import/bulk-import.module";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentEnrollmentService } from "./application/services/student-enrollment.service";
@@ -7,6 +8,7 @@ import { StudentIdCardService } from "./application/services/student-id-card.ser
 import { StudentLevelProgressionService } from "./application/services/student-level-progression.service";
 import { StudentLifecycleService } from "./application/services/student-lifecycle.service";
 import { StudentLifecycleSchedulerService } from "./application/services/student-lifecycle-scheduler.service";
+import { StudentBulkImportService } from "./application/services/student-bulk-import.service";
 import { StudentsReadFacade } from "./application/facades/students-read.facade";
 import {
   StudentFranchiseeController,
@@ -16,21 +18,26 @@ import {
   StudentAdminController,
   IdCardAdminController,
 } from "./controllers/admin-auth.controller";
+import { StudentBulkImportAdminController } from "./controllers/student-bulk-import-admin.controller";
 import { StudentProgressionController } from "./controllers/student-progression.controller";
 import { FranchiseRepository } from "../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../certification/infrastructure/repositories/certificate-template.repository";
 import { LevelRepository } from "../academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "../academic-catalog/infrastructure/repositories/stream-transition.repository";
-import { ProgramRepository } from "../academic-catalog/infrastructure/repositories/program.repository";
+import { StreamRepository } from "../academic-catalog/infrastructure/repositories/stream.repository";
 
 @Module({
-  imports: [forwardRef(() => ContractingModule)],
+  imports: [
+    forwardRef(() => ContractingModule),
+    forwardRef(() => BulkImportModule),
+  ],
   controllers: [
     StudentFranchiseeController,
     IdCardFranchiseeController,
     StudentAdminController,
     IdCardAdminController,
     StudentProgressionController,
+    StudentBulkImportAdminController,
   ],
   providers: [
     StudentRepository,
@@ -40,12 +47,13 @@ import { ProgramRepository } from "../academic-catalog/infrastructure/repositori
     StudentLevelProgressionService,
     StudentLifecycleService,
     StudentLifecycleSchedulerService,
+    StudentBulkImportService,
     StudentsReadFacade,
     FranchiseRepository,
     CertificateTemplateRepository,
     LevelRepository,
     StreamTransitionRepository,
-    ProgramRepository,
+    StreamRepository,
   ],
   exports: [
     StudentEnrollmentService,

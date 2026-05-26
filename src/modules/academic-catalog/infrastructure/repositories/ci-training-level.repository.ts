@@ -39,4 +39,35 @@ export class CITrainingLevelRepository extends BaseRepository<
     }
     return this.findOne(where as any);
   }
+
+  /**
+   * Bulk-import lookup: given (programId, code) pairs, return matching
+   * training levels. One IN-query per dimension, filter cross-product down
+   * to the requested pairs.
+   */
+  async findByProgramIdsAndCodes(
+    items: Array<{ programId: number; code: string }>,
+  ): Promise<
+    Array<{ id: number; programId: number; code: string; name: string }>
+  > {
+    if (!items.length) return [];
+    const programIds = Array.from(new Set(items.map((i) => i.programId)));
+    const codes = Array.from(new Set(items.map((i) => i.code)));
+    const rows = await this.findAll({
+      where: {
+        programId: { [Op.in]: programIds },
+        code: { [Op.in]: codes },
+      } as any,
+      attributes: ["id", "programId", "code", "name"],
+    } as any);
+    const wanted = new Set(items.map((i) => `${i.programId}|${i.code}`));
+    return rows
+      .filter((r) => wanted.has(`${r.programId}|${r.code}`))
+      .map((r) => ({
+        id: r.id,
+        programId: r.programId,
+        code: r.code,
+        name: r.name,
+      }));
+  }
 }

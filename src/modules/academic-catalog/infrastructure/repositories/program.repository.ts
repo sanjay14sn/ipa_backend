@@ -17,4 +17,12 @@ export class ProgramRepository extends BaseRepository<Program, number> {
     if (!ids.length) return [];
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
   }
+
+  async findByNames(names: string[]): Promise<Program[]> {
+    if (!names.length) return [];
+    return this.findAll({
+      where: { name: { [Op.in]: names } } as any,
+      attributes: ["id", "name"],
+    } as any);
+  }
 }

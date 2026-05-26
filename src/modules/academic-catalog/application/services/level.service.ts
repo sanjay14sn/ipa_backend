@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ProgramRepository } from "../../infrastructure/repositories/program.repository";
 import { StreamRepository } from "../../infrastructure/repositories/stream.repository";
 import { LevelRepository } from "../../infrastructure/repositories/level.repository";
+import { StreamTransitionRepository } from "../../infrastructure/repositories/stream-transition.repository";
 import { LevelMapper } from "../../infrastructure/mappers/level.mapper";
 import { LevelEntity } from "../../domain/entities/level.entity";
 import type { LevelProps } from "../../domain/entities/level.entity";
@@ -16,12 +17,29 @@ import { CreateLevelDto } from "../dto/create-level.dto";
 import { UpdateLevelDto } from "../dto/update-level.dto";
 import { StudentRepository } from "../../../students/infrastructure/repositories/student.repository";
 
+/**
+ * Shape returned by `getEligiblePreviousLevels` — one candidate per row,
+ * combining same-stream predecessors with cross-stream transition sources.
+ */
+export interface EligiblePreviousLevel {
+  id: number;
+  code: string;
+  name: string;
+  streamId: number;
+  streamName: string;
+  displayOrder: number;
+  totalMarks: number;
+  /** True when the candidate comes from an incoming StreamTransition. */
+  viaTransition: boolean;
+}
+
 @Injectable()
 export class LevelService {
   constructor(
     private readonly programRepo: ProgramRepository,
     private readonly streamRepo: StreamRepository,
     private readonly levelRepo: LevelRepository,
+    private readonly transitionRepo: StreamTransitionRepository,
     private readonly students: StudentRepository,
   ) {}
 
@@ -89,7 +107,52 @@ export class LevelService {
     const row = await this.levelRepo.create(
       LevelMapper.toCreateValues(entity) as any,
     );
+    // Keep the stream's nextLevelId chain consistent — the newly inserted
+    // level may sit between two existing ones, which means the predecessor
+    // now has a new `next`.
+    await this.recomputeSameStreamChain(dto.streamId);
     return LevelMapper.toDomain(row).toProps();
+  }
+
+  /**
+   * Walks a stream's levels in `displayOrder` ASC and sets every level's
+   * `nextLevelId` to the immediate successor. The LAST level's existing
+   * cross-stream `nextLevelId` (a stream transition target) is preserved;
+   * if its current `nextLevelId` points within the same stream (i.e. stale
+   * from a previous chain) it's nulled out. Cheap — one stream worth of
+   * rows + at most one bulk update per row.
+   */
+  async recomputeSameStreamChain(streamId: number): Promise<void> {
+    const ordered = await this.levelRepo.findAll({
+      where: { streamId } as any,
+      order: [["displayOrder", "ASC"]],
+    } as any);
+    if (ordered.length === 0) return;
+
+    for (let i = 0; i < ordered.length - 1; i++) {
+      const me = ordered[i];
+      const next = ordered[i + 1];
+      if (me.nextLevelId !== next.id) {
+        await this.levelRepo.update(
+          { id: me.id } as any,
+          { nextLevelId: next.id } as any,
+        );
+      }
+    }
+
+    // Last level: if its `nextLevelId` currently points within THIS stream,
+    // that's a stale value (the new last belongs to no successor). Null it.
+    // If it points outside the stream, it's a transition target — leave it.
+    const last = ordered[ordered.length - 1];
+    if (last.nextLevelId != null) {
+      const target = await this.levelRepo.findById(last.nextLevelId);
+      if (!target || target.streamId === streamId) {
+        await this.levelRepo.update(
+          { id: last.id } as any,
+          { nextLevelId: null } as any,
+        );
+      }
+    }
   }
 
   async updateLevel(
@@ -153,6 +216,12 @@ export class LevelService {
     if (n === 0) throw new LevelNotFoundError();
     const updated = await this.levelRepo.findById(id);
     if (!updated) throw new LevelNotFoundError();
+    // Recompute the chain for both the old and new stream when the level
+    // moved (or just the one stream when it didn't).
+    await this.recomputeSameStreamChain(updated.streamId);
+    if (cur.streamId !== updated.streamId) {
+      await this.recomputeSameStreamChain(cur.streamId);
+    }
     return LevelMapper.toDomain(updated).toProps();
   }
 
@@ -166,7 +235,47 @@ export class LevelService {
         "Cannot delete level with enrolled students",
       );
     }
-    return this.levelRepo.destroy({ id } as any);
+    const removedStreamId = row.streamId;
+    const result = await this.levelRepo.destroy({ id } as any);
+    // The level just removed may have been someone else's nextLevelId — the
+    // chain recompute will rewrite that predecessor's pointer to the new
+    // successor (or null if there isn't one).
+    await this.recomputeSameStreamChain(removedStreamId);
+    return result;
+  }
+
+  /**
+   * Returns valid `previousLevel` candidates for a current level via a
+   * single inverse query on the denormalized `Level.nextLevelId` chain.
+   * Same-stream predecessors and cross-stream transition sources come back
+   * in one shot — a predecessor is `viaTransition` iff its stream differs
+   * from the current level's stream. Empty when the level is the first of
+   * its stream and no transition lands on it.
+   */
+  async getEligiblePreviousLevels(
+    currentLevelId: number,
+  ): Promise<EligiblePreviousLevel[]> {
+    const current = await this.levelRepo.findById(currentLevelId);
+    if (!current) throw new LevelNotFoundError();
+
+    const predecessors = await this.levelRepo.findByPredecessors(currentLevelId);
+    if (predecessors.length === 0) return [];
+
+    // Batch-fetch stream names so we can label `viaTransition` candidates.
+    const streamIds = Array.from(new Set(predecessors.map((p) => p.streamId)));
+    const streams = await this.streamRepo.findByIds(streamIds);
+    const streamNameById = new Map(streams.map((s) => [s.id, s.name]));
+
+    return predecessors.map((p) => ({
+      id: p.id,
+      code: p.code,
+      name: p.name,
+      streamId: p.streamId,
+      streamName: streamNameById.get(p.streamId) ?? "",
+      displayOrder: p.displayOrder,
+      totalMarks: p.totalMarks,
+      viaTransition: p.streamId !== current.streamId,
+    }));
   }
 
   /** Cross-context: certification promotion */

@@ -9,9 +9,7 @@ import { CITrainingAssignmentRepository } from "./infrastructure/repositories/ci
 import { CITrainingService } from "./application/services/ci-training.service";
 import { CITrainingReadFacade } from "./application/services/ci-training-read.facade";
 import { CITrainingEventListener } from "./events/ci-training.listener";
-import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
 import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
-import { ContractingModule } from "../contracting/contracting.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { BillingModule } from "../billing/billing.module";
 import { CITrainingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
@@ -20,9 +18,13 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
 
 @Module({
   imports: [
-    forwardRef(() => CourseInstructorModule),
+    /** Lazy require avoids course-instructor ⇄ ci-training cycle. */
+    forwardRef(
+      () => require("../course-instructor/course-instructor.module").CourseInstructorModule,
+    ),
     forwardRef(() => AcademicCatalogModule),
-    forwardRef(() => ContractingModule),
+    /** Lazy require avoids contracting ⇄ ci-training cycle. */
+    forwardRef(() => require("../contracting/contracting.module").ContractingModule),
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => BillingModule),
   ],

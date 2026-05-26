@@ -10,9 +10,7 @@ import { AgreementsEventEmitter } from "./events/agreements.emitter";
 import { BillingModule } from "../billing/billing.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { FranchiseOnboardingModule } from "../franchise-onboarding/franchise-onboarding.module";
-import { OperationsModule } from "../operations/operations.module";
 import { ReceivablesModule } from "../receivables/receivables.module";
-import { CITrainingModule } from "@ci-training/ci-training.module";
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { ContractingAdminAuthController } from "./controllers/admin-auth.controller";
 import { ContractingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
@@ -31,9 +29,11 @@ import { RecordSignedPdfHashListener } from "./application/listeners/record-sign
     forwardRef(() => BillingModule),
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => FranchiseOnboardingModule),
-    forwardRef(() => OperationsModule),
+    /** Lazy require breaks operations ⇄ contracting cycle (undefined `AcademicCatalogModule` / `OperationsModule`). */
+    forwardRef(() => require("../operations/operations.module").OperationsModule),
     forwardRef(() => ReceivablesModule),
-    forwardRef(() => CITrainingModule),
+    /** Lazy require breaks contracting ⇄ ci-training cycle. */
+    forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
     forwardRef(() => PartnerIdentityModule),
   ],
   controllers: [

@@ -95,4 +95,85 @@ export class LevelRepository extends BaseRepository<Level, number> {
     } as any);
     return rows.map((r) => r.id);
   }
+
+  /**
+   * Returns the level with the highest `displayOrder` in the given stream,
+   * or null if the stream has no levels. Used by `getEligiblePreviousLevels`
+   * to resolve "the last level of the source stream" for transition-based
+   * previous-level candidates.
+   */
+  async findLastInStream(streamId: number): Promise<Level | null> {
+    return this.findOne(
+      { streamId } as any,
+      { order: [["displayOrder", "DESC"]] } as any,
+    );
+  }
+
+  /**
+   * Returns all levels in a stream with `displayOrder < before`, ordered by
+   * `displayOrder` DESC. Empty when the picked level is the first of its
+   * stream. Used by chain-recompute and admin tools.
+   */
+  async findEarlierInStream(
+    streamId: number,
+    before: number,
+  ): Promise<Level[]> {
+    return this.findAll({
+      where: { streamId, displayOrder: { [Op.lt]: before } } as any,
+      order: [["displayOrder", "DESC"]],
+    } as any);
+  }
+
+  /**
+   * Inverse lookup — returns every level whose `nextLevelId` equals the
+   * given id (i.e. every direct predecessor of the target level). Under the
+   * denormalized model this single query replaces the previous combination
+   * of `findEarlierInStream` + `findIncomingForTarget` + `findLastInStream`.
+   * Both same-stream and cross-stream (transition source) predecessors come
+   * back in one shot.
+   */
+  async findByPredecessors(nextLevelId: number): Promise<Level[]> {
+    return this.findAll({
+      where: { nextLevelId } as any,
+      order: [["streamId", "ASC"], ["displayOrder", "ASC"]],
+    } as any);
+  }
+
+  /**
+   * Bulk-import lookup: given (programId, code) pairs, return matching levels.
+   * One IN-query on programIds + IN-query on codes; we filter the cross-product
+   * down to the requested pairs in memory.
+   */
+  async findByProgramIdsAndCodes(
+    items: Array<{ programId: number; code: string }>,
+  ): Promise<
+    Array<{
+      id: number;
+      programId: number;
+      streamId: number;
+      code: string;
+      name: string;
+    }>
+  > {
+    if (!items.length) return [];
+    const programIds = Array.from(new Set(items.map((i) => i.programId)));
+    const codes = Array.from(new Set(items.map((i) => i.code)));
+    const rows = await this.findAll({
+      where: {
+        programId: { [Op.in]: programIds },
+        code: { [Op.in]: codes },
+      } as any,
+      attributes: ["id", "programId", "streamId", "code", "name"],
+    } as any);
+    const wanted = new Set(items.map((i) => `${i.programId}|${i.code}`));
+    return rows
+      .filter((r) => wanted.has(`${r.programId}|${r.code}`))
+      .map((r) => ({
+        id: r.id,
+        programId: r.programId,
+        streamId: r.streamId,
+        code: r.code,
+        name: r.name,
+      }));
+  }
 }

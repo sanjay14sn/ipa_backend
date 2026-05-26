@@ -44,6 +44,14 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
   }
 
+  async findByNames(names: string[]): Promise<Franchise[]> {
+    if (!names.length) return [];
+    return this.findAll({
+      where: { name: { [Op.in]: names } } as any,
+      attributes: ["id", "name"],
+    } as any);
+  }
+
   async findByAssignedAdmin(adminId: number): Promise<Franchise[]> {
     return this.findAll({
       where: { assignedAdminId: adminId } as any,

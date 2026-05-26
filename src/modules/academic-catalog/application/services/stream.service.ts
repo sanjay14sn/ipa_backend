@@ -176,6 +176,12 @@ export class StreamService {
     const row = await this.streamTransitionRepo.create(
       StreamTransitionMapper.toCreateValues(entity) as any,
     );
+    // Materialise the transition into the source stream's last level's
+    // `nextLevelId` so the denormalized chain stays consistent.
+    await this.applyTransitionToLastLevel(
+      dto.fromStreamId,
+      targetLevel.id,
+    );
     return StreamTransitionMapper.toDomain(row).toProps();
   }
 
@@ -247,13 +253,47 @@ export class StreamService {
     if (n === 0) throw new StreamTransitionNotFoundError();
     const updated = await this.streamTransitionRepo.findById(id);
     if (!updated) throw new StreamTransitionNotFoundError();
+    // Re-materialise: clear the OLD source stream's last-level pointer (if
+    // fromStream moved) then set the (possibly new) source's last-level
+    // `nextLevelId` to the (possibly new) target id.
+    if (
+      dto.fromStreamId !== undefined &&
+      dto.fromStreamId !== cur.fromStreamId
+    ) {
+      await this.applyTransitionToLastLevel(cur.fromStreamId, null);
+    }
+    await this.applyTransitionToLastLevel(fromStreamId, targetLevel.id);
     return StreamTransitionMapper.toDomain(updated).toProps();
   }
 
   async deleteStreamTransition(id: number): Promise<number> {
+    const existing = await this.streamTransitionRepo.findById(id);
     const n = await this.streamTransitionRepo.destroy({ id } as any);
     if (n === 0) throw new StreamTransitionNotFoundError();
+    // Detach the cross-stream pointer from the source stream's last level.
+    if (existing) {
+      await this.applyTransitionToLastLevel(existing.fromStreamId, null);
+    }
     return n;
+  }
+
+  /**
+   * Find the source stream's last level (highest displayOrder) and write
+   * `nextLevelId = targetLevelId`. Passing `null` clears it. This is the
+   * auto-sync that keeps `Level.nextLevelId` in lockstep with the admin's
+   * StreamTransition edits.
+   */
+  private async applyTransitionToLastLevel(
+    fromStreamId: number,
+    targetLevelId: number | null,
+  ): Promise<void> {
+    const last = await this.levelRepo.findLastInStream(fromStreamId);
+    if (!last) return;
+    if (last.nextLevelId === targetLevelId) return;
+    await this.levelRepo.update(
+      { id: last.id } as any,
+      { nextLevelId: targetLevelId } as any,
+    );
   }
 
   /** Cross-context: certification promotion */

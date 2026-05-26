@@ -39,6 +39,18 @@ export class AcademicCatalogBothAuthController {
     return this.levelService.levelFindByStream(streamId);
   }
 
+  /**
+   * Valid `previousLevel` candidates for a given current level: same-stream
+   * predecessors PLUS the last level of any source stream that transitions
+   * INTO this (stream, displayOrder). Returns an empty array when the
+   * current level is the first of its stream and no incoming transitions
+   * exist. Used by the AddStudentModal and the bulk-import preview grid.
+   */
+  @Get("level/:id/eligible-previous-levels")
+  eligiblePreviousLevels(@Param("id", ParseIntPipe) id: number) {
+    return this.levelService.getEligiblePreviousLevels(id);
+  }
+
   @Get("ci-training-level/by-program/:programId")
   ciTrainingLevelsByProgram(
     @Param("programId", ParseIntPipe) programId: number,
