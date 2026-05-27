@@ -33,6 +33,10 @@ export class CertificateIssuanceService {
     );
   }
 
+  listForStudentAdmin(studentId: number, query: ListQueryDto = {}) {
+    return this.progression.listCertificatesForStudentAdmin(studentId, query);
+  }
+
   listForAdmin(query: ListQueryDto = {}) {
     return this.progression.listCertificatesForAdmin(query);
   }

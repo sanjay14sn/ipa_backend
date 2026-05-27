@@ -46,6 +46,14 @@ export class CertificationAdminController {
     return this.issuance.listForAdmin(query);
   }
 
+  @Get("student/:studentId")
+  listForStudent(
+    @Param("studentId", ParseIntPipe) studentId: number,
+    @Query() query: ListQueryDto,
+  ) {
+    return this.issuance.listForStudentAdmin(studentId, query);
+  }
+
   @Get("certificate/:id/pdf")
   async getCertificatePdf(
     @Param("id", ParseIntPipe) id: number,

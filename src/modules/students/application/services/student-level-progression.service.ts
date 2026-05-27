@@ -210,6 +210,10 @@ export class StudentLevelProgressionService {
     return this.repo.listCertificatesForStudent(studentId, franchiseId, query);
   }
 
+  listCertificatesForStudentAdmin(studentId: number, query: ListQueryDto) {
+    return this.repo.listCertificatesForStudentAdmin(studentId, query);
+  }
+
   listCertificatesForAdmin(query: ListQueryDto) {
     return this.repo.listCertificatesForAdmin(query);
   }

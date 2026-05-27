@@ -676,6 +676,29 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     };
   }
 
+  /** List certificate-related SLP rows for a specific student (admin — no franchise scope). */
+  async listCertificatesForStudentAdmin(
+    studentId: number,
+    query: ListQueryDto,
+  ) {
+    const result =
+      await this.pagination.paginateWithQuery<StudentLevelProgression>(
+        StudentLevelProgression,
+        query,
+        {
+          staticWhere: { studentId },
+          extraWhere: { certificateStatus: { [Op.ne]: "NONE" } },
+          searchFields: [],
+          defaultSortField: "id",
+          include: StudentLevelProgressionRepository.certIncludes,
+        },
+      );
+    return {
+      ...result,
+      rows: result.rows.map((r) => this.serializeCertRow(r)),
+    };
+  }
+
   /** List all certificate-related SLP rows for admin. */
   async listCertificatesForAdmin(query: ListQueryDto) {
     let extraWhere: Record<string, unknown> = {};
