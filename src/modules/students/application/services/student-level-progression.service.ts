@@ -3,6 +3,7 @@ import * as path from "path";
 import * as fs from "fs";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { Resvg } from "@resvg/resvg-js";
+import { Transaction } from "@sequelize/core";
 import { ErrorException } from "@shared/errors/error-exception";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
@@ -226,23 +227,28 @@ export class StudentLevelProgressionService {
     franchiseeId: number,
     franchiseId: string,
     dto: {
-      programId: number;
-      levelId: number;
-      courseInstructorId: number;
-      students: Array<{
-        studentId: number;
-        marksObtained?: number;
+      groups: Array<{
+        programId: number;
+        levelId: number;
+        courseInstructorId: number;
+        students: Array<{
+          studentId: number;
+          marksObtained?: number;
+        }>;
       }>;
     },
+    opts?: { transaction?: Transaction },
   ) {
-    const entries = dto.students.map((s) => ({
-      studentId: s.studentId,
-      levelId: dto.levelId,
-      instructorId: dto.courseInstructorId,
-      marksObtained: s.marksObtained ?? null,
-      updatedBy: franchiseeId,
-    }));
-    await this.repo.bulkSetCertificatePending(entries);
+    const entries = dto.groups.flatMap((g) =>
+      g.students.map((s) => ({
+        studentId: s.studentId,
+        levelId: g.levelId,
+        instructorId: g.courseInstructorId,
+        marksObtained: s.marksObtained ?? null,
+        updatedBy: franchiseeId,
+      })),
+    );
+    await this.repo.bulkSetCertificatePending(entries, opts);
     return this.repo.listCertificatesForFranchise(franchiseId, {});
   }
 
