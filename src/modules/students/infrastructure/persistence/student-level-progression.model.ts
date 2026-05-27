@@ -54,14 +54,11 @@ export class StudentLevelProgression extends Model<
   @Default("ENROLLED")
   declare status: StudentLevelProgressionStatus;
 
+  // The level's totalMarks is the single source of truth for what was on
+  // offer — progression rows only carry the student's obtained `marks`.
+  // (Removed `theoryMarks` and `totalMarks` columns; see migration 003.)
   @Attribute(DataTypes.DECIMAL(5, 2))
   declare marks: number | null;
-
-  @Attribute(DataTypes.DECIMAL(5, 2))
-  declare theoryMarks: number | null;
-
-  @Attribute(DataTypes.DECIMAL(5, 2))
-  declare totalMarks: number | null;
 
   @Attribute(DataTypes.INTEGER)
   declare instructorId: number | null;

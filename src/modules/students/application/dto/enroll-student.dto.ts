@@ -18,20 +18,12 @@ export class PreviousLevelProgressionDto {
   @Min(1)
   levelId: number;
 
+  /** Obtained marks. The level's intrinsic `totalMarks` is the cap and lives
+   *  on the Level entity — progression rows never carry total/theory marks. */
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   marks: number;
-
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  theoryMarks: number;
-
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  totalMarks: number;
 
   @IsDateString()
   completedAt: string;

@@ -6,6 +6,10 @@ import { StudentNotFoundError } from "../../students.errors";
 import { ErrorException } from "@shared/errors/error-exception";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { EnrollStudentDto } from "../dto/enroll-student.dto";
+import {
+  UpdateStudentDto,
+  UpdateStudentFranchiseDto,
+} from "../dto/update-student.dto";
 import { StudentLevelProgressionService } from "./student-level-progression.service";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
@@ -92,16 +96,18 @@ export class StudentEnrollmentService {
         dto.previousLevel.levelId,
         dto.levelId,
       );
-      if (dto.previousLevel.marks > dto.previousLevel.totalMarks) {
+      // `marks` is the obtained score; the level's `totalMarks` is the cap.
+      // Look up the previous level so we can validate against its max.
+      const previousLevel = await this.levels.findById(
+        dto.previousLevel.levelId,
+      );
+      if (
+        previousLevel?.totalMarks != null &&
+        dto.previousLevel.marks > previousLevel.totalMarks
+      ) {
         throw new ErrorException(
           "BAD_REQUEST",
-          "marks cannot exceed totalMarks",
-        );
-      }
-      if (dto.previousLevel.theoryMarks > dto.previousLevel.totalMarks) {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "theoryMarks cannot exceed totalMarks",
+          `marks cannot exceed level's totalMarks (${previousLevel.totalMarks})`,
         );
       }
     }

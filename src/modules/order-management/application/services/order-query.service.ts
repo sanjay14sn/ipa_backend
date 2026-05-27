@@ -133,12 +133,12 @@ export class OrderQueryService {
           : prog?.marks != null
             ? Number(prog.marks)
             : null;
+      // `totalMarks` lives exclusively on the Level — progression rows no
+      // longer carry their own copy (see migration 003).
       const denom =
         lvl?.totalMarks != null && Number(lvl.totalMarks) > 0
           ? Number(lvl.totalMarks)
-          : prog?.totalMarks != null && Number(prog.totalMarks) > 0
-            ? Number(prog.totalMarks)
-            : null;
+          : null;
       const marksDisplay =
         marksNum != null && denom != null
           ? `${marksNum}/${denom}`

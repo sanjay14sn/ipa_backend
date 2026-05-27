@@ -18,10 +18,7 @@ export class StudentCertificateEntryDto {
   @IsNumber()
   marksObtained?: number;
 
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  totalMarks?: number;
+  // `totalMarks` is intrinsic to the Level — no longer accepted per student.
 }
 
 export class BulkCertificateRequestDto {

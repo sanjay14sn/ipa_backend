@@ -26,7 +26,7 @@ class SingleCertificateRequestDto {
   @Type(() => Number) @IsInt() levelId: number;
   @Type(() => Number) @IsInt() courseInstructorId: number;
   @IsOptional() @Type(() => Number) @IsNumber() marksObtained?: number;
-  @IsOptional() @Type(() => Number) @IsNumber() totalMarks?: number;
+  // `totalMarks` is intrinsic to the Level — no longer accepted per request.
 }
 
 @Controller("certification")
@@ -47,7 +47,6 @@ export class CertificationFranchiseeController {
         {
           studentId: dto.studentId,
           marksObtained: dto.marksObtained,
-          totalMarks: dto.totalMarks,
         },
       ],
     });

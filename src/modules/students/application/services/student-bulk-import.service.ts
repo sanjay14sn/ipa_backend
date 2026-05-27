@@ -17,8 +17,15 @@ const REQUIRED_FIELDS = [
   "sex",
   "dateOfBirth",
   "dateOfJoining",
+  // Parent details — all required.
   "fatherName",
+  "fatherContactNo",
+  "fatherOccupation",
+  "fatherQualification",
   "motherName",
+  "motherContactNo",
+  "motherOccupation",
+  "motherQualification",
   "email",
   "residentialAddress",
   "standard",
@@ -28,13 +35,13 @@ const REQUIRED_FIELDS = [
  * Bulk import is for **existing / transfer students only** — every row is
  * treated as `existing=true`. New enrollments must go through the
  * single-create modal. The previous-level fields below are therefore
- * unconditionally required.
+ * unconditionally required. `previousTheoryMarks` and `previousTotalMarks`
+ * were removed when SLP dropped those columns — `totalMarks` now lives on
+ * the Level entity.
  */
 const PREVIOUS_LEVEL_REQUIRED_FIELDS = [
   "previousLevelId",
   "previousMarks",
-  "previousTheoryMarks",
-  "previousTotalMarks",
   "previousCompletedAt",
   "previousInstructorId",
 ] as const;
@@ -88,16 +95,26 @@ export interface StudentRowData {
   program: ProgramRef | null;
   stream: StreamRef | null;
   level: LevelRef | null;
+  // Student info
   name: string;
   sex: string;
   dateOfBirth: string;
   dateOfJoining: string;
+  standard: string;
+  // Parent info — full details for both parents
   fatherName: string;
+  fatherContactNo: string;
+  fatherOccupation: string;
+  fatherQualification: string;
   motherName: string;
+  motherContactNo: string;
+  motherOccupation: string;
+  motherQualification: string;
+  // Contact
   email: string;
   residentialAddress: string;
-  standard: string;
   existing: boolean;
+  // Previous level (transfer-in info)
   previousLevel: LevelRef | null;
   /** Valid previousLevel choices for the picked `level` — populated by the
    *  server per-row (same-stream predecessors + cross-stream transition
@@ -106,8 +123,6 @@ export interface StudentRowData {
    *  when both are valid via a stream transition. */
   previousLevelOptions: EligiblePreviousLevelRef[];
   previousMarks: number | null;
-  previousTheoryMarks: number | null;
-  previousTotalMarks: number | null;
   previousCompletedAt: string;
   previousInstructor: InstructorRef | null;
 }
@@ -160,6 +175,7 @@ export class StudentBulkImportService {
     buffer: Buffer,
   ): Promise<BulkPreviewResponse<StudentRowData>> {
     const parsed = await this.csv.parse(buffer);
+    const expectedFieldCount = parsed.headers.length;
 
     const franchiseNames = parsed.rows.map((r) => r.data.franchiseName);
     const programCodes = parsed.rows.map((r) => r.data.programCode);
@@ -243,6 +259,21 @@ export class StudentBulkImportService {
 
     const rows: Array<PreviewRow<StudentRowData>> = parsed.rows.map((r) => {
       const errors: Array<{ field: string; message: string }> = [];
+
+      // Structural check first — if the row's raw field count doesn't match
+      // the header count, an unquoted comma has shifted every cell after
+      // that point. Surface ONE clear error pointing at the real fix
+      // (wrap commas in quotes) instead of letting downstream validators
+      // emit a cascade of "must be a number" / "not found" noise.
+      if (r.fieldCount !== expectedFieldCount) {
+        errors.push({
+          field: "row",
+          message:
+            r.fieldCount > expectedFieldCount
+              ? `Row has ${r.fieldCount} columns, expected ${expectedFieldCount}. A field likely contains an unquoted comma — wrap any text with commas in double quotes (e.g. "123 Main Street, Chennai").`
+              : `Row has ${r.fieldCount} columns, expected ${expectedFieldCount}. Some fields are missing — check the row matches the header layout.`,
+        });
+      }
 
       // Required cell checks
       for (const field of REQUIRED_FIELDS) {
@@ -339,8 +370,6 @@ export class StudentBulkImportService {
       let previousLevel: LevelRef | null = null;
       let previousInstructor: InstructorRef | null = null;
       let previousMarks: number | null = null;
-      let previousTheoryMarks: number | null = null;
-      let previousTotalMarks: number | null = null;
 
       if (isExisting) {
         // previousLevelCode is no longer needed in the CSV — the frontend
@@ -348,8 +377,6 @@ export class StudentBulkImportService {
         // previous-* fields are still required on every row.
         const checks: Array<[string, string]> = [
           ["previousMarks", "previousMarks"],
-          ["previousTheoryMarks", "previousTheoryMarks"],
-          ["previousTotalMarks", "previousTotalMarks"],
           ["previousCompletedAt", "previousCompletedAt"],
           ["previousInstructorCode", "previousInstructor"],
         ];
@@ -402,25 +429,15 @@ export class StudentBulkImportService {
           }
         }
 
-        const numericFields: Array<
-          [string, "previousMarks" | "previousTheoryMarks" | "previousTotalMarks"]
-        > = [
-          ["previousMarks", "previousMarks"],
-          ["previousTheoryMarks", "previousTheoryMarks"],
-          ["previousTotalMarks", "previousTotalMarks"],
-        ];
-        for (const [srcKey, dataKey] of numericFields) {
-          if (!r.data[srcKey]) continue;
-          const n = Number(r.data[srcKey]);
+        if (r.data.previousMarks) {
+          const n = Number(r.data.previousMarks);
           if (!Number.isFinite(n)) {
             errors.push({
-              field: dataKey,
-              message: `${dataKey} must be a number`,
+              field: "previousMarks",
+              message: "previousMarks must be a number",
             });
           } else {
-            if (dataKey === "previousMarks") previousMarks = n;
-            if (dataKey === "previousTheoryMarks") previousTheoryMarks = n;
-            if (dataKey === "previousTotalMarks") previousTotalMarks = n;
+            previousMarks = n;
           }
         }
       }
@@ -438,17 +455,21 @@ export class StudentBulkImportService {
         sex: r.data.sex ?? "",
         dateOfBirth: r.data.dateOfBirth ?? "",
         dateOfJoining: r.data.dateOfJoining ?? "",
+        standard: r.data.standard ?? "",
         fatherName: r.data.fatherName ?? "",
+        fatherContactNo: r.data.fatherContactNo ?? "",
+        fatherOccupation: r.data.fatherOccupation ?? "",
+        fatherQualification: r.data.fatherQualification ?? "",
         motherName: r.data.motherName ?? "",
+        motherContactNo: r.data.motherContactNo ?? "",
+        motherOccupation: r.data.motherOccupation ?? "",
+        motherQualification: r.data.motherQualification ?? "",
         email: r.data.email ?? "",
         residentialAddress: r.data.residentialAddress ?? "",
-        standard: r.data.standard ?? "",
         existing: isExisting,
         previousLevel,
         previousLevelOptions,
         previousMarks,
-        previousTheoryMarks,
-        previousTotalMarks,
         previousCompletedAt: r.data.previousCompletedAt ?? "",
         previousInstructor,
       };
@@ -506,15 +527,11 @@ export class StudentBulkImportService {
           row.data.existing &&
           row.data.previousLevel &&
           row.data.previousMarks != null &&
-          row.data.previousTheoryMarks != null &&
-          row.data.previousTotalMarks != null &&
           row.data.previousInstructor &&
           row.data.previousCompletedAt
             ? {
                 levelId: row.data.previousLevel.id,
                 marks: row.data.previousMarks,
-                theoryMarks: row.data.previousTheoryMarks,
-                totalMarks: row.data.previousTotalMarks,
                 completedAt: row.data.previousCompletedAt,
                 instructorId: row.data.previousInstructor.id,
               }
@@ -531,7 +548,13 @@ export class StudentBulkImportService {
             dateOfBirth: row.data.dateOfBirth,
             dateOfJoining: row.data.dateOfJoining || undefined,
             fatherName: row.data.fatherName || undefined,
+            fatherContactNo: row.data.fatherContactNo || undefined,
+            fatherOccupation: row.data.fatherOccupation || undefined,
+            fatherQualification: row.data.fatherQualification || undefined,
             motherName: row.data.motherName || undefined,
+            motherContactNo: row.data.motherContactNo || undefined,
+            motherOccupation: row.data.motherOccupation || undefined,
+            motherQualification: row.data.motherQualification || undefined,
             email: row.data.email || undefined,
             residentialAddress: row.data.residentialAddress || undefined,
             standard: row.data.standard || undefined,

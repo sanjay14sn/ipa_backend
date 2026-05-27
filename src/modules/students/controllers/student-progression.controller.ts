@@ -25,11 +25,6 @@ class UpdateProgressionDto {
   @IsNumber()
   @Min(0)
   marks?: number | null;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  theoryMarks?: number | null;
 }
 
 @Controller("student/:studentId/progression")
@@ -67,7 +62,6 @@ export class StudentProgressionController {
     return this.progressionService.updateMarksAndStatus(progressionId, {
       status: dto.status,
       marks: dto.marks,
-      theoryMarks: dto.theoryMarks,
       updatedBy: user.sub,
     });
   }

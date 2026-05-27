@@ -55,8 +55,6 @@ export class StudentLevelProgressionService {
       levelId,
       status: "ENROLLED",
       marks: null,
-      theoryMarks: null,
-      totalMarks: null,
       instructorId: null,
       materialsOrdered: false,
       materialsOrderedAt: null,
@@ -86,8 +84,6 @@ export class StudentLevelProgressionService {
     prev: {
       levelId: number;
       marks: number;
-      theoryMarks: number;
-      totalMarks: number;
       completedAt: string;
       instructorId: number;
     },
@@ -110,8 +106,6 @@ export class StudentLevelProgressionService {
       levelId: prev.levelId,
       status: "COMPLETED",
       marks: prev.marks,
-      theoryMarks: prev.theoryMarks,
-      totalMarks: prev.totalMarks,
       instructorId: prev.instructorId,
       materialsOrdered: false,
       materialsOrderedAt: null,
@@ -173,7 +167,6 @@ export class StudentLevelProgressionService {
     dto: {
       status?: StudentLevelProgressionStatus;
       marks?: number | null;
-      theoryMarks?: number | null;
       updatedBy: number;
     },
   ) {
@@ -187,8 +180,6 @@ export class StudentLevelProgressionService {
         : row.completedAt;
     await this.repo.updateStatus(progressionId, newStatus, {
       marks: dto.marks !== undefined ? dto.marks : row.marks,
-      theoryMarks:
-        dto.theoryMarks !== undefined ? dto.theoryMarks : row.theoryMarks,
       completedAt,
       updatedBy: dto.updatedBy,
     });
@@ -237,7 +228,6 @@ export class StudentLevelProgressionService {
       students: Array<{
         studentId: number;
         marksObtained?: number;
-        totalMarks?: number;
       }>;
     },
   ) {
@@ -246,7 +236,6 @@ export class StudentLevelProgressionService {
       levelId: dto.levelId,
       instructorId: dto.courseInstructorId,
       marksObtained: s.marksObtained ?? null,
-      totalMarks: s.totalMarks ?? null,
       updatedBy: franchiseeId,
     }));
     await this.repo.bulkSetCertificatePending(entries);

@@ -132,10 +132,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     id: number,
     status: StudentLevelProgressionStatus,
     extra: Partial<
-      Pick<
-        StudentLevelProgression,
-        "marks" | "theoryMarks" | "completedAt" | "updatedBy"
-      >
+      Pick<StudentLevelProgression, "marks" | "completedAt" | "updatedBy">
     >,
   ): Promise<void> {
     await StudentLevelProgression.update({ status, ...extra } as any, {
@@ -214,7 +211,8 @@ export class StudentLevelProgressionRepository extends BaseRepository<
           p.certificateStatus
         ] ?? p.certificateStatus,
       marksObtained: p.marks ?? null,
-      totalMarks: p.totalMarks ?? level.totalMarks ?? null,
+      // `totalMarks` lives on the Level — progressions no longer carry it.
+      totalMarks: level.totalMarks ?? null,
       issueDate: p.certificateIssuedAt ?? null,
       certificatePdfPath: p.certificatePdfPath ?? null,
       rejectionReason: p.rejectionReason ?? null,
@@ -265,7 +263,8 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
   /**
    * Set certificateStatus = PENDING and enter marks for a batch of students.
-   * Matches existing SLP rows by (studentId, levelId).
+   * Matches existing SLP rows by (studentId, levelId). `totalMarks` is no
+   * longer accepted — it's intrinsic to the Level and read from there.
    */
   async bulkSetCertificatePending(
     entries: Array<{
@@ -273,7 +272,6 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       levelId: number;
       instructorId: number;
       marksObtained: number | null;
-      totalMarks: number | null;
       updatedBy: number;
     }>,
   ): Promise<void> {
@@ -285,7 +283,6 @@ export class StudentLevelProgressionRepository extends BaseRepository<
             certificateStatus: "PENDING",
             certificateRequestDate: new Date(),
             marks: entry.marksObtained ?? null,
-            totalMarks: entry.totalMarks ?? null,
             instructorId: entry.instructorId,
             updatedBy: entry.updatedBy,
           } as any,

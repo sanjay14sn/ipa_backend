@@ -82,8 +82,15 @@ class CommitStudentDataDto {
   @IsDateString() dateOfBirth!: string;
 
   @IsString() @IsNotEmpty() dateOfJoining!: string;
+  // Parent details — all required, both parents.
   @IsString() @IsNotEmpty() fatherName!: string;
+  @IsString() @IsNotEmpty() fatherContactNo!: string;
+  @IsString() @IsNotEmpty() fatherOccupation!: string;
+  @IsString() @IsNotEmpty() fatherQualification!: string;
   @IsString() @IsNotEmpty() motherName!: string;
+  @IsString() @IsNotEmpty() motherContactNo!: string;
+  @IsString() @IsNotEmpty() motherOccupation!: string;
+  @IsString() @IsNotEmpty() motherQualification!: string;
   @IsString() @IsNotEmpty() email!: string;
   @IsString() @IsNotEmpty() residentialAddress!: string;
   @IsString() @IsNotEmpty() standard!: string;
@@ -96,8 +103,6 @@ class CommitStudentDataDto {
    *  Accepted on commit for round-tripping; not used server-side. */
   @IsOptional() @IsArray() previousLevelOptions?: unknown[];
   @IsOptional() @IsNumber() previousMarks!: number | null;
-  @IsOptional() @IsNumber() previousTheoryMarks!: number | null;
-  @IsOptional() @IsNumber() previousTotalMarks!: number | null;
   @IsString() previousCompletedAt!: string;
   @IsOptional() @ValidateNested() @Type(() => InstructorRefDto)
   previousInstructor!: InstructorRefDto | null;
@@ -125,45 +130,65 @@ class StudentBulkCommitDto {
 // auto-derived from the picked `levelCode` (one displayOrder below, within
 // the same stream), so there's no `previousLevelCode` column either.
 const TEMPLATE_HEADERS = [
+  // Lookup fields
   "franchiseName",
   "programCode",
   "streamName",
   "levelCode",
+  // Student info
   "name",
   "sex",
   "dateOfBirth",
   "dateOfJoining",
+  "standard",
+  // Parent info — full details for both parents
   "fatherName",
+  "fatherContactNo",
+  "fatherOccupation",
+  "fatherQualification",
   "motherName",
+  "motherContactNo",
+  "motherOccupation",
+  "motherQualification",
+  // Contact
   "email",
   "residentialAddress",
-  "standard",
-  // Previous-completion fields — all required.
+  // Previous-level (transfer-in) — totalMarks lives on the Level so it's
+  // no longer captured here. `previousMarks` is what the student scored.
   "previousMarks",
-  "previousTheoryMarks",
-  "previousTotalMarks",
   "previousCompletedAt",
   "previousInstructorCode",
 ] as const;
 
 const TEMPLATE_EXAMPLE_ROWS: string[][] = [
   [
+    // Lookup
     "Chennai T-Nagar",
     "Abacus",
     "Regular",
     "RL2",
+    // Student
     "Alice Example",
     "F",
     "2014-03-15",
     "2026-06-01",
-    "John Example",
-    "Mary Example",
-    "alice@example.com",
-    "123 Main Street",
     "Class 4",
+    // Parents
+    "John Example", // fatherName
+    "9876543210", // fatherContactNo
+    "Software Engineer", // fatherOccupation
+    "B.Tech", // fatherQualification
+    "Mary Example", // motherName
+    "9876543211", // motherContactNo
+    "Homemaker", // motherOccupation
+    "B.A.", // motherQualification
+    // Contact — note the address is wrapped in quotes because it contains
+    // a comma. ANY field with a comma must be wrapped in double quotes or
+    // it'll be split into multiple cells.
+    "alice@example.com",
+    '"123 Main Street, Chennai"',
+    // Previous level
     "85", // previousMarks
-    "40", // previousTheoryMarks
-    "100", // previousTotalMarks
     "2025-12-15", // previousCompletedAt
     "CI-001", // previousInstructorCode
   ],
