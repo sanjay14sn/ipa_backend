@@ -51,7 +51,7 @@ export class CsvParserService {
     // tell the consumer whether a row's structure matches the header row.
     // csv-parser drops overflow cells silently, so we cannot reconstruct
     // this from the parsed data alone.
-    const text = buffer.toString("utf-8").replace(/^﻿/, "");
+    const text = buffer.toString("utf-8").replace(/^\uFEFF/, "");
     const lines = text.split(/\r?\n/);
     const dataLineCounts: number[] = [];
     let seenHeader = false;
