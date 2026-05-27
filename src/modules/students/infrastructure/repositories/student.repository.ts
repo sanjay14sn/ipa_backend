@@ -206,6 +206,30 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return student;
   }
 
+  /** One student with franchise + level + current progression (admin lifecycle read — no franchise scope). */
+  async findLifecycleRowAdmin(studentId: number): Promise<Student | null> {
+    const student = (await Student.findOne({
+      where: { id: studentId } as any,
+      include: [
+        { model: Franchise, attributes: ["id", "name"] },
+        {
+          model: Level,
+          attributes: [
+            "id",
+            "name",
+            "code",
+            "streamId",
+            "displayOrder",
+            "durationInMonths",
+          ],
+        },
+      ],
+    } as any)) as Student | null;
+    if (!student) return null;
+    await this.attachCurrentProgressions([student]);
+    return student;
+  }
+
   listByIdStatus(status: IdCardStatus, query: ListQueryDto) {
     const search = query.search?.trim();
     const extraWhere: Record<string, unknown> = {};

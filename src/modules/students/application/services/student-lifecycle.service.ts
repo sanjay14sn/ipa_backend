@@ -68,6 +68,12 @@ export class StudentLifecycleService {
     return this.serializeLifecycleRow(student);
   }
 
+  async getLifecycleForAdmin(studentId: number) {
+    const student = await this.students.findLifecycleRowAdmin(studentId);
+    if (!student) throw new StudentNotFoundError();
+    return this.serializeLifecycleRow(student);
+  }
+
   async listForAdmin(query: ListQueryDto = {}) {
     const page = Number(query.page ?? 1) || 1;
     const limit = Number(query.limit ?? 20) || 20;

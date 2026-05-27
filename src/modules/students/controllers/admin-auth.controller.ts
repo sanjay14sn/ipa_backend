@@ -66,6 +66,11 @@ export class StudentAdminController {
     return this.lifecycle.reactivateStudent(id, dto.extendedUntil, user.sub);
   }
 
+  @Get(":id/lifecycle")
+  studentLifecycle(@Param("id", ParseIntPipe) id: number) {
+    return this.lifecycle.getLifecycleForAdmin(id);
+  }
+
   @Get(":id")
   one(@Param("id", ParseIntPipe) id: number) {
     return this.enrollment.findById(id);
