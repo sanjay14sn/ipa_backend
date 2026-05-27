@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -17,6 +18,7 @@ import { StudentEnrollmentService } from "../application/services/student-enroll
 import { StudentIdCardService } from "../application/services/student-id-card.service";
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
 import { EnrollStudentDto } from "../application/dto/enroll-student.dto";
+import { UpdateStudentFranchiseDto } from "../application/dto/update-student.dto";
 import { RequestIdCardDto } from "../application/dto/request-id-card.dto";
 
 @Controller("student")
@@ -34,6 +36,15 @@ export class StudentFranchiseeController {
     @Body() dto: EnrollStudentDto,
   ) {
     return this.enrollment.enroll(user.sub, user.franchiseId, dto);
+  }
+
+  @Patch(":id")
+  update(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateStudentFranchiseDto,
+  ) {
+    return this.enrollment.updateForFranchise(id, user.franchiseId, dto, user.sub);
   }
 
   @Get()

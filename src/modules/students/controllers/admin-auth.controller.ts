@@ -18,6 +18,7 @@ import { ListQueryDto } from "../../../shared-kernel/pagination/pagination.dto";
 import { StudentEnrollmentService } from "../application/services/student-enrollment.service";
 import { StudentIdCardService } from "../application/services/student-id-card.service";
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
+import { UpdateStudentDto } from "../application/dto/update-student.dto";
 
 class LifecycleDateDto {
   @IsDateString()
@@ -68,6 +69,15 @@ export class StudentAdminController {
   @Get(":id")
   one(@Param("id", ParseIntPipe) id: number) {
     return this.enrollment.findById(id);
+  }
+
+  @Patch(":id")
+  update(
+    @CurrentUser() user: AdminJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateStudentDto,
+  ) {
+    return this.enrollment.updateForAdmin(id, dto, user.sub);
   }
 }
 

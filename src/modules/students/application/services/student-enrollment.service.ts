@@ -73,6 +73,42 @@ export class StudentEnrollmentService {
     await this.progression.createForLevel(studentId, levelId, updatedBy);
   }
 
+  async updateForFranchise(
+    studentId: number,
+    franchiseId: string,
+    dto: UpdateStudentFranchiseDto,
+    updatedBy: number,
+  ) {
+    const row = await this.repo.findById(studentId);
+    if (!row) throw new StudentNotFoundError();
+    if (row.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
+    await this.repo.update({ id: studentId } as any, { ...dto, updatedBy } as any);
+    return this.repo.findById(studentId);
+  }
+
+  async updateForAdmin(
+    studentId: number,
+    dto: UpdateStudentDto,
+    updatedBy: number,
+  ) {
+    const row = await this.repo.findById(studentId);
+    if (!row) throw new StudentNotFoundError();
+
+    // If levelId changed, use the dedicated updateLevel (manual correction — no progression row).
+    const { levelId, ...rest } = dto;
+    if (levelId !== undefined && levelId !== row.levelId) {
+      await this.repo.updateLevel(studentId, levelId, updatedBy);
+    }
+
+    // Patch all other fields (may include levelId with same value — harmless via repo.update).
+    const patch: Record<string, unknown> = { ...rest, updatedBy };
+    if (Object.keys(patch).length > 1) { // always has updatedBy
+      await this.repo.update({ id: studentId } as any, patch as any);
+    }
+
+    return this.repo.findById(studentId);
+  }
+
   async enroll(
     franchiseeId: number,
     franchiseId: string,
