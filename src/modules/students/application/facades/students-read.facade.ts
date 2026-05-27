@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { Op } from "@sequelize/core";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import {
   IStudentsReadFacade,
@@ -21,6 +22,17 @@ export class StudentsReadFacade implements IStudentsReadFacade {
   ): Promise<StudentView | null> {
     const row = await this.repo.findOne({ id, franchiseId } as any);
     return row ? this.toView(row) : null;
+  }
+
+  async findManyByIdForFranchise(
+    ids: number[],
+    franchiseId: string,
+  ): Promise<StudentView[]> {
+    if (!ids.length) return [];
+    const rows = await this.repo.findAll({
+      where: { id: { [Op.in]: ids }, franchiseId } as any,
+    });
+    return rows.map((r) => this.toView(r));
   }
 
   async listByProgramAndLevel(
