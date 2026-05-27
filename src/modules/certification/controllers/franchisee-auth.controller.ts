@@ -40,13 +40,12 @@ export class CertificationFranchiseeController {
     @Body() dto: SingleCertificateRequestDto,
   ) {
     return this.issuance.bulkRequestCertificate(user.sub, user.franchiseId, {
-      programId: dto.programId,
-      levelId: dto.levelId,
-      courseInstructorId: dto.courseInstructorId,
-      students: [
+      groups: [
         {
-          studentId: dto.studentId,
-          marksObtained: dto.marksObtained,
+          programId: dto.programId,
+          levelId: dto.levelId,
+          courseInstructorId: dto.courseInstructorId,
+          students: [{ studentId: dto.studentId, marksObtained: dto.marksObtained }],
         },
       ],
     });

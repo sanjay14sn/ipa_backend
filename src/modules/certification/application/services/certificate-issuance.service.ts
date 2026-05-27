@@ -8,6 +8,7 @@ import {
 } from "../../certification.errors";
 import { BulkCertificateRequestDto } from "../dto/bulk-certificate-request.dto";
 import { StudentsReadFacade } from "@students/application/facades/students-read.facade";
+import { TransactionService } from "@infra/database/transaction.service";
 
 @Injectable()
 export class CertificateIssuanceService {
@@ -15,6 +16,7 @@ export class CertificateIssuanceService {
     private readonly progression: StudentLevelProgressionService,
     private readonly students: StudentsReadFacade,
     private readonly ciTrainingReads: CITrainingReadFacade,
+    private readonly tx: TransactionService,
   ) {}
 
   listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
@@ -50,29 +52,43 @@ export class CertificateIssuanceService {
     franchiseId: string,
     dto: BulkCertificateRequestDto,
   ) {
-    const eligible = await this.ciTrainingReads.listEligibleForCertificate(
-      franchiseId,
-      [dto.levelId],
-      dto.programId,
-    );
-    if (!eligible.some((ci) => ci.id === dto.courseInstructorId)) {
-      throw new CertificateIneligibleInstructorError();
+    // 1. Per-group CI eligibility check
+    for (const group of dto.groups) {
+      const eligible = await this.ciTrainingReads.listEligibleForCertificate(
+        franchiseId,
+        [group.levelId],
+        group.programId,
+      );
+      if (!eligible.some((ci) => ci.id === group.courseInstructorId)) {
+        throw new CertificateIneligibleInstructorError();
+      }
     }
 
-    const studentViews = await Promise.all(
-      dto.students.map((entry) =>
-        this.students.findByIdForFranchise(entry.studentId, franchiseId),
-      ),
-    );
-    const mismatch = studentViews.some(
-      (v) => !v || v.programId !== dto.programId || v.levelId !== dto.levelId,
-    );
-    if (mismatch) throw new CertificateStudentMismatchError();
-
-    return this.progression.bulkRequestCertificate(
-      franchiseeId,
+    // 2. Batch-fetch all students in one query
+    const allStudentIds = [
+      ...new Set(dto.groups.flatMap((g) => g.students.map((s) => s.studentId))),
+    ];
+    const studentViews = await this.students.findManyByIdForFranchise(
+      allStudentIds,
       franchiseId,
-      dto,
+    );
+    const studentMap = new Map(studentViews.map((v) => [v.id, v]));
+
+    // 3. Per-group student validation
+    for (const group of dto.groups) {
+      for (const s of group.students) {
+        const view = studentMap.get(s.studentId);
+        if (!view || view.programId !== group.programId || view.levelId !== group.levelId) {
+          throw new CertificateStudentMismatchError();
+        }
+      }
+    }
+
+    // 4. Persist all groups in a single transaction
+    return this.tx.run(async (transaction) =>
+      this.progression.bulkRequestCertificate(franchiseeId, franchiseId, dto, {
+        transaction,
+      }),
     );
   }
 
