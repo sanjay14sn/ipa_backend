@@ -82,7 +82,10 @@ export class StudentEnrollmentService {
     const row = await this.repo.findById(studentId);
     if (!row) throw new StudentNotFoundError();
     if (row.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
-    await this.repo.update({ id: studentId } as any, { ...dto, updatedBy } as any);
+    const patch = Object.fromEntries(
+      Object.entries({ ...dto, updatedBy }).filter(([, v]) => v !== undefined)
+    );
+    await this.repo.update({ id: studentId } as any, patch as any);
     return this.repo.findById(studentId);
   }
 
@@ -97,11 +100,15 @@ export class StudentEnrollmentService {
     // If levelId changed, use the dedicated updateLevel (manual correction — no progression row).
     const { levelId, ...rest } = dto;
     if (levelId !== undefined && levelId !== row.levelId) {
+      // TODO: wrap levelId change + field patch in a transaction (TransactionService.run)
+      // Admin manual correction: bypass entity invariant to allow level updates on inactive students.
       await this.repo.updateLevel(studentId, levelId, updatedBy);
     }
 
-    // Patch all other fields (may include levelId with same value — harmless via repo.update).
-    const patch: Record<string, unknown> = { ...rest, updatedBy };
+    // Patch remaining fields (levelId already handled above if changed).
+    const patch = Object.fromEntries(
+      Object.entries({ ...rest, updatedBy }).filter(([, v]) => v !== undefined)
+    );
     if (Object.keys(patch).length > 1) { // always has updatedBy
       await this.repo.update({ id: studentId } as any, patch as any);
     }
