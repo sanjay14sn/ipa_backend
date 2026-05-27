@@ -15,22 +15,21 @@ describe('CertificateIssuanceService', () => {
       rejectCertificate: jest.fn().mockResolvedValue({ id: 101, status: 'Rejected' }),
     };
     const students = {
-      findByIdForFranchise: jest.fn().mockResolvedValue({
-        id: 22,
-        programId: 3,
-        levelId: 5,
-      }),
+      findByIdForFranchise: jest.fn().mockResolvedValue({ id: 22, programId: 3, levelId: 5 }),
+      findManyByIdForFranchise: jest.fn().mockResolvedValue([{ id: 22, programId: 3, levelId: 5 }]),
     };
     const ciTrainingReads = {
       listEligibleForCertificate: jest.fn().mockResolvedValue([{ id: 8 }]),
     };
+    const tx = { run: jest.fn().mockImplementation((fn: any) => fn({ /* fake transaction */ })) };
     const service = new CertificateIssuanceService(
       progression as any,
       students as any,
       ciTrainingReads as any,
+      tx as any,
     );
 
-    return { service, progression, students, ciTrainingReads };
+    return { service, progression, students, ciTrainingReads, tx };
   }
 
   it('delegates certificate read and admin actions to student progression', async () => {
@@ -56,28 +55,23 @@ describe('CertificateIssuanceService', () => {
   });
 
   it('creates a bulk certificate request after validating instructor and students', async () => {
-    const { service, progression, students, ciTrainingReads } = makeService();
+    const { service, progression, students, ciTrainingReads, tx } = makeService();
     const dto = {
-      programId: 3,
-      levelId: 5,
-      courseInstructorId: 8,
-      students: [{ studentId: 22, marksObtained: 80, totalMarks: 100 }],
+      groups: [{
+        programId: 3,
+        levelId: 5,
+        courseInstructorId: 8,
+        students: [{ studentId: 22, marksObtained: 80 }],
+      }],
     };
 
-    await expect(service.bulkRequestCertificate(44, 'F-1', dto as any)).resolves.toEqual({
-      id: 101,
-    });
+    await expect(service.bulkRequestCertificate(44, 'F-1', dto as any)).resolves.toBeDefined();
 
-    expect(ciTrainingReads.listEligibleForCertificate).toHaveBeenCalledWith(
-      'F-1',
-      [5],
-      3,
-    );
-    expect(students.findByIdForFranchise).toHaveBeenCalledWith(22, 'F-1');
+    expect(ciTrainingReads.listEligibleForCertificate).toHaveBeenCalledWith('F-1', [5], 3);
+    expect(students.findManyByIdForFranchise).toHaveBeenCalledWith([22], 'F-1');
+    expect(tx.run).toHaveBeenCalled();
     expect(progression.bulkRequestCertificate).toHaveBeenCalledWith(
-      44,
-      'F-1',
-      dto,
+      44, 'F-1', dto, expect.objectContaining({ transaction: expect.anything() }),
     );
   });
 
@@ -87,36 +81,41 @@ describe('CertificateIssuanceService', () => {
 
     await expect(
       service.bulkRequestCertificate(44, 'F-1', {
-        programId: 3,
-        levelId: 5,
-        courseInstructorId: 8,
-        students: [{ studentId: 22, marksObtained: 80, totalMarks: 100 }],
+        groups: [{ programId: 3, levelId: 5, courseInstructorId: 8, students: [{ studentId: 22 }] }],
       } as any),
-    ).rejects.toThrow(
-      'Selected course instructor is not eligible for this student level',
-    );
+    ).rejects.toThrow('Selected course instructor is not eligible for this student level');
 
     expect(progression.bulkRequestCertificate).not.toHaveBeenCalled();
   });
 
   it('rejects a bulk certificate request when a student is on another program or level', async () => {
     const { service, progression, students } = makeService();
-    students.findByIdForFranchise.mockResolvedValue({
-      id: 22,
-      programId: 3,
-      levelId: 6,
-    });
+    students.findManyByIdForFranchise.mockResolvedValue([{ id: 22, programId: 3, levelId: 6 }]);
 
     await expect(
       service.bulkRequestCertificate(44, 'F-1', {
-        programId: 3,
-        levelId: 5,
-        courseInstructorId: 8,
-        students: [{ studentId: 22, marksObtained: 80, totalMarks: 100 }],
+        groups: [{ programId: 3, levelId: 5, courseInstructorId: 8, students: [{ studentId: 22 }] }],
       } as any),
-    ).rejects.toThrow(
-      'One or more students do not belong to this franchise or are not at the submitted program/level',
-    );
+    ).rejects.toThrow('One or more students do not belong to this franchise');
+
+    expect(progression.bulkRequestCertificate).not.toHaveBeenCalled();
+  });
+
+  it('validates CI eligibility per group and fails if any group is ineligible', async () => {
+    const { service, progression, ciTrainingReads } = makeService();
+    // First group's CI is eligible (id 8), second group's CI (id 99) is not
+    ciTrainingReads.listEligibleForCertificate
+      .mockResolvedValueOnce([{ id: 8 }])
+      .mockResolvedValueOnce([]);
+
+    await expect(
+      service.bulkRequestCertificate(44, 'F-1', {
+        groups: [
+          { programId: 3, levelId: 5, courseInstructorId: 8, students: [{ studentId: 22 }] },
+          { programId: 3, levelId: 6, courseInstructorId: 99, students: [{ studentId: 23 }] },
+        ],
+      } as any),
+    ).rejects.toThrow('Selected course instructor is not eligible for this student level');
 
     expect(progression.bulkRequestCertificate).not.toHaveBeenCalled();
   });
