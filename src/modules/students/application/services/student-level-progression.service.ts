@@ -87,6 +87,8 @@ export class StudentLevelProgressionService {
       marks: number;
       completedAt: string;
       instructorId: number;
+      materialsOrdered?: boolean;
+      previousCertificateDispatched?: boolean;
     },
     createdBy: number,
   ) {
@@ -108,7 +110,7 @@ export class StudentLevelProgressionService {
       status: "COMPLETED",
       marks: prev.marks,
       instructorId: prev.instructorId,
-      materialsOrdered: false,
+      materialsOrdered: prev.materialsOrdered ?? false,
       materialsOrderedAt: null,
       completedAt: completedAtDate,
       certificateStatus: "NONE",
@@ -160,6 +162,17 @@ export class StudentLevelProgressionService {
       createdBy,
       completedAtDate,
     );
+
+    if (prev.previousCertificateDispatched) {
+      await this.repo.update(
+        { id: row.id } as any,
+        {
+          certificateDispatchStatus: "DISPATCHED",
+          certificateDispatchedAt: completedAtDate,
+        } as any,
+      );
+    }
+
     return this.repo.findById(row.id);
   }
 

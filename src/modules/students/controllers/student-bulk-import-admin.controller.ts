@@ -96,6 +96,7 @@ class CommitStudentDataDto {
   @IsString() @IsNotEmpty() standard!: string;
 
   @IsBoolean() existing!: boolean;
+  @IsBoolean() idCardIssued!: boolean;
 
   @IsOptional() @ValidateNested() @Type(() => LevelRefDto)
   previousLevel!: LevelRefDto | null;
@@ -106,6 +107,8 @@ class CommitStudentDataDto {
   @IsString() previousCompletedAt!: string;
   @IsOptional() @ValidateNested() @Type(() => InstructorRefDto)
   previousInstructor!: InstructorRefDto | null;
+  @IsBoolean() materialsOrdered!: boolean;
+  @IsBoolean() previousCertificateDispatched!: boolean;
 }
 
 class CommitStudentRowDto {
@@ -141,6 +144,7 @@ const TEMPLATE_HEADERS = [
   "dateOfBirth",
   "dateOfJoining",
   "standard",
+  "idCardIssued",
   // Parent info — full details for both parents
   "fatherName",
   "fatherContactNo",
@@ -158,6 +162,8 @@ const TEMPLATE_HEADERS = [
   "previousMarks",
   "previousCompletedAt",
   "previousInstructorCode",
+  "materialsOrdered",
+  "previousCertificateDispatched",
 ] as const;
 
 const TEMPLATE_EXAMPLE_ROWS: string[][] = [
@@ -173,6 +179,7 @@ const TEMPLATE_EXAMPLE_ROWS: string[][] = [
     "2014-03-15",
     "2026-06-01",
     "Class 4",
+    "false", // idCardIssued
     // Parents
     "John Example", // fatherName
     "9876543210", // fatherContactNo
@@ -191,6 +198,8 @@ const TEMPLATE_EXAMPLE_ROWS: string[][] = [
     "85", // previousMarks
     "2025-12-15", // previousCompletedAt
     "CI-001", // previousInstructorCode
+    "false", // materialsOrdered
+    "false", // previousCertificateDispatched
   ],
 ];
 

@@ -32,6 +32,14 @@ export class PreviousLevelProgressionDto {
   @IsInt()
   @Min(1)
   instructorId: number;
+
+  @IsOptional()
+  @IsBoolean()
+  materialsOrdered?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  previousCertificateDispatched?: boolean;
 }
 
 export class EnrollStudentDto {

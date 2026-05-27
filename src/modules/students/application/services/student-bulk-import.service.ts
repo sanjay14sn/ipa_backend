@@ -101,6 +101,7 @@ export interface StudentRowData {
   dateOfBirth: string;
   dateOfJoining: string;
   standard: string;
+  idCardIssued: boolean;
   // Parent info — full details for both parents
   fatherName: string;
   fatherContactNo: string;
@@ -125,6 +126,8 @@ export interface StudentRowData {
   previousMarks: number | null;
   previousCompletedAt: string;
   previousInstructor: InstructorRef | null;
+  materialsOrdered: boolean;
+  previousCertificateDispatched: boolean;
 }
 
 @Injectable()
@@ -456,6 +459,7 @@ export class StudentBulkImportService {
         dateOfBirth: r.data.dateOfBirth ?? "",
         dateOfJoining: r.data.dateOfJoining ?? "",
         standard: r.data.standard ?? "",
+        idCardIssued: parseTruthy(r.data.idCardIssued),
         fatherName: r.data.fatherName ?? "",
         fatherContactNo: r.data.fatherContactNo ?? "",
         fatherOccupation: r.data.fatherOccupation ?? "",
@@ -472,6 +476,8 @@ export class StudentBulkImportService {
         previousMarks,
         previousCompletedAt: r.data.previousCompletedAt ?? "",
         previousInstructor,
+        materialsOrdered: parseTruthy(r.data.materialsOrdered),
+        previousCertificateDispatched: parseTruthy(r.data.previousCertificateDispatched),
       };
 
       return {
@@ -534,6 +540,8 @@ export class StudentBulkImportService {
                 marks: row.data.previousMarks,
                 completedAt: row.data.previousCompletedAt,
                 instructorId: row.data.previousInstructor.id,
+                materialsOrdered: row.data.materialsOrdered,
+                previousCertificateDispatched: row.data.previousCertificateDispatched,
               }
             : undefined;
 
@@ -558,6 +566,8 @@ export class StudentBulkImportService {
             email: row.data.email || undefined,
             residentialAddress: row.data.residentialAddress || undefined,
             standard: row.data.standard || undefined,
+            idIssued: row.data.idCardIssued ? "Issued" : undefined,
+            idIssueDate: row.data.idCardIssued ? (row.data.dateOfJoining || undefined) : undefined,
             existing: row.data.existing || undefined,
             previousLevel,
           } as any,
