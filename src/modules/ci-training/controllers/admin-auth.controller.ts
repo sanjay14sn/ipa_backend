@@ -157,6 +157,29 @@ class UpsertInstructorPackagesDto {
   trainingPackages: AdminCiTrainingPackageDto[];
 }
 
+class PackagePaidFlagDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  packageOrder: number;
+
+  @IsBoolean()
+  paid: boolean;
+}
+
+class EditCompletionStateDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  completedThrough: number | null;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PackagePaidFlagDto)
+  packagePaidFlags: PackagePaidFlagDto[];
+}
+
 @Controller("admin/ci-training")
 @UseGuards(AdminJwtGuard)
 export class CITrainingAdminAuthController {
@@ -227,6 +250,20 @@ export class CITrainingAdminAuthController {
       instructorId,
       admin,
       packages: dto.trainingPackages,
+    });
+  }
+
+  @Patch("instructors/:id/completion-state")
+  editInstructorCompletionState(
+    @Param("id", ParseIntPipe) instructorId: number,
+    @Body() dto: EditCompletionStateDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.editCompletionStateByAdmin({
+      instructorId,
+      admin,
+      completedThrough: dto.completedThrough ?? null,
+      packagePaidFlags: dto.packagePaidFlags,
     });
   }
 

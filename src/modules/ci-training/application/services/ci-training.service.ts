@@ -348,6 +348,108 @@ export class CITrainingService {
     await this.evaluateProgressAndAssign(input.instructorId);
   }
 
+  async editCompletionStateByAdmin(input: {
+    instructorId: number;
+    admin: AdminJwtPayload;
+    completedThrough: number | null;
+    packagePaidFlags: { packageOrder: number; paid: boolean }[];
+  }): Promise<void> {
+    const ci = await this.ensureInstructor(input.instructorId);
+    await this.assertStaffAdminRegion(input.admin, await this.getInstructorRegion(ci));
+
+    const programLevels = await this.catalog.findTrainingLevelsByProgram(ci.programId);
+    if (!programLevels.length) {
+      throw new ErrorException(
+        'BAD_REQUEST',
+        'Program has no training levels',
+      );
+    }
+    const levelById = new Map(programLevels.map((l: any) => [l.id, l]));
+    const maxDisplayOrder = Math.max(
+      ...programLevels.map((l: any) => l.displayOrder),
+    );
+    if (input.completedThrough != null) {
+      if (input.completedThrough < 1 || input.completedThrough > maxDisplayOrder) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          `completedThrough (${input.completedThrough}) is outside the program's level range 1..${maxDisplayOrder}`,
+        );
+      }
+    }
+
+    const packages = await this.packageAssignments.findActiveByInstructor(
+      input.instructorId,
+    );
+    const packageByOrder = new Map(packages.map((p) => [p.packageOrder, p]));
+    const levelLinks = await this.packageLevels.findByPackages(
+      packages.map((p) => p.id),
+    );
+    const levelsByPackageId = new Map<number, number[]>();
+    for (const link of levelLinks) {
+      const list = levelsByPackageId.get(link.packageId) ?? [];
+      list.push(link.trainingLevelId);
+      levelsByPackageId.set(link.packageId, list);
+    }
+
+    const trainings = await this.getTrainingsOrdered(input.instructorId);
+    const paidByLevelId = new Map<number, boolean>();
+    for (const row of trainings) {
+      paidByLevelId.set(row.trainingLevelId, row.paid);
+    }
+    const currentlyPaidOrders = new Set<number>();
+    for (const pkg of packages) {
+      const levelIds = levelsByPackageId.get(pkg.id) ?? [];
+      if (
+        levelIds.length > 0 &&
+        levelIds.every((id) => paidByLevelId.get(id) === true)
+      ) {
+        currentlyPaidOrders.add(pkg.packageOrder);
+      }
+    }
+
+    const incomingByOrder = new Map<number, boolean>();
+    for (const flag of input.packagePaidFlags) {
+      if (!packageByOrder.has(flag.packageOrder)) {
+        throw new ErrorException(
+          'BAD_REQUEST',
+          `Package order ${flag.packageOrder} not found for instructor`,
+        );
+      }
+      if (currentlyPaidOrders.has(flag.packageOrder) && flag.paid === false) {
+        throw new ErrorException(
+          'INVALID_STATE',
+          `Cannot un-mark package ${flag.packageOrder} as paid`,
+        );
+      }
+      incomingByOrder.set(flag.packageOrder, flag.paid);
+    }
+    for (const order of currentlyPaidOrders) {
+      if (!incomingByOrder.has(order)) incomingByOrder.set(order, true);
+    }
+
+    if (input.completedThrough != null) {
+      for (const pkg of packages) {
+        const levelIds = levelsByPackageId.get(pkg.id) ?? [];
+        const containsCompleted = levelIds.some((id) => {
+          const level = levelById.get(id) as { displayOrder: number } | undefined;
+          return level != null && level.displayOrder <= input.completedThrough!;
+        });
+        if (containsCompleted && !incomingByOrder.get(pkg.packageOrder)) {
+          throw new ErrorException(
+            'BAD_REQUEST',
+            `Package "${pkg.name}" contains completed levels and must be marked paid`,
+          );
+        }
+      }
+    }
+
+    await this.applyCompletionState({
+      instructorId: input.instructorId,
+      completedThrough: input.completedThrough,
+      packagePaidFlags: incomingByOrder,
+    });
+  }
+
   async listTrainingPackagesForInstructorByAdmin(
     instructorId: number,
     admin: AdminJwtPayload,
