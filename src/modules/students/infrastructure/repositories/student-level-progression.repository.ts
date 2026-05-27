@@ -265,6 +265,8 @@ export class StudentLevelProgressionRepository extends BaseRepository<
    * Set certificateStatus = PENDING and enter marks for a batch of students.
    * Matches existing SLP rows by (studentId, levelId). `totalMarks` is no
    * longer accepted — it's intrinsic to the Level and read from there.
+   *
+   * If opts.transaction is provided, reuses it; otherwise opens a new transaction.
    */
   async bulkSetCertificatePending(
     entries: Array<{
@@ -274,9 +276,11 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       marksObtained: number | null;
       updatedBy: number;
     }>,
+    opts?: { transaction?: Transaction },
   ): Promise<void> {
     if (!entries.length) return;
-    await this.sequelize.transaction(async (transaction) => {
+
+    const run = async (transaction: Transaction) => {
       for (const entry of entries) {
         const [affected] = (await StudentLevelProgression.update(
           {
@@ -300,7 +304,13 @@ export class StudentLevelProgressionRepository extends BaseRepository<
           );
         }
       }
-    });
+    };
+
+    if (opts?.transaction) {
+      await run(opts.transaction);
+    } else {
+      await this.sequelize.transaction(run);
+    }
   }
 
   async setCertificateIssued(
