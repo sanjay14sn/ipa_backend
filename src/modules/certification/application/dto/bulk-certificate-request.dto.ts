@@ -17,11 +17,9 @@ export class StudentCertificateEntryDto {
   @Type(() => Number)
   @IsNumber()
   marksObtained?: number;
-
-  // `totalMarks` is intrinsic to the Level — no longer accepted per student.
 }
 
-export class BulkCertificateRequestDto {
+export class CertificateRequestGroupDto {
   @Type(() => Number)
   @IsInt()
   programId: number;
@@ -39,4 +37,12 @@ export class BulkCertificateRequestDto {
   @ValidateNested({ each: true })
   @Type(() => StudentCertificateEntryDto)
   students: StudentCertificateEntryDto[];
+}
+
+export class BulkCertificateRequestDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CertificateRequestGroupDto)
+  groups: CertificateRequestGroupDto[];
 }
