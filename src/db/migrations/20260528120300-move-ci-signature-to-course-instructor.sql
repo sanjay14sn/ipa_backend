@@ -2,6 +2,8 @@
 -- Course Instructor signature is now stored on the course_instructor row, not per-agreement.
 -- Each CI uploads once; subsequent agreement signings are timestamp-only confirmations.
 
+BEGIN;
+
 ALTER TABLE course_instructor ADD COLUMN IF NOT EXISTS "ciSignature" VARCHAR(255) NULL;
 
 UPDATE course_instructor ci
@@ -22,3 +24,5 @@ WHERE "ciSignedAt" IS NOT NULL
    OR status IN ('PendingFranchiseeSignature', 'Signed', 'Expired', 'Void');
 
 ALTER TABLE ci_agreements DROP COLUMN IF EXISTS "ciSignature";
+
+COMMIT;
