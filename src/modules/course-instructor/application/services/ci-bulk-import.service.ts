@@ -17,7 +17,6 @@ import {
   normalizeFranchiseGeo,
 } from "@shared/ids/franchise-geo-ids";
 import { CourseInstructorRepository } from "../../infrastructure/repositories/course-instructor.repository";
-import { CourseInstructorIdentityRepository } from "@partner-identity/infrastructure/repositories/course-instructor-identity.repository";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { AdminCISetupService } from "@modules/admin-ci-setup/application/services/admin-ci-setup.service";
 
@@ -113,7 +112,6 @@ export class CIBulkImportService {
     private readonly csv: CsvParserService,
     private readonly resolver: LookupResolverService,
     private readonly ciRepo: CourseInstructorRepository,
-    private readonly ciIdentities: CourseInstructorIdentityRepository,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly events: EventPublisher,
     @Inject(forwardRef(() => AdminCISetupService))
@@ -350,16 +348,6 @@ export class CIBulkImportService {
     data: CIRowData,
     adminId: number,
   ): Promise<{ id: number; instructorCode: string; email: string }> {
-    if (data.trainingLevels.length === 0) {
-      throw new Error(
-        "At least one training level is required for an existing CI",
-      );
-    }
-    if (data.packageOrder == null || data.packageFee == null) {
-      throw new Error(
-        "packageOrder and packageFee are required for an existing CI",
-      );
-    }
     const result = await this.setupExisting.setupExisting(
       {
         franchiseId: data.franchise!.id,
@@ -383,19 +371,6 @@ export class CIBulkImportService {
         },
         agreementSignedAt: data.agreementSignedAt,
         completedThrough: data.completedThrough,
-        trainingPackages: [
-          {
-            name: data.packageName,
-            code: data.packageCode,
-            ...(data.packageDescription
-              ? { description: data.packageDescription }
-              : {}),
-            packageOrder: data.packageOrder,
-            fee: data.packageFee,
-            trainingLevelIds: data.trainingLevels.map((l) => l.id),
-            paid: data.packagePaid,
-          },
-        ],
       } as any,
       { sub: adminId } as any,
     );
@@ -425,6 +400,9 @@ export class CIBulkImportService {
     const validity = defaultValidity();
     const email = data.email.trim().toLowerCase();
 
+    const plainPassword = randomBytes(8).toString("hex");
+    const passwordHash = await bcrypt.hash(plainPassword, 10);
+
     const ci = await this.ciRepo.create({
       instructorCode,
       franchiseId: data.franchise!.id,
@@ -442,25 +420,13 @@ export class CIBulkImportService {
       validFrom: validity.validFrom,
       expiryDate: validity.expiryDate,
       status: CiStatus.Active,
+      password: passwordHash,
+      credentialsIssuedAt: new Date(),
+      isActive: true,
       createdBy: adminId,
     } as any);
 
     const ciId = (ci as any).id as number;
-
-    const plainPassword = randomBytes(8).toString("hex");
-    const passwordHash = await bcrypt.hash(plainPassword, 10);
-    await this.ciIdentities.create({
-      instructorId: ciId,
-      franchiseId: data.franchise!.id,
-      programId: data.program!.id,
-      email,
-      password: passwordHash,
-      credentialsIssuedAt: new Date(),
-      mustChangePassword: true,
-      isActive: true,
-      createdBy: adminId,
-      updatedBy: adminId,
-    } as any);
 
     await this.events.publish(
       DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED,

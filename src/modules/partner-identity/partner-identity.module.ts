@@ -12,7 +12,6 @@ import { PartnerIdentityFranchiseeAuthController } from "./controllers/franchise
 import { CourseInstructorAuthService } from "./application/services/course-instructor-auth.service";
 import { PartnerIdentityCourseInstructorPublicController } from "./controllers/course-instructor-public.controller";
 import { PartnerIdentityCourseInstructorAuthController } from "./controllers/course-instructor-auth.controller";
-import { CourseInstructorIdentityRepository } from "./infrastructure/repositories/course-instructor-identity.repository";
 import { PartnerIdentityReadFacade } from "./application/services/partner-identity-read.facade";
 import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
 
@@ -29,7 +28,6 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
   ],
   providers: [
     FranchiseeRepository,
-    CourseInstructorIdentityRepository,
     FranchiseeAuthService,
     FranchiseeService,
     FranchiseeSignatureService,
@@ -41,7 +39,6 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
   ],
   exports: [
     FranchiseeRepository,
-    CourseInstructorIdentityRepository,
     FranchiseeService,
     FranchiseeAuthService,
     FranchiseeSignatureService,

@@ -16,13 +16,10 @@ import { CourseInstructorRepository } from "../../infrastructure/repositories/co
 import { CourseInstructorMapper } from "../../infrastructure/mappers/course-instructor.mapper";
 import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
-import { PartnerIdentityReadFacade } from "@partner-identity/application/services/partner-identity-read.facade";
-import { CourseInstructorIdentityRepository } from "@partner-identity/infrastructure/repositories/course-instructor-identity.repository";
 import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
 import { CIAgreementsService } from "@contracting/application/services/ci-agreements.service";
 import { CITrainingService } from "@ci-training/application/services/ci-training.service";
 import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
-import { ApproveCiTrainingPackageDto } from "../dto/approve-ci-application.dto";
 import {
   generateCiInstructorCode,
   normalizeFranchiseGeo,
@@ -34,8 +31,6 @@ export class CIService {
     private readonly ciRepo: CourseInstructorRepository,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly events: EventPublisher,
-    private readonly identities: PartnerIdentityReadFacade,
-    private readonly ciIdentities: CourseInstructorIdentityRepository,
     private readonly contracting: ContractingReadFacade,
     private readonly ciAgreements: CIAgreementsService,
     @Inject(forwardRef(() => CITrainingService))
@@ -61,8 +56,7 @@ export class CIService {
 
   async getOnboardingStatusForFranchise(id: number, franchiseId: string) {
     const ci = await this.getForFranchise(id, franchiseId);
-    const [identity, agreement, validNow, training] = await Promise.all([
-      this.identities.getCourseInstructorIdentity(ci.id),
+    const [agreement, validNow, training] = await Promise.all([
       this.contracting.getLatestCiAgreementForInstructor(ci.id),
       this.contracting.isCourseInstructorCurrentlyValid(ci.id),
       this.ciTrainingReads.getInstructorOnboardingTrainingState(ci.id),
@@ -71,7 +65,7 @@ export class CIService {
     return {
       courseInstructor: ci,
       approvalStatus: ci.status,
-      credentialsIssued: !!identity?.credentialsIssuedAt,
+      credentialsIssued: !!ci.credentialsIssuedAt,
       agreement: agreement ?? null,
       validNow,
       training,
@@ -150,7 +144,6 @@ export class CIService {
     adminId: number,
     validity: { validFrom: string; validUntil: string },
     admin?: AdminJwtPayload,
-    trainingPackages: ApproveCiTrainingPackageDto[] = [],
   ) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
@@ -173,11 +166,6 @@ export class CIService {
     );
     const approved = await this.ciRepo.findById(id);
     if (!approved) return null;
-    await this.ciTraining.assignPackagesForApprovedInstructor({
-      instructorId: approved.id,
-      adminId,
-      packages: trainingPackages,
-    });
 
     const franchise = await this.franchiseReads.findById(approved.franchiseId);
     if (franchise?.franchiseeId != null) {
@@ -239,28 +227,17 @@ export class CIService {
 
     const plainPassword = this.issueTempPassword();
     const password = await bcrypt.hash(plainPassword, 10);
-    const existing = await this.identities.getCourseInstructorIdentity(ci.id);
 
-    const payload = {
-      instructorId: ci.id,
-      franchiseId: ci.franchiseId,
-      programId: ci.programId,
-      email,
-      password,
-      credentialsIssuedAt: new Date(),
-      mustChangePassword: true,
-      isActive: true,
-      updatedBy: admin.sub,
-    } as any;
-
-    if (existing) {
-      await this.ciIdentities.update({ id: existing.id } as any, payload);
-    } else {
-      await this.ciIdentities.create({
-        ...payload,
-        createdBy: admin.sub,
-      } as any);
-    }
+    await this.ciRepo.update(
+      { id: ci.id } as any,
+      {
+        email,
+        password,
+        credentialsIssuedAt: new Date(),
+        isActive: true,
+        updatedBy: admin.sub,
+      } as any,
+    );
 
     await this.events.publish(
       DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED,

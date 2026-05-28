@@ -10,6 +10,7 @@ import {
   PrimaryKey,
   AutoIncrement,
   BelongsTo,
+  Default,
   HasMany,
   NotNull,
   Unique,
@@ -74,6 +75,20 @@ export class CourseInstructor extends Model<
 
   @Attribute(DataTypes.STRING)
   declare reference: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare password: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare refreshToken: string | null;
+
+  @Attribute(DataTypes.BOOLEAN)
+  @Default(true)
+  @NotNull
+  declare isActive: boolean;
+
+  @Attribute(DataTypes.DATE)
+  declare credentialsIssuedAt: Date | null;
 
   /** Approval snapshot only — agreement validity in contracting.Agreement is the behavior truth */
   @Attribute(DataTypes.DATEONLY)

@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Get,
   Post,
@@ -12,7 +11,6 @@ import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guar
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import { COOKIE_CI_REFRESH } from "@infra/auth/auth.types";
 import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
-import { ChangeCourseInstructorPasswordDto } from "../application/dto/change-course-instructor-password.dto";
 import { CourseInstructorAuthService } from "../application/services/course-instructor-auth.service";
 
 @Controller("ci")
@@ -33,17 +31,5 @@ export class PartnerIdentityCourseInstructorAuthController {
   @Get("me")
   me(@CurrentUser() user: CourseInstructorJwtPayload) {
     return this.auth.me(user);
-  }
-
-  @Post("change-password")
-  changePassword(
-    @CurrentUser() user: CourseInstructorJwtPayload,
-    @Body() dto: ChangeCourseInstructorPasswordDto,
-  ) {
-    return this.auth.changePassword(
-      user.instructorId,
-      dto.currentPassword,
-      dto.newPassword,
-    );
   }
 }

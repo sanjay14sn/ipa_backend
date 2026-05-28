@@ -18,7 +18,6 @@ import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
 import { CIAgreementsService } from '@contracting/application/services/ci-agreements.service';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
-import { CourseInstructorIdentityRepository } from '@partner-identity/infrastructure/repositories/course-instructor-identity.repository';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
 import {
@@ -32,7 +31,6 @@ export class AdminCISetupService {
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly ciRepo: CourseInstructorRepository,
     private readonly ciAgreements: CIAgreementsService,
-    private readonly ciIdentities: CourseInstructorIdentityRepository,
     private readonly ciTraining: CITrainingService,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly events: EventPublisher,
@@ -63,45 +61,17 @@ export class AdminCISetupService {
       );
     }
 
-    const programLevels = await this.catalog.findTrainingLevelsByProgram(
-      dto.programId,
-    );
-    if (!programLevels.length) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        'Program has no training levels — cannot back-fill a CI here',
-      );
-    }
-    const levelById = new Map(programLevels.map((l: any) => [l.id, l]));
-    const maxDisplayOrder = Math.max(
-      ...programLevels.map((l: any) => l.displayOrder),
-    );
-
     if (dto.completedThrough != null) {
-      if (
-        dto.completedThrough < 1 ||
-        dto.completedThrough > maxDisplayOrder
-      ) {
+      const programLevels = await this.catalog.findTrainingLevelsByProgram(dto.programId);
+      if (!programLevels.length) {
+        throw new ErrorException('BAD_REQUEST', 'Program has no training levels');
+      }
+      const maxDisplayOrder = Math.max(...programLevels.map((l: any) => l.displayOrder));
+      if (dto.completedThrough < 1 || dto.completedThrough > maxDisplayOrder) {
         throw new ErrorException(
           'BAD_REQUEST',
           `completedThrough (${dto.completedThrough}) is outside the program's level range 1..${maxDisplayOrder}`,
         );
-      }
-    }
-
-    // Cross-check: packages containing completed levels must be paid
-    if (dto.completedThrough != null) {
-      for (const pkg of dto.trainingPackages) {
-        const containsCompleted = pkg.trainingLevelIds.some((id) => {
-          const level = levelById.get(id) as { displayOrder: number } | undefined;
-          return level != null && level.displayOrder <= dto.completedThrough!;
-        });
-        if (containsCompleted && !pkg.paid) {
-          throw new ErrorException(
-            'BAD_REQUEST',
-            `Package "${pkg.name}" contains completed levels and must be marked paid`,
-          );
-        }
       }
     }
 
@@ -163,20 +133,15 @@ export class AdminCISetupService {
         signedAt: dto.agreementSignedAt,
       });
 
-      // 3. Issue credentials (temp password, bcrypt-hashed, identity row created)
+      // 3. Issue credentials (temp password, bcrypt-hashed, stored directly on CI row)
       const plainPassword = randomBytes(8).toString('hex');
       const passwordHash = await bcrypt.hash(plainPassword, 10);
-      await this.ciIdentities.create(
+      await this.ciRepo.update(
+        { id: instructorId } as any,
         {
-          instructorId,
-          franchiseId: dto.franchiseId,
-          programId: dto.programId,
-          email,
           password: passwordHash,
           credentialsIssuedAt: new Date(),
-          mustChangePassword: true,
           isActive: true,
-          createdBy: admin.sub,
           updatedBy: admin.sub,
         } as any,
         { transaction: t },
@@ -188,30 +153,6 @@ export class AdminCISetupService {
         plainPassword,
         true,
       );
-
-      // 4. Assign packages (bootstraps ci_training rows with paid=false, isCompleted=false)
-      await this.ciTraining.assignPackagesForApprovedInstructor({
-        instructorId,
-        adminId: admin.sub,
-        packages: dto.trainingPackages.map((p) => ({
-          name: p.name,
-          code: p.code,
-          description: p.description,
-          packageOrder: p.packageOrder,
-          fee: p.fee,
-          trainingLevelIds: p.trainingLevelIds,
-        })),
-      });
-
-      // 5. Apply completion + paid state
-      const packagePaidFlags = new Map(
-        dto.trainingPackages.map((p) => [p.packageOrder, p.paid]),
-      );
-      await this.ciTraining.applyCompletionState({
-        instructorId,
-        completedThrough: dto.completedThrough,
-        packagePaidFlags,
-      });
 
       pendingApprovedEvent = new CourseInstructorApprovedEvent(
         instructorId,
@@ -229,7 +170,6 @@ export class AdminCISetupService {
         courseInstructorId: instructorId,
         instructorCode,
         agreementId: agreement.id,
-        assignedPackageIds: [] as number[],
       };
     });
 
@@ -245,6 +185,38 @@ export class AdminCISetupService {
         DomainEvent.COURSE_INSTRUCTOR_APPROVED,
         pendingApprovedEvent,
       );
+    }
+
+    // ----- Post-commit receivable setup -----
+    if (dto.receivables?.length) {
+      const created = await this.ciTraining.createReceivablePlan({
+        instructorId: result.courseInstructorId,
+        admin,
+        receivables: dto.receivables.map((i) => ({
+          levelFrom: i.levelFrom,
+          levelTo: i.levelTo,
+          fee: i.fee,
+          label: i.label,
+        })),
+      });
+
+      // Waive receivables marked as already paid (historical back-fill)
+      for (let i = 0; i < dto.receivables.length; i++) {
+        if (dto.receivables[i].paid) {
+          const row = (created as any[])[i];
+          if (row?.status === 'pending') {
+            await this.ciTraining.waiveReceivable(row.id, admin);
+          }
+        }
+      }
+    }
+
+    if (dto.completedThrough != null) {
+      await this.ciTraining.adminForceSetCompletion({
+        instructorId: result.courseInstructorId,
+        admin,
+        completedThrough: dto.completedThrough,
+      });
     }
 
     return result;

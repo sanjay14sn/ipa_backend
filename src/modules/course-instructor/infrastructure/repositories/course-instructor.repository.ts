@@ -30,6 +30,10 @@ export class CourseInstructorRepository extends BaseRepository<
     super(CourseInstructor, s);
   }
 
+  findByEmail(email: string) {
+    return this.findOne({ email } as any);
+  }
+
   async findByIds(ids: number[]): Promise<CourseInstructor[]> {
     if (!ids.length) return [];
     return this.findAll({
