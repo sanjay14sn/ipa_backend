@@ -17,6 +17,7 @@ import { ContractingAdminAuthController } from "./controllers/admin-auth.control
 import { ContractingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { ContractingFranchiseeCiAgreementController } from "./controllers/franchisee-ci-agreement.controller";
 import { ContractingCiAuthController } from "./controllers/ci-auth.controller";
+import { ContractingAdminCiAgreementController } from "./controllers/admin-ci-agreement.controller";
 import { AgreementDetailViewService } from "./application/services/agreement-detail-view.service";
 import { AgreementScheduleBDataService } from "./application/services/agreement-schedule-b-data.service";
 import { AgreementScheduleBPdfService } from "./application/services/agreement-schedule-b-pdf.service";
@@ -40,6 +41,7 @@ import { RecordSignedPdfHashListener } from "./application/listeners/record-sign
   ],
   controllers: [
     ContractingAdminAuthController,
+    ContractingAdminCiAgreementController,
     ContractingFranchiseeAuthController,
     ContractingFranchiseeCiAgreementController,
     ContractingCiAuthController,

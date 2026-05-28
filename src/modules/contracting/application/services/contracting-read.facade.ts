@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { CIAgreementStatus } from "@shared/enums/domain.enums";
+import { AgreementStatus } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
 import { CIAgreementRepository } from "../../infrastructure/repositories/ci-agreement.repository";
 import { AgreementsService } from "./agreements.service";
@@ -19,7 +19,7 @@ export class ContractingReadFacade {
     const ciAgreement =
       await this.ciAgreements.findLatestByInstructor(instructorId);
     if (ciAgreement) {
-      if (ciAgreement.status !== CIAgreementStatus.Signed) return false;
+      if (ciAgreement.status !== AgreementStatus.Valid) return false;
       if (!ciAgreement.validFrom || !ciAgreement.validUntil) return false;
       const day = this.toDateOnly(asOf);
       return ciAgreement.validFrom <= day && day <= ciAgreement.validUntil;

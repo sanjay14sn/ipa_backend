@@ -14,7 +14,7 @@ import {
   Table,
   Default,
 } from "@sequelize/core/decorators-legacy";
-import { CIAgreementStatus } from "@shared/enums/domain.enums";
+import { AgreementStatus } from "@shared/enums/domain.enums";
 import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
@@ -82,6 +82,11 @@ export class CIAgreementModel extends Model<
   @Attribute(DataTypes.DATE)
   declare ciSignedAt: Date | null;
 
+  @Attribute(DataTypes.BOOLEAN)
+  @NotNull
+  @Default(false)
+  declare franchiseeSigned: boolean;
+
   @Attribute(DataTypes.DATE)
   declare franchiseeSignedAt: Date | null;
 
@@ -89,9 +94,12 @@ export class CIAgreementModel extends Model<
   declare dateOfSigning: Date | null;
 
   @Attribute(DataTypes.STRING)
-  @Default(CIAgreementStatus.PendingCISignature)
   @NotNull
-  declare status: CIAgreementStatus;
+  @Default(AgreementStatus.Approved)
+  declare status: AgreementStatus;
+
+  @Attribute(DataTypes.JSONB)
+  declare metadata: Record<string, unknown> | null;
 
   @Attribute(DataTypes.DATE)
   declare expiresAt: Date | null;

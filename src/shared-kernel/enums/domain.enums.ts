@@ -155,14 +155,6 @@ export enum AgreementStatus {
   Void = 'Void',
 }
 
-export enum CIAgreementStatus {
-  PendingCISignature = 'PendingCISignature',
-  PendingFranchiseeSignature = 'PendingFranchiseeSignature',
-  Signed = 'Signed',
-  Expired = 'Expired',
-  Void = 'Void',
-}
-
 export enum AgreementType {
   NEW_FRANCHISE = 'NEW_FRANCHISE',
   NEW_PROGRAM = 'NEW_PROGRAM',

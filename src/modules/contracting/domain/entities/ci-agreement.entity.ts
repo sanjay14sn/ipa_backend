@@ -1,10 +1,8 @@
-import { CIAgreementStatus } from "@shared/enums/domain.enums";
+import { AgreementStatus } from "@shared/enums/domain.enums";
 import {
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
 } from "../../contracting.errors";
-
-export { CIAgreementStatus };
 
 export type CIAgreementPhase =
   | "PENDING_CI_SIGNATURE"
@@ -25,9 +23,11 @@ export interface CIAgreementProps {
   ciShare: number | null;
   ciSigned: boolean;
   ciSignedAt: Date | null;
+  franchiseeSigned: boolean;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
-  status: CIAgreementStatus;
+  status: AgreementStatus;
+  metadata: Record<string, unknown> | null;
   expiresAt: Date | null;
   createdAt?: Date | null;
   updatedAt?: Date | null;
@@ -64,39 +64,49 @@ export class CIAgreementEntity {
       ciShare: input.ciShare ?? null,
       ciSigned: false,
       ciSignedAt: null,
+      franchiseeSigned: false,
       franchiseeSignedAt: null,
       dateOfSigning: null,
-      status: CIAgreementStatus.PendingCISignature,
+      status: AgreementStatus.Approved,
+      metadata: null,
       expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     });
   }
 
   /**
-   * Marks the CI agreement as signed by the instructor.
+   * Marks the CI agreement as signed by the instructor. Status stays Approved.
    * Caller (CIAgreementsService) must have persisted the signature onto course_instructor before calling this.
    */
   ciSign(instructorId: number): CIAgreementEntity {
-    if (this.props.status !== CIAgreementStatus.PendingCISignature) {
+    if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError("ciSign", this.props.status);
+    }
+    if (this.props.ciSigned) {
+      throw new AgreementInvalidTransitionError("ciSign (already signed)", this.props.status);
     }
     if (this.props.courseInstructorId !== instructorId) {
       throw new AgreementForbiddenError();
     }
-    const signedAt = new Date();
     return new CIAgreementEntity({
       ...this.props,
       ciSigned: true,
-      ciSignedAt: signedAt,
-      status: CIAgreementStatus.PendingFranchiseeSignature,
+      ciSignedAt: new Date(),
     });
   }
 
+  /** Franchisee signs. Requires CI to have signed first. Transitions Approved → Valid. */
   franchiseeSign(franchiseeId: number): CIAgreementEntity {
-    if (this.props.status !== CIAgreementStatus.PendingFranchiseeSignature) {
+    if (this.props.status !== AgreementStatus.Approved) {
+      throw new AgreementInvalidTransitionError("franchiseeSign", this.props.status);
+    }
+    if (!this.props.ciSigned) {
       throw new AgreementInvalidTransitionError(
-        "franchiseeSign",
+        "franchiseeSign (CI must sign first)",
         this.props.status,
       );
+    }
+    if (this.props.franchiseeSigned) {
+      throw new AgreementInvalidTransitionError("franchiseeSign (already signed)", this.props.status);
     }
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
@@ -104,25 +114,69 @@ export class CIAgreementEntity {
     const signedAt = new Date();
     return new CIAgreementEntity({
       ...this.props,
+      franchiseeSigned: true,
       franchiseeSignedAt: signedAt,
       dateOfSigning: signedAt,
-      status: CIAgreementStatus.Signed,
+      status: AgreementStatus.Valid,
+    });
+  }
+
+  /** Admin temporarily suspends a Valid CI agreement. */
+  suspend(reason?: string | null): CIAgreementEntity {
+    if (this.props.status !== AgreementStatus.Valid) {
+      throw new AgreementInvalidTransitionError("suspend", this.props.status);
+    }
+    const metadata = reason
+      ? { ...(this.props.metadata ?? {}), suspendReason: reason }
+      : this.props.metadata;
+    return new CIAgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Suspended,
+      metadata,
+    });
+  }
+
+  /** Admin reactivates a Suspended CI agreement back to Valid. */
+  reactivate(): CIAgreementEntity {
+    if (this.props.status !== AgreementStatus.Suspended) {
+      throw new AgreementInvalidTransitionError("reactivate", this.props.status);
+    }
+    const metadata = { ...(this.props.metadata ?? {}) };
+    delete (metadata as Record<string, unknown>).suspendReason;
+    return new CIAgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Valid,
+      metadata: Object.keys(metadata).length === 0 ? null : metadata,
+    });
+  }
+
+  /** Admin permanently voids a CI agreement. Allowed from any non-Void status. */
+  voidAgreement(reason?: string | null): CIAgreementEntity {
+    if (this.props.status === AgreementStatus.Void) {
+      throw new AgreementInvalidTransitionError("void (already void)", this.props.status);
+    }
+    const metadata = reason
+      ? { ...(this.props.metadata ?? {}), voidReason: reason }
+      : this.props.metadata;
+    return new CIAgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Void,
+      metadata,
     });
   }
 
   get phase(): CIAgreementPhase {
-    switch (this.props.status) {
-      case CIAgreementStatus.PendingCISignature:
-        return "PENDING_CI_SIGNATURE";
-      case CIAgreementStatus.PendingFranchiseeSignature:
-        return "PENDING_FRANCHISEE_SIGNATURE";
-      case CIAgreementStatus.Signed:
-        return "SIGNED";
-      case CIAgreementStatus.Expired:
-        return "EXPIRED";
-      default:
-        return "PENDING_CI_SIGNATURE";
+    if (this.props.status === AgreementStatus.Void) return "EXPIRED";
+    if (
+      this.props.status === AgreementStatus.Valid ||
+      this.props.status === AgreementStatus.Suspended
+    ) {
+      return "SIGNED";
     }
+    if (this.props.status === AgreementStatus.Approved && this.props.ciSigned) {
+      return "PENDING_FRANCHISEE_SIGNATURE";
+    }
+    return "PENDING_CI_SIGNATURE";
   }
 
   toProps(): CIAgreementProps {

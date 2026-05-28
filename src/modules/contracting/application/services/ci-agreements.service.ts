@@ -1,6 +1,7 @@
 import { Injectable, Inject, forwardRef, Logger } from '@nestjs/common';
 import { CIAgreementRepository, CIAgreementView } from '../../infrastructure/repositories/ci-agreement.repository';
 import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
+import { FranchiseRepository } from '../../../franchise-network/infrastructure/repositories/franchise.repository';
 import { AgreementsEventEmitter } from '../../events/agreements.emitter';
 import { AgreementNotFoundError } from '../../contracting.errors';
 import { ErrorException } from '@shared/errors/error-exception';
@@ -8,9 +9,10 @@ import { assertSignaturePath } from '../../domain/validators/agreement.validator
 import { FranchiseeSignatureService } from '../../../partner-identity/application/services/franchisee-signature.service';
 import { CISignatureService } from '@course-instructor/application/services/ci-signature.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
-import { CIAgreementPhase } from '../../domain/entities/ci-agreement.entity';
+import { CIAgreementEntity, CIAgreementPhase } from '../../domain/entities/ci-agreement.entity';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
 import { CIAgreementFullySignedEvent } from '@shared/events/domain-events.classes';
+import type { AdminJwtPayload } from '@infra/auth/auth.types';
 
 type CIAgreementReceivableView = {
   id: number;
@@ -39,24 +41,21 @@ export interface CIAgreementDetailView {
   receivables: CIAgreementReceivableView[];
   ciSignatureUrl: string | null;
   franchiseeSignatureUrl: string | null;
+  status: string;
+  ciSigned: boolean;
+  franchiseeSigned: boolean;
+  metadata: Record<string, unknown> | null;
 }
 
 function toDetailView(
   view: CIAgreementView,
   receivables: CIAgreementReceivableView[],
 ): CIAgreementDetailView {
+  const entity = CIAgreementEntity.reconstitute(view);
   return {
     id: view.id,
     title: view.title,
-    phase: (() => {
-      switch (view.status) {
-        case 'PendingCISignature': return 'PENDING_CI_SIGNATURE';
-        case 'PendingFranchiseeSignature': return 'PENDING_FRANCHISEE_SIGNATURE';
-        case 'Signed': return 'SIGNED';
-        case 'Expired': return 'EXPIRED';
-        default: return 'PENDING_CI_SIGNATURE';
-      }
-    })() as CIAgreementPhase,
+    phase: entity.phase,
     validFrom: view.validFrom,
     validUntil: view.validUntil,
     dateOfSigning: view.dateOfSigning,
@@ -77,6 +76,10 @@ function toDetailView(
     receivables,
     ciSignatureUrl: view.ciSignature ?? null,
     franchiseeSignatureUrl: view.franchiseeSignature ?? null,
+    status: view.status,
+    ciSigned: view.ciSigned,
+    franchiseeSigned: view.franchiseeSigned,
+    metadata: view.metadata,
   };
 }
 
@@ -87,6 +90,7 @@ export class CIAgreementsService {
   constructor(
     private readonly ciAgreements: CIAgreementRepository,
     private readonly agreements: AgreementRepository,
+    private readonly franchiseRepo: FranchiseRepository,
     private readonly agreementsEmitter: AgreementsEventEmitter,
     private readonly franchiseeSignature: FranchiseeSignatureService,
     private readonly ciSignature: CISignatureService,
@@ -155,13 +159,11 @@ export class CIAgreementsService {
     useExisting?: boolean;
     uploadedPath?: string;
   }) {
-    // 1. Resolve/capture signature onto course_instructor (mirrors signAsFranchisee using franchiseeSignature)
     await this.ciSignature.resolveOrCaptureSignature(
       input.instructorId,
       input.useExisting ? undefined : input.uploadedPath,
     );
 
-    // 2. Load the entity and mark it signed
     const entity = await this.ciAgreements.findEntityByIdForInstructor(
       input.agreementId,
       input.instructorId,
@@ -212,14 +214,11 @@ export class CIAgreementsService {
     signaturePath: string,
   ): Promise<void> {
     assertSignaturePath(signaturePath);
-    // Verify ownership
     const entity = await this.ciAgreements.findEntityByIdForInstructor(
       agreementId,
       instructorId,
     );
     if (!entity) throw new AgreementNotFoundError();
-    // Write signature to course_instructor (not the agreement)
-    // Overwrites on-file signature even if agreement is already signed — same behaviour as franchisee replaceSignature.
     await this.ciSignature.replaceSignature(instructorId, signaturePath);
   }
 
@@ -240,7 +239,7 @@ export class CIAgreementsService {
    * Creates a fully-signed CI agreement for an existing CI being back-filled
    * via the admin "Setup Existing CI" wizard. Validates date inputs, derives
    * ciShare from the franchise's latest signed program agreement, and inserts
-   * the row in `Signed` status with the historical signing date.
+   * the row in `Valid` status with the historical signing date.
    */
   async createBackSignedForExistingCI(input: {
     instructorId: number;
@@ -291,5 +290,86 @@ export class CIAgreementsService {
       ciShare,
       signedAt: new Date(input.signedAt),
     });
+  }
+
+  // ─── Admin read methods ───────────────────────────────────────────────────
+
+  async listForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
+    const franchiseIds = await this.resolveAdminFranchiseScope(admin);
+    return this.ciAgreements.listForAdmin(query, franchiseIds);
+  }
+
+  async getForAdmin(agreementId: number): Promise<CIAgreementDetailView | null> {
+    const view = await this.ciAgreements.findViewById(agreementId);
+    if (!view) return null;
+    const receivables = (await this.ciTraining.getReceivablesForCI(
+      view.courseInstructorId,
+    )) as CIAgreementReceivableView[];
+    return toDetailView(view, receivables);
+  }
+
+  // ─── Admin lifecycle actions ─────────────────────────────────────────────
+
+  async suspendCiAgreement(
+    agreementId: number,
+    reason?: string | null,
+    admin?: AdminJwtPayload,
+  ) {
+    const entity = await this.ciAgreements.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
+    const next = entity.suspend(reason ?? null);
+    return this.ciAgreements.saveEntity(next);
+  }
+
+  async reactivateCiAgreement(
+    agreementId: number,
+    admin?: AdminJwtPayload,
+  ) {
+    const entity = await this.ciAgreements.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
+    const next = entity.reactivate();
+    return this.ciAgreements.saveEntity(next);
+  }
+
+  async voidCiAgreement(
+    agreementId: number,
+    reason?: string | null,
+    admin?: AdminJwtPayload,
+  ) {
+    const entity = await this.ciAgreements.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
+    const next = entity.voidAgreement(reason ?? null);
+    return this.ciAgreements.saveEntity(next);
+  }
+
+  // ─── Private helpers ─────────────────────────────────────────────────────
+
+  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
+    return admin?.adminRole === 'super';
+  }
+
+  private async resolveAdminFranchiseScope(
+    admin?: AdminJwtPayload,
+  ): Promise<string[] | null> {
+    if (!admin || this.isSuperAdmin(admin)) return null;
+    const page = await this.franchiseRepo.findAllPaginated(
+      { page: 1, limit: 10_000 },
+      { assignedAdminId: admin.sub },
+    );
+    return page.rows.map((franchise) => franchise.id);
+  }
+
+  private async assertAdminCanAccessFranchise(
+    franchiseId: string,
+    admin?: AdminJwtPayload,
+  ): Promise<void> {
+    if (!admin || this.isSuperAdmin(admin)) return;
+    const franchise = await this.franchiseRepo.findById(franchiseId);
+    if (!franchise || franchise.assignedAdminId !== admin.sub) {
+      throw new ErrorException('FORBIDDEN');
+    }
   }
 }

@@ -8,7 +8,7 @@ import { CIAgreementEntity, CIAgreementProps } from '../../domain/entities/ci-ag
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { CIAgreementStatus } from '@shared/enums/domain.enums';
+import { AgreementStatus } from '@shared/enums/domain.enums';
 
 function rowToProps(row: CIAgreementModel): CIAgreementProps {
   return {
@@ -24,9 +24,11 @@ function rowToProps(row: CIAgreementModel): CIAgreementProps {
     ciShare: row.ciShare != null ? Number(row.ciShare) : null,
     ciSigned: row.ciSigned,
     ciSignedAt: row.ciSignedAt,
+    franchiseeSigned: row.franchiseeSigned,
     franchiseeSignedAt: row.franchiseeSignedAt,
     dateOfSigning: row.dateOfSigning,
     status: row.status,
+    metadata: row.metadata ?? null,
     expiresAt: row.expiresAt,
     createdAt: (row as any).createdAt,
     updatedAt: (row as any).updatedAt,
@@ -110,6 +112,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
       ciSigned: false,
+      franchiseeSigned: false,
       expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     } as any);
     return rowToProps(row as CIAgreementModel);
@@ -118,8 +121,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
   /**
    * Creates a CI agreement that is already fully signed by both parties.
    * Used by the admin "Setup Existing CI" wizard to back-fill a CI whose
-   * agreement was signed in the real world before being entered into the
-   * system.
+   * agreement was signed in the real world before being entered into the system.
    */
   async createBackSignedCiAgreement(input: {
     franchiseId: string;
@@ -145,9 +147,10 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       ciShare: input.ciShare ?? null,
       ciSigned: true,
       ciSignedAt: input.signedAt,
+      franchiseeSigned: true,
       franchiseeSignedAt: input.signedAt,
       dateOfSigning: input.signedAt,
-      status: CIAgreementStatus.Signed,
+      status: AgreementStatus.Valid,
       expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     } as any);
     return rowToProps(row as CIAgreementModel);
@@ -190,12 +193,25 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     return row ? CIAgreementEntity.reconstitute(rowToProps(row as CIAgreementModel)) : null;
   }
 
+  async findEntityById(id: number): Promise<CIAgreementEntity | null> {
+    const row = await CIAgreementModel.findByPk(id);
+    return row ? CIAgreementEntity.reconstitute(rowToProps(row as CIAgreementModel)) : null;
+  }
+
   async findViewByIdForFranchisee(
     id: number,
     franchiseeId: number,
   ): Promise<CIAgreementView | null> {
     const row = await CIAgreementModel.findOne({
       where: { id, franchiseeId } as any,
+      include: INCLUDE_OPTS as any,
+    } as any);
+    return row ? rowToView(row as CIAgreementModel) : null;
+  }
+
+  async findViewById(id: number): Promise<CIAgreementView | null> {
+    const row = await CIAgreementModel.findOne({
+      where: { id } as any,
       include: INCLUDE_OPTS as any,
     } as any);
     return row ? rowToView(row as CIAgreementModel) : null;
@@ -216,15 +232,34 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     );
   }
 
+  async listForAdmin(
+    query: ListQueryDto,
+    franchiseIds?: string[] | null,
+  ) {
+    const staticWhere = franchiseIds ? { franchiseId: franchiseIds } : {};
+    return this.pagination.paginateWithQuery<CIAgreementModel>(
+      CIAgreementModel,
+      query,
+      {
+        staticWhere,
+        searchFields: ['title'],
+        defaultSortField: 'createdAt',
+        include: INCLUDE_OPTS as any,
+      },
+    );
+  }
+
   async saveEntity(entity: CIAgreementEntity): Promise<CIAgreementProps> {
     const p = entity.toProps();
     await CIAgreementModel.update(
       {
         ciSigned: p.ciSigned,
         ciSignedAt: p.ciSignedAt,
+        franchiseeSigned: p.franchiseeSigned,
         franchiseeSignedAt: p.franchiseeSignedAt,
         dateOfSigning: p.dateOfSigning,
         status: p.status,
+        metadata: p.metadata,
       } as any,
       { where: { id: p.id } as any },
     );
