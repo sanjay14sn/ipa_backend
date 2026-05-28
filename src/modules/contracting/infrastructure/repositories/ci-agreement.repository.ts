@@ -109,6 +109,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       validUntil: input.validUntil,
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
+      ciSigned: false,
       expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     } as any);
     return rowToProps(row as CIAgreementModel);
@@ -228,6 +229,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       { where: { id: p.id } as any },
     );
     const updated = await CIAgreementModel.findByPk(p.id);
+    if (!updated) throw new Error(`CIAgreement ${p.id} not found after update`);
     return rowToProps(updated as CIAgreementModel);
   }
 }
