@@ -15,6 +15,8 @@ export type StudentLifecycleStatus =
 export type StudentLifecycleInvalidationReason =
   "CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE";
 
+export type StudentStatus = "active" | "inactive" | "completed";
+
 export interface StudentProps {
   id: number;
   franchiseId: string;
@@ -24,7 +26,7 @@ export interface StudentProps {
   rollNo: string;
   sex: string;
   dateOfBirth: string;
-  isActive: boolean;
+  status: StudentStatus;
   idIssued: IdCardStatus;
   idIssueDate: string | null;
   idRequestedAt: Date | null;
@@ -39,11 +41,16 @@ export class StudentEntity {
   }
 
   promoteToLevel(levelId: number, updatedBy: number): StudentEntity {
-    if (!this.props.isActive) throw new StudentInactiveError();
+    if (this.props.status !== "active") throw new StudentInactiveError();
     return new StudentEntity({ ...this.props, levelId, updatedBy });
   }
 
+  graduate(): StudentEntity {
+    return new StudentEntity({ ...this.props, status: "completed" });
+  }
+
   requestIdCard(): StudentEntity {
+    if (this.props.status !== "active") throw new StudentInactiveError();
     if (this.props.idIssued === "Requested")
       throw new StudentIdAlreadyRequestedError();
     if (this.props.idIssued === "Issued")
