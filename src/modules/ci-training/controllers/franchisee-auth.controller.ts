@@ -104,9 +104,9 @@ export class CITrainingFranchiseeAuthController {
     return this.training.getTrainingProgress(id);
   }
 
-  @Get(":id/training-packages")
-  trainingPackages(@Param("id", ParseIntPipe) id: number) {
-    return this.training.listTrainingPackagesForInstructor(id);
+  @Get(":id/receivables")
+  receivables(@Param("id", ParseIntPipe) id: number) {
+    return this.training.getReceivablesForCI(id);
   }
 
   @Get("ci-training/sessions")

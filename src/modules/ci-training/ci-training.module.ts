@@ -1,9 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { CITrainingRepository } from "./infrastructure/repositories/ci-training.repository";
-import { CITrainingPurchaseRepository } from "./infrastructure/repositories/ci-training-purchase.repository";
-import { CITrainingPurchasePackageRepository } from "./infrastructure/repositories/ci-training-purchase-package.repository";
-import { CITrainingPackageAssignmentRepository } from "./infrastructure/repositories/ci-training-package-assignment.repository";
-import { CITrainingPackageLevelRepository } from "./infrastructure/repositories/ci-training-package-level.repository";
+import { CITrainingReceivableRepository } from "./infrastructure/repositories/ci-training-installment.repository";
 import { CITrainingSessionRepository } from "./infrastructure/repositories/ci-training-session.repository";
 import { CITrainingAssignmentRepository } from "./infrastructure/repositories/ci-training-assignment.repository";
 import { CITrainingService } from "./application/services/ci-training.service";
@@ -35,10 +32,7 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
   ],
   providers: [
     CITrainingRepository,
-    CITrainingPurchaseRepository,
-    CITrainingPurchasePackageRepository,
-    CITrainingPackageAssignmentRepository,
-    CITrainingPackageLevelRepository,
+    CITrainingReceivableRepository,
     CITrainingSessionRepository,
     CITrainingAssignmentRepository,
     CITrainingService,

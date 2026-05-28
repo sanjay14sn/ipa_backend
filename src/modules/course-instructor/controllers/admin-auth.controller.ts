@@ -61,7 +61,6 @@ export class CourseInstructorAdminAuthController {
         validUntil: dto.validUntil,
       },
       admin,
-      dto.trainingPackages,
     );
   }
 

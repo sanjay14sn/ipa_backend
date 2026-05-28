@@ -219,6 +219,7 @@ export class CIAgreementsService {
     );
     if (!entity) throw new AgreementNotFoundError();
     // Write signature to course_instructor (not the agreement)
+    // Overwrites on-file signature even if agreement is already signed — same behaviour as franchisee replaceSignature.
     await this.ciSignature.replaceSignature(instructorId, signaturePath);
   }
 

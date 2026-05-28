@@ -2,7 +2,6 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
-  IsBoolean,
   IsDateString,
   IsEmail,
   IsInt,
@@ -12,17 +11,31 @@ import {
   IsString,
   Min,
   ValidateNested,
+  IsBoolean,
 } from 'class-validator';
 
-export class SetupExistingCITrainingPackageDto {
-  @IsString() @IsNotEmpty() name: string;
-  @IsString() @IsNotEmpty() code: string;
-  @IsOptional() @IsString() description?: string;
-  @IsInt() @Min(1) packageOrder: number;
-  @IsNumber() @Min(0) fee: number;
-  @IsArray() @ArrayMinSize(1) @IsInt({ each: true })
-  trainingLevelIds: number[];
-  @IsBoolean() paid: boolean;
+export class SetupExistingCIReceivableDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  levelFrom: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  levelTo: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  fee: number;
+
+  @IsOptional()
+  @IsString()
+  label?: string;
+
+  @IsBoolean()
+  paid: boolean;
 }
 
 export class SetupExistingCICIDto {
@@ -59,14 +72,16 @@ export class SetupExistingCIDto {
   @IsOptional() @IsInt() @Min(1)
   completedThrough: number | null;
 
-  @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true })
-  @Type(() => SetupExistingCITrainingPackageDto)
-  trainingPackages: SetupExistingCITrainingPackageDto[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => SetupExistingCIReceivableDto)
+  receivables?: SetupExistingCIReceivableDto[];
 }
 
 export interface SetupExistingCIResult {
   courseInstructorId: number;
   instructorCode: string;
   agreementId: number;
-  assignedPackageIds: number[];
 }

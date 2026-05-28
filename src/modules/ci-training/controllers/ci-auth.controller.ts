@@ -1,36 +1,25 @@
-import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
-import { Type } from "class-transformer";
-import { IsInt } from "class-validator";
+import { Controller, Get, Param, ParseIntPipe, Post, UseGuards } from "@nestjs/common";
 import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
 import { CITrainingService } from "../application/services/ci-training.service";
-
-class PurchasePackageDto {
-  @Type(() => Number)
-  @IsInt()
-  packageId: number;
-}
 
 @Controller("ci/training")
 @UseGuards(CourseInstructorJwtGuard)
 export class CITrainingCiAuthController {
   constructor(private readonly training: CITrainingService) {}
 
-  @Get("packages")
-  packages(@CurrentUser() user: CourseInstructorJwtPayload) {
-    return this.training.listTrainingPackagesForInstructor(user.instructorId);
+  @Get("receivables")
+  listReceivables(@CurrentUser() user: CourseInstructorJwtPayload) {
+    return this.training.getReceivablesForCI(user.instructorId);
   }
 
-  @Post("purchase/initiate")
-  initiatePurchase(
+  @Post("receivables/:id/pay")
+  payReceivable(
+    @Param("id", ParseIntPipe) receivableId: number,
     @CurrentUser() user: CourseInstructorJwtPayload,
-    @Body() dto: PurchasePackageDto,
   ) {
-    return this.training.initiatePackagePurchase({
-      instructorId: user.instructorId,
-      packageId: dto.packageId,
-    });
+    return this.training.initiateReceivablePayment(receivableId, user.instructorId);
   }
 
   @Get("progress")

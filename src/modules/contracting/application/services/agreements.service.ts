@@ -527,6 +527,19 @@ export class AgreementsService {
     return this.toPlain(entity.toProps());
   }
 
+  async updateFranchiseeSignatureOnly(
+    agreementId: number,
+    franchiseeId: number,
+    uploadedPath: string,
+  ): Promise<void> {
+    const entity = await this.agreementRepo.findEntityByIdForFranchisee(
+      agreementId,
+      franchiseeId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    await this.franchiseeSignature.replaceSignature(franchiseeId, uploadedPath);
+  }
+
   async getAgreementForFranchisee(agreementId: number, franchiseeId: number) {
     const entity = await this.agreementRepo.findEntityByIdForFranchisee(
       agreementId,

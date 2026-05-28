@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -135,6 +137,27 @@ export class ContractingFranchiseeAuthController {
           ? req.headers["user-agent"]
           : null,
     });
+  }
+  /**
+   * Update the franchisee's on-file signature without changing agreement state.
+   * Used when an agreement was created by admin and the signature was never captured.
+   */
+  @Patch(":id/signature")
+  @UseInterceptors(FileInterceptor("signature"))
+  async updateSignature(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @UploadedFile() file?: UploadedSignatureBuffer,
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException("signature file is required");
+    }
+    const saved = this.signatureSanitizer.saveSignature(file, `ag-${id}`);
+    return this.agreements.updateFranchiseeSignatureOnly(
+      id,
+      user.sub,
+      saved.relativePath,
+    );
   }
 }
 

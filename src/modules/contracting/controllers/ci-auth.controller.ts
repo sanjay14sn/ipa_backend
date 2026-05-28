@@ -43,7 +43,7 @@ export class ContractingCiAuthController {
     @Body() dto: SignAgreementDto,
     @UploadedFile() file?: UploadedSignatureBuffer,
   ) {
-    const useExisting = dto?.useExisting === true || (dto as any)?.useExisting === "true";
+    const useExisting = dto?.useExisting === true;
     let uploadedPath: string | undefined;
 
     if (file?.buffer?.length) {

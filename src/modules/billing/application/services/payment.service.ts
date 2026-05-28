@@ -25,6 +25,7 @@ import { BillingEventEmitter } from "../../events/billing.emitter";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 import { applyGstToFranchiseFee } from "./gst.util";
+import type { FranchiseePayment } from "../../infrastructure/persistence/franchisee-payment.model";
 
 @Injectable()
 export class PaymentService {
@@ -38,6 +39,61 @@ export class PaymentService {
     private readonly billingEmitter: BillingEventEmitter,
     private readonly transactions: TransactionService,
   ) {}
+
+  private toPaymentOrderResponse(row: {
+    id: number;
+    razorpayOrderId: string;
+    amount: number | string;
+    currency: string;
+  }) {
+    return {
+      razorpayOrderId: row.razorpayOrderId,
+      paymentId: row.id,
+      amount: Number(row.amount),
+      currency: row.currency,
+      keyId: this.gateway.getKeyId(),
+    };
+  }
+
+  private buildPaymentVerifiedEvent(row: FranchiseePayment) {
+    const entity = FranchiseePaymentMapper.toDomain(row);
+    const type = entity.type;
+    const acquirer = entity.acquirerData as {
+      payrollId?: number;
+      ciTrainingIds?: number[];
+      ciTrainingReceivableId?: number;
+      agreementId?: number;
+      receivableItemId?: number;
+    } | null;
+    const payrollId =
+      type === PaymentType.PROGRAM_FEE ? (acquirer?.payrollId ?? null) : null;
+    const ciTrainingIds =
+      type === PaymentType.CI_TRAINING_FEE
+        ? (acquirer?.ciTrainingIds ?? [])
+        : null;
+    const ciTrainingReceivableId =
+      type === PaymentType.CI_TRAINING_FEE
+        ? (acquirer?.ciTrainingReceivableId ?? null)
+        : null;
+    const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
+    const receivableItemId =
+      entity.receivableItemId ?? acquirer?.receivableItemId ?? null;
+    return new PaymentVerifiedEvent(
+      entity.id,
+      entity.franchiseeId ?? null,
+      type,
+      entity.orderId ?? null,
+      entity.franchiseId ?? null,
+      payrollId,
+      ciTrainingIds,
+      agreementId,
+      receivableItemId,
+      entity.paidAt,
+      entity.payerType,
+      entity.courseInstructorId ?? null,
+      ciTrainingReceivableId,
+    );
+  }
 
   async refundCompletedOrderPaymentForOrder(input: {
     orderId: number;
@@ -236,12 +292,7 @@ export class PaymentService {
       acquirerData: input.acquirerData ?? null,
       goodsGstAmount: input.goodsGstAmount ?? null,
     });
-    return {
-      razorpayOrderId: rz.id,
-      paymentId: row.id,
-      amount: input.amount,
-      keyId: this.gateway.getKeyId(),
-    };
+    return this.toPaymentOrderResponse(row);
   }
 
   /** Agreement page: amount and type derived from agreement row; frontend sends only agreementId. */
@@ -390,8 +441,14 @@ export class PaymentService {
         );
       }
     }
-    if (initialRow.status === PaymentRecordStatus.Completed)
+    if (initialRow.status === PaymentRecordStatus.Completed) {
+      if (initialRow.type === PaymentType.CI_TRAINING_FEE) {
+        await this.billingEmitter.emitPaymentVerified(
+          this.buildPaymentVerifiedEvent(initialRow),
+        );
+      }
       return { ok: true };
+    }
 
     const ok = this.gateway.verifySignature(
       input.razorpayOrderId,
@@ -421,44 +478,7 @@ export class PaymentService {
       return this.payments.findById(row.id);
     });
     if (fresh) {
-      const freshEntity = FranchiseePaymentMapper.toDomain(fresh);
-      const type = freshEntity.type;
-      const acquirer = freshEntity.acquirerData as {
-        payrollId?: number;
-        ciTrainingIds?: number[];
-        ciTrainingPurchaseId?: number;
-        agreementId?: number;
-        receivableItemId?: number;
-      } | null;
-      const payrollId =
-        type === PaymentType.PROGRAM_FEE ? (acquirer?.payrollId ?? null) : null;
-      const ciTrainingIds =
-        type === PaymentType.CI_TRAINING_FEE
-          ? (acquirer?.ciTrainingIds ?? [])
-          : null;
-      const ciTrainingPurchaseId =
-        type === PaymentType.CI_TRAINING_FEE
-          ? (acquirer?.ciTrainingPurchaseId ?? null)
-          : null;
-      const agreementId =
-        freshEntity.agreementId ?? acquirer?.agreementId ?? null;
-      const receivableItemId =
-        freshEntity.receivableItemId ?? acquirer?.receivableItemId ?? null;
-      const event = new PaymentVerifiedEvent(
-        freshEntity.id,
-        freshEntity.franchiseeId ?? null,
-        type,
-        freshEntity.orderId ?? null,
-        freshEntity.franchiseId ?? null,
-        payrollId,
-        ciTrainingIds,
-        agreementId,
-        receivableItemId,
-        freshEntity.paidAt,
-        freshEntity.payerType,
-        freshEntity.courseInstructorId ?? null,
-        ciTrainingPurchaseId,
-      );
+      const event = this.buildPaymentVerifiedEvent(fresh);
       await this.billingEmitter.emitPaymentCaptured(event);
       await this.billingEmitter.emitPaymentVerified(event);
     }
@@ -516,13 +536,9 @@ export class PaymentService {
     );
 
     const acquirer = (entity.acquirerData ?? null) as {
-      ciTrainingPurchaseId?: number;
+      ciTrainingReceivableId?: number;
       orderId?: number;
     } | null;
-    const ciTrainingPurchaseId =
-      entity.type === PaymentType.CI_TRAINING_FEE
-        ? (acquirer?.ciTrainingPurchaseId ?? null)
-        : null;
     const orderId = entity.orderId ?? acquirer?.orderId ?? null;
     await this.billingEmitter.emitPaymentAbandoned(
       new PaymentAbandonedEvent(
@@ -531,7 +547,6 @@ export class PaymentService {
         entity.franchiseeId ?? null,
         entity.courseInstructorId ?? null,
         orderId,
-        ciTrainingPurchaseId,
         note,
         entity.payerType ?? null,
       ),
@@ -545,8 +560,7 @@ export class PaymentService {
     franchiseeId: number;
     franchiseId: string;
     amount: number;
-    packagePurchaseId: number;
-    packageIds: number[];
+    ciTrainingReceivableId: number;
     currency?: string;
   }) {
     return this.initiatePayment({
@@ -558,10 +572,52 @@ export class PaymentService {
       amount: input.amount,
       orderId: null,
       acquirerData: {
-        ciTrainingPurchaseId: input.packagePurchaseId,
-        ciTrainingPackageIds: input.packageIds,
+        ciTrainingReceivableId: input.ciTrainingReceivableId,
       },
       currency: input.currency ?? "INR",
+    });
+  }
+
+  async getPendingCourseInstructorTrainingPayment(input: {
+    paymentId: number;
+    courseInstructorId: number;
+    franchiseeId: number;
+    franchiseId: string;
+    amount: number;
+    ciTrainingReceivableId: number;
+  }) {
+    const row = await this.payments.findById(input.paymentId);
+    if (!row) return null;
+
+    const entity = FranchiseePaymentMapper.toDomain(row);
+    const acquirer = (entity.acquirerData ?? null) as {
+      ciTrainingReceivableId?: unknown;
+    } | null;
+    const linkedReceivableId = Number(acquirer?.ciTrainingReceivableId);
+    const amountMatches = Math.abs(Number(row.amount) - input.amount) < 0.01;
+
+    if (entity.status !== PaymentRecordStatus.Pending) return null;
+    if (entity.payerType !== PaymentPayerType.COURSE_INSTRUCTOR) return null;
+    if (entity.type !== PaymentType.CI_TRAINING_FEE) return null;
+    if (entity.courseInstructorId !== input.courseInstructorId) return null;
+    if (entity.franchiseeId !== input.franchiseeId) return null;
+    if (entity.franchiseId !== input.franchiseId) return null;
+    if (linkedReceivableId !== input.ciTrainingReceivableId) return null;
+    if (!amountMatches) return null;
+
+    return this.toPaymentOrderResponse(row);
+  }
+
+  abandonCourseInstructorTrainingPayment(input: {
+    courseInstructorId: number;
+    paymentId: number;
+    note: string;
+  }) {
+    return this.reportPaymentAbandoned({
+      courseInstructorId: input.courseInstructorId,
+      franchiseeId: null,
+      paymentId: input.paymentId,
+      note: input.note,
     });
   }
 

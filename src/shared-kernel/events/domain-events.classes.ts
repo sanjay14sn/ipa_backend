@@ -166,7 +166,7 @@ export class PaymentVerifiedEvent {
     readonly paidAt?: Date | null,
     readonly payerType?: PaymentPayerType | null,
     readonly courseInstructorId?: number | null,
-    readonly ciTrainingPurchaseId?: number | null,
+    readonly ciTrainingReceivableId?: number | null,
   ) {}
 }
 
@@ -181,7 +181,6 @@ export class PaymentAbandonedEvent {
     readonly franchiseeId: number | null,
     readonly courseInstructorId: number | null,
     readonly orderId: number | null,
-    readonly ciTrainingPurchaseId: number | null,
     readonly note: string,
     readonly payerType: PaymentPayerType | null,
   ) {}

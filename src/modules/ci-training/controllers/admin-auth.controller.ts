@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -13,10 +14,10 @@ import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
-  IsBoolean,
   IsDateString,
   IsInt,
   IsNumber,
+  IsBoolean,
   IsOptional,
   IsString,
   Min,
@@ -121,63 +122,64 @@ class CompleteAssignmentDto {
   notes?: string;
 }
 
-class AdminCiTrainingPackageDto {
-  @IsString()
-  name: string;
-
-  @IsString()
-  code: string;
-
-  @IsOptional()
-  @IsString()
-  description?: string;
+class ReceivableItemDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  levelFrom: number;
 
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  packageOrder: number;
+  levelTo: number;
 
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   fee: number;
 
-  @IsArray()
-  @ArrayMinSize(1)
-  @Type(() => Number)
-  @IsInt({ each: true })
-  trainingLevelIds: number[];
+  @IsOptional()
+  @IsString()
+  label?: string;
 }
 
-class UpsertInstructorPackagesDto {
+class CreateReceivablePlanDto {
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
-  @Type(() => AdminCiTrainingPackageDto)
-  trainingPackages: AdminCiTrainingPackageDto[];
+  @Type(() => ReceivableItemDto)
+  receivables: ReceivableItemDto[];
 }
 
-class PackagePaidFlagDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  packageOrder: number;
-
-  @IsBoolean()
-  paid: boolean;
-}
-
-class EditCompletionStateDto {
+class EditReceivableDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  completedThrough: number | null;
+  levelFrom?: number;
 
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => PackagePaidFlagDto)
-  packagePaidFlags: PackagePaidFlagDto[];
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  levelTo?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  fee?: number;
+
+  @IsOptional()
+  @IsString()
+  label?: string;
+}
+
+class SetCompletionThroughDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  completedThrough: number;
 }
 
 @Controller("admin/ci-training")
@@ -229,41 +231,70 @@ export class CITrainingAdminAuthController {
     return this.training.getInstructorProgressForAdmin(instructorId, admin);
   }
 
-  @Get("instructors/:id/packages")
-  listInstructorPackages(
+  @Get("instructors/:id/receivables")
+  listInstructorReceivables(
     @Param("id", ParseIntPipe) instructorId: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.training.listTrainingPackagesForInstructorByAdmin(
-      instructorId,
-      admin,
-    );
+    return this.training.getReceivablesForInstructor(instructorId, admin);
   }
 
-  @Patch("instructors/:id/packages")
-  upsertInstructorPackages(
+  @Post("instructors/:id/receivables")
+  createReceivablePlan(
     @Param("id", ParseIntPipe) instructorId: number,
-    @Body() dto: UpsertInstructorPackagesDto,
+    @Body() dto: CreateReceivablePlanDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.training.upsertPackagesForInstructorByAdmin({
+    return this.training.createReceivablePlan({
       instructorId,
       admin,
-      packages: dto.trainingPackages,
+      receivables: dto.receivables,
     });
   }
 
-  @Patch("instructors/:id/completion-state")
-  editInstructorCompletionState(
-    @Param("id", ParseIntPipe) instructorId: number,
-    @Body() dto: EditCompletionStateDto,
+  @Patch("receivables/:id")
+  editReceivable(
+    @Param("id", ParseIntPipe) receivableId: number,
+    @Body() dto: EditReceivableDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.training.editCompletionStateByAdmin({
+    return this.training.editReceivable({ receivableId, admin, patch: dto });
+  }
+
+  @Delete("receivables/:id")
+  deleteReceivable(
+    @Param("id", ParseIntPipe) receivableId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.deleteCIReceivable(receivableId, admin);
+  }
+
+  @Post("receivables/:id/waive")
+  waiveReceivable(
+    @Param("id", ParseIntPipe) receivableId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.waiveReceivable(receivableId, admin);
+  }
+
+  @Post("receivables/:id/repair-unlock")
+  repairReceivableUnlock(
+    @Param("id", ParseIntPipe) receivableId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.repairReceivableUnlock(receivableId, admin);
+  }
+
+  @Patch("instructors/:id/completion-state")
+  setCompletionState(
+    @Param("id", ParseIntPipe) instructorId: number,
+    @Body() dto: SetCompletionThroughDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.training.adminForceSetCompletion({
       instructorId,
       admin,
-      completedThrough: dto.completedThrough ?? null,
-      packagePaidFlags: dto.packagePaidFlags,
+      completedThrough: dto.completedThrough,
     });
   }
 
