@@ -53,4 +53,5 @@ export interface IStudentRepository {
     extendedUntil: string,
     adminId: number,
   ): Promise<void>;
+  markCompleted(studentId: number, updatedBy: number): Promise<void>;
 }

@@ -41,7 +41,7 @@ export class StudentsReadFacade implements IStudentsReadFacade {
     levelId: number,
   ): Promise<StudentView[]> {
     const rows = await this.repo.findAll({
-      where: { franchiseId, programId, levelId, isActive: true } as any,
+      where: { franchiseId, programId, levelId, status: "active" } as any,
     });
     return rows.map((r) => this.toView(r));
   }
@@ -55,7 +55,7 @@ export class StudentsReadFacade implements IStudentsReadFacade {
       name: row.name,
       rollNo: row.rollNo,
       email: row.email ?? null,
-      isActive: row.isActive,
+      status: row.status,
     };
   }
 }

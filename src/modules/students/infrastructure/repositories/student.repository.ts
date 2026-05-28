@@ -6,6 +6,7 @@ import {
   IdCardStatus,
   StudentLifecycleInvalidationReason,
 } from "../../domain/entities/student.entity";
+import type { StudentStatus } from "../../domain/entities/student.entity";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
 import {
   ListQueryDto,
@@ -46,9 +47,8 @@ export class StudentRepository extends BaseRepository<Student, number> {
   ) {
     const extraWhere: Record<string, unknown> = {};
 
-    const statusVal = (query as any).status?.trim().toLowerCase();
-    if (statusVal === "active") extraWhere.isActive = true;
-    if (statusVal === "inactive") extraWhere.isActive = false;
+    const statusVal = (query as any).status?.trim().toLowerCase() as StudentStatus | "all" | undefined;
+    if (statusVal && statusVal !== "all") extraWhere.status = statusVal;
 
     const levelIdVal = (query as any).levelId;
     if (levelIdVal && Number.isInteger(Number(levelIdVal))) {
@@ -117,9 +117,8 @@ export class StudentRepository extends BaseRepository<Student, number> {
     if (fid) staticWhere.franchiseId = fid;
 
     const extraWhere: Record<string, unknown> = {};
-    const statusVal = (query as any).status?.trim().toLowerCase();
-    if (statusVal === "active") extraWhere.isActive = true;
-    if (statusVal === "inactive") extraWhere.isActive = false;
+    const statusVal = (query as any).status?.trim().toLowerCase() as StudentStatus | "all" | undefined;
+    if (statusVal && statusVal !== "all") extraWhere.status = statusVal;
 
     const levelIdVal = (query as any).levelId;
     if (levelIdVal && Number.isInteger(Number(levelIdVal))) {
@@ -425,6 +424,13 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
   }
 
+  async markCompleted(studentId: number, updatedBy: number): Promise<void> {
+    await this.update(
+      { id: studentId } as any,
+      { status: "completed", updatedBy } as any,
+    );
+  }
+
   async countByLevelId(levelId: number): Promise<number> {
     const n = await Student.count({ where: { levelId } } as any);
     return n as unknown as number;
@@ -434,7 +440,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
     StudentLifecycleCandidate[]
   > {
     const students = (await Student.findAll({
-      where: { isActive: true } as any,
+      where: { status: "active" } as any,
       include: [
         {
           model: Level,
@@ -486,7 +492,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
     const deactivateDate = now.toISOString().slice(0, 10);
     await this.sequelize.transaction(async (transaction) => {
       const students = (await Student.findAll({
-        where: { id: { [Op.in]: studentIds }, isActive: true } as any,
+        where: { id: { [Op.in]: studentIds }, status: "active" } as any,
         attributes: ["id", "levelId"],
         transaction,
       } as any)) as Student[];
@@ -510,11 +516,11 @@ export class StudentRepository extends BaseRepository<Student, number> {
         );
         await Student.update(
           {
-            isActive: false,
+            status: "inactive",
             deactivateDate,
             updatedBy: input.managedBy,
           } as any,
-          { where: { id: student.id, isActive: true } as any, transaction },
+          { where: { id: student.id, status: "active" } as any, transaction },
         );
       }
     });
@@ -569,7 +575,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       );
       await Student.update(
         {
-          isActive: true,
+          status: "active",
           deactivateDate: null,
           updatedBy: adminId,
         } as any,
@@ -618,7 +624,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return Student.findAll({
       where: {
         franchiseId,
-        isActive: true,
+        status: "active",
         [Op.and]: literal(`(
           NOT ${hasPendingCertificate}
           AND (

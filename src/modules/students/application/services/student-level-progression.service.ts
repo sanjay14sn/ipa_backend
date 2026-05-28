@@ -394,7 +394,10 @@ export class StudentLevelProgressionService {
     // progression and cross-stream transitions in one read. `null` means
     // the student has reached the terminal level of their pathway.
     const completedLevel = await this.levels.findById(completedLevelId);
-    if (!completedLevel?.nextLevelId) return;
+    if (!completedLevel?.nextLevelId) {
+      await this.studentRepo.markCompleted(studentId, adminId);
+      return;
+    }
 
     const nextLevelId = completedLevel.nextLevelId;
     await this.studentRepo.updateLevel(studentId, nextLevelId, adminId);

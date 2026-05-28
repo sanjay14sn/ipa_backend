@@ -3,6 +3,7 @@ import {
   StudentEntity,
   StudentProps,
   IdCardStatus,
+  StudentStatus,
 } from "../../domain/entities/student.entity";
 
 export class StudentMapper {
@@ -16,7 +17,7 @@ export class StudentMapper {
       rollNo: model.rollNo,
       sex: model.sex,
       dateOfBirth: model.dateOfBirth,
-      isActive: model.isActive,
+      status: (model.status ?? "active") as StudentStatus,
       idIssued: (model.idIssued ?? "Not Requested") as IdCardStatus,
       idIssueDate: model.idIssueDate ?? null,
       idRequestedAt: model.idRequestedAt ?? null,

@@ -1,3 +1,5 @@
+import { StudentStatus } from "../entities/student.entity";
+
 export interface StudentView {
   id: number;
   franchiseId: string;
@@ -6,7 +8,7 @@ export interface StudentView {
   name: string;
   rollNo: string;
   email: string | null;
-  isActive: boolean;
+  status: StudentStatus;
 }
 
 export interface IStudentsReadFacade {

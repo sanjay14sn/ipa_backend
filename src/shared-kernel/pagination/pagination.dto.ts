@@ -79,6 +79,10 @@ export class ListQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   idStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  method?: string;
 }
 
 export interface PaginatedResult<T> {

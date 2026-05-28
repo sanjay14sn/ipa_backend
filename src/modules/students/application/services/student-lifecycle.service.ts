@@ -155,7 +155,7 @@ export class StudentLifecycleService {
     const deadline = candidate ? this.calculateDeadline(candidate) : null;
     const isAtRisk = Boolean(
       candidate &&
-      student.isActive &&
+      student.status === "active" &&
       (certificateStatus === "NONE" || certificateStatus === "REJECTED") &&
       this.isDeadlineBeforeRunDate(deadline, new Date()),
     );
@@ -174,7 +174,7 @@ export class StudentLifecycleService {
       levelName: student.level?.name ?? "",
       levelCode: student.level?.code ?? "",
       durationInMonths: student.level?.durationInMonths ?? null,
-      isActive: student.isActive,
+      status: student.status,
       dateOfJoining: student.dateOfJoining ?? null,
       certificateStatus,
       progressionStatus: currentProgression?.status ?? null,

@@ -14,6 +14,7 @@ import {
   Table,
   Default,
 } from "@sequelize/core/decorators-legacy";
+import { StudentStatus } from "@students/domain/entities/student.entity";
 import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
@@ -93,9 +94,9 @@ export class Student extends Model<
   @Attribute(DataTypes.STRING)
   declare standard: string | null;
 
-  @Attribute(DataTypes.BOOLEAN)
-  @Default(true)
-  declare isActive: boolean;
+  @Attribute(DataTypes.STRING)
+  @Default("active")
+  declare status: StudentStatus;
 
   @Attribute(DataTypes.STRING)
   @Default("Not Requested")

@@ -165,6 +165,11 @@ export class FranchiseePaymentRepository extends BaseRepository<
       }
     }
 
+    const normalizedMethod = query.method?.trim().toLowerCase();
+    if (normalizedMethod) {
+      where.method = normalizedMethod;
+    }
+
     const search = query.search?.trim();
     if (search) {
       where[Op.or] = [

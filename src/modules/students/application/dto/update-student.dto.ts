@@ -1,7 +1,7 @@
 import { OmitType } from "@nestjs/mapped-types";
 import {
-  IsBoolean,
   IsDateString,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -79,8 +79,8 @@ export class UpdateStudentDto {
   dateOfJoining?: string;
 
   @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
+  @IsIn(["active", "inactive"])
+  status?: "active" | "inactive";
 }
 
 /**
