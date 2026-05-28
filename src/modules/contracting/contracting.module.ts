@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
 import { AgreementRepository } from "./infrastructure/repositories/agreement.repository";
 import { CIAgreementRepository } from "./infrastructure/repositories/ci-agreement.repository";
 import { AgreementSignatureAuditRepository } from "./infrastructure/repositories/agreement-signature-audit.repository";
@@ -35,6 +36,7 @@ import { RecordSignedPdfHashListener } from "./application/listeners/record-sign
     /** Lazy require breaks contracting ⇄ ci-training cycle. */
     forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
     forwardRef(() => PartnerIdentityModule),
+    forwardRef(() => CourseInstructorModule),
   ],
   controllers: [
     ContractingAdminAuthController,

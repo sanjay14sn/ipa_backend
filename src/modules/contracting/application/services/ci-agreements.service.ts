@@ -6,24 +6,21 @@ import { AgreementNotFoundError } from '../../contracting.errors';
 import { ErrorException } from '@shared/errors/error-exception';
 import { assertSignaturePath } from '../../domain/validators/agreement.validator';
 import { FranchiseeSignatureService } from '../../../partner-identity/application/services/franchisee-signature.service';
+import { CISignatureService } from '@course-instructor/application/services/ci-signature.service';
 import { ListQueryDto } from '@shared/pagination/pagination.dto';
 import { CIAgreementPhase } from '../../domain/entities/ci-agreement.entity';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
 import { CIAgreementFullySignedEvent } from '@shared/events/domain-events.classes';
 
-type CIAgreementTrainingPackageView = {
+type CIAgreementReceivableView = {
   id: number;
-  programId: number;
-  name: string;
-  code: string;
-  description?: string | null;
-  packageOrder: number;
-  trainingLevelIds: number[];
+  receivableOrder: number;
+  label: string;
+  levelFrom: number;
+  levelTo: number;
+  trainingLevelIds: { id: number; name: string; code: string; displayOrder: number }[];
   fee: number;
-  currency?: string;
-  isActive: boolean;
-  purchaseStatus: 'UNPAID' | 'PENDING' | 'PAID';
-  isPurchased: boolean;
+  status: 'pending' | 'paid' | 'waived';
 };
 
 export interface CIAgreementDetailView {
@@ -39,12 +36,14 @@ export interface CIAgreementDetailView {
   franchisee: { name: string; centreName: string; centreAddress: string } | null;
   instructor: { name: string; address: string | null; phone: string | null } | null;
   levelDurations: { l1: number; l2: number };
-  trainingPackages: CIAgreementTrainingPackageView[];
+  receivables: CIAgreementReceivableView[];
+  ciSignatureUrl: string | null;
+  franchiseeSignatureUrl: string | null;
 }
 
 function toDetailView(
   view: CIAgreementView,
-  trainingPackages: CIAgreementTrainingPackageView[],
+  receivables: CIAgreementReceivableView[],
 ): CIAgreementDetailView {
   return {
     id: view.id,
@@ -75,7 +74,9 @@ function toDetailView(
       phone: view.instructorPhone,
     },
     levelDurations: view.levelDurations,
-    trainingPackages,
+    receivables,
+    ciSignatureUrl: view.ciSignature ?? null,
+    franchiseeSignatureUrl: view.franchiseeSignature ?? null,
   };
 }
 
@@ -88,6 +89,7 @@ export class CIAgreementsService {
     private readonly agreements: AgreementRepository,
     private readonly agreementsEmitter: AgreementsEventEmitter,
     private readonly franchiseeSignature: FranchiseeSignatureService,
+    private readonly ciSignature: CISignatureService,
     @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
   ) {}
@@ -130,35 +132,42 @@ export class CIAgreementsService {
   async getForFranchisee(agreementId: number, franchiseeId: number): Promise<CIAgreementDetailView | null> {
     const view = await this.ciAgreements.findViewByIdForFranchisee(agreementId, franchiseeId);
     if (!view) return null;
-    const trainingPackages = (await this.ciTraining.listTrainingPackagesForInstructor(
+    const receivables = (await this.ciTraining.getReceivablesForCI(
       view.courseInstructorId,
-    )) as CIAgreementTrainingPackageView[];
-    return toDetailView(view, trainingPackages);
+    )) as CIAgreementReceivableView[];
+    return toDetailView(view, receivables);
   }
 
   async getForInstructor(instructorId: number): Promise<CIAgreementDetailView | null> {
     const view = await this.ciAgreements.findViewForInstructor(instructorId);
     if (!view) return null;
 
-    const trainingPackages = (await this.ciTraining.listTrainingPackagesForInstructor(
+    const receivables = (await this.ciTraining.getReceivablesForCI(
       instructorId,
-    )) as CIAgreementTrainingPackageView[];
+    )) as CIAgreementReceivableView[];
 
-    return toDetailView(view, trainingPackages);
+    return toDetailView(view, receivables);
   }
 
   async signAsInstructor(input: {
     agreementId: number;
     instructorId: number;
-    signaturePath: string;
+    useExisting?: boolean;
+    uploadedPath?: string;
   }) {
-    assertSignaturePath(input.signaturePath);
+    // 1. Resolve/capture signature onto course_instructor (mirrors signAsFranchisee using franchiseeSignature)
+    await this.ciSignature.resolveOrCaptureSignature(
+      input.instructorId,
+      input.useExisting ? undefined : input.uploadedPath,
+    );
+
+    // 2. Load the entity and mark it signed
     const entity = await this.ciAgreements.findEntityByIdForInstructor(
       input.agreementId,
       input.instructorId,
     );
     if (!entity) throw new AgreementNotFoundError();
-    const signed = entity.ciSign(input.signaturePath, input.instructorId);
+    const signed = entity.ciSign(input.instructorId);
     return this.ciAgreements.saveEntity(signed);
   }
 
@@ -195,6 +204,22 @@ export class CIAgreementsService {
         );
       });
     return saved;
+  }
+
+  async patchCISignature(
+    agreementId: number,
+    instructorId: number,
+    signaturePath: string,
+  ): Promise<void> {
+    assertSignaturePath(signaturePath);
+    // Verify ownership
+    const entity = await this.ciAgreements.findEntityByIdForInstructor(
+      agreementId,
+      instructorId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    // Write signature to course_instructor (not the agreement)
+    await this.ciSignature.replaceSignature(instructorId, signaturePath);
   }
 
   async listForFranchisee(franchiseeId: number, query: ListQueryDto = {}) {

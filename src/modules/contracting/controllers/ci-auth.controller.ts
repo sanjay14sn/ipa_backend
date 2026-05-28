@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   UploadedFile,
   UseGuards,
@@ -42,20 +43,45 @@ export class ContractingCiAuthController {
     @Body() dto: SignAgreementDto,
     @UploadedFile() file?: UploadedSignatureBuffer,
   ) {
-    let signaturePath = dto?.signaturePath?.trim();
+    const useExisting = dto?.useExisting === true || (dto as any)?.useExisting === "true";
+    let uploadedPath: string | undefined;
+
     if (file?.buffer?.length) {
       const saved = this.signatureSanitizer.saveSignature(file, `ci-ag-${id}`);
-      signaturePath = saved.relativePath;
+      uploadedPath = saved.relativePath;
     }
-    if (!signaturePath) {
-      throw new BadRequestException(
-        "signature file or signaturePath is required",
-      );
+
+    if (!uploadedPath && !useExisting) {
+      throw new BadRequestException("signature file or useExisting=true is required");
     }
+
     return this.ciAgreements.signAsInstructor({
       agreementId: id,
       instructorId: user.instructorId,
-      signaturePath,
+      useExisting,
+      uploadedPath,
     });
+  }
+
+  /**
+   * Update the CI's on-file signature without changing agreement state.
+   * Used when an agreement was created by admin and the CI signature was never captured.
+   */
+  @Patch(":id/signature")
+  @UseInterceptors(FileInterceptor("signature"))
+  async updateSignature(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: CourseInstructorJwtPayload,
+    @UploadedFile() file?: UploadedSignatureBuffer,
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException("signature file is required");
+    }
+    const saved = this.signatureSanitizer.saveSignature(file, `ci-ag-${id}`);
+    return this.ciAgreements.patchCISignature(
+      id,
+      user.instructorId,
+      saved.relativePath,
+    );
   }
 }
