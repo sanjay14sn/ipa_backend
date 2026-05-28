@@ -1,4 +1,4 @@
--- Migration: 20260528120000-move-ci-signature-to-course-instructor
+-- Migration: 20260528120300-move-ci-signature-to-course-instructor
 -- Course Instructor signature is now stored on the course_instructor row, not per-agreement.
 -- Each CI uploads once; subsequent agreement signings are timestamp-only confirmations.
 
@@ -19,6 +19,6 @@ ALTER TABLE ci_agreements ADD COLUMN IF NOT EXISTS "ciSigned" BOOLEAN NOT NULL D
 UPDATE ci_agreements
 SET "ciSigned" = TRUE
 WHERE "ciSignedAt" IS NOT NULL
-   OR status IN ('PendingFranchiseeSignature', 'Signed', 'Expired');
+   OR status IN ('PendingFranchiseeSignature', 'Signed', 'Expired', 'Void');
 
 ALTER TABLE ci_agreements DROP COLUMN IF EXISTS "ciSignature";
