@@ -156,3 +156,4 @@ src/contexts
 uploads
 
 .gitnexus
+.worktrees/
