@@ -1,5 +1,4 @@
 import { Injectable } from "@nestjs/common";
-import { addMonths } from "date-fns";
 import { Transaction } from "@sequelize/core";
 import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
 import {
@@ -231,7 +230,6 @@ export class AgreementsService {
    */
   async createOrUpdateDraftWithTerms(input: CreateOrUpdateDraftWithTermsInput) {
     const tenure = input.tenure > 0 ? input.tenure : 12;
-    const expiresAt = addMonths(new Date(), tenure);
     const existing = await this.agreementRepo.findLatestDraftEntityForFranchise(
       input.franchiseId,
       input.programId,
@@ -252,7 +250,7 @@ export class AgreementsService {
           gstMaterialCost: input.gstMaterialCost,
           installment: input.installment,
           tenure,
-          expiresAt,
+          expiresAt: null,
         },
         input.adminId,
       );
@@ -269,7 +267,7 @@ export class AgreementsService {
       notes: null,
       metadata: null,
       tenure,
-      expiresAt,
+      expiresAt: null,
       franchiseFee: input.franchiseFee,
       monthlyFee: input.monthlyFee,
       materialCost: input.materialCost,
@@ -401,7 +399,6 @@ export class AgreementsService {
     createdBy: number;
   }): Promise<AgreementProps> {
     const tenure = input.tenure > 0 ? input.tenure : 12;
-    const expiresAt = addMonths(new Date(), tenure);
     const entity = AgreementEntity.createApproved({
       type: AgreementType.NEW_PROGRAM,
       franchiseId: input.franchiseId,
@@ -409,7 +406,7 @@ export class AgreementsService {
       programId: input.programId,
       title: input.title,
       tenure,
-      expiresAt,
+      expiresAt: null,
       franchiseFee: input.franchiseFee,
       monthlyFee: input.monthlyFee,
       materialCost: input.materialCost,
@@ -572,22 +569,17 @@ export class AgreementsService {
         instructorId,
       );
     if (!agreement) return false;
-    const year = asOf.getFullYear();
-    const month = String(asOf.getMonth() + 1).padStart(2, "0");
-    const date = String(asOf.getDate()).padStart(2, "0");
-    const day = `${year}-${month}-${date}`;
-    if (!agreement.validFrom || !agreement.validUntil) return false;
-    return agreement.validFrom <= day && day <= agreement.validUntil;
+    if (!agreement.expiresAt) return false;
+    return asOf <= agreement.expiresAt;
   }
 
+  /** @deprecated Dead code — no callers. Kept for compilation; remove in a follow-up. */
   async issueCiAgreementFromApproval(input: {
     instructorId: number;
     instructorCode: string;
     franchiseId: string;
     franchiseeId: number;
     programId: number;
-    validFrom: string;
-    validUntil: string;
     title?: string;
   }) {
     const existing = await this.agreementRepo.findLatestCiAgreementByInstructor(
@@ -599,8 +591,6 @@ export class AgreementsService {
       franchiseeId: input.franchiseeId,
       programId: input.programId,
       instructorId: input.instructorId,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
       title: input.title ?? `Course Instructor Agreement ${input.instructorId}`,
     });
     await this.agreementsEmitter.emitCiAgreementIssued(
@@ -789,7 +779,6 @@ export class AgreementsService {
       tenureOverride && tenureOverride > 0
         ? tenureOverride
         : (prev.tenure ?? 12);
-    const expiresAt = addMonths(new Date(), tenure);
     const entity = AgreementEntity.create({
       type: AgreementType.RENEWAL,
       franchiseId,
@@ -799,7 +788,7 @@ export class AgreementsService {
       notes: null,
       metadata: null,
       tenure,
-      expiresAt,
+      expiresAt: null,
       franchiseFee: prev.franchiseFee,
       monthlyFee: prev.monthlyFee,
       materialCost: prev.materialCost,

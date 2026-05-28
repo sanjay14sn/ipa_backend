@@ -132,8 +132,6 @@ export class CIService {
       education: input.education,
       occupation: input.occupation,
       reference: input.reference,
-      validFrom: null,
-      expiryDate: null,
       status: CiStatus.Pending,
       createdBy: input.franchiseeId,
     } as any);
@@ -142,27 +140,17 @@ export class CIService {
   async adminApprove(
     id: number,
     adminId: number,
-    validity: { validFrom: string; validUntil: string },
+    tenure: number,
     admin?: AdminJwtPayload,
   ) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
       throw new ErrorException("NOT_FOUND", "Course instructor not found");
     await this.assertAdminScope(ci.franchiseId, admin);
-    if (validity.validUntil < validity.validFrom) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "validUntil must be on or after validFrom",
-      );
-    }
     const next = CourseInstructorMapper.toDomain(ci).approve(adminId);
     await this.ciRepo.update(
       { id } as any,
-      {
-        ...next.toStatusPatch(),
-        validFrom: validity.validFrom,
-        expiryDate: validity.validUntil,
-      } as any,
+      { ...next.toStatusPatch() } as any,
     );
     const approved = await this.ciRepo.findById(id);
     if (!approved) return null;
@@ -179,8 +167,7 @@ export class CIService {
           approved.franchiseId,
           franchise.franchiseeId,
           approved.programId,
-          validity.validFrom,
-          validity.validUntil,
+          tenure,
         ),
       );
     }

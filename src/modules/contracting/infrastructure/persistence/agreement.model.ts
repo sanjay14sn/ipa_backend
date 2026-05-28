@@ -168,12 +168,6 @@ export class Agreement extends Model<
   @Attribute(DataTypes.DATE)
   declare dateOfSigning: Date | null;
 
-  @Attribute(DataTypes.DATEONLY)
-  declare validFrom: string | null;
-
-  @Attribute(DataTypes.DATEONLY)
-  declare validUntil: string | null;
-
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
 

@@ -1,3 +1,4 @@
+import { addMonths } from 'date-fns';
 import { AgreementStatus } from "@shared/enums/domain.enums";
 import {
   AgreementForbiddenError,
@@ -17,8 +18,6 @@ export interface CIAgreementProps {
   courseInstructorId: number;
   programId: number | null;
   title: string;
-  validFrom: string | null;
-  validUntil: string | null;
   tenure: number | null;
   ciShare: number | null;
   ciSigned: boolean;
@@ -40,14 +39,16 @@ export class CIAgreementEntity {
     return new CIAgreementEntity(props);
   }
 
+  /**
+   * Dead code — no callers in production. Kept to avoid removing the static
+   * factory entirely; updated minimally to compile after dropping validFrom/validUntil.
+   */
   static create(input: {
     franchiseId: string;
     franchiseeId: number;
     courseInstructorId: number;
     programId: number | null;
     title: string;
-    validFrom: string;
-    validUntil: string;
     tenure?: number | null;
     ciShare?: number | null;
   }): CIAgreementEntity {
@@ -58,8 +59,6 @@ export class CIAgreementEntity {
       courseInstructorId: input.courseInstructorId,
       programId: input.programId ?? null,
       title: input.title,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
       ciSigned: false,
@@ -69,15 +68,16 @@ export class CIAgreementEntity {
       dateOfSigning: null,
       status: AgreementStatus.Approved,
       metadata: null,
-      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
+      expiresAt: null,
     });
   }
 
   /**
    * Marks the CI agreement as signed by the instructor. Status stays Approved.
    * Caller (CIAgreementsService) must have persisted the signature onto course_instructor before calling this.
+   * `signedAt` lets back-fill flows record a historical signing date; defaults to now for live signing.
    */
-  ciSign(instructorId: number): CIAgreementEntity {
+  ciSign(instructorId: number, signedAt?: Date): CIAgreementEntity {
     if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError("ciSign", this.props.status);
     }
@@ -90,12 +90,16 @@ export class CIAgreementEntity {
     return new CIAgreementEntity({
       ...this.props,
       ciSigned: true,
-      ciSignedAt: new Date(),
+      ciSignedAt: signedAt ?? new Date(),
     });
   }
 
-  /** Franchisee signs. Requires CI to have signed first. Transitions Approved → Valid. */
-  franchiseeSign(franchiseeId: number): CIAgreementEntity {
+  /**
+   * Franchisee signs. Requires CI to have signed first. Transitions Approved → Valid.
+   * Derives expiresAt = franchiseeSignedAt + tenure months (the binding moment).
+   * `signedAt` lets back-fill flows record a historical signing date; defaults to now for live signing.
+   */
+  franchiseeSign(franchiseeId: number, signedAt?: Date): CIAgreementEntity {
     if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError("franchiseeSign", this.props.status);
     }
@@ -111,13 +115,15 @@ export class CIAgreementEntity {
     if (this.props.franchiseeId !== franchiseeId) {
       throw new AgreementForbiddenError();
     }
-    const signedAt = new Date();
+    const date = signedAt ?? new Date();
+    const expiresAt = this.props.tenure != null ? addMonths(date, this.props.tenure) : null;
     return new CIAgreementEntity({
       ...this.props,
       franchiseeSigned: true,
-      franchiseeSignedAt: signedAt,
-      dateOfSigning: signedAt,
+      franchiseeSignedAt: date,
+      dateOfSigning: date,
       status: AgreementStatus.Valid,
+      expiresAt,
     });
   }
 

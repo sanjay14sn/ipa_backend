@@ -9,6 +9,7 @@ import {
   PreviewRow,
 } from "@modules/bulk-import/application/dto/bulk-preview-response.dto";
 import { CiStatus } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { CourseInstructorCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
@@ -34,8 +35,6 @@ const REQUIRED_FIELDS = [
 ] as const;
 
 const EXISTING_REQUIRED_FIELDS = [
-  "validFrom",
-  "validUntil",
   "agreementSignedAt",
   "packageName",
   "packageCode",
@@ -50,13 +49,6 @@ function parseTruthy(value: string | undefined): boolean {
   return norm === "true" || norm === "yes" || norm === "y" || norm === "1";
 }
 
-function defaultValidity(): { validFrom: string; expiryDate: string } {
-  const today = new Date();
-  const validFrom = today.toISOString().slice(0, 10);
-  const expiry = new Date(today);
-  expiry.setFullYear(expiry.getFullYear() + 1);
-  return { validFrom, expiryDate: expiry.toISOString().slice(0, 10) };
-}
 
 export interface FranchiseRef {
   id: string;
@@ -93,8 +85,6 @@ export interface CIRowData {
   reference: string;
   existing: boolean;
   state: string;
-  validFrom: string;
-  validUntil: string;
   agreementSignedAt: string;
   completedThrough: number | null;
   packageName: string;
@@ -274,8 +264,6 @@ export class CIBulkImportService {
         reference: r.data.reference ?? "",
         existing: isExisting,
         state: r.data.state ?? "",
-        validFrom: r.data.validFrom ?? "",
-        validUntil: r.data.validUntil ?? "",
         agreementSignedAt: r.data.agreementSignedAt ?? "",
         completedThrough,
         packageName: r.data.packageName ?? "",
@@ -343,42 +331,18 @@ export class CIBulkImportService {
     return { created, failed };
   }
 
-  /** Existing-CI commit path: delegates to AdminCISetupService.setupExisting. */
+  /**
+   * Existing-CI commit path — temporarily disabled pending bulk-import schema update
+   * to use tenure instead of validFrom/validUntil.
+   */
   private async commitExistingOne(
-    data: CIRowData,
-    adminId: number,
+    _data: CIRowData,
+    _adminId: number,
   ): Promise<{ id: number; instructorCode: string; email: string }> {
-    const result = await this.setupExisting.setupExisting(
-      {
-        franchiseId: data.franchise!.id,
-        programId: data.program!.id,
-        ci: {
-          name: data.name.trim(),
-          dob: data.dob,
-          phone: data.phone.trim(),
-          email: data.email.trim().toLowerCase(),
-          address: data.address.trim(),
-          city: data.city.trim(),
-          ...(data.state ? { state: data.state } : {}),
-          bloodGroup: data.bloodGroup,
-          education: data.education.trim(),
-          occupation: data.occupation.trim(),
-          reference: data.reference.trim(),
-        },
-        validity: {
-          validFrom: data.validFrom,
-          validUntil: data.validUntil,
-        },
-        agreementSignedAt: data.agreementSignedAt,
-        completedThrough: data.completedThrough,
-      } as any,
-      { sub: adminId } as any,
+    throw new ErrorException(
+      'BAD_REQUEST',
+      'Existing-CI bulk import is temporarily disabled. Use the "Setup Existing CI" wizard instead.',
     );
-    return {
-      id: result.courseInstructorId,
-      instructorCode: result.instructorCode,
-      email: data.email.trim().toLowerCase(),
-    };
   }
 
   /** Fresh-CI commit path: simple flow (Active + credentials + welcome email). */
@@ -397,7 +361,6 @@ export class CIBulkImportService {
       pincode: (franchise as any).pincode,
     });
     const instructorCode = generateCiInstructorCode(geo);
-    const validity = defaultValidity();
     const email = data.email.trim().toLowerCase();
 
     const plainPassword = randomBytes(8).toString("hex");
@@ -417,8 +380,6 @@ export class CIBulkImportService {
       education: data.education.trim(),
       occupation: data.occupation.trim(),
       reference: data.reference.trim(),
-      validFrom: validity.validFrom,
-      expiryDate: validity.expiryDate,
       status: CiStatus.Active,
       password: passwordHash,
       credentialsIssuedAt: new Date(),

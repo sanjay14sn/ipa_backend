@@ -13,9 +13,7 @@ function baseProps(overrides: Partial<CIAgreementProps> = {}): CIAgreementProps 
     courseInstructorId: 20,
     programId: 5,
     title: 'Test CI Agreement',
-    validFrom: '2026-01-01',
-    validUntil: '2026-12-31',
-    tenure: null,
+    tenure: 12,
     ciShare: null,
     ciSigned: false,
     ciSignedAt: null,
@@ -38,8 +36,7 @@ describe('CIAgreementEntity', () => {
         courseInstructorId: 20,
         programId: 5,
         title: 'Test',
-        validFrom: '2026-01-01',
-        validUntil: '2026-12-31',
+        tenure: 12,
       });
       const p = entity.toProps();
       expect(p.status).toBe(AgreementStatus.Approved);
@@ -55,8 +52,7 @@ describe('CIAgreementEntity', () => {
         courseInstructorId: 20,
         programId: 5,
         title: 'Test',
-        validFrom: '2026-01-01',
-        validUntil: '2026-12-31',
+        tenure: 12,
       });
       expect(entity.phase).toBe('PENDING_CI_SIGNATURE');
     });
@@ -71,6 +67,13 @@ describe('CIAgreementEntity', () => {
       expect(p.ciSignedAt).toBeInstanceOf(Date);
       expect(p.status).toBe(AgreementStatus.Approved);
       expect(p.franchiseeSigned).toBe(false);
+    });
+
+    it('accepts an historical signedAt override', () => {
+      const historicalDate = new Date('2025-06-01T10:00:00Z');
+      const entity = CIAgreementEntity.reconstitute(baseProps());
+      const signed = entity.ciSign(20, historicalDate);
+      expect(signed.toProps().ciSignedAt).toEqual(historicalDate);
     });
 
     it('phase becomes PENDING_FRANCHISEE_SIGNATURE after ciSign', () => {
@@ -109,6 +112,40 @@ describe('CIAgreementEntity', () => {
       expect(p.franchiseeSigned).toBe(true);
       expect(p.franchiseeSignedAt).toBeInstanceOf(Date);
       expect(p.dateOfSigning).toBeInstanceOf(Date);
+    });
+
+    it('derives expiresAt = franchiseeSignedAt + tenure months', () => {
+      const entity = CIAgreementEntity.reconstitute(
+        baseProps({ tenure: 12, ciSigned: true, ciSignedAt: new Date() }),
+      );
+      const signed = entity.franchiseeSign(10);
+      const p = signed.toProps();
+      expect(p.expiresAt).toBeInstanceOf(Date);
+      // expiresAt should be roughly 12 months after now
+      const approxExpiry = new Date();
+      approxExpiry.setMonth(approxExpiry.getMonth() + 12);
+      expect(Math.abs(p.expiresAt!.getTime() - approxExpiry.getTime())).toBeLessThan(5000);
+    });
+
+    it('expiresAt is null when tenure is null', () => {
+      const entity = CIAgreementEntity.reconstitute(
+        baseProps({ tenure: null, ciSigned: true, ciSignedAt: new Date() }),
+      );
+      expect(entity.franchiseeSign(10).toProps().expiresAt).toBeNull();
+    });
+
+    it('accepts an historical signedAt override and derives expiresAt from it', () => {
+      const historicalDate = new Date('2025-01-01T00:00:00Z');
+      const entity = CIAgreementEntity.reconstitute(
+        baseProps({ tenure: 12, ciSigned: true, ciSignedAt: historicalDate }),
+      );
+      const signed = entity.franchiseeSign(10, historicalDate);
+      const p = signed.toProps();
+      expect(p.franchiseeSignedAt).toEqual(historicalDate);
+      expect(p.expiresAt).toBeInstanceOf(Date);
+      // Should be Jan 2026
+      expect(p.expiresAt!.getFullYear()).toBe(2026);
+      expect(p.expiresAt!.getMonth()).toBe(0); // January
     });
 
     it('phase becomes SIGNED after both parties sign', () => {
