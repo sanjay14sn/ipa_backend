@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEmail,
   IsInt,
@@ -11,7 +12,6 @@ import {
   IsString,
   Min,
   ValidateNested,
-  IsBoolean,
 } from 'class-validator';
 
 export class SetupExistingCIReceivableDto {
@@ -52,11 +52,6 @@ export class SetupExistingCICIDto {
   @IsString() @IsNotEmpty() reference: string;
 }
 
-export class SetupExistingCIValidityDto {
-  @IsDateString() validFrom: string;
-  @IsDateString() validUntil: string;
-}
-
 export class SetupExistingCIDto {
   @IsString() @IsNotEmpty() franchiseId: string;
   @IsInt() @Min(1) programId: number;
@@ -64,8 +59,10 @@ export class SetupExistingCIDto {
   @ValidateNested() @Type(() => SetupExistingCICIDto)
   ci: SetupExistingCICIDto;
 
-  @ValidateNested() @Type(() => SetupExistingCIValidityDto)
-  validity: SetupExistingCIValidityDto;
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  tenure: number;
 
   @IsDateString() agreementSignedAt: string;
 

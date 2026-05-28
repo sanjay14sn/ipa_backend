@@ -116,8 +116,7 @@ export class CourseInstructorApprovedEvent {
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly programId: number,
-    readonly validFrom: string,
-    readonly validUntil: string,
+    readonly tenure: number,
   ) {}
 }
 

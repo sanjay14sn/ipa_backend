@@ -90,14 +90,6 @@ export class CourseInstructor extends Model<
   @Attribute(DataTypes.DATE)
   declare credentialsIssuedAt: Date | null;
 
-  /** Approval snapshot only — agreement validity in contracting.Agreement is the behavior truth */
-  @Attribute(DataTypes.DATEONLY)
-  declare validFrom: string | null;
-
-  /** Approval snapshot only — agreement validity in contracting.Agreement is the behavior truth */
-  @Attribute(DataTypes.DATEONLY)
-  declare expiryDate: string | null;
-
   @Attribute(DataTypes.STRING)
   @NotNull
   declare status: CiStatus;

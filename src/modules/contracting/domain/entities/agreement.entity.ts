@@ -1,3 +1,4 @@
+import { addMonths } from "date-fns";
 import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
 import {
   AgreementForbiddenError,
@@ -35,8 +36,6 @@ export interface AgreementProps {
   gstRoyalty: boolean | null;
   gstMaterialCost: boolean | null;
   installment: boolean | null;
-  validFrom: string | null;
-  validUntil: string | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
   createdAt?: Date | null;
@@ -151,8 +150,6 @@ export class AgreementEntity {
       gstRoyalty: input.gstRoyalty ?? null,
       gstMaterialCost: input.gstMaterialCost ?? null,
       installment: input.installment ?? null,
-      validFrom: null,
-      validUntil: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -215,8 +212,6 @@ export class AgreementEntity {
       gstRoyalty: input.gstRoyalty,
       gstMaterialCost: input.gstMaterialCost,
       installment: input.installment,
-      validFrom: null,
-      validUntil: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -337,11 +332,13 @@ export class AgreementEntity {
       throw new AgreementForbiddenError();
     }
     const signedAt = signedAtOverride ?? new Date();
+    const expiresAt = this.props.tenure != null ? addMonths(signedAt, this.props.tenure) : null;
     return new AgreementEntity({
       ...this.props,
       signed: true,
       franchiseeSignedAt: signedAt,
       dateOfSigning: signedAt,
+      expiresAt,
       updatedBy,
     });
   }

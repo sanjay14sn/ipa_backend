@@ -8,7 +8,6 @@ import { CIAgreementEntity, CIAgreementProps } from '../../domain/entities/ci-ag
 import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
 import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
 import { CourseInstructor } from '@course-instructor/infrastructure/persistence/course-instructor.model';
-import { AgreementStatus } from '@shared/enums/domain.enums';
 
 function rowToProps(row: CIAgreementModel): CIAgreementProps {
   return {
@@ -18,8 +17,6 @@ function rowToProps(row: CIAgreementModel): CIAgreementProps {
     courseInstructorId: row.courseInstructorId,
     programId: row.programId,
     title: row.title,
-    validFrom: row.validFrom,
-    validUntil: row.validUntil,
     tenure: row.tenure,
     ciShare: row.ciShare != null ? Number(row.ciShare) : null,
     ciSigned: row.ciSigned,
@@ -90,14 +87,16 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     super(CIAgreementModel, s);
   }
 
+  /**
+   * Create a new CI agreement in Approved status (unsigned, expiresAt null).
+   * expiresAt is derived and persisted when the franchisee signs via saveEntity.
+   */
   async createCiAgreement(input: {
     franchiseId: string;
     franchiseeId: number;
     courseInstructorId: number;
     programId: number | null;
     title: string;
-    validFrom: string;
-    validUntil: string;
     tenure?: number | null;
     ciShare?: number | null;
   }): Promise<CIAgreementProps> {
@@ -107,51 +106,10 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       courseInstructorId: input.courseInstructorId,
       programId: input.programId,
       title: input.title,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
       ciSigned: false,
       franchiseeSigned: false,
-      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
-    } as any);
-    return rowToProps(row as CIAgreementModel);
-  }
-
-  /**
-   * Creates a CI agreement that is already fully signed by both parties.
-   * Used by the admin "Setup Existing CI" wizard to back-fill a CI whose
-   * agreement was signed in the real world before being entered into the system.
-   */
-  async createBackSignedCiAgreement(input: {
-    franchiseId: string;
-    franchiseeId: number;
-    courseInstructorId: number;
-    programId: number | null;
-    title: string;
-    validFrom: string;
-    validUntil: string;
-    tenure?: number | null;
-    ciShare?: number | null;
-    signedAt: Date;
-  }): Promise<CIAgreementProps> {
-    const row = await CIAgreementModel.create({
-      franchiseId: input.franchiseId,
-      franchiseeId: input.franchiseeId,
-      courseInstructorId: input.courseInstructorId,
-      programId: input.programId,
-      title: input.title,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
-      tenure: input.tenure ?? null,
-      ciShare: input.ciShare ?? null,
-      ciSigned: true,
-      ciSignedAt: input.signedAt,
-      franchiseeSigned: true,
-      franchiseeSignedAt: input.signedAt,
-      dateOfSigning: input.signedAt,
-      status: AgreementStatus.Valid,
-      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     } as any);
     return rowToProps(row as CIAgreementModel);
   }
@@ -260,6 +218,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
         dateOfSigning: p.dateOfSigning,
         status: p.status,
         metadata: p.metadata,
+        expiresAt: p.expiresAt,
       } as any,
       { where: { id: p.id } as any },
     );

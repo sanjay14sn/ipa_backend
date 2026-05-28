@@ -29,8 +29,8 @@ export interface CIAgreementDetailView {
   id: number;
   title: string;
   phase: CIAgreementPhase;
-  validFrom: string | null;
-  validUntil: string | null;
+  tenure: number | null;
+  expiresAt: Date | null;
   dateOfSigning: Date | null;
   ciSignedAt: Date | null;
   franchiseeSignedAt: Date | null;
@@ -56,8 +56,8 @@ function toDetailView(
     id: view.id,
     title: view.title,
     phase: entity.phase,
-    validFrom: view.validFrom,
-    validUntil: view.validUntil,
+    tenure: view.tenure,
+    expiresAt: view.expiresAt,
     dateOfSigning: view.dateOfSigning,
     ciSignedAt: view.ciSignedAt,
     franchiseeSignedAt: view.franchiseeSignedAt,
@@ -100,7 +100,9 @@ export class CIAgreementsService {
 
   /**
    * Called by IssueCiAgreementListener when a CI is approved.
-   * Copies ciShare from the latest signed franchise agreement for that franchise.
+   * Creates the agreement in Approved status (unsigned). expiresAt is null
+   * until both parties sign; it is derived in the entity's franchiseeSign()
+   * and persisted via saveEntity().
    */
   async issueCiAgreement(input: {
     instructorId: number;
@@ -108,8 +110,7 @@ export class CIAgreementsService {
     franchiseId: string;
     franchiseeId: number;
     programId: number;
-    validFrom: string;
-    validUntil: string;
+    tenure: number;
     title?: string;
   }) {
     const existing = await this.ciAgreements.findLatestByInstructor(input.instructorId);
@@ -127,8 +128,7 @@ export class CIAgreementsService {
       courseInstructorId: input.instructorId,
       programId: input.programId,
       title: input.title ?? `Course Instructor Agreement ${input.instructorCode}`,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
+      tenure: input.tenure,
       ciShare,
     });
   }
@@ -189,6 +189,7 @@ export class CIAgreementsService {
     );
     if (!entity) throw new AgreementNotFoundError();
 
+    // franchiseeSign derives expiresAt = now + tenure and transitions → Valid.
     const signed = entity.franchiseeSign(input.franchiseeId);
     const saved = await this.ciAgreements.saveEntity(signed);
     this.agreementsEmitter
@@ -236,10 +237,9 @@ export class CIAgreementsService {
   }
 
   /**
-   * Creates a fully-signed CI agreement for an existing CI being back-filled
-   * via the admin "Setup Existing CI" wizard. Validates date inputs, derives
-   * ciShare from the franchise's latest signed program agreement, and inserts
-   * the row in `Valid` status with the historical signing date.
+   * Back-fills a CI agreement for an existing CI (admin "Setup Existing CI" wizard).
+   * Mirrors the franchise back-fill pattern: create Approved → sign both parties
+   * with historical date through the entity → entity derives expiresAt → saveEntity persists.
    */
   async createBackSignedForExistingCI(input: {
     instructorId: number;
@@ -247,17 +247,10 @@ export class CIAgreementsService {
     franchiseId: string;
     franchiseeId: number;
     programId: number;
-    validFrom: string;
-    validUntil: string;
+    tenure: number;
     signedAt: string;
     title?: string;
   }) {
-    if (input.validUntil <= input.validFrom) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        'validUntil must be after validFrom',
-      );
-    }
     const today = new Date().toISOString().slice(0, 10);
     if (input.signedAt > today) {
       throw new ErrorException(
@@ -278,18 +271,31 @@ export class CIAgreementsService {
     }
     const ciShare = franchiseAgreement.ciShare ?? null;
 
-    return this.ciAgreements.createBackSignedCiAgreement({
+    // 1. Create unsigned Approved agreement with tenure (expiresAt null until signed).
+    const created = await this.ciAgreements.createCiAgreement({
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       courseInstructorId: input.instructorId,
       programId: input.programId,
-      title:
-        input.title ?? `Course Instructor Agreement ${input.instructorCode}`,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
+      title: input.title ?? `Course Instructor Agreement ${input.instructorCode}`,
+      tenure: input.tenure,
       ciShare,
-      signedAt: new Date(input.signedAt),
     });
+
+    // 2. Sign both parties with the historical date via entity transitions.
+    //    franchiseeSign() derives expiresAt = historicalDate + tenure.
+    const historicalDate = new Date(input.signedAt);
+    const afterCiSign = CIAgreementEntity.reconstitute(created).ciSign(
+      input.instructorId,
+      historicalDate,
+    );
+    const afterFranchiseeSign = afterCiSign.franchiseeSign(
+      input.franchiseeId,
+      historicalDate,
+    );
+
+    // 3. Persist — saveEntity writes expiresAt, status Valid, signing timestamps.
+    return this.ciAgreements.saveEntity(afterFranchiseeSign);
   }
 
   // ─── Admin read methods ───────────────────────────────────────────────────

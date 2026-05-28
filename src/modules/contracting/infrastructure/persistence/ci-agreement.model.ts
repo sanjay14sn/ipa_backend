@@ -61,12 +61,6 @@ export class CIAgreementModel extends Model<
   @NotNull
   declare title: string;
 
-  @Attribute(DataTypes.DATEONLY)
-  declare validFrom: string | null;
-
-  @Attribute(DataTypes.DATEONLY)
-  declare validUntil: string | null;
-
   @Attribute(DataTypes.INTEGER)
   declare tenure: number | null;
 

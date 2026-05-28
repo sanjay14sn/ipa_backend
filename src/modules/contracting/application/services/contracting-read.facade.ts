@@ -20,9 +20,9 @@ export class ContractingReadFacade {
       await this.ciAgreements.findLatestByInstructor(instructorId);
     if (ciAgreement) {
       if (ciAgreement.status !== AgreementStatus.Valid) return false;
-      if (!ciAgreement.validFrom || !ciAgreement.validUntil) return false;
-      const day = this.toDateOnly(asOf);
-      return ciAgreement.validFrom <= day && day <= ciAgreement.validUntil;
+      // expiresAt is null before the franchisee signs — not yet valid.
+      if (!ciAgreement.expiresAt) return false;
+      return asOf <= ciAgreement.expiresAt;
     }
 
     return this.agreements.isCourseInstructorCurrentlyValid(instructorId, asOf);

@@ -47,12 +47,6 @@ export class AdminCISetupService {
       throw new ErrorException('NOT_FOUND', 'Franchise not found');
     }
 
-    if (dto.validity.validUntil <= dto.validity.validFrom) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        'validUntil must be after validFrom',
-      );
-    }
     const today = new Date().toISOString().slice(0, 10);
     if (dto.agreementSignedAt > today) {
       throw new ErrorException(
@@ -90,7 +84,7 @@ export class AdminCISetupService {
     let pendingApprovedEvent: CourseInstructorApprovedEvent | null = null;
 
     const result = await this.transactions.run(async (t) => {
-      // 1. Create the CI directly in Active state with validity dates set
+      // 1. Create the CI directly in Active state
       const geo = normalizeFranchiseGeo({
         type: (franchise as any).type,
         state: (franchise as any).state,
@@ -112,8 +106,6 @@ export class AdminCISetupService {
           education: dto.ci.education.trim(),
           occupation: dto.ci.occupation.trim(),
           reference: dto.ci.reference.trim(),
-          validFrom: dto.validity.validFrom,
-          expiryDate: dto.validity.validUntil,
           status: CiStatus.Active,
           createdBy: admin.sub,
         } as any,
@@ -121,15 +113,15 @@ export class AdminCISetupService {
       );
       const instructorId = (created as any).id as number;
 
-      // 2. Back-sign the CI agreement
+      // 2. Back-sign the CI agreement via entity transitions (creates Approved,
+      //    signs both parties with historical date, derives expiresAt, saves Valid).
       const agreement = await this.ciAgreements.createBackSignedForExistingCI({
         instructorId,
         instructorCode,
         franchiseId: dto.franchiseId,
         franchiseeId,
         programId: dto.programId,
-        validFrom: dto.validity.validFrom,
-        validUntil: dto.validity.validUntil,
+        tenure: dto.tenure,
         signedAt: dto.agreementSignedAt,
       });
 
@@ -162,8 +154,7 @@ export class AdminCISetupService {
         dto.franchiseId,
         franchiseeId,
         dto.programId,
-        dto.validity.validFrom,
-        dto.validity.validUntil,
+        dto.tenure,
       );
 
       return {

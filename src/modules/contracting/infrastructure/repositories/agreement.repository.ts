@@ -220,8 +220,6 @@ export class AgreementRepository
       gstRoyalty: p.gstRoyalty,
       gstMaterialCost: p.gstMaterialCost,
       installment: p.installment,
-      validFrom: p.validFrom,
-      validUntil: p.validUntil,
       paymentId: p.paymentId,
       franchiseeSignedAt: p.franchiseeSignedAt,
       dateOfSigning: p.dateOfSigning,
@@ -231,13 +229,12 @@ export class AgreementRepository
     return AgreementMapper.toDomain(row as Agreement);
   }
 
+  /** @deprecated Dead code — no active callers. Kept for compilation; remove in a follow-up. */
   async createCiAgreement(input: {
     franchiseId: string;
     franchiseeId: number;
     programId: number;
     instructorId: number;
-    validFrom: string;
-    validUntil: string;
     title: string;
   }): Promise<AgreementProps> {
     const row = await Agreement.create({
@@ -248,9 +245,6 @@ export class AgreementRepository
       programId: input.programId,
       courseInstructorId: input.instructorId,
       title: input.title,
-      validFrom: input.validFrom,
-      validUntil: input.validUntil,
-      expiresAt: new Date(`${input.validUntil}T23:59:59.000Z`),
     } as any);
     return this.rowToProps(row as Agreement);
   }

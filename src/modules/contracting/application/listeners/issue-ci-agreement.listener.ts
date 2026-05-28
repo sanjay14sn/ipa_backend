@@ -16,8 +16,7 @@ export class IssueCiAgreementListener {
       franchiseId: event.franchiseId,
       franchiseeId: event.franchiseeId,
       programId: event.programId,
-      validFrom: event.validFrom,
-      validUntil: event.validUntil,
+      tenure: event.tenure,
       title: `Course Instructor Agreement ${event.instructorCode}`,
     });
   }

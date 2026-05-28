@@ -396,10 +396,9 @@ export class AdminFranchiseSetupService {
       : AgreementType.NEW_PROGRAM;
 
     // Back-fill scenario: admin provides the historical signing date per
-    // program, and expiry is anchored to that date — mirroring the new
-    // franchise flow where expiry is anchored to the creation date.
+    // program. expiresAt is null at creation and derived in markSignedInternal
+    // when useExistingSignature() is called with the historical signedAt.
     const signedAt = new Date(program.signedAt);
-    const expiresAt = addMonths(signedAt, program.terms.tenure);
 
     // Domain-valid construction: Approved -> sign. Final transition to Valid
     // happens AFTER we know the payment id (lump-sum) or after the initial
@@ -412,7 +411,7 @@ export class AdminFranchiseSetupService {
       programId: program.programId,
       title: `Agreement for program ${program.programId}`,
       tenure: program.terms.tenure,
-      expiresAt,
+      expiresAt: null,
       franchiseFee: program.terms.franchiseFee,
       monthlyFee: program.terms.monthlyFee,
       materialCost: program.terms.materialCost,
