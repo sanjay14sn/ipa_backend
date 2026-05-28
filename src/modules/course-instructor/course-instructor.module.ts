@@ -11,6 +11,7 @@ import { CourseInstructorAdminAuthController } from "./controllers/admin-auth.co
 // HTTP routes are gone (so /admin/course-instructor/bulk-import/* returns 404).
 // import { CIBulkImportAdminController } from "./controllers/ci-bulk-import-admin.controller";
 import { CiAgreementFullySignedListener } from "./application/listeners/ci-agreement-fully-signed.listener";
+import { CISignatureService } from "./application/services/ci-signature.service";
 import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
 import { PartnerIdentityModule } from "@partner-identity/partner-identity.module";
 import { ContractingModule } from "@contracting/contracting.module";
@@ -38,7 +39,8 @@ import { ContractingModule } from "@contracting/contracting.module";
     CIBulkImportService,
     CourseInstructorReadFacade,
     CiAgreementFullySignedListener,
+    CISignatureService,
   ],
-  exports: [CIService, CourseInstructorReadFacade, CourseInstructorRepository],
+  exports: [CIService, CourseInstructorReadFacade, CourseInstructorRepository, CISignatureService],
 })
 export class CourseInstructorModule {}

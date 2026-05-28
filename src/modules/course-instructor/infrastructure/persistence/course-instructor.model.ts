@@ -108,6 +108,9 @@ export class CourseInstructor extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
+  @Attribute(DataTypes.STRING)
+  declare ciSignature: string | null;
+
   @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 

@@ -117,6 +117,13 @@ export class CourseInstructorRepository extends BaseRepository<
     );
   }
 
+  async updateSignature(id: number, signaturePath: string): Promise<void> {
+    await this.update(
+      { id } as any,
+      { ciSignature: signaturePath } as any,
+    );
+  }
+
   async listCISummariesForAdmin(
     query: ListQueryDto,
   ): Promise<PaginatedResult<CIFranchiseSummaryRow>> {
