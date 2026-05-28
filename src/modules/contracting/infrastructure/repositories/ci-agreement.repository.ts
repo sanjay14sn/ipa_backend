@@ -22,7 +22,7 @@ function rowToProps(row: CIAgreementModel): CIAgreementProps {
     validUntil: row.validUntil,
     tenure: row.tenure,
     ciShare: row.ciShare != null ? Number(row.ciShare) : null,
-    ciSignature: row.ciSignature,
+    ciSigned: row.ciSigned,
     ciSignedAt: row.ciSignedAt,
     franchiseeSignedAt: row.franchiseeSignedAt,
     dateOfSigning: row.dateOfSigning,
@@ -41,14 +41,18 @@ export interface CIAgreementView extends CIAgreementProps {
   instructorName: string;
   instructorAddress: string | null;
   instructorPhone: string | null;
+  /** Inherited from course_instructor — set when the CI signed. */
+  ciSignature: string | null;
+  /** Inherited from franchisee — set when the franchisee signed. */
+  franchiseeSignature: string | null;
   /** Standard level durations for ciShare display (matching franchise agreement). */
   levelDurations: { l1: number; l2: number };
 }
 
 const INCLUDE_OPTS = [
   { model: Franchise, attributes: ['name', 'address', 'city', 'state'], required: false },
-  { model: Franchisee, attributes: ['name', 'communicationAddress'], required: false },
-  { model: CourseInstructor, attributes: ['name', 'address', 'phone'], required: false },
+  { model: Franchisee, attributes: ['name', 'communicationAddress', 'franchiseeSignature'], required: false },
+  { model: CourseInstructor, attributes: ['name', 'address', 'phone', 'ciSignature'], required: false },
 ];
 
 function rowToView(row: CIAgreementModel): CIAgreementView {
@@ -69,6 +73,8 @@ function rowToView(row: CIAgreementModel): CIAgreementView {
     instructorName: ci?.name?.trim() || '-',
     instructorAddress: ci?.address ?? null,
     instructorPhone: ci?.phone ?? null,
+    ciSignature: ci?.ciSignature ?? null,
+    franchiseeSignature: franchisee?.franchiseeSignature ?? null,
     levelDurations: { l1: 4, l2: 3 },
   };
 }
@@ -136,6 +142,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
       validUntil: input.validUntil,
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
+      ciSigned: true,
       ciSignedAt: input.signedAt,
       franchiseeSignedAt: input.signedAt,
       dateOfSigning: input.signedAt,
@@ -212,7 +219,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     const p = entity.toProps();
     await CIAgreementModel.update(
       {
-        ciSignature: p.ciSignature,
+        ciSigned: p.ciSigned,
         ciSignedAt: p.ciSignedAt,
         franchiseeSignedAt: p.franchiseeSignedAt,
         dateOfSigning: p.dateOfSigning,

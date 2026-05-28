@@ -74,8 +74,10 @@ export class CIAgreementModel extends Model<
   @Attribute(DataTypes.DECIMAL(10, 2))
   declare ciShare: number | null;
 
-  @Attribute(DataTypes.STRING)
-  declare ciSignature: string | null;
+  @Attribute(DataTypes.BOOLEAN)
+  @NotNull
+  @Default(false)
+  declare ciSigned: boolean;
 
   @Attribute(DataTypes.DATE)
   declare ciSignedAt: Date | null;

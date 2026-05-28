@@ -23,7 +23,7 @@ export interface CIAgreementProps {
   validUntil: string | null;
   tenure: number | null;
   ciShare: number | null;
-  ciSignature: string | null;
+  ciSigned: boolean;
   ciSignedAt: Date | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
@@ -62,7 +62,7 @@ export class CIAgreementEntity {
       validUntil: input.validUntil,
       tenure: input.tenure ?? null,
       ciShare: input.ciShare ?? null,
-      ciSignature: null,
+      ciSigned: false,
       ciSignedAt: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
@@ -71,7 +71,11 @@ export class CIAgreementEntity {
     });
   }
 
-  ciSign(signature: string, instructorId: number): CIAgreementEntity {
+  /**
+   * Marks the CI agreement as signed by the instructor.
+   * Caller (CIAgreementsService) must have persisted the signature onto course_instructor before calling this.
+   */
+  ciSign(instructorId: number): CIAgreementEntity {
     if (this.props.status !== CIAgreementStatus.PendingCISignature) {
       throw new AgreementInvalidTransitionError("ciSign", this.props.status);
     }
@@ -81,7 +85,7 @@ export class CIAgreementEntity {
     const signedAt = new Date();
     return new CIAgreementEntity({
       ...this.props,
-      ciSignature: signature,
+      ciSigned: true,
       ciSignedAt: signedAt,
       status: CIAgreementStatus.PendingFranchiseeSignature,
     });
