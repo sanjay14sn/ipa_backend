@@ -186,6 +186,16 @@ function buildForKnownType(
         body: "A shipment was created for an order.",
         action: { label: "View shipping", href: "/admin/shipping" },
       };
+    case NotificationType.ORDER_PAID: {
+      const orderId = readNumber(metadata, "orderId");
+      return {
+        title: "Order paid",
+        body: orderId
+          ? `Order #${orderId} payment was confirmed and your order is being processed.`
+          : "Your order payment was confirmed and your order is being processed.",
+        action: { label: "View orders", href: "/franchisee/orders" },
+      };
+    }
     default: {
       // Compile-time exhaustiveness guard: if a new NotificationType is added
       // without a matching case above, this line will produce a type error.

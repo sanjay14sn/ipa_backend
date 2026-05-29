@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { NotificationService } from "../services/notification.service";
 import {
@@ -30,21 +30,36 @@ import { NotificationType } from "../../domain/notification-types";
 
 @Injectable()
 export class NotificationEventListener {
+  private readonly logger = new Logger(NotificationEventListener.name);
+
   constructor(private readonly notifications: NotificationService) {}
+
+  private async safeSend(
+    label: string,
+    fn: () => Promise<unknown>,
+  ): Promise<void> {
+    try {
+      await fn();
+    } catch (err) {
+      this.logger.error(label, err);
+    }
+  }
 
   @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true })
   async handleFranchiseApproved(event: FranchiseApprovedEvent) {
-    await this.notifications.sendToAllAdmins({
-      type: NotificationType.FRANCHISE_APPROVED,
-      title: "Franchise approved",
-      body: `Franchise ${event.franchiseId} was approved`,
-    });
+    await this.safeSend("handleFranchiseApproved", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.FRANCHISE_APPROVED,
+        title: "Franchise approved",
+        body: `Franchise ${event.franchiseId} was approved`,
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true })
   async handleAgreementDraftReady(event: AgreementDraftReadyEvent) {
-    await this.notifications
-      .send({
+    await this.safeSend("handleAgreementDraftReady", () =>
+      this.notifications.send({
         recipientId: event.franchiseeId,
         recipientType: NotificationRecipientType.franchisee,
         type: NotificationType.AGREEMENT_PENDING_SIGNATURE,
@@ -54,8 +69,8 @@ export class NotificationEventListener {
           event.agreementId != null
             ? { agreementId: event.agreementId, franchiseId: event.franchiseId }
             : { franchiseId: event.franchiseId },
-      })
-      .catch(() => undefined);
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true })
@@ -65,34 +80,38 @@ export class NotificationEventListener {
     // CI payments have no franchiseeId — skip franchisee notification
     if (event.payerType === PaymentPayerType.COURSE_INSTRUCTOR) return;
     if (event.franchiseeId == null) return;
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.PAYMENT_RECEIVED,
-      title: "Payment received",
-      body: `Your ${event.paymentType} payment was recorded`,
-      metadata: { paymentId: event.paymentId, paymentType: event.paymentType },
-    });
+    await this.safeSend("handlePaymentVerified", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.PAYMENT_RECEIVED,
+        title: "Payment received",
+        body: `Your ${event.paymentType} payment was recorded`,
+        metadata: { paymentId: event.paymentId, paymentType: event.paymentType },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_PAID, { async: true })
   async handleReceivablePaid(event: ReceivablesInstallmentPaidEvent) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.RECEIVABLE_ITEM_PAID,
-      title: "Installment payment recorded",
-      body:
-        event.kind === "down-payment"
-          ? "Your down payment was recorded successfully."
-          : `Your installment ${event.sequenceNumber ?? ""} payment was recorded successfully.`.trim(),
-      metadata: {
-        agreementId: event.agreementId,
-        planId: event.planId,
-        receivableItemId: event.receivableItemId,
-        paymentId: event.paymentId,
-      },
-    });
+    await this.safeSend("handleReceivablePaid", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.RECEIVABLE_ITEM_PAID,
+        title: "Installment payment recorded",
+        body:
+          event.kind === "down-payment"
+            ? "Your down payment was recorded successfully."
+            : `Your installment ${event.sequenceNumber ?? ""} payment was recorded successfully.`.trim(),
+        metadata: {
+          agreementId: event.agreementId,
+          planId: event.planId,
+          receivableItemId: event.receivableItemId,
+          paymentId: event.paymentId,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED, {
@@ -101,108 +120,123 @@ export class NotificationEventListener {
   async handleReceivableReminder(
     event: ReceivablesInstallmentReminderRequestedEvent,
   ) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.RECEIVABLE_REMINDER,
-      title:
-        event.reminderType === "due-today"
-          ? "Installment due today"
-          : "Installment overdue",
-      body:
-        event.reminderType === "due-today"
-          ? `${event.label} is due today.`
-          : `${event.label} is overdue. Please complete the payment to avoid agreement hold.`,
-      metadata: {
-        agreementId: event.agreementId,
-        planId: event.planId,
-        receivableItemId: event.receivableItemId,
-        dueAt: event.dueAt,
-        reminderType: event.reminderType,
-      },
-    });
+    await this.safeSend("handleReceivableReminder", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.RECEIVABLE_REMINDER,
+        title:
+          event.reminderType === "due-today"
+            ? "Installment due today"
+            : "Installment overdue",
+        body:
+          event.reminderType === "due-today"
+            ? `${event.label} is due today.`
+            : `${event.label} is overdue. Please complete the payment to avoid agreement hold.`,
+        metadata: {
+          agreementId: event.agreementId,
+          planId: event.planId,
+          receivableItemId: event.receivableItemId,
+          dueAt: event.dueAt,
+          reminderType: event.reminderType,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_APPLIED, { async: true })
   async handleReceivableHoldApplied(
     event: ReceivablesAgreementHoldAppliedEvent,
   ) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.AGREEMENT_HOLD_APPLIED,
-      title: "Agreement access restricted",
-      body: event.holdReason,
-      metadata: {
-        agreementId: event.agreementId,
-        planId: event.planId,
-        receivableItemId: event.receivableItemId,
-        appliedAt: event.appliedAt,
-      },
-    });
+    await this.safeSend("handleReceivableHoldApplied", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.AGREEMENT_HOLD_APPLIED,
+        title: "Agreement access restricted",
+        body: event.holdReason,
+        metadata: {
+          agreementId: event.agreementId,
+          planId: event.planId,
+          receivableItemId: event.receivableItemId,
+          appliedAt: event.appliedAt,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_CLEARED, { async: true })
   async handleReceivableHoldCleared(
     event: ReceivablesAgreementHoldClearedEvent,
   ) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.AGREEMENT_HOLD_CLEARED,
-      title: "Agreement access restored",
-      body: "Your receivable compliance issue is cleared and operational access has been restored.",
-      metadata: {
-        agreementId: event.agreementId,
-        planId: event.planId,
-        clearedAt: event.clearedAt,
-      },
-    });
+    await this.safeSend("handleReceivableHoldCleared", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.AGREEMENT_HOLD_CLEARED,
+        title: "Agreement access restored",
+        body: "Your receivable compliance issue is cleared and operational access has been restored.",
+        metadata: {
+          agreementId: event.agreementId,
+          planId: event.planId,
+          clearedAt: event.clearedAt,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.ORDER_PAID, { async: true })
   async handleOrderPaid(event: OrderPaidEvent) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.ORDER_PLACED,
-      title: "Order paid",
-      body: `Order #${event.orderId} is being processed`,
-    });
+    await this.safeSend("handleOrderPaid", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.ORDER_PAID,
+        title: "Order paid",
+        body: `Order #${event.orderId} is being processed`,
+        metadata: { orderId: event.orderId },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.ORDER_CREATED_FREE, { async: true })
   async handleOrderCreatedFree(event: OrderCreatedFreeEvent) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.ORDER_CREATED,
-      title: "Order created",
-      body: `Order #${event.orderId}`,
-    });
+    await this.safeSend("handleOrderCreatedFree", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.ORDER_CREATED,
+        title: "Order created",
+        body: `Order #${event.orderId}`,
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.ORDER_SHIPPED, { async: true })
   async handleOrderShipped(event: OrderShippedEvent) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.ORDER_SHIPPED,
-      title: "Order shipped",
-      body: `Order #${event.orderId} â€” DC: ${event.dcPdfPath}`,
-      metadata: { orderId: event.orderId, dcPdfPath: event.dcPdfPath },
-    });
+    await this.safeSend("handleOrderShipped", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.ORDER_SHIPPED,
+        title: "Order shipped",
+        body: `Order #${event.orderId} - DC: ${event.dcPdfPath}`,
+        metadata: { orderId: event.orderId, dcPdfPath: event.dcPdfPath },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.ORDER_CANCELLED, { async: true })
   async handleOrderCancelled(event: OrderCancelledEvent) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.ORDER_CANCELLED,
-      title: "Order cancelled",
-      body: `Order #${event.orderId} was cancelled`,
-    });
+    await this.safeSend("handleOrderCancelled", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.ORDER_CANCELLED,
+        title: "Order cancelled",
+        body: `Order #${event.orderId} was cancelled`,
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED, {
@@ -211,14 +245,16 @@ export class NotificationEventListener {
   async handleOrderBackordered(
     event: InventoryManagementOrderBackorderedEvent,
   ) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.ORDER_BACKORDERED,
-      title: "Order backordered",
-      body: `Order #${event.orderId} is waiting for stock before shipment.`,
-      metadata: { orderId: event.orderId, franchiseId: event.franchiseId },
-    });
+    await this.safeSend("handleOrderBackordered", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.ORDER_BACKORDERED,
+        title: "Order backordered",
+        body: `Order #${event.orderId} is waiting for stock before shipment.`,
+        metadata: { orderId: event.orderId, franchiseId: event.franchiseId },
+      }),
+    );
   }
 
   @OnEvent(
@@ -228,18 +264,20 @@ export class NotificationEventListener {
   async handleLowStock(
     event: InventoryManagementStockBelowReorderPointDetectedEvent,
   ) {
-    await this.notifications.sendToAllAdmins({
-      type: NotificationType.LOW_STOCK,
-      title: "Low stock detected",
-      body: `${event.itemName} at ${event.locationCode} has only ${event.availableQty} available against reorder point ${event.reorderPoint}.`,
-      metadata: {
-        inventoryItemId: event.inventoryItemId,
-        itemName: event.itemName,
-        locationCode: event.locationCode,
-        availableQty: event.availableQty,
-        reorderPoint: event.reorderPoint,
-      },
-    });
+    await this.safeSend("handleLowStock", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.LOW_STOCK,
+        title: "Low stock detected",
+        body: `${event.itemName} at ${event.locationCode} has only ${event.availableQty} available against reorder point ${event.reorderPoint}.`,
+        metadata: {
+          inventoryItemId: event.inventoryItemId,
+          itemName: event.itemName,
+          locationCode: event.locationCode,
+          availableQty: event.availableQty,
+          reorderPoint: event.reorderPoint,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.PROCUREMENT_REPLENISHMENT_DRAFT_CREATED, {
@@ -248,59 +286,67 @@ export class NotificationEventListener {
   async handleReplenishmentDraft(
     event: ProcurementReplenishmentDraftCreatedEvent,
   ) {
-    await this.notifications.sendToAllAdmins({
-      type: NotificationType.REPLENISHMENT_DRAFT_CREATED,
-      title: "Draft purchase order created",
-      body: `Draft purchase order #${event.purchaseOrderId} is ready for supplier ${event.supplierName}.`,
-      metadata: {
-        purchaseOrderId: event.purchaseOrderId,
-        supplierId: event.supplierId,
-      },
-    });
+    await this.safeSend("handleReplenishmentDraft", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.REPLENISHMENT_DRAFT_CREATED,
+        title: "Draft purchase order created",
+        body: `Draft purchase order #${event.purchaseOrderId} is ready for supplier ${event.supplierName}.`,
+        metadata: {
+          purchaseOrderId: event.purchaseOrderId,
+          supplierId: event.supplierId,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true })
   async handleCICredentialsIssued(
     event: CourseInstructorCredentialsIssuedEvent,
   ) {
-    await this.notifications.sendToAllAdmins({
-      type: NotificationType.CI_CREDENTIALS_ISSUED,
-      title: "Course instructor credentials issued",
-      body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? "no email"})`,
-      metadata: {
-        instructorId: event.instructorId,
-        instructorCode: event.instructorCode,
-      },
-    });
+    await this.safeSend("handleCICredentialsIssued", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.CI_CREDENTIALS_ISSUED,
+        title: "Course instructor credentials issued",
+        body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? "no email"})`,
+        metadata: {
+          instructorId: event.instructorId,
+          instructorCode: event.instructorCode,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.CI_AGREEMENT_ISSUED, { async: true })
   async handleCIAgreementIssued(event: CIAgreementIssuedEvent) {
-    await this.notifications.sendToAllAdmins({
-      type: NotificationType.CI_AGREEMENT_ISSUED,
-      title: "CI agreement pending signature",
-      body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
-      metadata: {
-        agreementId: event.agreementId,
-        instructorId: event.instructorId,
-        franchiseId: event.franchiseId,
-      },
-    });
+    await this.safeSend("handleCIAgreementIssued", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.CI_AGREEMENT_ISSUED,
+        title: "CI agreement pending signature",
+        body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
+        metadata: {
+          agreementId: event.agreementId,
+          instructorId: event.instructorId,
+          franchiseId: event.franchiseId,
+        },
+      }),
+    );
   }
 
   @OnEvent(DomainEvent.FULFILLMENT_SHIPMENT_CREATED, { async: true })
   async handleShipmentCreated(event: FulfillmentShipmentCreatedEvent) {
-    await this.notifications.send({
-      recipientId: event.franchiseeId,
-      recipientType: NotificationRecipientType.franchisee,
-      type: NotificationType.SHIPMENT_CREATED,
-      title: "Shipment created",
-      body: `Shipment #${event.shipmentId} was created for order #${event.orderId}.`,
-      metadata: {
-        shipmentId: event.shipmentId,
-        orderId: event.orderId,
-        franchiseId: event.franchiseId,
-      },
-    });
+    await this.safeSend("handleShipmentCreated", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.SHIPMENT_CREATED,
+        title: "Shipment created",
+        body: `Shipment #${event.shipmentId} was created for order #${event.orderId}.`,
+        metadata: {
+          shipmentId: event.shipmentId,
+          orderId: event.orderId,
+          franchiseId: event.franchiseId,
+        },
+      }),
+    );
   }
 }
