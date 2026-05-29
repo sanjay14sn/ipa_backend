@@ -40,4 +40,9 @@ export class AdminRepository extends BaseRepository<Admin, number> {
       { order: [["id", "ASC"]] } as any,
     );
   }
+
+  async findActiveAdminIds(): Promise<number[]> {
+    const rows = await this.findAll({ where: { isActive: true } } as any);
+    return rows.map((r) => r.id);
+  }
 }

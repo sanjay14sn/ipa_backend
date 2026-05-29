@@ -34,9 +34,7 @@ export class NotificationEventListener {
 
   @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true })
   async handleFranchiseApproved(event: FranchiseApprovedEvent) {
-    await this.notifications.send({
-      recipientId: 1,
-      recipientType: NotificationRecipientType.admin,
+    await this.notifications.sendToAllAdmins({
       type: NotificationType.FRANCHISE_APPROVED,
       title: "Franchise approved",
       body: `Franchise ${event.franchiseId} was approved`,
@@ -230,9 +228,7 @@ export class NotificationEventListener {
   async handleLowStock(
     event: InventoryManagementStockBelowReorderPointDetectedEvent,
   ) {
-    await this.notifications.send({
-      recipientId: 1,
-      recipientType: NotificationRecipientType.admin,
+    await this.notifications.sendToAllAdmins({
       type: NotificationType.LOW_STOCK,
       title: "Low stock detected",
       body: `${event.itemName} at ${event.locationCode} has only ${event.availableQty} available against reorder point ${event.reorderPoint}.`,
@@ -252,9 +248,7 @@ export class NotificationEventListener {
   async handleReplenishmentDraft(
     event: ProcurementReplenishmentDraftCreatedEvent,
   ) {
-    await this.notifications.send({
-      recipientId: 1,
-      recipientType: NotificationRecipientType.admin,
+    await this.notifications.sendToAllAdmins({
       type: NotificationType.REPLENISHMENT_DRAFT_CREATED,
       title: "Draft purchase order created",
       body: `Draft purchase order #${event.purchaseOrderId} is ready for supplier ${event.supplierName}.`,
@@ -269,37 +263,29 @@ export class NotificationEventListener {
   async handleCICredentialsIssued(
     event: CourseInstructorCredentialsIssuedEvent,
   ) {
-    await this.notifications
-      .send({
-        recipientId: 1,
-        recipientType: NotificationRecipientType.admin,
-        type: NotificationType.CI_CREDENTIALS_ISSUED,
-        title: "Course instructor credentials issued",
-        body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? "no email"})`,
-        metadata: {
-          instructorId: event.instructorId,
-          instructorCode: event.instructorCode,
-        },
-      })
-      .catch(() => undefined);
+    await this.notifications.sendToAllAdmins({
+      type: NotificationType.CI_CREDENTIALS_ISSUED,
+      title: "Course instructor credentials issued",
+      body: `Credentials issued to CI ${event.instructorCode} (${event.email ?? "no email"})`,
+      metadata: {
+        instructorId: event.instructorId,
+        instructorCode: event.instructorCode,
+      },
+    });
   }
 
   @OnEvent(DomainEvent.CI_AGREEMENT_ISSUED, { async: true })
   async handleCIAgreementIssued(event: CIAgreementIssuedEvent) {
-    await this.notifications
-      .send({
-        recipientId: 1,
-        recipientType: NotificationRecipientType.admin,
-        type: NotificationType.CI_AGREEMENT_ISSUED,
-        title: "CI agreement pending signature",
-        body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
-        metadata: {
-          agreementId: event.agreementId,
-          instructorId: event.instructorId,
-          franchiseId: event.franchiseId,
-        },
-      })
-      .catch(() => undefined);
+    await this.notifications.sendToAllAdmins({
+      type: NotificationType.CI_AGREEMENT_ISSUED,
+      title: "CI agreement pending signature",
+      body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
+      metadata: {
+        agreementId: event.agreementId,
+        instructorId: event.instructorId,
+        franchiseId: event.franchiseId,
+      },
+    });
   }
 
   @OnEvent(DomainEvent.FULFILLMENT_SHIPMENT_CREATED, { async: true })

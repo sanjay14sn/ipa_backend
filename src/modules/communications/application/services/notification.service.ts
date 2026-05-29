@@ -8,6 +8,7 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { NotificationStreamService } from "./notification-stream.service";
 import { buildNotificationContent } from "../../domain/notification-content";
 import { assertPositiveNotificationId } from "../../domain/validators/notification.validator";
+import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
 
 @Injectable()
 export class NotificationService {
@@ -16,6 +17,7 @@ export class NotificationService {
   constructor(
     private readonly repo: NotificationRepository,
     private readonly stream: NotificationStreamService,
+    private readonly adminRepo: AdminRepository,
   ) {}
 
   async send(dto: SendNotificationDto) {
@@ -61,6 +63,23 @@ export class NotificationService {
       this.logger.error("Failed to emit notification to stream", err);
     }
     return row;
+  }
+
+  async sendToAllAdmins(
+    payload: Omit<SendNotificationDto, "recipientId" | "recipientType">,
+  ): Promise<void> {
+    const adminIds = await this.adminRepo.findActiveAdminIds();
+    await Promise.all(
+      adminIds.map((id) =>
+        this.send({
+          ...payload,
+          recipientId: id,
+          recipientType: NotificationRecipientType.admin,
+        }).catch((err) =>
+          this.logger.error(`Failed to notify admin ${id}`, err),
+        ),
+      ),
+    );
   }
 
   async listForRecipient(

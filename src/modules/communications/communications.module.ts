@@ -8,9 +8,10 @@ import { CommunicationsAdminAuthController } from "./controllers/admin-auth.cont
 import { NotificationRepository } from "./infrastructure/repositories/notification.repository";
 import { NotificationService } from "./application/services/notification.service";
 import { PartnerIdentityModule } from "@partner-identity/partner-identity.module";
+import { PlatformAdminModule } from "../platform-admin/platform-admin.module";
 
 @Module({
-  imports: [PartnerIdentityModule],
+  imports: [PartnerIdentityModule, PlatformAdminModule],
   controllers: [
     CommunicationsFranchiseeAuthController,
     CommunicationsAdminAuthController,
