@@ -9,6 +9,7 @@ import {
   ReceivablesInstallmentOverdueEvent,
   ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
+  ReceivablesItemWaivedEvent,
 } from "@shared/events/domain-events.classes";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { calendarDayDiffInTimeZone } from "../../domain/value-objects/receivable-cycle-policy.value-object";
@@ -574,6 +575,53 @@ export class ReceivablePlanService {
         ),
       );
     }
+
+    return savedPlan;
+  }
+
+  async waiveReceivableItem(input: {
+    itemId: number;
+    reason: string;
+    adminId: number;
+  }) {
+    const { savedPlan, savedItem } = await this.transactions.run(async (t) => {
+      const plan = await this.plans.findByItemIdForUpdate(input.itemId, t);
+      if (!plan) throw new ReceivablePlanNotFoundError();
+      const item = plan.findItemById(input.itemId);
+      if (!item) throw new ReceivableItemNotFoundError();
+
+      const updated = plan.waiveItem(input.itemId, new Date(), {
+        waivedBy: input.adminId,
+        waiveReason: input.reason,
+      });
+      const saved = await this.plans.save(updated, { transaction: t });
+      if (!saved) throw new ReceivablePlanNotFoundError();
+      const savedItem = saved.findItemById(input.itemId);
+      if (!savedItem) throw new ReceivableItemNotFoundError();
+
+      await this.actions.recordOnce({
+        planId: saved.id,
+        itemId: input.itemId,
+        actionType: "waived",
+        actionKey: `waived:${input.itemId}`,
+        metadata: { reason: input.reason, waivedBy: input.adminId },
+      });
+
+      return { savedPlan: saved.toProps(), savedItem: savedItem.toProps() };
+    });
+
+    await this.events.emitReceivableItemWaived(
+      new ReceivablesItemWaivedEvent(
+        savedPlan.id!,
+        savedPlan.agreementId,
+        savedPlan.franchiseId,
+        savedPlan.franchiseeId,
+        savedItem.id!,
+        input.adminId,
+        input.reason,
+        savedItem.waivedAt ?? new Date(),
+      ),
+    );
 
     return savedPlan;
   }

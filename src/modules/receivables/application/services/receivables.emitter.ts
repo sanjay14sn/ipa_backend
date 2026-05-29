@@ -8,6 +8,7 @@ import {
   ReceivablesInstallmentOverdueEvent,
   ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
+  ReceivablesItemWaivedEvent,
 } from "@shared/events/domain-events.classes";
 
 @Injectable()
@@ -73,6 +74,16 @@ export class ReceivablesEventEmitter {
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: `${event.planId}:${event.receivableItemId}:${event.reminderType}`,
+    });
+  }
+
+  emitReceivableItemWaived(event: ReceivablesItemWaivedEvent) {
+    return this.outbox.publish({
+      eventName: DomainEvent.RECEIVABLES_ITEM_WAIVED,
+      aggregateName: "receivable-plan",
+      aggregateId: event.planId,
+      payload: event as unknown as Record<string, unknown>,
+      correlationId: `${event.planId}:${event.receivableItemId}:waived`,
     });
   }
 }

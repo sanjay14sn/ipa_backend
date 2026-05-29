@@ -5,14 +5,18 @@ import {
   Param,
   Query,
   Put,
+  Post,
   ParseIntPipe,
   ParseFloatPipe,
   UseGuards,
 } from "@nestjs/common";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { CurrentUser } from "@infra/auth/current-user.decorator";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ReceivableTemplateService } from "../application/services/receivable-template.service";
 import { ReceivablePlanService } from "../application/services/receivable-plan.service";
 import { UpsertOnboardingReceivableTemplateDto } from "../application/dto/upsert-onboarding-receivable-template.dto";
+import { WaiveReceivableItemDto } from "../application/dto/waive-receivable-item.dto";
 
 @Controller("admin/receivables")
 @UseGuards(AdminJwtGuard)
@@ -59,5 +63,18 @@ export class ReceivablesAdminAuthController {
   @Get("agreement/:agreementId/summary")
   agreementSummary(@Param("agreementId", ParseIntPipe) agreementId: number) {
     return this.plans.getAgreementPaymentSummaryForAdmin(agreementId);
+  }
+
+  @Post("item/:itemId/waive")
+  waiveItem(
+    @Param("itemId", ParseIntPipe) itemId: number,
+    @Body() dto: WaiveReceivableItemDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.plans.waiveReceivableItem({
+      itemId,
+      reason: dto.reason,
+      adminId: admin.sub,
+    });
   }
 }

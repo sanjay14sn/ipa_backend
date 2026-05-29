@@ -259,6 +259,19 @@ export class ReceivablesInstallmentReminderRequestedEvent {
   ) {}
 }
 
+export class ReceivablesItemWaivedEvent {
+  constructor(
+    readonly planId: number,
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly receivableItemId: number,
+    readonly waivedBy: number,
+    readonly reason: string,
+    readonly waivedAt: Date,
+  ) {}
+}
+
 export class OrderPaidEvent {
   constructor(
     readonly orderId: number,

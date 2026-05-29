@@ -42,6 +42,7 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   RECEIVABLES_AGREEMENT_HOLD_APPLIED = 'receivables.agreement-hold-applied',
   RECEIVABLES_AGREEMENT_HOLD_CLEARED = 'receivables.agreement-hold-cleared',
   RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED = 'receivables.installment-reminder-requested',
+  RECEIVABLES_ITEM_WAIVED = 'receivables.item-waived',
   CERTIFICATION_CERTIFICATE_ISSUED = 'certification.certificate-issued',
   /**
    * Fired when an admin confirms bulk-dispatch of issued certificates and the
