@@ -275,6 +275,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       instructorId: number;
       marksObtained: number | null;
       updatedBy: number;
+      completedAt: Date;
     }>,
     opts?: { transaction?: Transaction },
   ): Promise<void> {
@@ -286,6 +287,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
           {
             certificateStatus: "PENDING",
             certificateRequestDate: new Date(),
+            completedAt: entry.completedAt,
             marks: entry.marksObtained ?? null,
             instructorId: entry.instructorId,
             updatedBy: entry.updatedBy,

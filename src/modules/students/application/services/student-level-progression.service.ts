@@ -247,6 +247,7 @@ export class StudentLevelProgressionService {
         students: Array<{
           studentId: number;
           marksObtained?: number;
+          completionDate: string;
         }>;
       }>;
     },
@@ -259,6 +260,7 @@ export class StudentLevelProgressionService {
         instructorId: g.courseInstructorId,
         marksObtained: s.marksObtained ?? null,
         updatedBy: franchiseeId,
+        completedAt: new Date(s.completionDate),
       })),
     );
     await this.repo.bulkSetCertificatePending(entries, opts);
