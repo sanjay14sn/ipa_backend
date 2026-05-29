@@ -29,6 +29,8 @@ export interface StudentLifecycleCandidate {
   student: Student;
   level: Level | null;
   progression: StudentLevelProgression;
+  /** Most recent ISSUED completion date (the prior level's completedAt); null on the first level. */
+  previousCompletedAt: Date | null;
 }
 
 @Injectable()
@@ -465,6 +467,8 @@ export class StudentRepository extends BaseRepository<Student, number> {
       if (!byStudentLevel.has(key)) byStudentLevel.set(key, progression);
     }
 
+    const completionMap = await this.getLatestIssuedCompletionMap(studentIds);
+
     return students
       .map((student) => {
         const progression = byStudentLevel.get(
@@ -475,6 +479,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
           student,
           level: (student as any).level ?? null,
           progression,
+          previousCompletedAt: completionMap.get(student.id) ?? null,
         };
       })
       .filter((row): row is StudentLifecycleCandidate => row != null);
@@ -597,10 +602,42 @@ export class StudentRepository extends BaseRepository<Student, number> {
       if (!byStudentLevel.has(key)) byStudentLevel.set(key, progression);
     }
 
+    const completionMap = await this.getLatestIssuedCompletionMap(studentIds);
+
     for (const student of students) {
       (student as any).currentProgression =
         byStudentLevel.get(`${student.id}:${student.levelId}`) ?? null;
+      (student as any).previousCompletedAt =
+        completionMap.get(student.id) ?? null;
     }
+  }
+
+  /**
+   * Most recent ISSUED completion date per student (the prior level's completedAt).
+   * Mirrors the anchor used by getCertificateCompletionWindows / findEligibleByFranchise
+   * so invalidation deadlines stay consistent with certificate eligibility. One bulk
+   * query keyed by Op.in; DESC + first-wins per student = MAX(completedAt).
+   */
+  private async getLatestIssuedCompletionMap(
+    studentIds: number[],
+  ): Promise<Map<number, Date>> {
+    if (!studentIds.length) return new Map();
+    const issuedRows = (await StudentLevelProgression.findAll({
+      where: {
+        studentId: { [Op.in]: studentIds },
+        certificateStatus: "ISSUED",
+      } as any,
+      order: [["completedAt", "DESC"]],
+      attributes: ["studentId", "completedAt"],
+    } as any)) as StudentLevelProgression[];
+    const map = new Map<number, Date>();
+    for (const row of issuedRows) {
+      const sid = Number(row.studentId);
+      if (!map.has(sid) && row.completedAt) {
+        map.set(sid, new Date(row.completedAt));
+      }
+    }
+    return map;
   }
 
   async getCertificateCompletionWindows(

@@ -15,7 +15,9 @@ import {
 
 const MISSED_CERTIFICATE_REASON: StudentLifecycleInvalidationReason =
   "CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE";
-const GRACE_DAYS = 15;
+// Inactive grace allowed on top of the level's base duration before a missed
+// certificate invalidates the student: one full month (deadline = duration + 1 month).
+const GRACE_MONTHS = 1;
 
 export interface StudentLifecycleRunResult {
   success: boolean;
@@ -131,7 +133,7 @@ export class StudentLifecycleService {
     const start = this.lifecycleStartDate(candidate);
     const durationInMonths = Number(candidate.level?.durationInMonths ?? 3);
     const baseDue = this.addMonths(start, durationInMonths);
-    const graceDue = this.addDays(baseDue, GRACE_DAYS);
+    const graceDue = this.addMonths(baseDue, GRACE_MONTHS);
     const extendedUntil = candidate.progression.lifecycleExtendedUntil
       ? this.parseDateOnly(candidate.progression.lifecycleExtendedUntil)
       : null;
@@ -147,6 +149,7 @@ export class StudentLifecycleService {
           student,
           level: student.level ?? null,
           progression: currentProgression,
+          previousCompletedAt: (student as any).previousCompletedAt ?? null,
         }
       : null;
     const certificateStatus = String(
@@ -221,18 +224,21 @@ export class StudentLifecycleService {
   }
 
   private lifecycleStartDate(candidate: StudentLifecycleCandidate): Date {
+    // Anchor on when the previous level was completed; the current level's window
+    // starts there. Falls back to the joining date for a first-level student (no
+    // prior ISSUED certificate), matching the certificate-eligibility anchor.
+    if (candidate.previousCompletedAt) {
+      return new Date(candidate.previousCompletedAt);
+    }
+    if (candidate.student?.dateOfJoining) {
+      return new Date(candidate.student.dateOfJoining);
+    }
     return new Date(candidate.progression.createdAt);
   }
 
   private addMonths(date: Date, months: number): Date {
     const next = new Date(date);
     next.setMonth(next.getMonth() + months);
-    return next;
-  }
-
-  private addDays(date: Date, days: number): Date {
-    const next = new Date(date);
-    next.setDate(next.getDate() + days);
     return next;
   }
 
