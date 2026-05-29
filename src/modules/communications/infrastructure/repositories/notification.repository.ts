@@ -8,12 +8,13 @@ import {
   ListQueryDto,
   PaginatedResult,
 } from "@shared/pagination/pagination.dto";
+import { INotificationRepository } from "../../domain/interfaces/notification.repository.interface";
 
 @Injectable()
-export class NotificationRepository extends BaseRepository<
-  Notification,
-  number
-> {
+export class NotificationRepository
+  extends BaseRepository<Notification, number>
+  implements INotificationRepository
+{
   constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(Notification, sequelize);
   }
@@ -22,19 +23,19 @@ export class NotificationRepository extends BaseRepository<
     recipientId: number,
     recipientType: NotificationRecipientType,
   ): Promise<number> {
-    const n = await Notification.count({
-      where: { recipientId, recipientType, isRead: false } as any,
-    } as any);
-    return n as unknown as number;
+    return (this.model as any).count({
+      where: { recipientId, recipientType, isRead: false },
+    });
   }
 
   async markAllReadForRecipient(
     recipientId: number,
     recipientType: NotificationRecipientType,
   ): Promise<void> {
-    await Notification.update({ isRead: true, readAt: new Date() } as any, {
-      where: { recipientId, recipientType } as any,
-    });
+    await this.update(
+      { recipientId, recipientType, isRead: false } as any,
+      { isRead: true, readAt: new Date() } as any,
+    );
   }
 
   async listForRecipient(

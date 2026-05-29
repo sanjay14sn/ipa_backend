@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { SendNotificationDto } from "../dto/send-notification.dto";
 import { NotificationRepository } from "../../infrastructure/repositories/notification.repository";
 import { NotificationRecipientType } from "@shared/enums/domain.enums";
@@ -7,9 +7,12 @@ import { NotificationNotFoundError } from "../../communications.errors";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { NotificationStreamService } from "./notification-stream.service";
 import { buildNotificationContent } from "../../domain/notification-content";
+import { assertPositiveNotificationId } from "../../domain/validators/notification.validator";
 
 @Injectable()
 export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+
   constructor(
     private readonly repo: NotificationRepository,
     private readonly stream: NotificationStreamService,
@@ -23,29 +26,40 @@ export class NotificationService {
     const metadataWithAction = content.action
       ? { ...metadata, action: content.action }
       : metadata;
-    const row = await this.repo.create({
-      recipientId: dto.recipientId,
-      recipientType: dto.recipientType,
-      type: dto.type,
-      title,
-      body,
-      metadata: Object.keys(metadataWithAction).length
-        ? metadataWithAction
-        : null,
-    } as any);
-    this.stream.emitToUser(dto.recipientId, dto.recipientType, {
-      id: row.id,
-      recipientId: dto.recipientId,
-      recipientType: dto.recipientType,
-      type: dto.type,
-      title,
-      body,
-      metadata: Object.keys(metadataWithAction).length
-        ? metadataWithAction
-        : null,
-      isRead: row.isRead ?? false,
-      createdAt: row.createdAt,
-    });
+    let row: Awaited<ReturnType<NotificationRepository["create"]>>;
+    try {
+      row = await this.repo.create({
+        recipientId: dto.recipientId,
+        recipientType: dto.recipientType,
+        type: dto.type,
+        title,
+        body,
+        metadata: Object.keys(metadataWithAction).length
+          ? metadataWithAction
+          : null,
+      });
+    } catch (err) {
+      this.logger.error("Failed to persist notification", err);
+      throw err;
+    }
+    try {
+      this.stream.emitToUser(dto.recipientId, dto.recipientType, {
+        id: row.id,
+        recipientId: dto.recipientId,
+        recipientType: dto.recipientType,
+        type: dto.type,
+        title,
+        body,
+        metadata: Object.keys(metadataWithAction).length
+          ? metadataWithAction
+          : null,
+        isRead: row.isRead ?? false,
+        createdAt: row.createdAt,
+      });
+    } catch (err) {
+      // Stream errors must not undo a successfully persisted notification
+      this.logger.error("Failed to emit notification to stream", err);
+    }
     return row;
   }
 
@@ -65,15 +79,22 @@ export class NotificationService {
   }
 
   async markRead(id: number, recipientId: number) {
-    const row = await this.repo.findOne({ id, recipientId } as any);
-    if (!row) throw new NotificationNotFoundError();
-    const entity = NotificationMapper.toDomain(row);
-    entity.assertOwnedBy(recipientId);
-    const next = entity.markRead();
-    await this.repo.update(
-      { id, recipientId } as any,
-      NotificationMapper.readPatch(next) as any,
-    );
+    assertPositiveNotificationId(id);
+    try {
+      // WhereOptions<Notification> is structurally compatible with this plain object
+      const row = await this.repo.findOne({ id, recipientId } as any);
+      if (!row) throw new NotificationNotFoundError();
+      const entity = NotificationMapper.toDomain(row);
+      entity.assertOwnedBy(recipientId);
+      const next = entity.markRead();
+      await this.repo.update(
+        { id, recipientId } as any, // WhereOptions<Notification> is structurally compatible with this plain object
+        NotificationMapper.readPatch(next),
+      );
+    } catch (err) {
+      this.logger.error(`Failed to mark notification ${id} as read`, err);
+      throw err;
+    }
   }
 
   async markAllRead(
@@ -84,9 +105,15 @@ export class NotificationService {
   }
 
   async deleteForRecipient(id: number, recipientId: number) {
-    const n = await this.repo.findOne({ id, recipientId } as any);
-    if (!n) throw new NotificationNotFoundError();
-    NotificationMapper.toDomain(n).assertOwnedBy(recipientId);
-    await this.repo.destroy({ id, recipientId } as any);
+    assertPositiveNotificationId(id);
+    try {
+      const n = await this.repo.findOne({ id, recipientId } as any); // WhereOptions<Notification> is structurally compatible with this plain object
+      if (!n) throw new NotificationNotFoundError();
+      NotificationMapper.toDomain(n).assertOwnedBy(recipientId);
+      await this.repo.destroy({ id, recipientId } as any); // WhereOptions<Notification> is structurally compatible with this plain object
+    } catch (err) {
+      this.logger.error(`Failed to delete notification ${id}`, err);
+      throw err;
+    }
   }
 }

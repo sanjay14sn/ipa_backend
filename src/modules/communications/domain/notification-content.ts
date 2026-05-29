@@ -30,9 +30,23 @@ function readString(
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-export function buildNotificationContent(
-  type: NotificationType | string,
-  metadata: NotificationMetadata = {},
+/**
+ * Returns true when `t` is a known NotificationType enum value.
+ * Used to route unknown string values to the generic fallback without
+ * silencing the compile-time exhaustiveness check inside buildForKnownType.
+ */
+function isNotificationType(t: string): t is NotificationType {
+  return Object.values(NotificationType).includes(t as NotificationType);
+}
+
+/**
+ * Inner dispatcher that accepts only typed enum values.
+ * The `default` branch's `never` cast is a compile-time exhaustiveness guard:
+ * adding a new NotificationType member without a case here will be a type error.
+ */
+function buildForKnownType(
+  type: NotificationType,
+  metadata: NotificationMetadata,
 ): NotificationContent {
   switch (type) {
     case NotificationType.ORDER_SHIPPED: {
@@ -172,10 +186,25 @@ export function buildNotificationContent(
         body: "A shipment was created for an order.",
         action: { label: "View shipping", href: "/admin/shipping" },
       };
-    default:
-      return {
-        title: "Notification",
-        body: "There is a new update in your account.",
-      };
+    default: {
+      // Compile-time exhaustiveness guard: if a new NotificationType is added
+      // without a matching case above, this line will produce a type error.
+      const _exhaustive: never = type;
+      throw new Error(`Unhandled NotificationType: ${_exhaustive}`);
+    }
   }
+}
+
+export function buildNotificationContent(
+  type: NotificationType | string,
+  metadata: NotificationMetadata = {},
+): NotificationContent {
+  if (isNotificationType(type)) {
+    return buildForKnownType(type, metadata);
+  }
+  // Generic fallback only for unknown string values (not enum members)
+  return {
+    title: "Notification",
+    body: "There is a new update in your account.",
+  };
 }
