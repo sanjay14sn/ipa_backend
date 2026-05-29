@@ -35,6 +35,8 @@ export type SwitcherAgreementRow = {
 };
 import { PaginationService } from "@shared/pagination/pagination.service";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
+import { Franchisee } from '@partner-identity/infrastructure/persistence/franchisee.model';
 
 @Injectable()
 export class AgreementRepository
@@ -254,7 +256,7 @@ export class AgreementRepository
     query: ListQueryDto,
     franchiseId?: string,
   ): Promise<{
-    rows: AgreementProps[];
+    rows: (AgreementProps & { franchise: { id: string; name: string } | null; franchisee: { id: number; name: string } | null })[];
     total: number;
     page: number;
     limit: number;
@@ -278,9 +280,21 @@ export class AgreementRepository
         extraWhere,
         searchFields: ["title"],
         defaultSortField: "createdAt",
+        include: [
+          { model: Franchise, attributes: ['id', 'name'], required: false },
+          { model: Franchisee, attributes: ['id', 'name'], required: false },
+        ] as any,
       },
     );
-    const rows = (page.rows as Agreement[]).map((r) => this.rowToProps(r));
+    const rows = (page.rows as Agreement[]).map((r) => {
+      const fr = (r as any).franchise as { id?: string; name?: string } | null;
+      const fe = (r as any).franchisee as { id?: number; name?: string } | null;
+      return {
+        ...this.rowToProps(r),
+        franchise: fr ? { id: fr.id ?? r.franchiseId, name: fr.name?.trim() ?? '' } : null,
+        franchisee: fe ? { id: fe.id ?? r.franchiseeId, name: fe.name?.trim() ?? '' } : null,
+      };
+    });
     return {
       rows,
       total: page.total,
@@ -293,7 +307,7 @@ export class AgreementRepository
     query: ListQueryDto,
     franchiseIds?: string[],
   ): Promise<{
-    rows: AgreementProps[];
+    rows: (AgreementProps & { franchise: { id: string; name: string } | null; franchisee: { id: number; name: string } | null })[];
     total: number;
     page: number;
     limit: number;
@@ -338,9 +352,21 @@ export class AgreementRepository
         extraWhere,
         searchFields: ["title"],
         defaultSortField: "createdAt",
+        include: [
+          { model: Franchise, attributes: ['id', 'name'], required: false },
+          { model: Franchisee, attributes: ['id', 'name'], required: false },
+        ] as any,
       },
     );
-    const rows = (page.rows as Agreement[]).map((r) => this.rowToProps(r));
+    const rows = (page.rows as Agreement[]).map((r) => {
+      const fr = (r as any).franchise as { id?: string; name?: string } | null;
+      const fe = (r as any).franchisee as { id?: number; name?: string } | null;
+      return {
+        ...this.rowToProps(r),
+        franchise: fr ? { id: fr.id ?? r.franchiseId, name: fr.name?.trim() ?? '' } : null,
+        franchisee: fe ? { id: fe.id ?? r.franchiseeId, name: fe.name?.trim() ?? '' } : null,
+      };
+    });
     return {
       rows,
       total: page.total,

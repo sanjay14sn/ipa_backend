@@ -54,6 +54,50 @@ const INCLUDE_OPTS = [
   { model: CourseInstructor, attributes: ['name', 'address', 'phone', 'ciSignature'], required: false },
 ];
 
+/** Flat row shape for the admin CI-agreements list (joined CI + franchise names). */
+export interface CIAgreementAdminListItem {
+  id: number;
+  title: string;
+  status: string;
+  ciSigned: boolean;
+  franchiseeSigned: boolean;
+  courseInstructorId: number;
+  /** Course-instructor name (joined). */
+  ciName: string;
+  instructorName: string;
+  /** Franchise / centre name (joined). */
+  franchiseName: string;
+  centreName: string;
+  franchiseeName: string;
+  franchiseId: string;
+  tenure: number | null;
+  expiresAt: Date | null;
+  createdAt: Date | null;
+  metadata: Record<string, unknown> | null;
+}
+
+function rowToAdminListItem(row: CIAgreementModel): CIAgreementAdminListItem {
+  const view = rowToView(row);
+  return {
+    id: view.id,
+    title: view.title,
+    status: view.status,
+    ciSigned: view.ciSigned,
+    franchiseeSigned: view.franchiseeSigned,
+    courseInstructorId: view.courseInstructorId,
+    ciName: view.instructorName,
+    instructorName: view.instructorName,
+    franchiseName: view.centreName,
+    centreName: view.centreName,
+    franchiseeName: view.franchiseeName,
+    franchiseId: view.franchiseId,
+    tenure: view.tenure,
+    expiresAt: view.expiresAt,
+    createdAt: view.createdAt ?? null,
+    metadata: view.metadata,
+  };
+}
+
 function rowToView(row: CIAgreementModel): CIAgreementView {
   const franchise = row.franchise as any;
   const franchisee = row.franchisee as any;
@@ -179,15 +223,31 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     franchiseeId: number,
     query: ListQueryDto,
   ) {
-    return this.pagination.paginateWithQuery<CIAgreementModel>(
+    const FRANCHISE_INCLUDE = [
+      { model: Franchise, attributes: ['name'], required: false },
+      { model: CourseInstructor, attributes: ['name'], required: false },
+    ];
+    const result = await this.pagination.paginateWithQuery<CIAgreementModel>(
       CIAgreementModel,
       query,
       {
         staticWhere: { franchiseeId },
         searchFields: ['title'],
         defaultSortField: 'createdAt',
+        include: FRANCHISE_INCLUDE as any,
       },
     );
+    return {
+      ...result,
+      rows: result.rows.map((row) => {
+        const r = row as CIAgreementModel;
+        return {
+          ...rowToProps(r),
+          franchiseName: (r.franchise as any)?.name?.trim() ?? null,
+          instructorName: (r.courseInstructor as any)?.name?.trim() ?? null,
+        };
+      }),
+    };
   }
 
   async listForAdmin(
@@ -195,7 +255,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     franchiseIds?: string[] | null,
   ) {
     const staticWhere = franchiseIds ? { franchiseId: franchiseIds } : {};
-    return this.pagination.paginateWithQuery<CIAgreementModel>(
+    const result = await this.pagination.paginateWithQuery<CIAgreementModel>(
       CIAgreementModel,
       query,
       {
@@ -205,6 +265,10 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
         include: INCLUDE_OPTS as any,
       },
     );
+    return {
+      ...result,
+      rows: result.rows.map((row) => rowToAdminListItem(row as CIAgreementModel)),
+    };
   }
 
   async saveEntity(entity: CIAgreementEntity): Promise<CIAgreementProps> {
