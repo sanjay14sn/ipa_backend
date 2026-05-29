@@ -84,13 +84,18 @@ export class UpdateStudentDto {
 }
 
 /**
- * Franchise users may not change core identity fields (name, dateOfBirth)
- * or reassign level/program directly. OmitType produces a 400 if those
- * fields are sent.
+ * Franchise users may not change core identity fields (name, dateOfBirth),
+ * reassign level/program/stream, change the date of joining, or flip the
+ * student's status. Stream is derived from the student's level, so omitting
+ * levelId (and programId) also blocks any stream reassignment. The global
+ * ValidationPipe runs with `whitelist: true`, so any of these fields a
+ * franchisee sends are stripped from the body before reaching the service.
  */
 export class UpdateStudentFranchiseDto extends OmitType(UpdateStudentDto, [
   "name",
   "dateOfBirth",
   "levelId",
   "programId",
+  "dateOfJoining",
+  "status",
 ] as const) {}
