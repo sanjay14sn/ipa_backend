@@ -29,6 +29,9 @@ export interface ReceivableItemProps {
   paymentId: number | null;
   isInitialPayable: boolean;
   sortOrder: number;
+  waivedAt: Date | null;
+  waivedBy: number | null;
+  waiveReason: string | null;
 }
 
 export class ReceivableItemEntity {
@@ -102,6 +105,14 @@ export class ReceivableItemEntity {
     return new ReceivableItemEntity({
       ...this.props,
       status: "scheduled",
+    });
+  }
+
+  markWaived() {
+    if (this.props.paidAt || this.props.status === "waived") return this;
+    return new ReceivableItemEntity({
+      ...this.props,
+      status: "waived",
     });
   }
 

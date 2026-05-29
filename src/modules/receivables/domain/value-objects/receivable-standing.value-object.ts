@@ -12,6 +12,7 @@ export const RECEIVABLE_ITEM_STATUSES = [
   "due",
   "paid",
   "overdue",
+  "waived",
 ] as const;
 export type ReceivableItemStatus = (typeof RECEIVABLE_ITEM_STATUSES)[number];
 

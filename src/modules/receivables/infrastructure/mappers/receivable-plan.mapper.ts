@@ -40,6 +40,9 @@ export class ReceivablePlanMapper {
       paymentId: model.paymentId ?? null,
       isInitialPayable: Boolean(model.isInitialPayable),
       sortOrder: model.sortOrder,
+      waivedAt: null,
+      waivedBy: null,
+      waiveReason: null,
     };
   }
 
