@@ -35,6 +35,10 @@ export class StudentsReadFacade implements IStudentsReadFacade {
     return rows.map((r) => this.toView(r));
   }
 
+  getCertificateCompletionWindows(studentIds: number[], franchiseId: string) {
+    return this.repo.getCertificateCompletionWindows(studentIds, franchiseId);
+  }
+
   async listByProgramAndLevel(
     franchiseId: string,
     programId: number,

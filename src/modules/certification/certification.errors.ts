@@ -17,3 +17,9 @@ export class CertificateStudentMismatchError extends ErrorException {
     );
   }
 }
+
+export class CertificateCompletionDateError extends ErrorException {
+  constructor() {
+    super('BAD_REQUEST', 'Completion date is before the required course duration end or is in the future');
+  }
+}

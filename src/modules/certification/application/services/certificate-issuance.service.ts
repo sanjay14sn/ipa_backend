@@ -5,6 +5,7 @@ import { CITrainingReadFacade } from "@ci-training/application/services/ci-train
 import {
   CertificateIneligibleInstructorError,
   CertificateStudentMismatchError,
+  CertificateCompletionDateError,
 } from "../../certification.errors";
 import { BulkCertificateRequestDto } from "../dto/bulk-certificate-request.dto";
 import { StudentsReadFacade } from "@students/application/facades/students-read.facade";
@@ -82,6 +83,23 @@ export class CertificateIssuanceService {
           throw new CertificateStudentMismatchError();
         }
       }
+    }
+
+    // 3b. Validate completion dates against each student's course-duration window
+    const allCompletionDates = dto.groups.flatMap((g) =>
+      g.students.map((s) => ({ studentId: s.studentId, completionDate: s.completionDate }))
+    );
+    const allStudentIdsForWindow = [...new Set(allCompletionDates.map((e) => e.studentId))];
+    const windows = await this.students.getCertificateCompletionWindows(
+      allStudentIdsForWindow,
+      franchiseId,
+    );
+    const now = new Date();
+    for (const { studentId, completionDate } of allCompletionDates) {
+      const minDate = windows.get(studentId);
+      const cd = new Date(completionDate);
+      if (cd > now) throw new CertificateCompletionDateError();
+      if (minDate && cd < minDate) throw new CertificateCompletionDateError();
     }
 
     // 4. Persist all groups in a single transaction

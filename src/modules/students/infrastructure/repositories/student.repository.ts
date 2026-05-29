@@ -603,6 +603,51 @@ export class StudentRepository extends BaseRepository<Student, number> {
     }
   }
 
+  async getCertificateCompletionWindows(
+    studentIds: number[],
+    franchiseId: string,
+  ): Promise<Map<number, Date>> {
+    if (!studentIds.length) return new Map();
+
+    const students = await Student.findAll({
+      where: { id: { [Op.in]: studentIds }, franchiseId } as any,
+      attributes: ['id', 'dateOfJoining', 'levelId'],
+      include: [
+        {
+          model: Level,
+          attributes: ['durationInMonths'],
+          required: true,
+        },
+      ],
+    } as any) as any[];
+
+    const result = new Map<number, Date>();
+
+    for (const s of students) {
+      // The last ISSUED cert's completedAt for this student (any level)
+      const lastIssued = await StudentLevelProgression.findOne({
+        where: {
+          studentId: s.id,
+          certificateStatus: 'ISSUED',
+        } as any,
+        order: [['completedAt', 'DESC']],
+        attributes: ['completedAt'],
+      } as any) as any;
+
+      const anchor: Date = lastIssued?.completedAt
+        ? new Date(lastIssued.completedAt)
+        : new Date(s.dateOfJoining);
+
+      const durationInMonths: number = s.level?.durationInMonths ?? 0;
+      const minDate = new Date(anchor);
+      minDate.setMonth(minDate.getMonth() + durationInMonths);
+
+      result.set(Number(s.id), minDate);
+    }
+
+    return result;
+  }
+
   async findEligibleByFranchise(franchiseId: string): Promise<Student[]> {
     // Most recent issued cert across ALL levels — used to enforce the inter-level
     // cooldown after the student advances (certs from the prior level still count).
