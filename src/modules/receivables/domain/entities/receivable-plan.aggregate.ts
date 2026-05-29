@@ -295,9 +295,66 @@ export class ReceivablePlanAggregate {
     return recomputed;
   }
 
+  waiveItem(
+    itemId: number,
+    now: Date,
+    input: { waivedBy: number; waiveReason: string | null },
+  ) {
+    const target = this.findItemById(itemId);
+    if (!target) {
+      throw new ReceivableItemNotFoundError();
+    }
+    if (target.paidAt || target.status === "waived") {
+      throw new InvalidReceivablePlanStateError(
+        "Only unpaid, non-waived receivable items can be waived",
+      );
+    }
+
+    const items = this.items.map((item) =>
+      item.id === itemId
+        ? item.markWaived({ waivedBy: input.waivedBy, waivedAt: now, waiveReason: input.waiveReason }).toProps()
+        : item.toProps(),
+    );
+
+    // If the initial payable is being waived before any anchor exists,
+    // set anchorPaidAt = now and schedule recurring installment due dates
+    // (same logic as applyCapturedPayment lines 254-278).
+    let anchorPaidAt = this.props.anchorPaidAt;
+    if (target.isInitialPayable && !anchorPaidAt) {
+      anchorPaidAt = now;
+      const firstRecurringDueAt = computeFirstRecurringDueDate(
+        anchorPaidAt,
+        this.props.cycleDay,
+        this.props.shortMonthThresholdDays,
+      );
+      let installmentOffset = 0;
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        if (item.paidAt || item.status === "waived" || item.kind !== "installment") continue;
+        if (item.isInitialPayable) continue;
+        items[index] = ReceivableItemEntity.reconstitute(item)
+          .scheduleDueAt(
+            addRecurringCycleMonths(
+              firstRecurringDueAt,
+              installmentOffset,
+              this.props.cycleDay,
+            ),
+          )
+          .toProps();
+        installmentOffset += 1;
+      }
+    }
+
+    return ReceivablePlanAggregate.reconstitute({
+      ...this.props,
+      items,
+      anchorPaidAt,
+    }).evaluate(now);
+  }
+
   evaluate(now: Date) {
     const items = this.items.map((item) => {
-      if (item.paidAt) return item.toProps();
+      if (item.paidAt || item.status === "waived") return item.toProps();
       if (item.isInitialPayable && !this.props.anchorPaidAt) {
         return item.markDue().toProps();
       }
@@ -309,8 +366,8 @@ export class ReceivablePlanAggregate {
       return item.markOverdue().toProps();
     });
 
-    const allPaid = items.every((item) => item.paidAt != null);
-    if (allPaid) {
+    const allSettled = items.every((item) => item.paidAt != null || item.status === "waived");
+    if (allSettled) {
       return new ReceivablePlanAggregate({
         ...this.props,
         items,
@@ -320,7 +377,8 @@ export class ReceivablePlanAggregate {
       });
     }
 
-    if (!this.initialPayableItem()?.paidAt) {
+    const initial = this.initialPayableItem();
+    if (!initial || (!initial.paidAt && initial.status !== "waived")) {
       return new ReceivablePlanAggregate({
         ...this.props,
         items,
@@ -332,7 +390,7 @@ export class ReceivablePlanAggregate {
 
     const unpaidInstallments = items
       .filter(
-        (item) => item.kind === "installment" && !item.paidAt && item.dueAt,
+        (item) => item.kind === "installment" && !item.paidAt && item.status !== "waived" && item.dueAt,
       )
       .sort((left, right) => {
         const leftAt = left.dueAt?.getTime() ?? 0;
