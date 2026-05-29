@@ -26,4 +26,8 @@ export interface IStudentsReadFacade {
     programId: number,
     levelId: number,
   ): Promise<StudentView[]>;
+  getCertificateCompletionWindows(
+    studentIds: number[],
+    franchiseId: string,
+  ): Promise<Map<number, Date>>;
 }

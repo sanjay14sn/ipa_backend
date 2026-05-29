@@ -609,6 +609,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
   ): Promise<Map<number, Date>> {
     if (!studentIds.length) return new Map();
 
+    // 1. Bulk fetch students with their level's duration
     const students = await Student.findAll({
       where: { id: { [Op.in]: studentIds }, franchiseId } as any,
       attributes: ['id', 'dateOfJoining', 'levelId'],
@@ -621,27 +622,33 @@ export class StudentRepository extends BaseRepository<Student, number> {
       ],
     } as any) as any[];
 
+    // 2. Bulk fetch the most recent ISSUED completedAt per student (single query)
+    const issuedRows = await StudentLevelProgression.findAll({
+      where: {
+        studentId: { [Op.in]: studentIds },
+        certificateStatus: 'ISSUED',
+      } as any,
+      order: [['completedAt', 'DESC']],
+      attributes: ['studentId', 'completedAt'],
+    } as any) as any[];
+
+    // 3. Build a map: studentId → latest completedAt (first row per student due to DESC order)
+    const lastCompletedAtMap = new Map<number, Date>();
+    for (const row of issuedRows) {
+      const sid = Number(row.studentId);
+      if (!lastCompletedAtMap.has(sid) && row.completedAt) {
+        lastCompletedAtMap.set(sid, new Date(row.completedAt));
+      }
+    }
+
+    // 4. Compute minDate per student
     const result = new Map<number, Date>();
-
     for (const s of students) {
-      // The last ISSUED cert's completedAt for this student (any level)
-      const lastIssued = await StudentLevelProgression.findOne({
-        where: {
-          studentId: s.id,
-          certificateStatus: 'ISSUED',
-        } as any,
-        order: [['completedAt', 'DESC']],
-        attributes: ['completedAt'],
-      } as any) as any;
-
-      const anchor: Date = lastIssued?.completedAt
-        ? new Date(lastIssued.completedAt)
-        : new Date(s.dateOfJoining);
-
-      const durationInMonths: number = s.level?.durationInMonths ?? 0;
+      const anchor: Date = lastCompletedAtMap.get(Number(s.id))
+        ?? new Date(s.dataValues?.dateOfJoining ?? s.dateOfJoining);
+      const durationInMonths: number = s.level?.durationInMonths ?? s.dataValues?.level?.durationInMonths ?? 0;
       const minDate = new Date(anchor);
       minDate.setMonth(minDate.getMonth() + durationInMonths);
-
       result.set(Number(s.id), minDate);
     }
 
