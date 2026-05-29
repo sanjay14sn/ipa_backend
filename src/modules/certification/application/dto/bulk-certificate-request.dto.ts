@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMinSize,
   IsArray,
+  IsDateString,
   IsInt,
   IsNumber,
   IsOptional,
@@ -17,6 +18,9 @@ export class StudentCertificateEntryDto {
   @Type(() => Number)
   @IsNumber()
   marksObtained?: number;
+
+  @IsDateString()
+  completionDate: string;
 }
 
 export class CertificateRequestGroupDto {

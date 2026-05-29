@@ -10,7 +10,7 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import type { Response } from "express";
-import { IsInt, IsNumber, IsOptional } from "class-validator";
+import { IsDateString, IsInt, IsNumber, IsOptional } from "class-validator";
 import { Type } from "class-transformer";
 import { FranchiseeJwtGuard } from "../../../infrastructure/auth/franchisee-jwt.guard";
 import { FranchiseOperationalAccessGuard } from "../../../infrastructure/auth/franchise-operational-access.guard";
@@ -26,6 +26,7 @@ class SingleCertificateRequestDto {
   @Type(() => Number) @IsInt() levelId: number;
   @Type(() => Number) @IsInt() courseInstructorId: number;
   @IsOptional() @Type(() => Number) @IsNumber() marksObtained?: number;
+  @IsDateString() completionDate: string;
   // `totalMarks` is intrinsic to the Level — no longer accepted per request.
 }
 
@@ -45,7 +46,7 @@ export class CertificationFranchiseeController {
           programId: dto.programId,
           levelId: dto.levelId,
           courseInstructorId: dto.courseInstructorId,
-          students: [{ studentId: dto.studentId, marksObtained: dto.marksObtained }],
+          students: [{ studentId: dto.studentId, marksObtained: dto.marksObtained, completionDate: dto.completionDate }],
         },
       ],
     });
