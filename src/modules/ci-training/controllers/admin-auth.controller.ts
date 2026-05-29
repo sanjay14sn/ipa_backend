@@ -27,6 +27,7 @@ import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { CITrainingService } from "../application/services/ci-training.service";
+import { WaiveCIReceivableDto } from "../application/dto/waive-ci-receivable.dto";
 
 class CreateSessionDto {
   @Type(() => Number)
@@ -272,9 +273,10 @@ export class CITrainingAdminAuthController {
   @Post("receivables/:id/waive")
   waiveReceivable(
     @Param("id", ParseIntPipe) receivableId: number,
+    @Body() dto: WaiveCIReceivableDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.training.waiveReceivable(receivableId, admin);
+    return this.training.waiveReceivable(receivableId, admin, dto.reason);
   }
 
   @Post("receivables/:id/repair-unlock")

@@ -196,7 +196,7 @@ export class AdminCISetupService {
         if (dto.receivables[i].paid) {
           const row = (created as any[])[i];
           if (row?.status === 'pending') {
-            await this.ciTraining.waiveReceivable(row.id, admin);
+            await this.ciTraining.waiveReceivable(row.id, admin, 'Auto-waived during CI setup');
           }
         }
       }

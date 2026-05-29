@@ -336,7 +336,7 @@ export class CITrainingService {
     return this.receivables.findByInstructor(instructorId);
   }
 
-  async waiveReceivable(receivableId: number, admin: AdminJwtPayload) {
+  async waiveReceivable(receivableId: number, admin: AdminJwtPayload, reason: string) {
     const row = await this.receivables.findById(receivableId);
     if (!row) throw new ErrorException('NOT_FOUND', 'Receivable not found');
     if (row.status !== 'pending') {
@@ -348,7 +348,7 @@ export class CITrainingService {
 
     await this.receivables.update(
       { id: receivableId } as any,
-      { status: 'waived', waivedBy: admin.sub, waivedAt: new Date(), updatedBy: admin.sub } as any,
+      { status: 'waived', waivedBy: admin.sub, waivedAt: new Date(), waiveReason: reason, updatedBy: admin.sub } as any,
     );
 
     await this.unlockReceivableLevels(receivableId);
@@ -488,6 +488,7 @@ export class CITrainingService {
             status: 'waived',
             waivedBy: input.admin.sub,
             waivedAt: new Date(),
+            waiveReason: 'Bulk waive via completion state',
             updatedBy: input.admin.sub,
           } as any,
         );

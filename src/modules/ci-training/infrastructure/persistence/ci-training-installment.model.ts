@@ -94,6 +94,9 @@ export class CITrainingReceivable extends Model<
   @Attribute(DataTypes.DATE)
   declare waivedAt: Date | null;
 
+  @Attribute(DataTypes.STRING)
+  declare waiveReason: string | null;
+
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
 
