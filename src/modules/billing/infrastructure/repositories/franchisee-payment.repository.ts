@@ -389,6 +389,24 @@ export class FranchiseePaymentRepository extends BaseRepository<
     return row?.id ?? null;
   }
 
+  /**
+   * All completed payments linked to an agreement, newest first. Used by the
+   * agreement detail view to surface every payment received against the
+   * agreement (advance / lump-sum / prior-installment records created during
+   * existing-franchise setup), not just the single `agreement.paymentId`.
+   */
+  async findCompletedByAgreementId(
+    agreementId: number,
+  ): Promise<FranchiseePayment[]> {
+    return this.findAll({
+      where: {
+        agreementId,
+        status: PaymentRecordStatus.Completed,
+      } as any,
+      order: [["paidAt", "DESC"]],
+    } as any);
+  }
+
   async findByOrderIds(orderIds: number[]): Promise<FranchiseePayment[]> {
     return FranchiseePayment.findAll({
       where: {

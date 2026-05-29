@@ -130,6 +130,7 @@ export class AgreementDetailViewService {
       franchisee,
       program,
       payment,
+      payments,
       scheduleB,
       paymentSummary,
       operationalStanding,
@@ -140,6 +141,7 @@ export class AgreementDetailViewService {
       agreement.paymentId != null
         ? this.billing.findPaymentById(agreement.paymentId)
         : Promise.resolve(null),
+      this.billing.findPaymentsForAgreement(agreement.id),
       this.scheduleB.build(agreement),
       viewer === "admin"
         ? this.receivables.getAgreementPaymentSummaryForAdmin(agreement.id)
@@ -174,6 +176,7 @@ export class AgreementDetailViewService {
       franchise,
       franchisee,
       payment,
+      payments,
       receivables: {
         installmentSummary: paymentSummary,
         paymentSummary,

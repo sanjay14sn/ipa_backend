@@ -30,6 +30,19 @@ export interface PaymentDetail {
   acquirerData: Record<string, unknown> | null;
 }
 
+/** Lean payment row surfaced alongside an agreement detail view. */
+export interface AgreementLinkedPaymentDetail {
+  id: number;
+  amount: number;
+  paidAt: string | null;
+  method: string | null;
+  /** Free-text reference; stored at `acquirerData.reference` for admin-recorded payments. */
+  reference: string | null;
+  type: string;
+  status: string;
+  razorpayPaymentId: string | null;
+}
+
 @Injectable()
 export class BillingReadFacade {
   constructor(
@@ -43,6 +56,27 @@ export class BillingReadFacade {
 
   findPaymentById(id: number) {
     return this.payments.findById(id);
+  }
+
+  /** All completed payments linked to an agreement, newest first. */
+  async findPaymentsForAgreement(
+    agreementId: number,
+  ): Promise<AgreementLinkedPaymentDetail[]> {
+    const rows = await this.payments.findCompletedByAgreementId(agreementId);
+    return rows.map((row) => {
+      const reference = (row.acquirerData as { reference?: unknown } | null)
+        ?.reference;
+      return {
+        id: row.id,
+        amount: Number(row.amount),
+        paidAt: row.paidAt ? row.paidAt.toISOString() : null,
+        method: row.method ?? null,
+        reference: typeof reference === "string" ? reference : null,
+        type: String(row.type),
+        status: String(row.status),
+        razorpayPaymentId: row.razorpayPaymentId ?? null,
+      };
+    });
   }
 
   async listAdminPayments(query: ListQueryDto, admin?: AdminJwtPayload) {
