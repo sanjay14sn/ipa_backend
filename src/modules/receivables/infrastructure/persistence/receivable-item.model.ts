@@ -87,6 +87,15 @@ export class ReceivableItem extends Model<
   @Attribute(DataTypes.INTEGER)
   declare paymentId: number | null;
 
+  @Attribute(DataTypes.INTEGER)
+  declare waivedBy: number | null;
+
+  @Attribute(DataTypes.DATE)
+  declare waivedAt: Date | null;
+
+  @Attribute(DataTypes.STRING)
+  declare waiveReason: string | null;
+
   @BelongsTo(() => FranchiseePayment, { foreignKey: "paymentId" })
   declare payment: NonAttribute<FranchiseePayment | null>;
 

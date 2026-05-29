@@ -235,6 +235,9 @@ export class ReceivablePlanRepository extends BaseRepository<
           dueAt: item.dueAt,
           paidAt: item.paidAt,
           paymentId: item.paymentId,
+          waivedBy: item.waivedBy ?? null,
+          waivedAt: item.waivedAt ?? null,
+          waiveReason: item.waiveReason ?? null,
         },
         { where: { id: item.id! }, transaction: t },
       );
