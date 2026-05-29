@@ -7,6 +7,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { StartingKitItemDto } from "./starting-kit-item.dto";
+import { CustomLineDto } from "./custom-line.dto";
 
 export class PreviewInvoiceDto {
   @IsOptional()
@@ -26,6 +27,12 @@ export class PreviewInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => StartingKitItemDto)
   startingKitItems?: StartingKitItemDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomLineDto)
+  customItems?: CustomLineDto[];
 
   @IsOptional()
   @IsString()

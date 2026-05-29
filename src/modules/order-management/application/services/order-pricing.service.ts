@@ -750,17 +750,23 @@ export class OrderPricingService {
         tshirtItemId: number | null;
         quantity: number;
       }>;
+      customItems?: Array<{
+        studentId: number;
+        inventoryItemId: number;
+        quantity: number;
+      }>;
     },
     franchiseId: string,
   ) {
     const hasStudents = (dto.studentIds?.length ?? 0) > 0;
     const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
     const hasKits = (dto.startingKitItems?.length ?? 0) > 0;
+    const hasCustom = (dto.customItems?.length ?? 0) > 0;
 
-    if (!hasStudents && !hasCIs && !hasKits) {
+    if (!hasStudents && !hasCIs && !hasKits && !hasCustom) {
       throw new ErrorException(
         "BAD_REQUEST",
-        "At least one of studentIds, instructorIds, or startingKitItems is required",
+        "At least one of studentIds, instructorIds, startingKitItems, or customItems is required",
       );
     }
 
@@ -815,6 +821,20 @@ export class OrderPricingService {
       }>;
     }> = [];
 
+    let customGroups: Array<{
+      studentId: number;
+      studentName: string;
+      levelId: number;
+      items: Array<{
+        inventoryItemId: number;
+        name: string;
+        quantity: number;
+        unitPrice: number;
+        totalPrice: number;
+      }>;
+      totalPrice: number;
+    }> = [];
+
     if (hasStudents) {
       const studentPreview = await this.previewForStudents(
         dto.studentIds!,
@@ -843,6 +863,17 @@ export class OrderPricingService {
       );
       totalAmount += Number(kitPreview.totalAmount);
       startingKitGroups = kitPreview.startingKitGroups;
+    }
+
+    if (hasCustom) {
+      const customPreview = await this.previewCustomItems(
+        dto.customItems!,
+        franchiseId,
+      );
+      customGroups = customPreview.customGroups;
+      // Custom items are priced off inventory unitPrice with no GST split,
+      // so they add to the total but not to gstAmount below.
+      totalAmount += Number(customPreview.totalAmount);
     }
 
     // Sum GST across all groups; subtotal = total − gst keeps the UI math exact.
@@ -875,6 +906,7 @@ export class OrderPricingService {
       studentGroups,
       startingKitGroups: startingKitGroups ?? [],
       instructorGroups: instructorGroups ?? [],
+      customGroups: customGroups ?? [],
     };
   }
 
@@ -956,5 +988,145 @@ export class OrderPricingService {
       lines,
       totalAmount: lines.reduce((sum, line) => sum + line.totalPrice, 0),
     };
+  }
+
+  /**
+   * Prices custom (re-order) inventory lines for the unified order. Each item
+   * must belong to its student's level templates or the program kit set — the
+   * same allowed set surfaced by `listAvailableItemsForStudents`. Items are
+   * priced off the inventory `unitPrice` with no GST. Returns groups keyed by
+   * student so the UI can render them in their own "Custom materials" view.
+   */
+  async previewCustomItems(
+    customItems: Array<{
+      studentId: number;
+      inventoryItemId: number;
+      quantity: number;
+    }>,
+    franchiseId: string,
+  ): Promise<{
+    customGroups: Array<{
+      studentId: number;
+      studentName: string;
+      levelId: number;
+      items: Array<{
+        inventoryItemId: number;
+        name: string;
+        quantity: number;
+        unitPrice: number;
+        totalPrice: number;
+      }>;
+      totalPrice: number;
+    }>;
+    totalAmount: number;
+  }> {
+    if (!customItems?.length) {
+      return { customGroups: [], totalAmount: 0 };
+    }
+
+    const studentIds = [...new Set(customItems.map((i) => i.studentId))];
+    const students = await this.students.findByIds(studentIds);
+
+    if (students.length !== studentIds.length) {
+      throw new ErrorException("STUDENT_NOT_FOUND");
+    }
+    if (students.some((s) => s.franchiseId !== franchiseId)) {
+      throw new ErrorException("FORBIDDEN", "Student not in franchise");
+    }
+
+    const levelIds = [...new Set(students.map((s) => s.levelId))];
+    const programIds = [...new Set(students.map((s) => s.programId))];
+
+    const [levelTemplates, programKits] = await Promise.all([
+      this.levelTemplates.findByLevelIds(levelIds),
+      this.programKits.findByProgramIdsActive(programIds),
+    ]);
+
+    const levelItemIdsByLevelId = new Map<number, Set<number>>();
+    for (const t of levelTemplates) {
+      const set = levelItemIdsByLevelId.get(t.levelId) ?? new Set<number>();
+      set.add(t.inventoryItemId);
+      levelItemIdsByLevelId.set(t.levelId, set);
+    }
+    // Kit items are offered across all involved programs (matches
+    // listAvailableItemsForStudents, where the kit set is global).
+    const kitItemIds = new Set(programKits.map((k) => k.inventoryItemId));
+
+    const studentById = new Map(students.map((s) => [s.id, s]));
+
+    for (const item of customItems) {
+      const student = studentById.get(item.studentId)!;
+      const allowed =
+        (levelItemIdsByLevelId.get(student.levelId)?.has(
+          item.inventoryItemId,
+        ) ??
+          false) ||
+        kitItemIds.has(item.inventoryItemId);
+      if (!allowed) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          `Item ${item.inventoryItemId} is not available for student ${item.studentId}`,
+        );
+      }
+    }
+
+    const inventoryItemIds = [
+      ...new Set(customItems.map((i) => i.inventoryItemId)),
+    ];
+    const inventoryItems =
+      await this.inventoryItems.findActiveByIds(inventoryItemIds);
+    const itemById = new Map(inventoryItems.map((i) => [i.id, i]));
+
+    type Group = {
+      studentId: number;
+      studentName: string;
+      levelId: number;
+      items: Array<{
+        inventoryItemId: number;
+        name: string;
+        quantity: number;
+        unitPrice: number;
+        totalPrice: number;
+      }>;
+      totalPrice: number;
+    };
+    const groupsByStudent = new Map<number, Group>();
+    let totalAmount = 0;
+
+    for (const item of customItems) {
+      const inv = itemById.get(item.inventoryItemId);
+      if (!inv) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          `Inventory item ${item.inventoryItemId} is not active`,
+        );
+      }
+      const unitPrice = Number(inv.unitPrice ?? 0);
+      const lineTotal = unitPrice * item.quantity;
+      totalAmount += lineTotal;
+
+      const student = studentById.get(item.studentId)!;
+      let group = groupsByStudent.get(item.studentId);
+      if (!group) {
+        group = {
+          studentId: student.id,
+          studentName: student.name,
+          levelId: student.levelId,
+          items: [],
+          totalPrice: 0,
+        };
+        groupsByStudent.set(item.studentId, group);
+      }
+      group.items.push({
+        inventoryItemId: inv.id,
+        name: inv.name,
+        quantity: item.quantity,
+        unitPrice,
+        totalPrice: lineTotal,
+      });
+      group.totalPrice += lineTotal;
+    }
+
+    return { customGroups: [...groupsByStudent.values()], totalAmount };
   }
 }

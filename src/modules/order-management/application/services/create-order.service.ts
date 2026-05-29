@@ -624,8 +624,9 @@ export class CreateOrderService {
     const hasStudents = (dto.studentIds?.length ?? 0) > 0;
     const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
     const hasKits = (dto.startingKitItems?.length ?? 0) > 0;
+    const hasCustom = (dto.customItems?.length ?? 0) > 0;
 
-    if (!hasStudents && !hasCIs && !hasKits) {
+    if (!hasStudents && !hasCIs && !hasKits && !hasCustom) {
       throw new ErrorException("BAD_REQUEST", "Nothing to order");
     }
 
@@ -634,6 +635,7 @@ export class CreateOrderService {
         studentIds: dto.studentIds,
         instructorIds: dto.instructorIds,
         startingKitItems: dto.startingKitItems,
+        customItems: dto.customItems,
       },
       franchiseId,
     );
@@ -703,13 +705,43 @@ export class CreateOrderService {
       kitProgramIds = result.programIds;
     }
 
+    // Custom (re-order) lines are already validated + priced by previewUnified
+    // off inventory unitPrice with no GST; build persisted lines straight from
+    // the preview groups so we never trust client-supplied prices.
+    const customLines = (preview.customGroups ?? []).flatMap(
+      (group: {
+        studentId: number;
+        items: Array<{
+          inventoryItemId: number;
+          quantity: number;
+          unitPrice: number;
+          totalPrice: number;
+        }>;
+      }) =>
+        group.items.map((item) => ({
+          inventoryItemId: item.inventoryItemId,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          totalPrice: item.totalPrice,
+          unitNetPrice: item.unitPrice,
+          unitGstAmount: 0,
+          lineGstAmount: 0,
+          lineCategory: null,
+          studentId: group.studentId,
+          instructorId: null,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        })),
+    );
+
     // Student program dominates; fall back to CI then kit when there are no students.
     const programId =
       pickDominantProgramId(studentProgramIds) ??
       pickDominantProgramId(ciProgramIds) ??
       pickDominantProgramId(kitProgramIds);
 
-    const allLines = [...studentLines, ...ciLines, ...kitLines];
+    const allLines = [...studentLines, ...ciLines, ...kitLines, ...customLines];
     const persistedLines = clubOrderLinesForUnifiedPersistence(allLines);
 
     if (dto.paymentRecordId != null) {
@@ -742,9 +774,11 @@ export class CreateOrderService {
 
     const orderType = hasStudents
       ? OrderType.STUDENT_LEVEL_REQUEST
-      : hasCIs && !hasKits
+      : hasCIs && !hasKits && !hasCustom
         ? OrderType.CI_TRAINING
-        : OrderType.STUDENT_LEVEL_REQUEST;
+        : hasCustom && !hasKits
+          ? OrderType.STUDENT_CUSTOM_ORDER
+          : OrderType.STUDENT_LEVEL_REQUEST;
 
     const invoicePreviewSnapshot = JSON.parse(
       JSON.stringify(preview),
