@@ -23,6 +23,9 @@ export interface ReceivableSummaryItemDto {
   dueAt: Date | null;
   paidAt: Date | null;
   paymentId: number | null;
+  waivedAt: Date | null;
+  waivedBy: number | null;
+  waiveReason: string | null;
   isInitialPayable: boolean;
   sortOrder: number;
 }

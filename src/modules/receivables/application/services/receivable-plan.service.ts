@@ -62,6 +62,9 @@ export class ReceivablePlanService {
       dueAt: item.dueAt,
       paidAt: item.paidAt,
       paymentId: item.paymentId,
+      waivedAt: item.waivedAt ?? null,
+      waivedBy: item.waivedBy ?? null,
+      waiveReason: item.waiveReason ?? null,
       isInitialPayable: item.isInitialPayable,
       sortOrder: item.sortOrder,
     };
