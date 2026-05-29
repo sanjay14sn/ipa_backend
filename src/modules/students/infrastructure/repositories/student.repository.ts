@@ -658,8 +658,8 @@ export class StudentRepository extends BaseRepository<Student, number> {
   async findEligibleByFranchise(franchiseId: string): Promise<Student[]> {
     // Most recent issued cert across ALL levels — used to enforce the inter-level
     // cooldown after the student advances (certs from the prior level still count).
-    const lastIssuedAt = `(
-      SELECT MAX(slp."certificateIssuedAt")
+    const lastCompletedAt = `(
+      SELECT MAX(slp."completedAt")
       FROM student_level_progressions slp
       WHERE slp."studentId" = "Student"."id"
         AND slp."certificateStatus" = 'ISSUED'
@@ -680,11 +680,11 @@ export class StudentRepository extends BaseRepository<Student, number> {
         [Op.and]: literal(`(
           NOT ${hasPendingCertificate}
           AND (
-            (${lastIssuedAt} IS NULL
+            (${lastCompletedAt} IS NULL
               AND NOW() - "Student"."dateOfJoining"::timestamp
                   >= "level"."durationInMonths" * INTERVAL '1 month')
-            OR (${lastIssuedAt} IS NOT NULL
-              AND NOW() - ${lastIssuedAt}::timestamp
+            OR (${lastCompletedAt} IS NOT NULL
+              AND NOW() - ${lastCompletedAt}::timestamp
                   >= "level"."durationInMonths" * INTERVAL '1 month')
           )
         )`),
@@ -692,16 +692,20 @@ export class StudentRepository extends BaseRepository<Student, number> {
 
       attributes: {
         include: [
-          [literal(lastIssuedAt), "lastCertIssuedAt"],
+          [literal(lastCompletedAt), "lastCertIssuedAt"],
           [
             literal(`
               CASE
-                WHEN ${lastIssuedAt} IS NULL
+                WHEN ${lastCompletedAt} IS NULL
                   THEN 'no_certificate'
                 ELSE 'duration_exceeded'
               END
             `),
             "eligibilityReason",
+          ],
+          [
+            literal(`(COALESCE(${lastCompletedAt}, "Student"."dateOfJoining"::timestamp) + "level"."durationInMonths" * INTERVAL '1 month')`),
+            "minCompletionDate",
           ],
         ],
       },
