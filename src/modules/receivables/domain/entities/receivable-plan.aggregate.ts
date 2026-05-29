@@ -271,7 +271,7 @@ export class ReceivablePlanAggregate {
       let installmentOffset = 0;
       for (let index = 0; index < items.length; index += 1) {
         const item = items[index];
-        if (item.paidAt || item.kind !== "installment") continue;
+        if (item.paidAt || item.status === "waived" || item.kind !== "installment") continue;
         if (item.isInitialPayable) continue;
         items[index] = ReceivableItemEntity.reconstitute(item)
           .scheduleDueAt(
