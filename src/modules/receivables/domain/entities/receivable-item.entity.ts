@@ -108,11 +108,14 @@ export class ReceivableItemEntity {
     });
   }
 
-  markWaived() {
+  markWaived(input: { waivedBy: number; waivedAt: Date; waiveReason: string | null }) {
     if (this.props.paidAt || this.props.status === "waived") return this;
     return new ReceivableItemEntity({
       ...this.props,
       status: "waived",
+      waivedBy: input.waivedBy,
+      waivedAt: input.waivedAt,
+      waiveReason: input.waiveReason,
     });
   }
 
