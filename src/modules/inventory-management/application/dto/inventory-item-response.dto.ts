@@ -18,4 +18,5 @@ export class InventoryItemResponseDto {
   safetyStock: number;
   reorderCycleDays: number;
   isActive: boolean;
+  unitPrice: number;
 }

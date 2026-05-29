@@ -19,6 +19,7 @@ export type InventoryItemProps = {
   safetyStock: number;
   reorderCycleDays: number;
   isActive: boolean;
+  unitPrice?: number;
 };
 
 export class InventoryItemAggregate {

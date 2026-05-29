@@ -18,6 +18,7 @@ export class InventoryItemMapper {
       safetyStock: model.safetyStock,
       reorderCycleDays: model.reorderCycleDays,
       isActive: model.isActive,
+      unitPrice: Number(model.unitPrice ?? 0),
     });
   }
 

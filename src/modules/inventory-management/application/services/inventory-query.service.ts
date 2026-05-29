@@ -880,6 +880,7 @@ export class InventoryQueryService {
         safetyStock: row.safetyStock ?? 0,
         reorderCycleDays: row.reorderCycleDays ?? 30,
         isActive: row.isActive,
+        unitPrice: Number(row.unitPrice ?? 0),
         onHandQty,
         reservedQty,
         availableQty: Math.max(0, onHandQty),
