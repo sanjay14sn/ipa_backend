@@ -145,6 +145,7 @@ export class OrderPricingService {
       agreementId: number | null;
       levelId: number;
       levelName: string;
+      levelCode: string;
       isFirstLevel: boolean;
       durationInMonths: number;
       royalty: number;
@@ -197,6 +198,7 @@ export class OrderPricingService {
         agreementId: terms.id ?? null,
         levelId: student.levelId,
         levelName: level.name,
+        levelCode: level.code,
         isFirstLevel,
         durationInMonths,
         royalty,
@@ -466,6 +468,7 @@ export class OrderPricingService {
         studentName: string;
         levelId: number;
         levelName: string;
+        levelCode: string;
         isFirstLevel: boolean;
         durationInMonths: number;
         royalty: number;
@@ -491,6 +494,7 @@ export class OrderPricingService {
     studentName: string;
     levelId: number;
     levelName: string;
+    levelCode: string;
     isFirstLevel: boolean;
     durationInMonths: number;
     royalty: number;
@@ -539,6 +543,7 @@ export class OrderPricingService {
         studentName: bd.studentName,
         levelId: bd.levelId,
         levelName: bd.levelName,
+        levelCode: bd.levelCode,
         isFirstLevel: bd.isFirstLevel,
         durationInMonths: bd.durationInMonths,
         royalty: bd.royalty,
@@ -770,6 +775,7 @@ export class OrderPricingService {
       studentName: string;
       levelId: number;
       levelName: string;
+      levelCode: string;
       isFirstLevel: boolean;
       durationInMonths: number;
       royalty: number;
