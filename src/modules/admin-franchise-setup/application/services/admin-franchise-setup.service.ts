@@ -9,10 +9,10 @@ import { DomainEvent } from "@shared/events/domain-events.enum";
 import { FranchiseeCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
 import { ErrorException } from "@shared/errors/error-exception";
 import { AgreementType, PaymentType } from "@shared/enums/domain.enums";
-import {
-  generateFranchiseId,
-  normalizeFranchiseGeo,
-} from "@shared/ids/franchise-geo-ids";
+import { uuidv7 } from "uuidv7";
+import { buildFranchiseCode } from "@shared/ids/entity-codes";
+import { resolveStateCode, resolveDistrictCode } from "@shared/ids/state-district-codes";
+import { CounterRepository } from "@shared/ids/counter.repository";
 import { AgreementEntity } from "@contracting/domain/entities/agreement.entity";
 import { ProgramReadRepository } from "@franchise-network/infrastructure/repositories/program-read.repository";
 import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
@@ -40,6 +40,7 @@ export class AdminFranchiseSetupService {
     private readonly events: EventPublisher,
     private readonly programReads: ProgramReadRepository,
     private readonly adminRepo: AdminRepository,
+    private readonly counters: CounterRepository,
   ) {}
 
   /** Lightweight list for dropdown pickers — id + name + email only. */
@@ -60,16 +61,13 @@ export class AdminFranchiseSetupService {
       dto.franchise.state,
     );
 
-    const franchiseGeo = normalizeFranchiseGeo({
-      type: dto.franchise.type,
-      state: dto.franchise.state,
-      pincode: dto.franchise.pincode ?? null,
-    });
-    const franchiseId = generateFranchiseId(franchiseGeo);
+    const stateCode = resolveStateCode(dto.franchise.state);
+    const districtCode = resolveDistrictCode(dto.franchise.state, dto.franchise.city);
 
     let pendingCredentials: FranchiseeCredentialsIssuedEvent | null = null;
 
     const result = await this.transactions.run(async (t) => {
+      const franchiseId = uuidv7();
       const fe = await this.resolveFranchisee(dto, t);
 
       const nameTaken = await this.repo.findFranchiseByName(
@@ -83,6 +81,10 @@ export class AdminFranchiseSetupService {
         );
       }
 
+      const districtRoll = await this.counters.allocate('franchise:district', `${stateCode}/${districtCode}`, t);
+      const franchiseRoll = await this.counters.allocate('franchise:global', 'ALL', t);
+      const franchiseCode = buildFranchiseCode({ stateCode, districtCode, districtRoll, franchiseRoll });
+
       await this.repo.createFranchise(
         {
           id: franchiseId,
@@ -95,6 +97,11 @@ export class AdminFranchiseSetupService {
           franchiseeId: fe.id,
           assignedAdminId,
           approvedByAdminId: adminId,
+          code: franchiseCode,
+          stateCode,
+          districtCode,
+          districtRoll,
+          franchiseRoll,
         },
         { transaction: t },
       );
@@ -132,6 +139,7 @@ export class AdminFranchiseSetupService {
       return {
         franchiseeId: fe.id,
         franchiseId,
+        franchiseCode,
         agreementIds,
         receivablePlanIds: planIds,
       };

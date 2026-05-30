@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { createSequelizeInstance } from "./sequelize.factory";
 import { TransactionService } from "./transaction.service";
 import { EventIdempotencyRepository } from "../../shared-kernel/repository/event-idempotency.repository";
+import { CounterRepository } from "../../shared-kernel/ids/counter.repository";
 import { allModels } from "./model-pool";
 
 @Global()
@@ -39,7 +40,8 @@ import { allModels } from "./model-pool";
     },
     TransactionService,
     EventIdempotencyRepository,
+    CounterRepository,
   ],
-  exports: ["SEQUELIZE", TransactionService, EventIdempotencyRepository],
+  exports: ["SEQUELIZE", TransactionService, EventIdempotencyRepository, CounterRepository],
 })
 export class DatabaseModule {}

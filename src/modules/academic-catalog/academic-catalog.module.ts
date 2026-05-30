@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { Module, forwardRef } from "@nestjs/common";
 import { StudentsModule } from "../students/students.module";
 import { ProgramRepository } from "./infrastructure/repositories/program.repository";
 import { StreamRepository } from "./infrastructure/repositories/stream.repository";
@@ -17,7 +17,7 @@ import { AcademicCatalogBothAuthController } from "./controllers/both-auth.contr
 import { CITrainingLevelRepository } from "./infrastructure/repositories/ci-training-level.repository";
 
 @Module({
-  imports: [StudentsModule],
+  imports: [forwardRef(() => StudentsModule)],
   controllers: [
     AcademicCatalogPublicController,
     AcademicCatalogAdminAuthController,

@@ -13,10 +13,11 @@ import { ErrorException } from "@shared/errors/error-exception";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { CourseInstructorCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
-import {
-  generateCiInstructorCode,
-  normalizeFranchiseGeo,
-} from "@shared/ids/franchise-geo-ids";
+import { buildCiCode } from "@shared/ids/entity-codes";
+import { resolveStateCode } from "@shared/ids/state-district-codes";
+import { CounterRepository } from "@shared/ids/counter.repository";
+import { TransactionService } from "@infra/database/transaction.service";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { CourseInstructorRepository } from "../../infrastructure/repositories/course-instructor.repository";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { AdminCISetupService } from "@modules/admin-ci-setup/application/services/admin-ci-setup.service";
@@ -106,6 +107,9 @@ export class CIBulkImportService {
     private readonly events: EventPublisher,
     @Inject(forwardRef(() => AdminCISetupService))
     private readonly setupExisting: AdminCISetupService,
+    private readonly catalog: AcademicCatalogReadFacade,
+    private readonly counters: CounterRepository,
+    private readonly transactions: TransactionService,
   ) {}
 
   async preview(buffer: Buffer): Promise<BulkPreviewResponse<CIRowData>> {
@@ -355,39 +359,53 @@ export class CIBulkImportService {
       throw new Error(`Franchise ${data.franchise!.id} not found`);
     }
 
-    const geo = normalizeFranchiseGeo({
-      type: (franchise as any).type,
-      state: (franchise as any).state,
-      pincode: (franchise as any).pincode,
-    });
-    const instructorCode = generateCiInstructorCode(geo);
     const email = data.email.trim().toLowerCase();
-
     const plainPassword = randomBytes(8).toString("hex");
     const passwordHash = await bcrypt.hash(plainPassword, 10);
 
-    const ci = await this.ciRepo.create({
-      instructorCode,
-      franchiseId: data.franchise!.id,
-      programId: data.program!.id,
-      name: data.name.trim(),
-      dob: data.dob,
-      phone: data.phone.trim(),
-      email,
-      address: data.address.trim(),
-      city: data.city.trim(),
-      bloodGroup: data.bloodGroup,
-      education: data.education.trim(),
-      occupation: data.occupation.trim(),
-      reference: data.reference.trim(),
-      status: CiStatus.Active,
-      password: passwordHash,
-      credentialsIssuedAt: new Date(),
-      isActive: true,
-      createdBy: adminId,
-    } as any);
+    // Resolve program code
+    const program = await this.catalog.findProgramById(data.program!.id);
+    if (!program.code?.trim()) {
+      throw new ErrorException('BAD_REQUEST', `Program ${data.program!.id} has no code — set Program.code first`);
+    }
+    const programCode = program.code.trim();
+
+    // Resolve state code
+    const franchiseStateCode = (franchise as any).stateCode as string | null;
+    const stateCode = franchiseStateCode ?? resolveStateCode((franchise as any).state as string);
+
+    // Allocate roll number and create CI inside transaction
+    const ci = await this.transactions.run(async (t) => {
+      const rollSeq = await this.counters.allocate('ci:program-state', `${programCode}/${stateCode}`, t);
+      const instructorCode = buildCiCode({ programCode, stateCode, rollNo: rollSeq });
+
+      return this.ciRepo.create({
+        instructorCode,
+        franchiseId: data.franchise!.id,
+        programId: data.program!.id,
+        programCode,
+        stateCode,
+        rollSeq,
+        name: data.name.trim(),
+        dob: data.dob,
+        phone: data.phone.trim(),
+        email,
+        address: data.address.trim(),
+        city: data.city.trim(),
+        bloodGroup: data.bloodGroup,
+        education: data.education.trim(),
+        occupation: data.occupation.trim(),
+        reference: data.reference.trim(),
+        status: CiStatus.Active,
+        password: passwordHash,
+        credentialsIssuedAt: new Date(),
+        isActive: true,
+        createdBy: adminId,
+      } as any, { transaction: t });
+    });
 
     const ciId = (ci as any).id as number;
+    const instructorCode = (ci as any).instructorCode as string;
 
     await this.events.publish(
       DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED,

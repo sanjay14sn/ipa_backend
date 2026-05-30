@@ -59,6 +59,11 @@ export interface CreateFranchiseInput {
   franchiseeId: number;
   assignedAdminId: number | null;
   approvedByAdminId: number;
+  code: string;
+  stateCode: string;
+  districtCode: string;
+  districtRoll: number;
+  franchiseRoll: number;
 }
 
 export interface CreateFranchiseePaymentInput {
@@ -157,6 +162,11 @@ export class AdminFranchiseSetupRepository {
           city: input.city,
           state: input.state,
           pincode: input.pincode,
+          code: input.code,
+          stateCode: input.stateCode,
+          districtCode: input.districtCode,
+          districtRoll: input.districtRoll,
+          franchiseRoll: input.franchiseRoll,
           franchiseeId: input.franchiseeId,
           approvedBy: input.approvedByAdminId,
           approvedAt: new Date(),

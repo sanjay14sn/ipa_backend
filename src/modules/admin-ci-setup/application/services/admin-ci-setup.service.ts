@@ -10,10 +10,9 @@ import {
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
 import { CiStatus } from '@shared/enums/domain.enums';
-import {
-  generateCiInstructorCode,
-  normalizeFranchiseGeo,
-} from '@shared/ids/franchise-geo-ids';
+import { buildCiCode } from '@shared/ids/entity-codes';
+import { resolveStateCode } from '@shared/ids/state-district-codes';
+import { CounterRepository } from '@shared/ids/counter.repository';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
 import { CIAgreementsService } from '@contracting/application/services/ci-agreements.service';
@@ -35,6 +34,7 @@ export class AdminCISetupService {
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly events: EventPublisher,
     private readonly transactions: TransactionService,
+    private readonly counters: CounterRepository,
   ) {}
 
   async setupExisting(
@@ -46,6 +46,12 @@ export class AdminCISetupService {
     if (!franchise) {
       throw new ErrorException('NOT_FOUND', 'Franchise not found');
     }
+
+    const program = await this.catalog.findProgramById(dto.programId);
+    if (!program.code?.trim()) {
+      throw new ErrorException('BAD_REQUEST', `Program ${dto.programId} has no code — set Program.code first`);
+    }
+    const programCode = program.code.trim();
 
     const today = new Date().toISOString().slice(0, 10);
     if (dto.agreementSignedAt > today) {
@@ -85,17 +91,24 @@ export class AdminCISetupService {
 
     const result = await this.transactions.run(async (t) => {
       // 1. Create the CI directly in Active state
-      const geo = normalizeFranchiseGeo({
-        type: (franchise as any).type,
-        state: (franchise as any).state,
-        pincode: (franchise as any).pincode,
-      });
-      const instructorCode = generateCiInstructorCode(geo);
+      // programCode already resolved in pre-transaction section above
+
+      // Resolve state code from the franchise's stateCode field (already computed in Task 3)
+      const franchiseStateCode = (franchise as any).stateCode as string | null;
+      const stateCode = franchiseStateCode ?? resolveStateCode((franchise as any).state as string);
+
+      // Allocate CI roll number
+      const rollSeq = await this.counters.allocate('ci:program-state', `${programCode}/${stateCode}`, t);
+      const instructorCode = buildCiCode({ programCode, stateCode, rollNo: rollSeq });
+
       const created = await this.ciRepo.create(
         {
           instructorCode,
           franchiseId: dto.franchiseId,
           programId: dto.programId,
+          programCode,
+          stateCode,
+          rollSeq,
           name: dto.ci.name.trim(),
           dob: dto.ci.dob,
           phone: dto.ci.phone.trim(),

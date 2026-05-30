@@ -58,6 +58,22 @@ export class Franchise extends Model<
   declare state: string;
 
   @Attribute(DataTypes.STRING)
+  @Unique
+  declare code: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare stateCode: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare districtCode: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare districtRoll: number | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare franchiseRoll: number | null;
+
+  @Attribute(DataTypes.STRING)
   declare pincode: string | null;
 
   @Attribute(DataTypes.INTEGER)

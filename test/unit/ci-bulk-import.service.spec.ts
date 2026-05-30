@@ -15,6 +15,9 @@ describe('CIBulkImportService', () => {
   let franchiseReads: { findById: jest.Mock };
   let events: { publish: jest.Mock };
   let setupExisting: { setupExisting: jest.Mock };
+  let catalog: { findProgramById: jest.Mock };
+  let counters: { allocate: jest.Mock };
+  let transactions: { run: jest.Mock };
 
   beforeEach(() => {
     csv = { parse: jest.fn() };
@@ -28,15 +31,20 @@ describe('CIBulkImportService', () => {
     franchiseReads = { findById: jest.fn() };
     events = { publish: jest.fn() };
     setupExisting = { setupExisting: jest.fn() };
+    catalog = { findProgramById: jest.fn().mockResolvedValue({ code: 'AB' }) };
+    counters = { allocate: jest.fn().mockResolvedValue(1) };
+    transactions = { run: jest.fn().mockImplementation((fn: (t: any) => Promise<any>) => fn({})) };
 
     service = new CIBulkImportService(
       csv as any,
       resolver as any,
       ciRepo as any,
-      ciIdentities as any,
       franchiseReads as any,
       events as any,
       setupExisting as any,
+      catalog as any,
+      counters as any,
+      transactions as any,
     );
   });
 
@@ -187,14 +195,7 @@ describe('CIBulkImportService', () => {
       expect(result.created).toHaveLength(1);
     });
 
-    it('existing=true path: delegates to setupExisting with extracted IDs', async () => {
-      setupExisting.setupExisting.mockResolvedValue({
-        courseInstructorId: 555,
-        instructorCode: 'TN-CHN-CI-2026-0099',
-        agreementId: 777,
-        assignedPackageIds: [101],
-      });
-
+    it('existing=true path: returns failed with disabled error (temporarily disabled)', async () => {
       const result = await service.commit(
         [
           {
@@ -203,8 +204,6 @@ describe('CIBulkImportService', () => {
               ...validData,
               existing: true,
               state: 'Tamil Nadu',
-              validFrom: '2026-01-01',
-              validUntil: '2027-01-01',
               agreementSignedAt: '2025-12-01',
               completedThrough: 2,
               packageName: 'Foundation',
@@ -223,20 +222,11 @@ describe('CIBulkImportService', () => {
         99,
       );
 
-      expect(setupExisting.setupExisting).toHaveBeenCalledTimes(1);
-      const [dto] = setupExisting.setupExisting.mock.calls[0];
-      expect(dto).toMatchObject({
-        franchiseId: 'FR-001',
-        programId: 7,
-        trainingPackages: [
-          expect.objectContaining({ trainingLevelIds: [10, 11] }),
-        ],
-      });
-      expect(result.created[0].record).toEqual({
-        id: 555,
-        instructorCode: 'TN-CHN-CI-2026-0099',
-        email: 'jane@example.com',
-      });
+      expect(setupExisting.setupExisting).not.toHaveBeenCalled();
+      expect(result.created).toHaveLength(0);
+      expect(result.failed).toHaveLength(1);
+      expect(result.failed[0].rowIndex).toBe(2);
+      expect(result.failed[0].error).toMatch(/temporarily disabled/i);
     });
 
     it('rejects rows with null franchise / program', async () => {
