@@ -15,10 +15,10 @@ import { FranchiseRepository } from "@franchise-network/infrastructure/repositor
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
-import {
-  generateStudentRollNo,
-  normalizeFranchiseGeo,
-} from "@shared/ids/franchise-geo-ids";
+import { buildStudentCode } from "@shared/ids/entity-codes";
+import { CounterRepository } from "@shared/ids/counter.repository";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
+import { TransactionService } from "@infra/database/transaction.service";
 
 @Injectable()
 export class StudentEnrollmentService {
@@ -30,6 +30,10 @@ export class StudentEnrollmentService {
     private readonly streamTransitions: StreamTransitionRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
+    @Inject(forwardRef(() => AcademicCatalogReadFacade))
+    private readonly catalog: AcademicCatalogReadFacade,
+    private readonly counters: CounterRepository,
+    private readonly transactions: TransactionService,
   ) {}
 
   async listByFranchise(
@@ -155,12 +159,24 @@ export class StudentEnrollmentService {
       }
     }
 
-    const geo = normalizeFranchiseGeo({
-      type: franchise.type,
-      state: franchise.state,
-      pincode: franchise.pincode,
-    });
-    const rollNo = generateStudentRollNo(geo);
+    // Resolve program code
+    const program = await this.catalog.findProgramById(dto.programId);
+    if (!program?.code) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        `Program ${dto.programId} has no code assigned — set Program.code before enrolling students`,
+      );
+    }
+    const programCode = program.code;
+
+    // Resolve franchise code (padded franchiseRoll)
+    if (!franchise.franchiseRoll) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        `Franchise ${franchiseId} has no franchiseRoll assigned — run the entity-codes backfill first`,
+      );
+    }
+    const franchiseRollCode = String(franchise.franchiseRoll).padStart(3, "0");
 
     const idIssuedNormalized = this.normalizeIdIssued(dto.idIssued);
     const idIssueDate =
@@ -172,31 +188,54 @@ export class StudentEnrollmentService {
       );
     }
 
-    const student = await this.repo.create({
-      franchiseId,
-      programId: dto.programId,
-      levelId: dto.levelId,
-      name: dto.name,
-      rollNo,
-      sex: dto.sex,
-      dateOfBirth: dto.dateOfBirth,
-      existing: isExisting,
-      fatherName: dto.fatherName ?? null,
-      fatherOccupation: dto.fatherOccupation ?? null,
-      fatherQualification: dto.fatherQualification ?? null,
-      motherName: dto.motherName ?? null,
-      motherOccupation: dto.motherOccupation ?? null,
-      motherQualification: dto.motherQualification ?? null,
-      residentialAddress: dto.residentialAddress ?? null,
-      fatherContactNo: dto.fatherContactNo ?? null,
-      motherContactNo: dto.motherContactNo ?? null,
-      email: dto.email ?? null,
-      standard: dto.standard ?? null,
-      idIssued: idIssuedNormalized,
-      idIssueDate,
-      dateOfJoining: dto.dateOfJoining ?? new Date().toISOString().slice(0, 10),
-      createdBy: franchiseeId,
-    } as any);
+    const student = await this.transactions.run(async (t) => {
+      // Allocate per-franchise student roll number
+      const rollSeq = await this.counters.allocate(
+        "student:franchise",
+        franchiseId,
+        t,
+      );
+      const code = buildStudentCode({
+        programCode,
+        franchiseRollCode,
+        rollNo: rollSeq,
+      });
+      const rollNo = code; // keep rollNo in sync for back-compat
+
+      return this.repo.create(
+        {
+          franchiseId,
+          programId: dto.programId,
+          levelId: dto.levelId,
+          name: dto.name,
+          rollNo,
+          code,
+          programCode,
+          franchiseCode: franchiseRollCode,
+          rollSeq,
+          sex: dto.sex,
+          dateOfBirth: dto.dateOfBirth,
+          existing: isExisting,
+          fatherName: dto.fatherName ?? null,
+          fatherOccupation: dto.fatherOccupation ?? null,
+          fatherQualification: dto.fatherQualification ?? null,
+          motherName: dto.motherName ?? null,
+          motherOccupation: dto.motherOccupation ?? null,
+          motherQualification: dto.motherQualification ?? null,
+          residentialAddress: dto.residentialAddress ?? null,
+          fatherContactNo: dto.fatherContactNo ?? null,
+          motherContactNo: dto.motherContactNo ?? null,
+          email: dto.email ?? null,
+          standard: dto.standard ?? null,
+          idIssued: idIssuedNormalized,
+          idIssueDate,
+          dateOfJoining:
+            dto.dateOfJoining ?? new Date().toISOString().slice(0, 10),
+          createdBy: franchiseeId,
+        } as any,
+        { transaction: t },
+      );
+    });
 
     if (isExisting && dto.previousLevel) {
       await this.progression.createCompletedWithCertificate(

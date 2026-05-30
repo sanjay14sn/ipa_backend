@@ -13,6 +13,7 @@ import {
   NotNull,
   Table,
   Default,
+  Unique,
 } from "@sequelize/core/decorators-legacy";
 import { StudentStatus } from "@students/domain/entities/student.entity";
 import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
@@ -48,6 +49,19 @@ export class Student extends Model<
   @Attribute(DataTypes.STRING)
   @NotNull
   declare rollNo: string;
+
+  @Attribute(DataTypes.STRING)
+  @Unique
+  declare code: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare programCode: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare franchiseCode: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare rollSeq: number | null;
 
   @Attribute(DataTypes.STRING)
   @NotNull
