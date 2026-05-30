@@ -232,6 +232,7 @@ export class SetupExistingFranchiseDto {
 export interface SetupExistingFranchiseResult {
   franchiseeId: number;
   franchiseId: string;
+  franchiseCode: string;
   agreementIds: number[];
   receivablePlanIds: number[];
 }
