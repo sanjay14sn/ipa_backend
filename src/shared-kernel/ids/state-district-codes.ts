@@ -187,7 +187,7 @@ const STATE_DISTRICT_MAP: Record<string, StateEntry> = {
       Margao: "MGO",
     },
   },
-  Pondicherry: {
+  Puducherry: {
     code: "PY",
     cities: {
       Puducherry: "PDY",

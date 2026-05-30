@@ -62,17 +62,17 @@ describe("buildFranchiseCode", () => {
 });
 
 describe("buildStudentCode", () => {
-  it("formats a basic student code with franchiseCode as padded string", () => {
+  it("formats a basic student code with franchiseRollCode as padded string", () => {
     expect(
-      buildStudentCode({ programCode: "AB", franchiseCode: "001", rollNo: 1 }),
+      buildStudentCode({ programCode: "AB", franchiseRollCode: "001", rollNo: 1 }),
     ).toBe("ST/AB/001/00001");
   });
 
-  it("uses the franchiseCode string verbatim without re-padding", () => {
+  it("uses the franchiseRollCode string verbatim without re-padding", () => {
     expect(
       buildStudentCode({
         programCode: "AB",
-        franchiseCode: "042",
+        franchiseRollCode: "042",
         rollNo: 123,
       }),
     ).toBe("ST/AB/042/00123");

@@ -29,16 +29,16 @@ export function buildFranchiseCode(args: FranchiseCodeArgs): string {
 export interface StudentCodeArgs {
   programCode: string;
   /** Already-padded franchise roll string, e.g. "001" */
-  franchiseCode: string;
+  franchiseRollCode: string;
   rollNo: number;
 }
 
 /**
- * Returns `ST/{programCode}/{franchiseCode}/{pad(rollNo,5)}`
- * e.g. buildStudentCode({programCode:"AB", franchiseCode:"001", rollNo:1}) → "ST/AB/001/00001"
+ * Returns `ST/{programCode}/{franchiseRollCode}/{pad(rollNo,5)}`
+ * e.g. buildStudentCode({programCode:"AB", franchiseRollCode:"001", rollNo:1}) → "ST/AB/001/00001"
  */
 export function buildStudentCode(args: StudentCodeArgs): string {
-  return `ST/${args.programCode}/${args.franchiseCode}/${pad(args.rollNo, 5)}`;
+  return `ST/${args.programCode}/${args.franchiseRollCode}/${pad(args.rollNo, 5)}`;
 }
 
 export interface CiCodeArgs {
