@@ -17,8 +17,7 @@ describe('CounterRepository.allocate', () => {
   it('returns 1 when the row is newly created', async () => {
     const mockRow = { scope: 'franchise:district', key: 'TN/CHE', value: 1 };
     jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([mockRow as any, true]);
-    jest.spyOn(Counter, 'increment').mockResolvedValue(undefined as any);
-    jest.spyOn(Counter, 'findOne').mockResolvedValue({ value: 1 } as any);
+    jest.spyOn(Counter, 'increment').mockResolvedValue([1, [{ value: 1 }]] as any);
 
     const result = await repo.allocate('franchise:district', 'TN/CHE', mockTx);
 
@@ -36,13 +35,7 @@ describe('CounterRepository.allocate', () => {
         by: 1,
         where: { scope: 'franchise:district', key: 'TN/CHE' },
         transaction: mockTx,
-      }),
-    );
-    expect(Counter.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { scope: 'franchise:district', key: 'TN/CHE' },
-        lock: true,
-        transaction: mockTx,
+        returning: true,
       }),
     );
   });
@@ -51,8 +44,7 @@ describe('CounterRepository.allocate', () => {
     const existingRow = { scope: 'franchise:district', key: 'TN/CHE', value: 5 };
 
     jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([existingRow as any, false]);
-    jest.spyOn(Counter, 'increment').mockResolvedValue(undefined as any);
-    jest.spyOn(Counter, 'findOne').mockResolvedValue({ value: 6 } as any);
+    jest.spyOn(Counter, 'increment').mockResolvedValue([1, [{ value: 6 }]] as any);
 
     const result = await repo.allocate('franchise:district', 'TN/CHE', mockTx);
 
@@ -63,13 +55,7 @@ describe('CounterRepository.allocate', () => {
         by: 1,
         where: { scope: 'franchise:district', key: 'TN/CHE' },
         transaction: mockTx,
-      }),
-    );
-    expect(Counter.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { scope: 'franchise:district', key: 'TN/CHE' },
-        lock: true,
-        transaction: mockTx,
+        returning: true,
       }),
     );
   });
@@ -77,8 +63,7 @@ describe('CounterRepository.allocate', () => {
   it('throws if row disappears after increment', async () => {
     const existingRow = { scope: 'x', key: 'y', value: 1 };
     jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([existingRow as any, false]);
-    jest.spyOn(Counter, 'increment').mockResolvedValue(undefined as any);
-    jest.spyOn(Counter, 'findOne').mockResolvedValue(null);
+    jest.spyOn(Counter, 'increment').mockResolvedValue([1, []] as any);
 
     await expect(repo.allocate('x', 'y', mockTx)).rejects.toThrow('Counter(x/y) disappeared after increment');
   });

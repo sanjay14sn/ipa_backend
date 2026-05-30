@@ -11,26 +11,21 @@ export class CounterRepository {
    * Must run inside the caller's ambient transaction. If no row exists, creates it with value=1.
    */
   async allocate(scope: string, key: string, transaction: Transaction): Promise<number> {
-    // Ensure row exists (Sequelize handles UniqueConstraint race internally)
+    // Ensure row exists — Sequelize handles UniqueConstraint race internally
     await Counter.findOrCreate({
       where: { scope, key } as any,
       defaults: { value: 0 } as any,
       transaction,
     });
 
-    // Atomically increment — emits: UPDATE counters SET value = value + 1 WHERE scope=? AND key=?
-    await Counter.increment('value', {
+    // Atomic UPDATE ... SET value = value + 1 RETURNING * — single round trip, returns new value
+    const [, rows] = await Counter.increment('value', {
       by: 1,
       where: { scope, key } as any,
       transaction,
+      returning: true,
     });
-
-    // Read back the new value within same transaction
-    const row = await Counter.findOne({
-      where: { scope, key } as any,
-      transaction,
-      lock: true,
-    });
+    const row = (rows as unknown as Counter[])[0];
     if (!row) throw new Error(`Counter(${scope}/${key}) disappeared after increment`);
     return row.value;
   }
