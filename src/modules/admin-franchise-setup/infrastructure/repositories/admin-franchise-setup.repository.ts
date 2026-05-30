@@ -59,7 +59,6 @@ export interface CreateFranchiseInput {
   franchiseeId: number;
   assignedAdminId: number | null;
   approvedByAdminId: number;
-  // NEW:
   code: string;
   stateCode: string;
   districtCode: string;

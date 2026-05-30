@@ -217,7 +217,9 @@ export function resolveStateCode(stateName: string): string {
 
   const norm = normalize(stateName);
   const code = norm.length >= 2 ? norm.slice(0, 2) : (norm + "X").slice(0, 2);
-  return code.padEnd(2, "X");
+  const result = code.padEnd(2, "X");
+  console.warn(`[state-district-codes] Unknown state "${stateName}" — using fallback code "${result}"`);
+  return result;
 }
 
 /**
@@ -234,5 +236,6 @@ export function resolveDistrictCode(stateName: string, cityName: string): string
 
   const norm = normalize(cityName);
   const code = norm.length >= 3 ? norm.slice(0, 3) : norm.padEnd(3, "X");
+  console.warn(`[state-district-codes] Unknown city "${cityName}" in state "${stateName}" — using fallback code "${code}"`);
   return code;
 }

@@ -61,13 +61,13 @@ export class AdminFranchiseSetupService {
       dto.franchise.state,
     );
 
-    const franchiseId = uuidv7();
     const stateCode = resolveStateCode(dto.franchise.state);
     const districtCode = resolveDistrictCode(dto.franchise.state, dto.franchise.city);
 
     let pendingCredentials: FranchiseeCredentialsIssuedEvent | null = null;
 
     const result = await this.transactions.run(async (t) => {
+      const franchiseId = uuidv7();
       const fe = await this.resolveFranchisee(dto, t);
 
       const nameTaken = await this.repo.findFranchiseByName(
