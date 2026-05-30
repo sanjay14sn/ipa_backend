@@ -41,6 +41,9 @@ import { studentsModels } from '../../modules/students/infrastructure/persistenc
 import { certificationModels } from '../../modules/certification/infrastructure/persistence';
 import { OutboxEvent } from '../../shared-kernel/events/outbox-event.model';
 import { EventIdempotencyRecord } from '../../shared-kernel/events/event-idempotency-record.model';
+import { Counter } from '../../shared-kernel/ids/counter.model';
+
+export { Counter } from '../../shared-kernel/ids/counter.model';
 
 export const moduleModelPool = [
   ...platformAdminModels,
@@ -62,7 +65,7 @@ export const moduleModelPool = [
   ...certificationModels,
 ];
 
-export const infrastructureModelPool = [OutboxEvent, EventIdempotencyRecord];
+export const infrastructureModelPool = [OutboxEvent, EventIdempotencyRecord, Counter];
 
 export const allModels = [
   ...moduleModelPool,
