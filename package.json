@@ -17,7 +17,8 @@
     "seed:admin": "node scripts/seed-sample-admin.cjs",
     "seed:inventory": "node scripts/seed-inventory-items.cjs",
     "seed:catalog-academic": "node scripts/seed-catalog-academic-sample.cjs",
-    "backfill:level-next": "node scripts/backfill-level-next-id.cjs"
+    "backfill:level-next": "node scripts/backfill-level-next-id.cjs",
+    "seed:program-codes": "node scripts/seed-program-codes.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.19",
