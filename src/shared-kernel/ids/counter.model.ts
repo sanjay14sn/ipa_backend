@@ -1,4 +1,5 @@
 import {
+  CreationOptional,
   DataTypes,
   InferAttributes,
   InferCreationAttributes,
@@ -30,5 +31,5 @@ export class Counter extends Model<
   @Attribute(DataTypes.INTEGER)
   @NotNull
   @Default(0)
-  declare value: number;
+  declare value: CreationOptional<number>;
 }

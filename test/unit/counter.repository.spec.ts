@@ -43,6 +43,13 @@ describe('CounterRepository.allocate', () => {
 
     expect(result).toBe(6);
     expect(lockedRow.value).toBe(6);
+    expect(Counter.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { scope: 'franchise:district', key: 'TN/CHE' },
+        lock: true,
+        transaction: mockTx,
+      }),
+    );
     expect(lockedRow.save).toHaveBeenCalledWith({ transaction: mockTx });
   });
 
