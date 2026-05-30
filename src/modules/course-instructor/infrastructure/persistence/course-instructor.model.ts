@@ -37,6 +37,15 @@ export class CourseInstructor extends Model<
   declare instructorCode: string;
 
   @Attribute(DataTypes.STRING)
+  declare programCode: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare stateCode: string | null;
+
+  @Attribute(DataTypes.INTEGER)
+  declare rollSeq: number | null;
+
+  @Attribute(DataTypes.STRING)
   @NotNull
   declare franchiseId: string;
 
