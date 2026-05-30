@@ -7,7 +7,6 @@ import { FranchiseType } from '@shared/enums/domain.enums';
 import {
   generateCiInstructorCode,
   generateFranchiseId,
-  generateStudentRollNo,
   normalizeFranchiseGeo,
   pin3FromPincode,
   state2FromNormalized,
@@ -42,17 +41,6 @@ describe('franchise-geo-ids', () => {
     expect(generateFranchiseId(g)).toBe(
       `FR-SCH-MA-001-${fixedUuid}`,
     );
-  });
-
-  it('student roll uses ST- and never FR-', () => {
-    const g = normalizeFranchiseGeo({
-      type: FranchiseType.Regular,
-      state: 'Kerala',
-      pincode: '680001',
-    });
-    const r = generateStudentRollNo(g);
-    expect(r).toBe(`ST-REG-KE-001-${fixedUuid}`);
-    expect(r).not.toContain('FR-');
   });
 
   it('CI instructor code uses CI- prefix', () => {

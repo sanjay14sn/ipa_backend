@@ -170,7 +170,7 @@ export class StudentEnrollmentService {
     const programCode = program.code;
 
     // Resolve franchise code (padded franchiseRoll)
-    if (!franchise.franchiseRoll) {
+    if (franchise.franchiseRoll == null) {
       throw new ErrorException(
         "BAD_REQUEST",
         `Franchise ${franchiseId} has no franchiseRoll assigned — run the entity-codes backfill first`,
