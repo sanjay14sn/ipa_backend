@@ -193,6 +193,12 @@ const STATE_DISTRICT_MAP: Record<string, StateEntry> = {
       Puducherry: "PDY",
     },
   },
+  Manipur: {
+    code: "MN",
+    cities: {
+      Imphal: "IMP",
+    },
+  },
 };
 
 /** Strip spaces and non-alphanumeric characters, uppercase. */
