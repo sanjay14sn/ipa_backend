@@ -62,7 +62,3 @@ export function normalizeFranchiseGeo(
 export function generateFranchiseId(geo: FranchiseGeoTokens): string {
   return `FR-${geo.typeToken}-${geo.state2}-${geo.pin3}-${uuidv7()}`;
 }
-
-export function generateCiInstructorCode(geo: FranchiseGeoTokens): string {
-  return `CI-${geo.typeToken}-${geo.state2}-${geo.pin3}-${uuidv7()}`;
-}

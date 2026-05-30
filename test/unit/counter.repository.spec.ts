@@ -15,8 +15,10 @@ describe('CounterRepository.allocate', () => {
   });
 
   it('returns 1 when the row is newly created', async () => {
-    const mockRow = { scope: 'franchise:district', key: 'TN/CHE', value: 1, save: jest.fn() };
+    const mockRow = { scope: 'franchise:district', key: 'TN/CHE', value: 1 };
     jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([mockRow as any, true]);
+    jest.spyOn(Counter, 'increment').mockResolvedValue(undefined as any);
+    jest.spyOn(Counter, 'findOne').mockResolvedValue({ value: 1 } as any);
 
     const result = await repo.allocate('franchise:district', 'TN/CHE', mockTx);
 
@@ -24,25 +26,18 @@ describe('CounterRepository.allocate', () => {
     expect(Counter.findOrCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { scope: 'franchise:district', key: 'TN/CHE' },
-        defaults: { scope: 'franchise:district', key: 'TN/CHE', value: 1 },
+        defaults: { value: 0 },
         transaction: mockTx,
       }),
     );
-    // save should NOT be called for a newly created row
-    expect(mockRow.save).not.toHaveBeenCalled();
-  });
-
-  it('returns incremented value when row already exists', async () => {
-    const existingRow = { scope: 'franchise:district', key: 'TN/CHE', value: 5, save: jest.fn() };
-    const lockedRow = { scope: 'franchise:district', key: 'TN/CHE', value: 5, save: jest.fn() };
-
-    jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([existingRow as any, false]);
-    jest.spyOn(Counter, 'findOne').mockResolvedValue(lockedRow as any);
-
-    const result = await repo.allocate('franchise:district', 'TN/CHE', mockTx);
-
-    expect(result).toBe(6);
-    expect(lockedRow.value).toBe(6);
+    expect(Counter.increment).toHaveBeenCalledWith(
+      'value',
+      expect.objectContaining({
+        by: 1,
+        where: { scope: 'franchise:district', key: 'TN/CHE' },
+        transaction: mockTx,
+      }),
+    );
     expect(Counter.findOne).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { scope: 'franchise:district', key: 'TN/CHE' },
@@ -50,14 +45,41 @@ describe('CounterRepository.allocate', () => {
         transaction: mockTx,
       }),
     );
-    expect(lockedRow.save).toHaveBeenCalledWith({ transaction: mockTx });
   });
 
-  it('throws if locked row disappears after findOrCreate', async () => {
-    const existingRow = { scope: 'x', key: 'y', value: 1, save: jest.fn() };
+  it('returns incremented value when row already exists', async () => {
+    const existingRow = { scope: 'franchise:district', key: 'TN/CHE', value: 5 };
+
     jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([existingRow as any, false]);
+    jest.spyOn(Counter, 'increment').mockResolvedValue(undefined as any);
+    jest.spyOn(Counter, 'findOne').mockResolvedValue({ value: 6 } as any);
+
+    const result = await repo.allocate('franchise:district', 'TN/CHE', mockTx);
+
+    expect(result).toBe(6);
+    expect(Counter.increment).toHaveBeenCalledWith(
+      'value',
+      expect.objectContaining({
+        by: 1,
+        where: { scope: 'franchise:district', key: 'TN/CHE' },
+        transaction: mockTx,
+      }),
+    );
+    expect(Counter.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { scope: 'franchise:district', key: 'TN/CHE' },
+        lock: true,
+        transaction: mockTx,
+      }),
+    );
+  });
+
+  it('throws if row disappears after increment', async () => {
+    const existingRow = { scope: 'x', key: 'y', value: 1 };
+    jest.spyOn(Counter, 'findOrCreate').mockResolvedValue([existingRow as any, false]);
+    jest.spyOn(Counter, 'increment').mockResolvedValue(undefined as any);
     jest.spyOn(Counter, 'findOne').mockResolvedValue(null);
 
-    await expect(repo.allocate('x', 'y', mockTx)).rejects.toThrow('Counter(x/y) disappeared');
+    await expect(repo.allocate('x', 'y', mockTx)).rejects.toThrow('Counter(x/y) disappeared after increment');
   });
 });

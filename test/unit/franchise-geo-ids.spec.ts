@@ -5,7 +5,6 @@ jest.mock('uuidv7', () => ({
 import { uuidv7 } from 'uuidv7';
 import { FranchiseType } from '@shared/enums/domain.enums';
 import {
-  generateCiInstructorCode,
   generateFranchiseId,
   normalizeFranchiseGeo,
   pin3FromPincode,
@@ -43,13 +42,4 @@ describe('franchise-geo-ids', () => {
     );
   });
 
-  it('CI instructor code uses CI- prefix', () => {
-    const g = normalizeFranchiseGeo({
-      type: FranchiseType.Area,
-      state: 'TN',
-      pincode: '1',
-    });
-    expect(generateCiInstructorCode(g)).toBe(`CI-ARE-TN-001-${fixedUuid}`);
-    expect(generateCiInstructorCode(g)).not.toContain('FR-');
-  });
 });

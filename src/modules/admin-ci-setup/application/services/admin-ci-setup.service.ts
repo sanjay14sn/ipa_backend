@@ -47,6 +47,12 @@ export class AdminCISetupService {
       throw new ErrorException('NOT_FOUND', 'Franchise not found');
     }
 
+    const program = await this.catalog.findProgramById(dto.programId);
+    if (!program.code?.trim()) {
+      throw new ErrorException('BAD_REQUEST', `Program ${dto.programId} has no code — set Program.code first`);
+    }
+    const programCode = program.code.trim();
+
     const today = new Date().toISOString().slice(0, 10);
     if (dto.agreementSignedAt > today) {
       throw new ErrorException(
@@ -85,13 +91,7 @@ export class AdminCISetupService {
 
     const result = await this.transactions.run(async (t) => {
       // 1. Create the CI directly in Active state
-
-      // Resolve program code
-      const program = await this.catalog.findProgramById(dto.programId);
-      if (!program.code) {
-        throw new ErrorException('BAD_REQUEST', `Program ${dto.programId} has no code — set Program.code first`);
-      }
-      const programCode = program.code;
+      // programCode already resolved in pre-transaction section above
 
       // Resolve state code from the franchise's stateCode field (already computed in Task 3)
       const franchiseStateCode = (franchise as any).stateCode as string | null;

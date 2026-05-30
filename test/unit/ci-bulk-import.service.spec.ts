@@ -15,6 +15,9 @@ describe('CIBulkImportService', () => {
   let franchiseReads: { findById: jest.Mock };
   let events: { publish: jest.Mock };
   let setupExisting: { setupExisting: jest.Mock };
+  let catalog: { findProgramById: jest.Mock };
+  let counters: { allocate: jest.Mock };
+  let transactions: { run: jest.Mock };
 
   beforeEach(() => {
     csv = { parse: jest.fn() };
@@ -28,6 +31,9 @@ describe('CIBulkImportService', () => {
     franchiseReads = { findById: jest.fn() };
     events = { publish: jest.fn() };
     setupExisting = { setupExisting: jest.fn() };
+    catalog = { findProgramById: jest.fn().mockResolvedValue({ code: 'AB' }) };
+    counters = { allocate: jest.fn().mockResolvedValue(1) };
+    transactions = { run: jest.fn().mockImplementation((fn: (t: any) => Promise<any>) => fn({})) };
 
     service = new CIBulkImportService(
       csv as any,
@@ -37,6 +43,9 @@ describe('CIBulkImportService', () => {
       franchiseReads as any,
       events as any,
       setupExisting as any,
+      catalog as any,
+      counters as any,
+      transactions as any,
     );
   });
 

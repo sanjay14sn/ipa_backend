@@ -27,6 +27,7 @@ import { ContractingModule } from "@contracting/contracting.module";
     forwardRef(
       () => require("../admin-ci-setup/admin-ci-setup.module").AdminCISetupModule,
     ),
+    forwardRef(() => require("../academic-catalog/academic-catalog.module").AcademicCatalogModule),
   ],
   controllers: [
     CourseInstructorFranchiseeAuthController,

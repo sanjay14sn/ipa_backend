@@ -20,10 +20,11 @@ import { ContractingReadFacade } from "@contracting/application/services/contrac
 import { CIAgreementsService } from "@contracting/application/services/ci-agreements.service";
 import { CITrainingService } from "@ci-training/application/services/ci-training.service";
 import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
-import {
-  generateCiInstructorCode,
-  normalizeFranchiseGeo,
-} from "@shared/ids/franchise-geo-ids";
+import { buildCiCode } from "@shared/ids/entity-codes";
+import { resolveStateCode } from "@shared/ids/state-district-codes";
+import { CounterRepository } from "@shared/ids/counter.repository";
+import { TransactionService } from "@infra/database/transaction.service";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 
 @Injectable()
 export class CIService {
@@ -36,6 +37,9 @@ export class CIService {
     @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
     private readonly ciTrainingReads: CITrainingReadFacade,
+    private readonly catalog: AcademicCatalogReadFacade,
+    private readonly counters: CounterRepository,
+    private readonly transactions: TransactionService,
   ) {}
 
   private issueTempPassword(): string {
@@ -112,29 +116,44 @@ export class CIService {
     if (!franchise) {
       throw new ErrorException("NOT_FOUND", "Franchise not found");
     }
-    const geo = normalizeFranchiseGeo({
-      type: franchise.type,
-      state: franchise.state,
-      pincode: franchise.pincode,
+
+    // Resolve program code
+    const program = await this.catalog.findProgramById(input.programId);
+    if (!program.code?.trim()) {
+      throw new ErrorException('BAD_REQUEST', `Program ${input.programId} has no code — set Program.code first`);
+    }
+    const programCode = program.code.trim();
+
+    // Resolve state code (prefer already-stored stateCode from franchise, fall back to resolving from state name)
+    const franchiseStateCode = (franchise as any).stateCode as string | null;
+    const stateCode = franchiseStateCode ?? resolveStateCode((franchise as any).state as string);
+
+    // Allocate roll number inside a transaction
+    return this.transactions.run(async (t) => {
+      const rollSeq = await this.counters.allocate('ci:program-state', `${programCode}/${stateCode}`, t);
+      const instructorCode = buildCiCode({ programCode, stateCode, rollNo: rollSeq });
+
+      return this.ciRepo.create({
+        instructorCode,
+        franchiseId: input.franchiseId,
+        programId: input.programId,
+        programCode,
+        stateCode,
+        rollSeq,
+        name: input.name,
+        dob: input.dob,
+        phone: input.phone,
+        email: input.email,
+        address: input.address,
+        city: input.city,
+        bloodGroup: input.bloodGroup,
+        education: input.education,
+        occupation: input.occupation,
+        reference: input.reference,
+        status: CiStatus.Pending,
+        createdBy: input.franchiseeId,
+      } as any, { transaction: t });
     });
-    const code = generateCiInstructorCode(geo);
-    return this.ciRepo.create({
-      instructorCode: code,
-      franchiseId: input.franchiseId,
-      programId: input.programId,
-      name: input.name,
-      dob: input.dob,
-      phone: input.phone,
-      email: input.email,
-      address: input.address,
-      city: input.city,
-      bloodGroup: input.bloodGroup,
-      education: input.education,
-      occupation: input.occupation,
-      reference: input.reference,
-      status: CiStatus.Pending,
-      createdBy: input.franchiseeId,
-    } as any);
   }
 
   async adminApprove(
