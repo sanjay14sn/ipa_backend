@@ -7,6 +7,7 @@ import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
 
 export interface FranchiseReadDto {
   id: string;
+  code: string | null;
   name: string;
   type: FranchiseType;
   status: FranchiseStatus;
@@ -55,6 +56,7 @@ export class FranchiseMapper {
   static toReadDto(model: Franchise): FranchiseReadDto {
     return {
       id: model.id,
+      code: model.code ?? null,
       name: model.name,
       type: model.type,
       status: model.status,
