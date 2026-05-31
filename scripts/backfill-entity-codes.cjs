@@ -425,7 +425,7 @@ async function main() {
       `SELECT ci.id, ci."programId", ci."franchiseId", f."stateCode", ci."createdAt"
        FROM course_instructor ci
        JOIN franchise f ON f.id = ci."franchiseId"
-       WHERE ci."instructorCode" IS NULL
+       WHERE ci."rollSeq" IS NULL
        ORDER BY ci."programId" ASC, f."stateCode" ASC, ci."createdAt" ASC`,
     );
     console.log(`[backfill] step 4: ${ciRows.length} course_instructor(s) to process`);
@@ -435,7 +435,7 @@ async function main() {
     const { rows: existingCiMaxes } = await client.query(
       `SELECT "programCode", "stateCode", COALESCE(MAX("rollSeq"), 0) AS max
        FROM course_instructor
-       WHERE "instructorCode" IS NOT NULL AND "programCode" IS NOT NULL AND "stateCode" IS NOT NULL
+       WHERE "rollSeq" IS NOT NULL AND "programCode" IS NOT NULL AND "stateCode" IS NOT NULL
        GROUP BY "programCode", "stateCode"`,
     );
     for (const row of existingCiMaxes) {
