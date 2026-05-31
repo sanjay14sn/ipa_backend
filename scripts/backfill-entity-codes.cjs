@@ -255,12 +255,14 @@ function resolveDistrictCode(stateName, cityName) {
 // ---------------------------------------------------------------------------
 
 async function main() {
+  const sslEnabled = process.env.DB_SSL === 'true';
   const client = new Client({
     host: process.env.DB_HOST,
     port: process.env.DB_PORT ? Number(process.env.DB_PORT) : 5432,
     user: process.env.DB_USERNAME,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
+    ssl: sslEnabled ? { rejectUnauthorized: false } : false,
   });
   await client.connect();
   console.log(`[backfill] connected to ${process.env.DB_NAME}`);
