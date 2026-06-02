@@ -12,22 +12,19 @@ export class CounterRepository {
    */
   async allocate(scope: string, key: string, transaction: Transaction): Promise<number> {
     // Ensure row exists — Sequelize handles UniqueConstraint race internally
-    await Counter.findOrCreate({
+    const [counter] = await Counter.findOrCreate({
       where: { scope, key } as any,
       defaults: { value: 0 } as any,
       transaction,
     });
 
-    // Atomic UPDATE ... SET value = value + 1 RETURNING * — single round trip, returns new value.
-    // increment(returning:true) resolves to [affectedRows, affectedCount]; the rows are in slot 0.
-    const [rows] = await Counter.increment('value', {
-      by: 1,
-      where: { scope, key } as any,
-      transaction,
-      returning: true,
-    });
-    const row = (rows as unknown as Counter[])[0];
-    if (!row) throw new Error(`Counter(${scope}/${key}) disappeared after increment`);
-    return row.value;
+    // Atomic row-level UPDATE ... SET value = value + 1 RETURNING *. The instance form
+    // writes the RETURNING values back onto `counter` on Postgres, so counter.value is the
+    // new value with no reload. (The static Model.increment return is a nested tuple — avoid it.)
+    await counter.increment('value', { by: 1, transaction });
+    if (counter.value == null) {
+      throw new Error(`Counter(${scope}/${key}) disappeared after increment`);
+    }
+    return counter.value;
   }
 }
