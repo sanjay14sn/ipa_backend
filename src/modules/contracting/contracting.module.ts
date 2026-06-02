@@ -24,6 +24,7 @@ import { AgreementScheduleBPdfService } from "./application/services/agreement-s
 import { ContractingReadFacade } from "./application/services/contracting-read.facade";
 import { IssueCiAgreementListener } from "./application/listeners/issue-ci-agreement.listener";
 import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
+import { FranchiseApplicationSubmittedListener } from "./application/listeners/franchise-application-submitted.listener";
 import { RecordSignedPdfHashListener } from "./application/listeners/record-signed-pdf-hash.listener";
 
 @Module({
@@ -61,6 +62,7 @@ import { RecordSignedPdfHashListener } from "./application/listeners/record-sign
     ContractingReadFacade,
     IssueCiAgreementListener,
     FranchiseApprovedListener,
+    FranchiseApplicationSubmittedListener,
     RecordSignedPdfHashListener,
   ],
   exports: [
