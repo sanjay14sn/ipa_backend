@@ -18,8 +18,9 @@ export class CounterRepository {
       transaction,
     });
 
-    // Atomic UPDATE ... SET value = value + 1 RETURNING * — single round trip, returns new value
-    const [, rows] = await Counter.increment('value', {
+    // Atomic UPDATE ... SET value = value + 1 RETURNING * — single round trip, returns new value.
+    // increment(returning:true) resolves to [affectedRows, affectedCount]; the rows are in slot 0.
+    const [rows] = await Counter.increment('value', {
       by: 1,
       where: { scope, key } as any,
       transaction,
