@@ -153,6 +153,7 @@ export enum AgreementStatus {
   Valid = 'Valid',
   Suspended = 'Suspended',
   Void = 'Void',
+  Expired = 'Expired',
 }
 
 export enum AgreementType {

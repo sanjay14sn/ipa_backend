@@ -576,7 +576,7 @@ export class AgreementRepository
         type: {
           [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.NEW_PROGRAM],
         },
-        status: { [Op.notIn]: [AgreementStatus.Void] },
+        status: { [Op.notIn]: [AgreementStatus.Void, AgreementStatus.Expired] },
       } as any,
       order: [["id", "DESC"]],
     } as any);
@@ -654,6 +654,27 @@ export class AgreementRepository
       } as any,
     } as any);
     return row ? AgreementMapper.toDomain(row as Agreement) : null;
+  }
+
+  /** All Valid/Suspended agreements with a non-null expiresAt on or before asOf. */
+  async findExpiryCandidates(asOf: Date): Promise<number[]> {
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: {
+        status: { [Op.in]: [AgreementStatus.Valid, AgreementStatus.Suspended] },
+        expiresAt: { [Op.lte]: asOf, [Op.ne]: null },
+      } as any,
+      attributes: ['id'],
+    } as any);
+    return (rows as Agreement[]).map((r) => r.id);
+  }
+
+  /** Bulk-transition agreements to Expired by id list. */
+  async bulkExpire(ids: number[]): Promise<void> {
+    if (!ids.length) return;
+    await (this.model as typeof Agreement).update(
+      { status: AgreementStatus.Expired } as any,
+      { where: { id: { [Op.in]: ids } } as any },
+    );
   }
 
   async findCiAgreementsForFranchiseePaginated(

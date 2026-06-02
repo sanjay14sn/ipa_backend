@@ -18,7 +18,8 @@ export type SwitcherLifecycleStatus =
   | AgreementStatus.Approved
   | AgreementStatus.Valid
   | AgreementStatus.Suspended
-  | AgreementStatus.Void;
+  | AgreementStatus.Void
+  | AgreementStatus.Expired;
 
 export type LifecycleInputs = {
   agreementStatus?: AgreementStatus | null;

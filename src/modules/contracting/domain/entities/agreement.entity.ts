@@ -438,6 +438,20 @@ export class AgreementEntity {
   }
 
   /**
+   * System-driven expiry when expiresAt has passed. Allowed from Valid or Suspended.
+   * Called by the daily scheduler — not an admin action.
+   */
+  expire(): AgreementEntity {
+    if (
+      this.props.status !== AgreementStatus.Valid &&
+      this.props.status !== AgreementStatus.Suspended
+    ) {
+      throw new AgreementInvalidTransitionError('expire', this.props.status);
+    }
+    return new AgreementEntity({ ...this.props, status: AgreementStatus.Expired });
+  }
+
+  /**
    * Admin voids an agreement (permanent). Allowed from any non-terminal
    * status. Captures the void reason in metadata for audit.
    */

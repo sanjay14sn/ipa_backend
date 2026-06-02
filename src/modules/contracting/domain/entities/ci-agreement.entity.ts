@@ -156,6 +156,20 @@ export class CIAgreementEntity {
     });
   }
 
+  /**
+   * System-driven expiry when expiresAt has passed. Allowed from Valid or Suspended.
+   * Called by the daily scheduler — not an admin action.
+   */
+  expire(): CIAgreementEntity {
+    if (
+      this.props.status !== AgreementStatus.Valid &&
+      this.props.status !== AgreementStatus.Suspended
+    ) {
+      throw new AgreementInvalidTransitionError('expire', this.props.status);
+    }
+    return new CIAgreementEntity({ ...this.props, status: AgreementStatus.Expired });
+  }
+
   /** Admin permanently voids a CI agreement. Allowed from any non-Void status. */
   voidAgreement(reason?: string | null): CIAgreementEntity {
     if (this.props.status === AgreementStatus.Void) {
@@ -172,7 +186,12 @@ export class CIAgreementEntity {
   }
 
   get phase(): CIAgreementPhase {
-    if (this.props.status === AgreementStatus.Void) return "EXPIRED";
+    if (
+      this.props.status === AgreementStatus.Void ||
+      this.props.status === AgreementStatus.Expired
+    ) {
+      return "EXPIRED";
+    }
     if (
       this.props.status === AgreementStatus.Valid ||
       this.props.status === AgreementStatus.Suspended

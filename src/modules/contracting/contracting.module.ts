@@ -26,6 +26,8 @@ import { IssueCiAgreementListener } from "./application/listeners/issue-ci-agree
 import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
 import { FranchiseApplicationSubmittedListener } from "./application/listeners/franchise-application-submitted.listener";
 import { RecordSignedPdfHashListener } from "./application/listeners/record-signed-pdf-hash.listener";
+import { AgreementExpiryService } from "./application/services/agreement-expiry.service";
+import { AgreementExpirySchedulerService } from "./application/services/agreement-expiry-scheduler.service";
 
 @Module({
   imports: [
@@ -64,6 +66,8 @@ import { RecordSignedPdfHashListener } from "./application/listeners/record-sign
     FranchiseApprovedListener,
     FranchiseApplicationSubmittedListener,
     RecordSignedPdfHashListener,
+    AgreementExpiryService,
+    AgreementExpirySchedulerService,
   ],
   exports: [
     AgreementsService,
