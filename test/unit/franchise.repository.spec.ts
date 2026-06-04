@@ -17,7 +17,7 @@ describe('FranchiseRepository admin status scoping', () => {
     findPaginatedSpy.mockRestore();
   });
 
-  it('defaults admin-visible franchise rows to approved lifecycle statuses', async () => {
+  it('defaults admin-visible franchise rows to the approved review status', async () => {
     await repository.findAdminVisiblePaginated({});
 
     expect(findPaginatedSpy).toHaveBeenCalledWith(
@@ -25,12 +25,7 @@ describe('FranchiseRepository admin status scoping', () => {
       expect.objectContaining({
         where: {
           status: {
-            [Op.in]: [
-              FranchiseStatus.Approved,
-              FranchiseStatus.Active,
-              FranchiseStatus.Suspended,
-              FranchiseStatus.Inactive,
-            ],
+            [Op.in]: [FranchiseStatus.Approved],
           },
         },
       }),
@@ -39,14 +34,14 @@ describe('FranchiseRepository admin status scoping', () => {
 
   it('narrows admin-visible franchise rows to a valid status', async () => {
     await repository.findAdminVisiblePaginated({
-      status: FranchiseStatus.Active,
+      status: FranchiseStatus.Approved,
     });
 
     expect(findPaginatedSpy).toHaveBeenCalledWith(
-      { status: FranchiseStatus.Active },
+      { status: FranchiseStatus.Approved },
       expect.objectContaining({
         where: {
-          status: FranchiseStatus.Active,
+          status: FranchiseStatus.Approved,
         },
       }),
     );
@@ -62,12 +57,7 @@ describe('FranchiseRepository admin status scoping', () => {
       expect.objectContaining({
         where: {
           status: {
-            [Op.in]: [
-              FranchiseStatus.Approved,
-              FranchiseStatus.Active,
-              FranchiseStatus.Suspended,
-              FranchiseStatus.Inactive,
-            ],
+            [Op.in]: [FranchiseStatus.Approved],
           },
         },
       }),

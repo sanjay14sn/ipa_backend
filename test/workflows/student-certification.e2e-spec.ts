@@ -31,7 +31,7 @@ describe('Student certification & promotion (e2e)', () => {
     await seedFranchise({
       id: franchiseId,
       franchiseeId: fe.id,
-      status: FranchiseStatus.Active,
+      status: FranchiseStatus.Approved,
     });
     const program = await seedProgram('Cert Program');
     const stream = await seedStream('Cert Stream');

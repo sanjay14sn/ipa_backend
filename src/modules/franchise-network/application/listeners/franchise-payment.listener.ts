@@ -75,9 +75,6 @@ export class FranchisePaymentListener {
   async handleReceivableInitialPayableCollected(
     event: ReceivablesInitialPayableCollectedEvent,
   ) {
-    // Franchise onboarding path: activates the franchise.
-    await this.franchiseNetwork.activateFromInitialPayableCollection(event);
-
     // Installment payments — both franchise and program — never reach
     // `handleAgreementFeePaymentAfterSign` because the receivableItemId is
     // set on the PaymentVerified event, so that listener short-circuits.
@@ -94,26 +91,25 @@ export class FranchisePaymentListener {
     ) {
       return;
     }
-    if (agreement.status === AgreementStatus.Valid) {
-      // Already flipped by an earlier handler or a manual override — only
-      // the program-request bookkeeping still needs the event.
-      if (agreement.type === AgreementType.NEW_PROGRAM) {
-        await this.programRequests.markActiveOnPaymentVerified(
-          agreement.id,
-          agreement.franchiseeId,
-        );
-      }
+
+    // Flip an Approved+signed installment agreement to Valid. If it is already
+    // Valid (earlier handler or manual override) skip to the bookkeeping below.
+    if (agreement.status === AgreementStatus.Approved && agreement.signed) {
+      await this.agreements.activateAgreementOnInstallmentInitialPayment({
+        agreementId: agreement.id,
+        franchiseId: agreement.franchiseId,
+        franchiseeId: agreement.franchiseeId,
+      });
+    } else if (agreement.status !== AgreementStatus.Valid) {
       return;
     }
-    if (!(agreement.status === AgreementStatus.Approved && agreement.signed)) {
-      return;
-    }
-    await this.agreements.activateAgreementOnInstallmentInitialPayment({
-      agreementId: agreement.id,
-      franchiseId: agreement.franchiseId,
-      franchiseeId: agreement.franchiseeId,
-    });
-    if (agreement.type === AgreementType.NEW_PROGRAM) {
+
+    // The agreement is now Valid. Activate the franchise AFTER the flip so the
+    // derived valid-agreement count is current when FRANCHISE_ACTIVATED fires;
+    // for a program agreement, flip the program request to active instead.
+    if (agreement.type === AgreementType.NEW_FRANCHISE) {
+      await this.franchiseNetwork.activateFromInitialPayableCollection(event);
+    } else {
       await this.programRequests.markActiveOnPaymentVerified(
         agreement.id,
         agreement.franchiseeId,

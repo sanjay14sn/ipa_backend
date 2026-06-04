@@ -179,12 +179,38 @@ export class FranchiseNetworkService {
         franchiseeId,
       });
 
-    return { ...plain, activePrograms, operationalStanding };
+    const validAgreementsCount =
+      await this.contractingReads.countValidAgreementsForFranchise(franchiseId);
+
+    return {
+      ...plain,
+      validAgreementsCount,
+      isOperational: validAgreementsCount > 0,
+      activePrograms,
+      operationalStanding,
+    };
   }
 
+  /**
+   * A franchise is "operational" when it has at least one in-force (Valid)
+   * agreement. Derived from agreements — no longer a stored franchise status.
+   */
   async isActive(id: string): Promise<boolean> {
-    const f = await this.franchiseRepo.findById(id);
-    return f?.status === FranchiseStatus.Active;
+    return (await this.contractingReads.countValidAgreementsForFranchise(id)) > 0;
+  }
+
+  /**
+   * Count of the admin's operational franchises (≥1 Valid agreement) for the
+   * admin dashboard. Super admins count across all franchises; regional admins
+   * are scoped to the franchises assigned to them.
+   */
+  async countOperationalFranchises(admin?: AdminJwtPayload): Promise<number> {
+    let franchiseIds: string[] | undefined;
+    if (admin && !this.isSuperAdmin(admin)) {
+      const rows = await this.franchiseRepo.findByAssignedAdmin(admin.sub);
+      franchiseIds = rows.map((r) => r.id);
+    }
+    return this.contractingReads.countOperationalFranchises(franchiseIds);
   }
 
   /**
@@ -388,6 +414,15 @@ export class FranchiseNetworkService {
     return result;
   }
 
+  /** Count of in-force (Valid) agreements in a loaded list, excluding CI agreements. */
+  private countValidAgreements(agreements: Record<string, unknown>[]): number {
+    return agreements.filter(
+      (a) =>
+        a.status === AgreementStatus.Valid &&
+        a.type !== AgreementType.CI_AGREEMENT,
+    ).length;
+  }
+
   private async buildAdminFranchiseListRows(
     rows: import("../../infrastructure/persistence/franchise.model").Franchise[],
   ) {
@@ -413,10 +448,14 @@ export class FranchiseNetworkService {
         f.franchiseeId != null ? feById.get(f.franchiseeId) : undefined;
       const franchiseDto = FranchiseMapper.toReadDto(f);
       const franchiseeDto = fe ? toFranchiseePublic(fe) : null;
+      const agreements = agreementsWithPrograms.get(f.id) ?? [];
+      const validAgreementsCount = this.countValidAgreements(agreements);
       out.push({
         franchise: {
           ...franchiseDto,
-          agreements: agreementsWithPrograms.get(f.id) ?? [],
+          validAgreementsCount,
+          isOperational: validAgreementsCount > 0,
+          agreements,
         },
         franchisee: franchiseeDto,
       });
@@ -453,29 +492,28 @@ export class FranchiseNetworkService {
   }
 
   /**
-   * Suspend an approved or active franchise (admin).
+   * Suspend a franchise (admin). Suspension now lives on the agreement, not the
+   * franchise row: we suspend the franchise's main (NEW_FRANCHISE) agreement,
+   * whose `Valid → Suspended` transition is what drops the franchise out of
+   * operational standing. The franchise row owns no operational status anymore.
    */
   async suspendFranchise(
     franchiseId: string,
-    _adminId: number,
+    adminId: number,
     adminScope?: AdminJwtPayload,
   ) {
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
-    FranchiseEntity.reconstitute({
-      id: f.id,
-      status: f.status,
-      franchiseeId: f.franchiseeId ?? null,
-      approvedBy: null,
-      approvedAt: null,
-    }).suspend();
-    await this.franchiseRepo.update(
-      { id: franchiseId } as any,
-      {
-        status: FranchiseStatus.Suspended,
-      } as any,
-    );
+    const main =
+      await this.contractingReads.getMainAgreementForFranchise(franchiseId);
+    if (!main) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Franchise has no agreement to suspend",
+      );
+    }
+    await this.agreements.suspendAgreement(main.id, adminId, null, adminScope);
     return this.franchiseRepo.findById(franchiseId);
   }
 
@@ -531,9 +569,14 @@ export class FranchiseNetworkService {
       franchiseId,
     ]);
     const agreements = agreementsWithPrograms.get(franchiseId) ?? [];
+    const validAgreementsCount = this.countValidAgreements(agreements);
 
     return {
-      franchise: FranchiseMapper.toReadDto(f),
+      franchise: {
+        ...FranchiseMapper.toReadDto(f),
+        validAgreementsCount,
+        isOperational: validAgreementsCount > 0,
+      },
       franchisee: franchiseeDto,
       agreements,
     };
@@ -685,24 +728,26 @@ export class FranchiseNetworkService {
     return this.franchiseRepo.findById(franchiseId);
   }
 
+  /**
+   * Emit the one-time FRANCHISE_ACTIVATED notification. "Activation" is now
+   * derived — there is no franchise status to flip. We notify only when this is
+   * the franchise's FIRST valid agreement (count just went 0 → 1). This method
+   * is only invoked for NEW_FRANCHISE agreements once they are `Valid`, so the
+   * first valid agreement is the main one. The count guard also prevents
+   * re-notifying once the franchise has other valid (program/renewal)
+   * agreements. (Payment verification is expected to be deduped upstream, so a
+   * duplicate initial-payment event is not a practical re-notify source.)
+   */
   async activateFranchise(franchiseId: string) {
-    const before = await this.transactionService.run(async (t) => {
-      const row = await this.franchiseRepo.findByIdForUpdate(franchiseId, t);
-      if (!row || row.status === FranchiseStatus.Active) return row ?? null;
-      await this.franchiseRepo.update(
-        { id: franchiseId } as any,
-        { status: FranchiseStatus.Active } as any,
-        { transaction: t },
-      );
-      return row;
-    });
-    if (!before || before.status === FranchiseStatus.Active) return before;
+    const validCount =
+      await this.contractingReads.countValidAgreementsForFranchise(franchiseId);
+    if (validCount !== 1) return this.franchiseRepo.findById(franchiseId);
 
     const updated = await this.franchiseRepo.findById(franchiseId);
-    if (!updated?.franchiseeId) return;
+    if (!updated?.franchiseeId) return updated ?? null;
 
     const franchisee = await this.franchiseeRepo.findById(updated.franchiseeId);
-    if (!franchisee) return;
+    if (!franchisee) return updated;
 
     await this.domainEvents.publish(
       DomainEvent.FRANCHISE_ACTIVATED,

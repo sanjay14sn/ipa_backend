@@ -265,10 +265,10 @@ export class FranchiseeAuthService {
       user.sub,
     );
     if (!franchise) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    if (
-      franchise.status !== FranchiseStatus.Active &&
-      franchise.status !== FranchiseStatus.Approved
-    ) {
+    // Operational state is derived from agreements now; the franchise row only
+    // carries review status. Only an approved franchise can be switched to
+    // (Pending/Rejected applications are not selectable).
+    if (franchise.status !== FranchiseStatus.Approved) {
       throw new ErrorException("INVALID_STATE", "Franchise not allowed");
     }
     const payload: FranchiseeJwtPayload = {

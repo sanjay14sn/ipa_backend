@@ -167,6 +167,64 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     return row ? rowToProps(row as CIAgreementModel) : null;
   }
 
+  /**
+   * Batch counterpart to {@link findLatestByInstructor}: latest CI agreement
+   * per instructor for a set of ids. Ordered so the first row seen for each
+   * instructor is the newest; later (older) rows are skipped. Used by CI list
+   * endpoints to derive operational status without an N+1 query.
+   */
+  async findLatestByInstructorIds(
+    instructorIds: number[],
+  ): Promise<Map<number, CIAgreementProps>> {
+    const out = new Map<number, CIAgreementProps>();
+    if (!instructorIds.length) return out;
+    const rows = await CIAgreementModel.findAll({
+      where: { courseInstructorId: { [Op.in]: instructorIds } } as any,
+      order: [
+        ['courseInstructorId', 'ASC'],
+        ['id', 'DESC'],
+      ],
+    } as any);
+    for (const row of rows as CIAgreementModel[]) {
+      if (!out.has(row.courseInstructorId)) {
+        out.set(row.courseInstructorId, rowToProps(row));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Course-instructor ids whose LATEST CI agreement is Valid (operational).
+   * Mirrors `getCiOperationalStatus`'s "latest wins" rule so list, count and
+   * per-row badge all agree. `franchiseIds === undefined` → all franchises
+   * (super admin); empty array → none; non-empty → scoped to those franchises.
+   */
+  async findInstructorIdsWithValidAgreement(
+    franchiseIds?: string[],
+  ): Promise<number[]> {
+    if (franchiseIds && franchiseIds.length === 0) return [];
+    const where: Record<string, unknown> = {};
+    if (franchiseIds) where.franchiseId = { [Op.in]: franchiseIds };
+    const rows = await CIAgreementModel.findAll({
+      where: where as any,
+      attributes: ["id", "courseInstructorId", "status"],
+      order: [
+        ["courseInstructorId", "ASC"],
+        ["id", "DESC"],
+      ],
+    } as any);
+    const seen = new Set<number>();
+    const validIds: number[] = [];
+    for (const row of rows as CIAgreementModel[]) {
+      if (seen.has(row.courseInstructorId)) continue; // first per instructor = latest
+      seen.add(row.courseInstructorId);
+      if (row.status === AgreementStatus.Valid) {
+        validIds.push(row.courseInstructorId);
+      }
+    }
+    return validIds;
+  }
+
   async findViewForInstructor(instructorId: number): Promise<CIAgreementView | null> {
     const row = await CIAgreementModel.findOne({
       where: { courseInstructorId: instructorId } as any,

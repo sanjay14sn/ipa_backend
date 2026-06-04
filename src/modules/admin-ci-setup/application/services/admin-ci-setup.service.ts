@@ -119,7 +119,9 @@ export class AdminCISetupService {
           education: dto.ci.education.trim(),
           occupation: dto.ci.occupation.trim(),
           reference: dto.ci.reference.trim(),
-          status: CiStatus.Active,
+          // Onboarding workflow state; operational standing (valid/expired/void)
+          // is derived from the back-signed CI agreement created below.
+          status: CiStatus.Training,
           createdBy: admin.sub,
         } as any,
         { transaction: t },

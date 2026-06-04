@@ -37,7 +37,7 @@ describe('Order lifecycle (e2e)', () => {
     await seedFranchise({
       id: franchiseId,
       franchiseeId: fe.id,
-      status: FranchiseStatus.Active,
+      status: FranchiseStatus.Approved,
     });
 
     const program = await seedProgram('Ord Program');
@@ -269,7 +269,7 @@ describe('Order lifecycle (e2e)', () => {
     await seedFranchise({
       id: franchiseId,
       franchiseeId: fe.id,
-      status: FranchiseStatus.Active,
+      status: FranchiseStatus.Approved,
     });
 
     const program = await seedProgram('Kit Overlap Program');

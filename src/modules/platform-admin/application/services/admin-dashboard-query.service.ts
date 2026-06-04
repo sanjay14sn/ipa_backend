@@ -94,6 +94,7 @@ export class AdminDashboardQueryService {
   private async buildFranchiseBucket(
     admin?: AdminJwtPayload,
   ): Promise<AdminDashboardStatBucketDto> {
+    // "active" is now derived: franchises with at least one Valid agreement.
     const [total, pending, active] = await Promise.all([
       this.totalFrom(
         this.franchiseNetwork.listAllForAdmin({ page: 1, limit: 1 }, admin),
@@ -108,16 +109,7 @@ export class AdminDashboardQueryService {
           admin,
         ),
       ),
-      this.totalFrom(
-        this.franchiseNetwork.listAllForAdmin(
-          {
-            page: 1,
-            limit: 1,
-            status: FranchiseStatus.Active,
-          },
-          admin,
-        ),
-      ),
+      this.franchiseNetwork.countOperationalFranchises(admin),
     ]);
 
     return { total, pending, active };
@@ -153,13 +145,10 @@ export class AdminDashboardQueryService {
           franchiseId,
         }),
       ),
-      this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
-        this.courseInstructors.listAllForAdmin({
-          page: 1,
-          limit: 1,
-          status: CiStatus.Active,
-          franchiseId,
-        }),
+      // "active" is now derived: CIs whose latest CI agreement is Valid. Empty
+      // franchiseIds means "all" (super admin), matching totalAcrossFranchises.
+      this.courseInstructors.countOperationalForFranchises(
+        franchiseIds.length ? franchiseIds : undefined,
       ),
     ]);
 

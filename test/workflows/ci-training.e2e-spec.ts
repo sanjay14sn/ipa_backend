@@ -36,7 +36,7 @@ describe('CI training workflow (e2e)', () => {
     await seedFranchise({
       id: franchiseId,
       franchiseeId: fe.id,
-      status: FranchiseStatus.Active,
+      status: FranchiseStatus.Approved,
     });
     const program = await seedProgram('CI Program');
     await seedTrainingLevels(program.id, 2);
@@ -130,7 +130,10 @@ describe('CI training workflow (e2e)', () => {
       .send({ marks: 80 })
       .expect(200);
 
+    // Training completion no longer flips the CI status to Active — operational
+    // standing (valid/expired/void) derives from the CI agreement now. The
+    // review status remains Approved after admin approval.
     const final = await CourseInstructor.findByPk(ciRow.id);
-    expect(final!.status).toBe(CiStatus.Active);
+    expect(final!.status).toBe(CiStatus.Approved);
   });
 });

@@ -28,16 +28,6 @@ export class FranchiseEntity {
     });
   }
 
-  activate(): FranchiseEntity {
-    if (this.props.status !== FranchiseStatus.Approved) {
-      throw new FranchiseInvalidTransitionError("activate", this.props.status);
-    }
-    return new FranchiseEntity({
-      ...this.props,
-      status: FranchiseStatus.Active,
-    });
-  }
-
   assertCanApprove(): void {
     if (this.props.status !== FranchiseStatus.Pending) {
       throw new FranchiseInvalidTransitionError("approve", this.props.status);
@@ -57,26 +47,6 @@ export class FranchiseEntity {
     if (this.props.status !== FranchiseStatus.Pending) {
       throw new FranchiseInvalidTransitionError("reject", this.props.status);
     }
-  }
-
-  suspend(): FranchiseEntity {
-    if (this.props.status === FranchiseStatus.Suspended) {
-      throw new FranchiseInvalidTransitionError("suspend", this.props.status);
-    }
-    if (
-      this.props.status === FranchiseStatus.Pending ||
-      this.props.status === FranchiseStatus.Rejected
-    ) {
-      throw new FranchiseInvalidTransitionError("suspend", this.props.status);
-    }
-    return new FranchiseEntity({
-      ...this.props,
-      status: FranchiseStatus.Suspended,
-    });
-  }
-
-  isActive(): boolean {
-    return this.props.status === FranchiseStatus.Active;
   }
 
   toProps(): FranchiseProps {

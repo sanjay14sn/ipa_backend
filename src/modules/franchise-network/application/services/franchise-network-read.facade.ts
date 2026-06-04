@@ -57,4 +57,8 @@ export class FranchiseNetworkReadFacade {
   ) {
     return this.franchiseNetwork.getApplicationDetailForAdmin(...args);
   }
+
+  countOperationalFranchises(admin?: AdminJwtPayload) {
+    return this.franchiseNetwork.countOperationalFranchises(admin);
+  }
 }

@@ -9,12 +9,11 @@ import {
 } from "@shared/pagination/pagination.dto";
 import { buildListOptions } from "@shared/pagination/filter.builder";
 
-const ADMIN_VISIBLE_STATUSES = [
-  FranchiseStatus.Approved,
-  FranchiseStatus.Active,
-  FranchiseStatus.Suspended,
-  FranchiseStatus.Inactive,
-] as const;
+// Operational states (Active/Suspended/Inactive) no longer exist as stored
+// franchise status — they are derived from agreements. Admin-visible
+// franchises are simply the approved ones (post-application). Their
+// operational standing is surfaced separately as the valid-agreement count.
+const ADMIN_VISIBLE_STATUSES = [FranchiseStatus.Approved] as const;
 
 const APPLICATION_STATUSES = [
   FranchiseStatus.Pending,
@@ -71,14 +70,17 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     return this.findAll({ where: { franchiseeId } as any } as any);
   }
 
-  /** First Active, else first Approved â€” same semantics as previous auth helper. */
+  /**
+   * First approved franchise for the franchisee. Operational status is now
+   * derived from agreements (no stored Active state), so login resolves to the
+   * franchisee's approved franchise; the portal then derives whether it is
+   * operational from its valid-agreement count.
+   */
   async findFirstActiveOrApprovedForFranchisee(
     franchiseeId: number,
   ): Promise<Franchise | null> {
     const rows = await this.findAllForFranchisee(franchiseeId);
-    const active = rows.find((f) => f.status === FranchiseStatus.Active);
-    const approved = rows.find((f) => f.status === FranchiseStatus.Approved);
-    return active ?? approved ?? null;
+    return rows.find((f) => f.status === FranchiseStatus.Approved) ?? null;
   }
 
   async findByIdAndFranchisee(
@@ -96,9 +98,7 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       where: {
         franchiseeId,
         id: { [Op.ne]: excludeFranchiseId },
-        status: {
-          [Op.in]: [FranchiseStatus.Active, FranchiseStatus.Approved],
-        },
+        status: FranchiseStatus.Approved,
       } as any,
     } as any);
   }

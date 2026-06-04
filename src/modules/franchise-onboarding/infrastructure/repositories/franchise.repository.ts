@@ -30,13 +30,16 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     return this.findAll({ where: { franchiseeId } as any } as any);
   }
 
+  /**
+   * First approved franchise for the franchisee. Operational status is derived
+   * from agreements now (no stored Active state), so this resolves to the
+   * franchisee's approved franchise.
+   */
   async findFirstActiveOrApprovedForFranchisee(
     franchiseeId: number,
   ): Promise<Franchise | null> {
     const rows = await this.findAllForFranchisee(franchiseeId);
-    const active = rows.find((f) => f.status === FranchiseStatus.Active);
-    const approved = rows.find((f) => f.status === FranchiseStatus.Approved);
-    return active ?? approved ?? null;
+    return rows.find((f) => f.status === FranchiseStatus.Approved) ?? null;
   }
 
   async findByIdAndFranchisee(
@@ -54,9 +57,7 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       where: {
         franchiseeId,
         id: { [Op.ne]: excludeFranchiseId },
-        status: {
-          [Op.in]: [FranchiseStatus.Active, FranchiseStatus.Approved],
-        },
+        status: FranchiseStatus.Approved,
       } as any,
     } as any);
   }

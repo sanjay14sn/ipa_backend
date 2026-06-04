@@ -157,7 +157,9 @@ export class AdminFranchiseSetupRepository {
           id: input.id,
           name: input.name,
           type: input.type,
-          status: FranchiseStatus.Active,
+          // Review state only; operational standing is derived from the Valid
+          // franchise agreement this setup flow back-creates.
+          status: FranchiseStatus.Approved,
           address: input.address,
           city: input.city,
           state: input.state,

@@ -10,7 +10,16 @@ export interface FranchiseReadDto {
   code: string | null;
   name: string;
   type: FranchiseType;
+  /**
+   * Application-review status only (Pending/Approved/Rejected). Operational
+   * standing is NOT here — read it from the derived `validAgreementsCount` /
+   * `isOperational` fields below, which the service populates.
+   */
   status: FranchiseStatus;
+  /** Derived: count of in-force (Valid) agreements, excluding CI agreements. */
+  validAgreementsCount?: number;
+  /** Derived: true when the franchise has at least one valid agreement. */
+  isOperational?: boolean;
   address: string | null;
   city: string;
   state: string;

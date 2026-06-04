@@ -1,9 +1,14 @@
+/**
+ * Franchise application-review states ONLY. Operational status (whether the
+ * franchise is "active") is NO LONGER stored here — it is derived from the
+ * franchise's agreements (count of Valid agreements). The legacy operational
+ * values `Active`/`Suspended`/`Inactive` were removed; the migration
+ * `20260603120000-derive-operational-status-slim-review-fields.sql` remaps any
+ * existing rows to `Approved` before this enum is consulted at runtime.
+ */
 export enum FranchiseStatus {
   Pending = 'Pending',
   Approved = 'Approved',
-  Active = 'Active',
-  Suspended = 'Suspended',
-  Inactive = 'Inactive',
   Rejected = 'Rejected',
 }
 
@@ -119,15 +124,30 @@ export enum StockMovementReason {
   SYSTEM_RECONCILIATION = 'SYSTEM_RECONCILIATION',
 }
 
+/**
+ * Course-Instructor application/onboarding workflow states ONLY. Operational
+ * status (valid / expired / void) is NO LONGER stored here — it is derived
+ * from the instructor's latest CI agreement (see `CiOperationalStatus`). The
+ * legacy operational values `Active`/`Inactive` were removed; the migration
+ * `20260603120000-derive-operational-status-slim-review-fields.sql` remaps
+ * existing rows (`Active`→`Training`, `Inactive`→`Rejected`) before this enum
+ * is consulted at runtime. The login/credential gate lives on the separate
+ * `course_instructor.isActive` boolean, which is unaffected.
+ */
 export enum CiStatus {
   Pending = 'Pending',
   Approved = 'Approved',
   Rejected = 'Rejected',
   Payment = 'Payment',
   Training = 'Training',
-  Active = 'Active',
-  Inactive = 'Inactive',
 }
+
+/**
+ * Derived CI operational standing — NOT stored on `course_instructor`.
+ * Computed from the latest `ci_agreement` ("latest wins"):
+ * `Valid`→valid, `Expired`→expired, `Void`/`Suspended`/none→void.
+ */
+export type CiOperationalStatus = 'valid' | 'expired' | 'void';
 
 /**
  * Agreement lifecycle (post-refactor). The agreement is the SOLE determiner

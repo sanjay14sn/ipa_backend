@@ -9,8 +9,7 @@ import {
   seedProgram,
 } from '../helpers/seed.helper';
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
-import { Franchise } from '@franchise-network/infrastructure/persistence/franchise.model';
-import { FranchiseStatus } from '@shared/enums/domain.enums';
+import { AgreementStatus, FranchiseStatus } from '@shared/enums/domain.enums';
 import { ReceivablePlan } from '@receivables/infrastructure/persistence/receivable-plan.model';
 import { ReceivableItem } from '@receivables/infrastructure/persistence/receivable-item.model';
 
@@ -25,13 +24,16 @@ async function waitForReceivablePlan(agreementId: number) {
   return null;
 }
 
-async function waitForFranchiseStatus(franchiseId: string, status: string) {
+// Operational standing is derived from agreements now: a franchise is
+// "activated" when its main agreement reaches Valid (the franchise row itself
+// stays Approved). Poll the agreement instead of the franchise status.
+async function waitForAgreementValid(agreementId: number) {
   for (let attempt = 0; attempt < 30; attempt += 1) {
-    const franchise = await Franchise.findByPk(franchiseId);
-    if (franchise?.status === status) return franchise;
+    const agreement = await Agreement.findByPk(agreementId);
+    if (agreement?.status === AgreementStatus.Valid) return agreement;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return Franchise.findByPk(franchiseId);
+  return Agreement.findByPk(agreementId);
 }
 
 describe('Franchise onboarding (e2e)', () => {
@@ -205,11 +207,8 @@ describe('Franchise onboarding (e2e)', () => {
       })
       .expect(201);
 
-    const activatedFranchise = await waitForFranchiseStatus(
-      franchiseId,
-      FranchiseStatus.Active,
-    );
-    expect(activatedFranchise!.status).toBe(FranchiseStatus.Active);
+    const activatedAgreement = await waitForAgreementValid(agreement!.id);
+    expect(activatedAgreement!.status).toBe(AgreementStatus.Valid);
 
     const summaryAfterPaymentRes = await request(app.getHttpServer())
       .get(`/receivables/agreement/${agreement!.id}/summary`)

@@ -60,15 +60,20 @@ export class CIService {
 
   async getOnboardingStatusForFranchise(id: number, franchiseId: string) {
     const ci = await this.getForFranchise(id, franchiseId);
-    const [agreement, validNow, training] = await Promise.all([
-      this.contracting.getLatestCiAgreementForInstructor(ci.id),
-      this.contracting.isCourseInstructorCurrentlyValid(ci.id),
-      this.ciTrainingReads.getInstructorOnboardingTrainingState(ci.id),
-    ]);
+    const [agreement, validNow, training, operationalStatus] =
+      await Promise.all([
+        this.contracting.getLatestCiAgreementForInstructor(ci.id),
+        this.contracting.isCourseInstructorCurrentlyValid(ci.id),
+        this.ciTrainingReads.getInstructorOnboardingTrainingState(ci.id),
+        this.contracting.getCiOperationalStatus(ci.id),
+      ]);
 
     return {
       courseInstructor: ci,
       approvalStatus: ci.status,
+      // Derived operational standing (valid/expired/void) from the latest CI
+      // agreement — distinct from the review `approvalStatus` above.
+      operationalStatus,
       credentialsIssued: !!ci.credentialsIssuedAt,
       agreement: agreement ?? null,
       validNow,
@@ -274,12 +279,18 @@ export class CIService {
       query,
       programId,
     );
+    const instructorIds = result.rows.map((ci) => (ci as any).id as number);
+    const operationalById =
+      await this.contracting.getCiOperationalStatusMap(instructorIds);
     const rows = result.rows.map((ci) => {
       const activeTraining = (ci as any).trainings?.[0] as any;
       const json = (ci as any).toJSON();
       delete json.trainings;
       return {
         ...json,
+        // Derived operational standing (valid/expired/void) from the latest CI
+        // agreement — replaces the removed CiStatus.Active/Inactive column.
+        operationalStatus: operationalById.get((ci as any).id) ?? "void",
         materialsOrdered: activeTraining?.materialsOrdered ?? false,
       };
     });
@@ -294,41 +305,77 @@ export class CIService {
     return this.ciRepo.listCISummariesForAdmin(query);
   }
 
+  /**
+   * Count of operational course instructors (latest CI agreement is Valid) for
+   * the admin dashboard. `franchiseIds` undefined → all; empty → none; else
+   * scoped to those franchises.
+   */
+  countOperationalForFranchises(franchiseIds?: string[]): Promise<number> {
+    return this.contracting.countOperationalCourseInstructors(franchiseIds);
+  }
+
   private async listAllForAdminScoped(
     query: ListQueryDto = {},
     admin?: AdminJwtPayload,
   ) {
+    // `status: "valid"` is NOT a stored review status — it's the derived
+    // operational filter ("active" CIs). Resolve it to the set of instructor
+    // ids whose latest CI agreement is Valid and filter by id; otherwise treat
+    // `status` as a literal review-status column filter.
+    const operationalFilter = query.status === "valid";
     const extraWhere: Record<string, unknown> = {};
-    if (query.status != null && query.status !== "") {
+    if (!operationalFilter && query.status != null && query.status !== "") {
       extraWhere.status = query.status;
     }
     const staticWhere: Record<string, unknown> = {};
     const visibleFranchises =
       await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
+    const emptyPage = {
+      rows: [] as unknown[],
+      total: 0,
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    };
     if (visibleFranchises) {
       if (!visibleFranchises.length) {
-        return {
-          rows: [],
-          total: 0,
-          page: query.page ?? 1,
-          limit: query.limit ?? 20,
-        };
+        return emptyPage;
       }
       staticWhere.franchiseId = { [Op.in]: visibleFranchises };
     }
     const fid = query.franchiseId?.trim();
     if (fid) {
       if (visibleFranchises && !visibleFranchises.includes(fid)) {
-        return {
-          rows: [],
-          total: 0,
-          page: query.page ?? 1,
-          limit: query.limit ?? 20,
-        };
+        return emptyPage;
       }
       staticWhere.franchiseId = fid;
     }
+    if (operationalFilter) {
+      const validIds = await this.contracting.getValidCourseInstructorIds(
+        visibleFranchises ?? undefined,
+      );
+      if (!validIds.length) return emptyPage;
+      staticWhere.id = { [Op.in]: validIds };
+    }
 
-    return this.ciRepo.listAllForAdmin(query, staticWhere, extraWhere);
+    // Don't let the "valid" sentinel leak into the column filter / search.
+    const listQuery = operationalFilter
+      ? { ...query, status: undefined }
+      : query;
+    const result = await this.ciRepo.listAllForAdmin(
+      listQuery,
+      staticWhere,
+      extraWhere,
+    );
+    const instructorIds = result.rows.map((ci) => ci.id);
+    const operationalById =
+      await this.contracting.getCiOperationalStatusMap(instructorIds);
+    return {
+      ...result,
+      rows: result.rows.map((ci) => ({
+        ...(ci as any).toJSON(),
+        // Derived operational standing (valid/expired/void) from the CI agreement.
+        operationalStatus: operationalById.get(ci.id) ?? "void",
+      })),
+    };
   }
 }

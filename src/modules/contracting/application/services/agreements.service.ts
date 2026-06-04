@@ -8,7 +8,6 @@ import {
 import {
   AgreementStatus,
   AgreementType,
-  FranchiseStatus,
   PaymentType,
 } from "@shared/enums/domain.enums";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
@@ -687,6 +686,26 @@ export class AgreementsService {
     return this.agreementRepo.findMainAgreementForFranchise(franchiseId);
   }
 
+  /**
+   * Count of the franchise's in-force (`Valid`) agreements, excluding CI
+   * agreements. This is the derived operational signal that replaces the old
+   * `franchise.status === Active` flag — surfaced to the UI as
+   * "N valid agreement(s)".
+   */
+  async countValidAgreementsForFranchise(franchiseId: string): Promise<number> {
+    return this.agreementRepo.countValidForFranchise(franchiseId);
+  }
+
+  /**
+   * Count of operational franchises (≥1 Valid, non-CI agreement) — for admin
+   * dashboards. `franchiseIds` undefined → all; empty → none; else scoped.
+   */
+  async countOperationalFranchises(franchiseIds?: string[]): Promise<number> {
+    return this.agreementRepo.countDistinctFranchisesWithValidAgreement(
+      franchiseIds,
+    );
+  }
+
   async getLatestSignedForFranchiseProgram(
     franchiseId: string,
     programId: number,
@@ -752,12 +771,8 @@ export class AgreementsService {
     await this.assertAdminCanAccessFranchise(franchiseId, adminScope);
     const f = await this.franchiseRepo.findById(franchiseId);
     if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    if (f.status !== FranchiseStatus.Active) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Renewal is only for active franchises",
-      );
-    }
+    // "Operational" is derived from agreements now — a franchise is renewable
+    // only if it has an in-force (Valid) franchise agreement to renew from.
     const latest =
       await this.agreementRepo.findLatestSignedAgreementForFranchise(
         franchiseId,
@@ -765,7 +780,7 @@ export class AgreementsService {
     if (!latest) {
       throw new ErrorException(
         "INVALID_STATE",
-        "No signed franchise agreement to renew from",
+        "No active franchise agreement to renew from",
       );
     }
     const prev = latest.toProps();

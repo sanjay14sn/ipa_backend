@@ -175,7 +175,7 @@ describe('CIBulkImportService', () => {
       });
     });
 
-    it('fresh-CI path: creates CI Active + identity + emits CREDENTIALS_ISSUED', async () => {
+    it('fresh-CI path: creates CI (Training) + identity + emits CREDENTIALS_ISSUED', async () => {
       ciRepo.create.mockResolvedValue({ id: 101 });
       ciIdentities.create.mockResolvedValue({ id: 201 });
 
@@ -185,7 +185,9 @@ describe('CIBulkImportService', () => {
       expect(ciRepo.create.mock.calls[0][0]).toMatchObject({
         franchiseId: 'FR-001',
         programId: 7,
-        status: CiStatus.Active,
+        // Operational standing derives from the CI agreement now; bulk import
+        // seeds the onboarding workflow state + credentials (isActive).
+        status: CiStatus.Training,
         createdBy: 99,
       });
       expect(events.publish).toHaveBeenCalledWith(

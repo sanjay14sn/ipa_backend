@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { CiStatus, OrderType, PaymentType } from '@shared/enums/domain.enums';
+import { OrderType, PaymentType } from '@shared/enums/domain.enums';
 import {
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
@@ -827,21 +827,9 @@ export class CITrainingService {
           { transaction: t },
         );
 
-        const paidCount = await this.receivables.findByInstructorAndStatus(
-          receivable.instructorId,
-          ['paid'],
-        );
-        if (paidCount.length <= 1) {
-          const ci = await this.ciRepo.findById(receivable.instructorId);
-          const activatableStatuses: string[] = [CiStatus.Approved, CiStatus.Payment, CiStatus.Training];
-          if (ci && activatableStatuses.includes(ci.status)) {
-            await this.ciRepo.update(
-              { id: receivable.instructorId } as any,
-              { status: CiStatus.Active } as any,
-              { transaction: t },
-            );
-          }
-        }
+        // CI operational standing (valid/expired/void) is derived from the CI
+        // agreement, so a paid training receivable no longer flips a CI status
+        // column. Credentials/login remain gated by `course_instructor.isActive`.
       } else if (receivable.status !== 'paid' && receivable.status !== 'waived') {
         return;
       }

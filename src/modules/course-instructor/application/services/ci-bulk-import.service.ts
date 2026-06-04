@@ -396,7 +396,9 @@ export class CIBulkImportService {
         education: data.education.trim(),
         occupation: data.occupation.trim(),
         reference: data.reference.trim(),
-        status: CiStatus.Active,
+        // Onboarding workflow state; operational standing (valid/expired/void)
+        // is derived from the CI agreement, not this column.
+        status: CiStatus.Training,
         password: passwordHash,
         credentialsIssuedAt: new Date(),
         isActive: true,

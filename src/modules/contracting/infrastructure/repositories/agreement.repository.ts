@@ -152,6 +152,44 @@ export class AgreementRepository
     return this.rowToProps(row as Agreement);
   }
 
+  /**
+   * Count the franchise's in-force agreements — `Valid` status, excluding
+   * CI agreements (those belong to the instructor, not the franchise). This
+   * is the derived "operational" signal that replaces the old
+   * `franchise.status === Active` snapshot.
+   */
+  async countValidForFranchise(franchiseId: string): Promise<number> {
+    return (this.model as typeof Agreement).count({
+      where: {
+        franchiseId,
+        status: AgreementStatus.Valid,
+        type: { [Op.ne]: AgreementType.CI_AGREEMENT },
+      } as any,
+    });
+  }
+
+  /**
+   * Number of DISTINCT franchises that are operational (have at least one
+   * Valid, non-CI agreement). `franchiseIds === undefined` counts across all
+   * franchises (super admin); an empty array counts none (scoped admin with no
+   * franchises); a non-empty array scopes to those franchises.
+   */
+  async countDistinctFranchisesWithValidAgreement(
+    franchiseIds?: string[],
+  ): Promise<number> {
+    if (franchiseIds && franchiseIds.length === 0) return 0;
+    const where: Record<string, unknown> = {
+      status: AgreementStatus.Valid,
+      type: { [Op.ne]: AgreementType.CI_AGREEMENT },
+    };
+    if (franchiseIds) where.franchiseId = { [Op.in]: franchiseIds };
+    return (this.model as typeof Agreement).count({
+      where: where as any,
+      distinct: true,
+      col: "franchiseId",
+    });
+  }
+
   async save(
     entity: AgreementEntity,
     options?: { transaction?: Transaction },
