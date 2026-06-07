@@ -34,6 +34,7 @@ import {
   LinkPaymentOnVerifiedFeePaymentInput,
   SubmitAgreementSignatureInput,
 } from "../dto/agreements-service.inputs";
+import { RenewProgramAgreementDto } from "../dto/renew-program-agreement.dto";
 
 @Injectable()
 export class AgreementsService {
@@ -820,6 +821,77 @@ export class AgreementsService {
     const saved = await this.agreementRepo.createWithProgram(entity);
     const sent = await this.sendForSignature(saved.toProps().id, adminId);
     return sent;
+  }
+
+  /**
+   * Issue a program-scoped renewal for an Expired agreement. Creates a RENEWAL
+   * agreement directly in `Approved` (terms supplied by admin — the renewal fee
+   * may differ from the original), links it to the expired one via metadata,
+   * and emits AgreementIssued so receivables/notifications trigger. The
+   * franchisee then signs + pays it through the standard flow.
+   */
+  async createProgramRenewalAgreement(
+    expiredAgreementId: number,
+    adminId: number,
+    dto: RenewProgramAgreementDto,
+    adminScope?: AdminJwtPayload,
+  ): Promise<AgreementProps> {
+    const expired = await this.agreementRepo.findEntityById(expiredAgreementId);
+    if (!expired) throw new AgreementNotFoundError();
+    const prev = expired.toProps();
+    await this.assertAdminCanAccessFranchise(prev.franchiseId, adminScope);
+    if (prev.status !== AgreementStatus.Expired) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Only expired agreements can be renewed",
+      );
+    }
+    if (prev.programId == null) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Expired agreement is missing programId",
+      );
+    }
+    const existingRenewalId =
+      await this.agreementRepo.findActiveRenewalIdForProgram(
+        prev.franchiseId,
+        prev.programId,
+      );
+    if (existingRenewalId != null) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "An active renewal already exists for this program",
+      );
+    }
+    const tenure = dto.tenure > 0 ? dto.tenure : prev.tenure ?? 12;
+    const entity = AgreementEntity.createApproved({
+      type: AgreementType.RENEWAL,
+      franchiseId: prev.franchiseId,
+      franchiseeId: prev.franchiseeId,
+      programId: prev.programId,
+      title: `Program renewal — ${prev.title ?? `#${prev.programId}`}`,
+      metadata: { renewalOfAgreementId: expiredAgreementId },
+      tenure,
+      expiresAt: null,
+      franchiseFee: dto.franchiseFee,
+      monthlyFee: dto.monthlyFee,
+      materialCost: dto.materialCost,
+      kitCost: dto.kitCost,
+      royalty: dto.royalty,
+      ciShare: dto.ciShare,
+      franchiseShare: dto.franchiseShare,
+      gstFranchiseFee: dto.gstFranchiseFee,
+      gstRoyalty: dto.gstRoyalty,
+      gstMaterialCost: dto.gstMaterialCost,
+      installment: dto.installment,
+      createdBy: adminId,
+    });
+    const saved = await this.agreementRepo.createWithProgram(entity);
+    const props = saved.toProps();
+    await this.agreementsEmitter.emitAgreementIssued(
+      new AgreementIssuedEvent(props.id, props.franchiseId, props.franchiseeId),
+    );
+    return this.toPlain(props);
   }
 
   /**
