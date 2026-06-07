@@ -416,16 +416,22 @@ export class AgreementRepository
   async findSignedAgreementsForFranchiseDesc(
     franchiseId: string,
   ): Promise<AgreementProps[]> {
-    // Surfaces both `Valid` and `Approved` agreements so the franchisee
-    // profile's `activePrograms` field covers in-force programs AND ones
-    // the admin has approved that still need sign+pay. The switcher reads
-    // this list directly, so Approved-unsigned program agreements must be
-    // visible here too — without them the franchisee can't navigate to
-    // sign+pay via the switcher.
+    // Surfaces `Valid`, `Approved`, and `Expired` agreements so the franchisee
+    // profile's `activePrograms` field covers in-force programs, approved ones
+    // awaiting sign+pay, AND expired ones (so the switcher can route to the
+    // expired/renew view). The dedup in franchise-network.service prefers
+    // Valid/Approved over Expired for the same program, so a fresh renewal
+    // never gets shadowed by the lapsed row.
     const rows = await (this.model as typeof Agreement).findAll({
       where: {
         franchiseId,
-        status: { [Op.in]: [AgreementStatus.Valid, AgreementStatus.Approved] },
+        status: {
+          [Op.in]: [
+            AgreementStatus.Valid,
+            AgreementStatus.Approved,
+            AgreementStatus.Expired,
+          ],
+        },
       } as any,
       order: [["id", "DESC"]],
     } as any);
