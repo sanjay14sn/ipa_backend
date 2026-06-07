@@ -18,6 +18,7 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { RenewFranchiseDto } from "../../franchise-network/application/dto/renew-franchise.dto";
 import { SetFranchiseTermsDto } from "../../franchise-network/application/dto/set-franchise-terms.dto";
 import { CreateAgreementDto } from "../application/dto/create-agreement.dto";
+import { RenewProgramAgreementDto } from "../application/dto/renew-program-agreement.dto";
 import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
 import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
 import { AgreementsService } from "../application/services/agreements.service";
@@ -123,6 +124,19 @@ export class ContractingAdminAuthController {
       body?.tenure,
       admin,
     );
+  }
+
+  /**
+   * Issue a program-scoped renewal for an Expired agreement (:id). Admin sets
+   * the renewal terms (distinct fee). Returns the new Approved RENEWAL.
+   */
+  @Post(":id/renew")
+  renewProgram(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: RenewProgramAgreementDto,
+  ) {
+    return this.agreements.createProgramRenewalAgreement(id, admin.sub, dto, admin);
   }
 
   /**
