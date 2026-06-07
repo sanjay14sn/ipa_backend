@@ -706,6 +706,27 @@ export class AgreementRepository
     return (rows as Agreement[]).map((r) => r.id);
   }
 
+  /**
+   * Returns the id of an in-flight renewal (Approved or Valid RENEWAL) for a
+   * franchise + program, or null. Used to block issuing a second renewal.
+   */
+  async findActiveRenewalIdForProgram(
+    franchiseId: string,
+    programId: number,
+  ): Promise<number | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        franchiseId,
+        programId,
+        type: AgreementType.RENEWAL,
+        status: { [Op.in]: [AgreementStatus.Approved, AgreementStatus.Valid] },
+      } as any,
+      attributes: ["id"],
+      order: [["id", "DESC"]],
+    } as any);
+    return row ? (row as Agreement).id : null;
+  }
+
   /** Bulk-transition agreements to Expired by id list. */
   async bulkExpire(ids: number[]): Promise<void> {
     if (!ids.length) return;
