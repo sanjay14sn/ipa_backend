@@ -863,7 +863,7 @@ export class AgreementsService {
         "An active renewal already exists for this program",
       );
     }
-    const tenure = dto.tenure > 0 ? dto.tenure : prev.tenure ?? 12;
+    const tenure = dto.tenure;
     const entity = AgreementEntity.createApproved({
       type: AgreementType.RENEWAL,
       franchiseId: prev.franchiseId,

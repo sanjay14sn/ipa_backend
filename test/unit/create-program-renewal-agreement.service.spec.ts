@@ -4,6 +4,7 @@ import {
   AgreementStatus,
   AgreementType,
 } from "../../src/shared-kernel/enums/domain.enums";
+import { AgreementNotFoundError } from "../../src/modules/contracting/contracting.errors";
 
 function expiredProps(over: Partial<any> = {}) {
   return {
@@ -127,6 +128,15 @@ describe("AgreementsService.createProgramRenewalAgreement", () => {
     const { service } = makeService({ expired: null });
     await expect(
       service.createProgramRenewalAgreement(50, 1, dto as any),
-    ).rejects.toBeDefined();
+    ).rejects.toBeInstanceOf(AgreementNotFoundError);
+  });
+
+  it("rejects when the expired agreement is missing programId", async () => {
+    const { service } = makeService({
+      expired: expiredProps({ type: AgreementType.RENEWAL, programId: null }),
+    });
+    await expect(
+      service.createProgramRenewalAgreement(50, 1, dto as any),
+    ).rejects.toThrow(/programId/i);
   });
 });
