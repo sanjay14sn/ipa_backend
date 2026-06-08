@@ -22,6 +22,10 @@ function makeDeps(opts: { classify?: any } = {}) {
   const issuance = {
     approveCertificate: jest.fn().mockResolvedValue({ id: 0 }),
   };
+  const dispatchItems = {
+    createMany: jest.fn().mockResolvedValue([]),
+    deleteByProgressionIds: jest.fn().mockResolvedValue(0),
+  };
   const service = new CertificateDispatchService(
     progressions as any,
     students as any,
@@ -31,6 +35,7 @@ function makeDeps(opts: { classify?: any } = {}) {
     transactions as any,
     events as any,
     issuance as any,
+    dispatchItems as any,
   );
   return { service, progressions, issuance };
 }

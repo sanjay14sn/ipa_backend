@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Op } from "@sequelize/core";
+import { Op, Transaction } from "@sequelize/core";
 import { DispatchOrderItemRecord } from "../persistence/dispatch-order-item.model";
 
 export type DispatchItemType = "CERTIFICATE" | "ID_CARD";
@@ -47,5 +47,38 @@ export class DispatchOrderItemRepository {
       { orderId: newOrderId } as any,
       { where: { id: itemId } as any } as any,
     );
+  }
+
+  /** Bulk-insert dispatch line items, optionally inside a transaction. */
+  createMany(
+    rows: CreateDispatchOrderItemData[],
+    txn?: Transaction,
+  ): Promise<DispatchOrderItemRecord[]> {
+    if (!rows.length) return Promise.resolve([]);
+    return DispatchOrderItemRecord.bulkCreate(
+      rows as any,
+      (txn ? { transaction: txn } : {}) as any,
+    );
+  }
+
+  /**
+   * Delete CERTIFICATE line items for the given progression ids. Used by the
+   * dispatch flow as a delete-then-insert idempotency guard so re-dispatching a
+   * certificate (e.g. after its order was cancelled) never leaves a stale or
+   * duplicate row. ID-card rows have a null progressionId and are never matched.
+   */
+  async deleteByProgressionIds(
+    progressionIds: number[],
+    txn?: Transaction,
+  ): Promise<number> {
+    const ids = [...new Set(progressionIds.filter((id) => Number(id) > 0))];
+    if (!ids.length) return 0;
+    return DispatchOrderItemRecord.destroy({
+      where: {
+        itemType: "CERTIFICATE",
+        progressionId: { [Op.in]: ids },
+      } as any,
+      ...(txn ? { transaction: txn } : {}),
+    } as any);
   }
 }

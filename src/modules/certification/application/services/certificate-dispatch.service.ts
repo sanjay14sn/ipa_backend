@@ -17,6 +17,7 @@ import { StudentRepository } from "@students/infrastructure/repositories/student
 import { StudentLevelProgressionMapper } from "@students/infrastructure/mappers/student-level-progression.mapper";
 import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
 import { ShipmentReadRepository } from "@order-management/infrastructure/repositories/shipment-read.repository";
+import { DispatchOrderItemRepository } from "@order-management/infrastructure/repositories/dispatch-order-item.repository";
 import { OrderAggregate } from "@order-management/domain/entities/order.aggregate";
 import { OrderNotFoundError } from "@order-management/order-management.errors";
 import { CertificatePdfMergeService } from "./certificate-pdf-merge.service";
@@ -40,14 +41,19 @@ export interface ConfirmDispatchResult {
  *   2. `confirmDispatch(ids, adminId, targetOrderId?)` — wrapped in a single
  *      transaction: re-fetches eligibility (idempotency guard), creates or
  *      validates the dispatch order header, atomically flips eligible SLP rows
- *      to DISPATCHED, then emits one `CERTIFICATE_DISPATCHED` event per row
- *      after commit. Repeated calls with the same IDs are no-ops.
+ *      to DISPATCHED and mirrors them into `dispatch_order_items`, then emits
+ *      one `CERTIFICATE_DISPATCHED` event per row after commit. Repeated calls
+ *      with the same IDs are no-ops.
  *
- * The SLP row itself stands in for the dispatch line item (see the shortcut
- * documented in the plan: docs/plan). We do NOT create `dispatch_order_items`
- * rows for certificates from this flow — the historical listener that did so
- * (`order-management/application/listeners/certificate-dispatch.listener.ts`)
- * has been removed.
+ * The SLP row carries the certificate dispatch *lifecycle* (status, timestamp,
+ * dispatchOrderId) and stays the source of truth for eligibility and the
+ * cancel/revert flow. In addition, `confirmDispatch` writes one CERTIFICATE
+ * `dispatch_order_items` row per cert (delete-then-insert, keyed on
+ * progressionId) so the order / shipment / delivery-challan read paths — which
+ * only read `dispatch_order_items` — can see dispatched certificates. The
+ * delete-first step is the idempotency guard the old auto-create listener
+ * (`order-management/application/listeners/certificate-dispatch.listener.ts`,
+ * removed) lacked, so re-dispatch after a cancel cannot duplicate rows.
  */
 @Injectable()
 export class CertificateDispatchService {
@@ -65,6 +71,9 @@ export class CertificateDispatchService {
     // per-cert approval pipeline (which fires CERTIFICATION_CERTIFICATE_ISSUED
     // and triggers the CertificateIssuedListener mailing).
     private readonly issuance: CertificateIssuanceService,
+    // Mirrors dispatched certs into dispatch_order_items so the order/shipment
+    // read paths can see them (the SLP row alone isn't read by those views).
+    private readonly dispatchItems: DispatchOrderItemRepository,
   ) {}
 
   listEligible(query: ListQueryDto) {
@@ -197,6 +206,12 @@ export class CertificateDispatchService {
     // This is the franchise user who originally raised the cert request.
     const franchiseeId = (eligible[0] as any).createdBy ?? adminId;
 
+    // studentId → plain student, reused for the item rows (in-txn) and the
+    // per-progression events emitted after commit.
+    const studentLookup = new Map<number, any>(
+      studentPlains.map((s) => [s.id, s]),
+    );
+
     const now = new Date();
     const result = await this.transactions.run(async (t) => {
       let orderId: number;
@@ -226,6 +241,33 @@ export class CertificateDispatchService {
           `Dispatch race: ${affected}/${eligibleIds.length} rows updated`,
         );
       }
+
+      // Mirror the dispatched certs into dispatch_order_items so the order read
+      // path (order-query.service) and the shipment / delivery-challan views can
+      // see them — the SLP row alone isn't read by those queries. Delete first,
+      // keyed on progressionId, so re-dispatching after an order cancel can't
+      // accumulate duplicate rows (the guard the old auto-create listener lacked).
+      await this.dispatchItems.deleteByProgressionIds(eligibleIds, t);
+      await this.dispatchItems.createMany(
+        eligible.map((row) => {
+          const student = studentLookup.get((row as any).studentId);
+          return {
+            orderId,
+            itemType: "CERTIFICATE" as const,
+            studentId: (row as any).studentId,
+            studentName: student?.name ?? "",
+            rollNo: student?.rollNo ?? "",
+            dateOfBirth: student?.dateOfBirth ?? null,
+            programId,
+            levelId: (row as any).levelId ?? null,
+            progressionId: (row as any).id,
+            marksObtained: (row as any).marks ?? null,
+            franchiseId,
+          };
+        }),
+        t,
+      );
+
       return { orderId };
     });
 
@@ -233,7 +275,6 @@ export class CertificateDispatchService {
     // Sanity-load entity to confirm post-state (uses the new mapper).
     const dispatchedRows =
       await this.progressions.findByIdsForDispatch(eligibleIds);
-    const studentLookup = new Map(studentPlains.map((s) => [s.id, s]));
     for (const row of dispatchedRows) {
       const entity = StudentLevelProgressionMapper.toDispatchEntity(row);
       const props = entity.toProps();

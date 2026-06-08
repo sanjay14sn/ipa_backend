@@ -38,8 +38,10 @@ import { AttachDispatchItemToOrderService } from "./application/services/attach-
 // on every CERTIFICATION_CERTIFICATE_ISSUED, with no idempotency guard, which
 // caused duplicate dispatch rows when admins re-approved. Certificate dispatch
 // is now an explicit two-step admin action in CertificateDispatchService
-// (preview merged PDF → confirm with chosen order), and the SLP row itself
-// stands in as the dispatch line item. ID-card dispatch is unchanged.
+// (preview merged PDF → confirm with chosen order). That flow writes the
+// CERTIFICATE dispatch_order_items rows itself (delete-then-insert keyed on
+// progressionId — the idempotency guard the old listener lacked), so the order
+// read paths see dispatched certs. ID-card dispatch is unchanged.
 import { IdCardDispatchListener } from "./application/listeners/id-card-dispatch.listener";
 import { ClearStudentMaterialsOnCancelService } from "./application/services/clear-student-materials-on-cancel.service";
 import { OrderCancelledStudentMaterialsListener } from "./application/listeners/order-cancelled-student-materials.listener";

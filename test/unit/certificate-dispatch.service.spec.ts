@@ -52,6 +52,10 @@ function makeDeps() {
   // constructor signature added for the combined Approve-and-Dispatch flow
   // (covered separately in certificate-dispatch.approve-subset.spec.ts).
   const issuance = { approveCertificate: jest.fn() };
+  const dispatchItems = {
+    createMany: jest.fn().mockResolvedValue([]),
+    deleteByProgressionIds: jest.fn().mockResolvedValue(0),
+  };
 
   const service = new CertificateDispatchService(
     progressions as any,
@@ -62,9 +66,10 @@ function makeDeps() {
     transactions as any,
     events as any,
     issuance as any,
+    dispatchItems as any,
   );
 
-  return { service, progressions, students, orders, shipments, merge, transactions, events, issuance };
+  return { service, progressions, students, orders, shipments, merge, transactions, events, issuance, dispatchItems };
 }
 
 describe('CertificateDispatchService', () => {
@@ -139,6 +144,42 @@ describe('CertificateDispatchService', () => {
         expect.anything(),
       );
       expect(events.publish).toHaveBeenCalledTimes(2);
+    });
+
+    it('mirrors dispatched certs into dispatch_order_items (delete-then-insert, idempotent)', async () => {
+      const { service, progressions, students, dispatchItems } = makeDeps();
+      progressions.findDispatchEligibleByIds.mockResolvedValue([
+        makeRow({ id: 1, studentId: 100, levelId: 5 }),
+        makeRow({ id: 2, studentId: 101, levelId: 5 }),
+      ]);
+      students.findById
+        .mockResolvedValueOnce(makeStudent(100))
+        .mockResolvedValueOnce(makeStudent(101));
+      progressions.markManyDispatched.mockResolvedValue(2);
+      progressions.findByIdsForDispatch.mockResolvedValue([
+        makeRow({ id: 1, certificateDispatchStatus: 'DISPATCHED' }),
+        makeRow({ id: 2, certificateDispatchStatus: 'DISPATCHED' }),
+      ]);
+
+      const result = await service.confirmDispatch([1, 2], 7);
+
+      expect(result.orderId).toBe(555);
+      // delete-by-progressionId guard runs before insert (prevents dup rows on re-dispatch)
+      expect(dispatchItems.deleteByProgressionIds).toHaveBeenCalledWith(
+        [1, 2],
+        expect.anything(),
+      );
+      expect(dispatchItems.createMany).toHaveBeenCalledTimes(1);
+      const rows = dispatchItems.createMany.mock.calls[0][0];
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({
+        orderId: 555,
+        itemType: 'CERTIFICATE',
+        studentId: 100,
+        progressionId: 1,
+        programId: 3,
+        franchiseId: 'F-1',
+      });
     });
 
     it('second call with already-dispatched ids is a no-op (idempotency)', async () => {
