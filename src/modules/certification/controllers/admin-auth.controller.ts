@@ -131,10 +131,13 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-dispatch/preview")
   async previewBulkDispatch(
-    @Body() dto: { ids: number[] },
+    @Body() dto: { ids?: number[]; streamCertIds?: number[] },
     @Res() res: Response,
   ) {
-    const bytes = await this.dispatch.previewMergedPdf(dto.ids ?? []);
+    const bytes = await this.dispatch.previewMergedPdf(
+      dto.ids ?? [],
+      dto.streamCertIds ?? [],
+    );
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",
@@ -151,10 +154,15 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-dispatch/confirm")
   confirmBulkDispatch(
-    @Body() dto: { ids: number[]; orderId?: number },
+    @Body() dto: { ids?: number[]; streamCertIds?: number[]; orderId?: number },
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.dispatch.confirmDispatch(dto.ids ?? [], admin.sub, dto.orderId);
+    return this.dispatch.confirmDispatch(
+      dto.ids ?? [],
+      admin.sub,
+      dto.orderId,
+      dto.streamCertIds ?? [],
+    );
   }
 
   // ── Stream completion certificates ──────────────────────────────────────────

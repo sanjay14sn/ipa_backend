@@ -22,12 +22,15 @@ import { OrderAggregate } from "@order-management/domain/entities/order.aggregat
 import { OrderNotFoundError } from "@order-management/order-management.errors";
 import { CertificatePdfMergeService } from "./certificate-pdf-merge.service";
 import { CertificateIssuanceService } from "./certificate-issuance.service";
+import { StudentStreamCertificationRepository } from "../../infrastructure/repositories/student-stream-certification.repository";
 
 const BLOCKED_SHIPMENT = new Set(["SHIPPED", "DELIVERED", "CANCELLED"]);
 
 export interface ConfirmDispatchResult {
   dispatched: number[];
+  dispatchedStreamCerts: number[];
   skipped: number[];
+  skippedStreamCerts: number[];
   orderId: number;
 }
 
@@ -74,6 +77,7 @@ export class CertificateDispatchService {
     // Mirrors dispatched certs into dispatch_order_items so the order/shipment
     // read paths can see them (the SLP row alone isn't read by those views).
     private readonly dispatchItems: DispatchOrderItemRepository,
+    private readonly streamCertifications: StudentStreamCertificationRepository,
   ) {}
 
   listEligible(query: ListQueryDto) {
@@ -130,37 +134,65 @@ export class CertificateDispatchService {
     return { approved, alreadyIssued: alreadyIssuedIds, failed };
   }
 
-  async previewMergedPdf(ids: number[]): Promise<Uint8Array> {
-    if (!ids?.length) {
+  async previewMergedPdf(
+    ids: number[],
+    streamCertIds: number[] = [],
+  ): Promise<Uint8Array> {
+    if (!ids?.length && !streamCertIds?.length) {
       throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
-    const eligible = await this.progressions.findDispatchEligibleByIds(ids);
-    const eligibleIds = new Set(eligible.map((r) => r.id));
-    const ineligibleIds = ids.filter((id) => !eligibleIds.has(id));
-    if (ineligibleIds.length) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        `Ineligible for dispatch (must be ISSUED + NOT_DISPATCHED): [${ineligibleIds.join(", ")}]`,
-      );
+    if (ids?.length) {
+      const eligible = await this.progressions.findDispatchEligibleByIds(ids);
+      const eligibleIds = new Set(eligible.map((r) => r.id));
+      const ineligibleIds = ids.filter((id) => !eligibleIds.has(id));
+      if (ineligibleIds.length) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          `Ineligible for dispatch (must be ISSUED + NOT_DISPATCHED): [${ineligibleIds.join(", ")}]`,
+        );
+      }
     }
-    return this.merge.mergeIssuedCertificates(ids);
+    if (streamCertIds?.length) {
+      const eligibleStream =
+        await this.streamCertifications.findDispatchEligibleByIds(streamCertIds);
+      const eligibleStreamIds = new Set(eligibleStream.map((r) => r.id));
+      const ineligibleStream = streamCertIds.filter(
+        (id) => !eligibleStreamIds.has(id),
+      );
+      if (ineligibleStream.length) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          `Stream certificates ineligible for dispatch: [${ineligibleStream.join(", ")}]`,
+        );
+      }
+    }
+    return this.merge.mergeForDispatch(ids ?? [], streamCertIds ?? []);
   }
 
   async confirmDispatch(
     ids: number[],
     adminId: number,
     targetOrderId?: number,
+    streamCertIds: number[] = [],
   ): Promise<ConfirmDispatchResult> {
-    if (!ids?.length) {
+    if (!ids?.length && !streamCertIds?.length) {
       throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
 
     // Idempotency guard: re-fetch eligibility right before write.
-    const eligible = await this.progressions.findDispatchEligibleByIds(ids);
+    const eligible = await this.progressions.findDispatchEligibleByIds(ids ?? []);
     const eligibleIds = eligible.map((r) => r.id);
-    const skipped = ids.filter((id) => !eligibleIds.includes(id));
+    const skipped = (ids ?? []).filter((id) => !eligibleIds.includes(id));
 
-    if (!eligibleIds.length) {
+    const eligibleStream = streamCertIds?.length
+      ? await this.streamCertifications.findDispatchEligibleByIds(streamCertIds)
+      : [];
+    const eligibleStreamIds = eligibleStream.map((r) => r.id);
+    const skippedStream = (streamCertIds ?? []).filter(
+      (id) => !eligibleStreamIds.includes(id),
+    );
+
+    if (!eligibleIds.length && !eligibleStreamIds.length) {
       throw new ErrorException(
         "INVALID_STATE",
         "No eligible certificates to dispatch (all are already dispatched or not yet issued)",
@@ -169,7 +201,7 @@ export class CertificateDispatchService {
 
     // All certs in a single dispatch must share one franchise + one program,
     // because the dispatch order header carries franchiseId + programId.
-    const studentIds = [...new Set(eligible.map((r) => r.studentId))];
+    const studentIds = [...new Set([...eligible.map((r) => r.studentId), ...eligibleStream.map((r) => r.studentId)])];
     const studentRows = await Promise.all(
       studentIds.map((sid) => this.students.findById(sid)),
     );
@@ -204,7 +236,7 @@ export class CertificateDispatchService {
 
     // Use franchiseeId from the SLP createdBy field of the first eligible row.
     // This is the franchise user who originally raised the cert request.
-    const franchiseeId = (eligible[0] as any).createdBy ?? adminId;
+    const franchiseeId = (eligible[0] as any)?.createdBy ?? (eligibleStream[0] as any)?.createdBy ?? adminId;
 
     // studentId → plain student, reused for the item rows (in-txn) and the
     // per-progression events emitted after commit.
@@ -227,84 +259,121 @@ export class CertificateDispatchService {
         );
       }
 
-      const affected = await this.progressions.markManyDispatched(
-        eligibleIds,
-        orderId,
-        now,
-        adminId,
-        t,
-      );
-      if (affected !== eligibleIds.length) {
-        // Concurrent race — fewer rows changed than expected. Roll back.
-        throw new ErrorException(
-          "CONFLICT",
-          `Dispatch race: ${affected}/${eligibleIds.length} rows updated`,
+      if (eligibleIds.length) {
+        const affected = await this.progressions.markManyDispatched(
+          eligibleIds,
+          orderId,
+          now,
+          adminId,
+          t,
+        );
+        if (affected !== eligibleIds.length) {
+          // Concurrent race — fewer rows changed than expected. Roll back.
+          throw new ErrorException(
+            "CONFLICT",
+            `Dispatch race: ${affected}/${eligibleIds.length} rows updated`,
+          );
+        }
+
+        // Mirror the dispatched certs into dispatch_order_items so the order read
+        // path (order-query.service) and the shipment / delivery-challan views can
+        // see them — the SLP row alone isn't read by those queries. Delete first,
+        // keyed on progressionId, so re-dispatching after an order cancel can't
+        // accumulate duplicate rows (the guard the old auto-create listener lacked).
+        await this.dispatchItems.deleteByProgressionIds(eligibleIds, t);
+        await this.dispatchItems.createMany(
+          eligible.map((row) => {
+            const student = studentLookup.get((row as any).studentId);
+            return {
+              orderId,
+              itemType: "CERTIFICATE" as const,
+              studentId: (row as any).studentId,
+              studentName: student?.name ?? "",
+              rollNo: student?.rollNo ?? "",
+              dateOfBirth: student?.dateOfBirth ?? null,
+              programId,
+              levelId: (row as any).levelId ?? null,
+              progressionId: (row as any).id,
+              marksObtained: (row as any).marks ?? null,
+              franchiseId,
+            };
+          }),
+          t,
         );
       }
 
-      // Mirror the dispatched certs into dispatch_order_items so the order read
-      // path (order-query.service) and the shipment / delivery-challan views can
-      // see them — the SLP row alone isn't read by those queries. Delete first,
-      // keyed on progressionId, so re-dispatching after an order cancel can't
-      // accumulate duplicate rows (the guard the old auto-create listener lacked).
-      await this.dispatchItems.deleteByProgressionIds(eligibleIds, t);
-      await this.dispatchItems.createMany(
-        eligible.map((row) => {
-          const student = studentLookup.get((row as any).studentId);
-          return {
-            orderId,
-            itemType: "CERTIFICATE" as const,
-            studentId: (row as any).studentId,
-            studentName: student?.name ?? "",
-            rollNo: student?.rollNo ?? "",
-            dateOfBirth: student?.dateOfBirth ?? null,
-            programId,
-            levelId: (row as any).levelId ?? null,
-            progressionId: (row as any).id,
-            marksObtained: (row as any).marks ?? null,
-            franchiseId,
-          };
-        }),
-        t,
-      );
+      if (eligibleStreamIds.length) {
+        // No CERTIFICATE_DISPATCHED event for stream certs — no payload-compatible listeners yet.
+        const affectedStream = await this.streamCertifications.markManyDispatched(
+          eligibleStreamIds, orderId, now, adminId, t,
+        );
+        if (affectedStream !== eligibleStreamIds.length) {
+          throw new ErrorException("CONFLICT", `Dispatch race: ${affectedStream}/${eligibleStreamIds.length} stream cert rows updated`);
+        }
+        await this.dispatchItems.deleteByStreamCertificationIds(eligibleStreamIds, t);
+        await this.dispatchItems.createMany(
+          eligibleStream.map((row) => {
+            const student = studentLookup.get((row as any).studentId);
+            return {
+              orderId,
+              itemType: "CERTIFICATE" as const,
+              studentId: (row as any).studentId,
+              studentName: student?.name ?? "",
+              rollNo: student?.rollNo ?? "",
+              dateOfBirth: student?.dateOfBirth ?? null,
+              programId,
+              levelId: null,
+              progressionId: null,
+              streamCertificationId: (row as any).id,
+              marksObtained: null,
+              franchiseId,
+            };
+          }),
+          t,
+        );
+      }
 
       return { orderId };
     });
 
-    // Emit one event per progression AFTER commit (per-aggregate granularity).
-    // Sanity-load entity to confirm post-state (uses the new mapper).
-    const dispatchedRows =
-      await this.progressions.findByIdsForDispatch(eligibleIds);
-    for (const row of dispatchedRows) {
-      const entity = StudentLevelProgressionMapper.toDispatchEntity(row);
-      const props = entity.toProps();
-      if (props.certificateDispatchStatus !== "DISPATCHED") continue;
-      const student = studentLookup.get((row as any).studentId);
-      const payload = new CertificateDispatchedEvent(
-        props.id,
-        props.studentId,
-        result.orderId,
-        now,
-        adminId,
-        student?.franchiseId ?? franchiseId,
-        student?.programId ?? programId,
-        props.levelId,
-      );
-      try {
-        await this.events.publish(
-          DomainEvent.CERTIFICATION_CERTIFICATE_DISPATCHED,
-          payload,
+    if (eligibleIds.length) {
+      // Emit one event per progression AFTER commit (per-aggregate granularity).
+      // Sanity-load entity to confirm post-state (uses the new mapper).
+      const dispatchedRows =
+        await this.progressions.findByIdsForDispatch(eligibleIds);
+      for (const row of dispatchedRows) {
+        const entity = StudentLevelProgressionMapper.toDispatchEntity(row);
+        const props = entity.toProps();
+        if (props.certificateDispatchStatus !== "DISPATCHED") continue;
+        const student = studentLookup.get((row as any).studentId);
+        const payload = new CertificateDispatchedEvent(
+          props.id,
+          props.studentId,
+          result.orderId,
+          now,
+          adminId,
+          student?.franchiseId ?? franchiseId,
+          student?.programId ?? programId,
+          props.levelId,
         );
-      } catch (e) {
-        this.log.warn(
-          `certificate-dispatched event failed for progression ${props.id}: ${e}`,
-        );
+        try {
+          await this.events.publish(
+            DomainEvent.CERTIFICATION_CERTIFICATE_DISPATCHED,
+            payload,
+          );
+        } catch (e) {
+          this.log.warn(
+            `certificate-dispatched event failed for progression ${props.id}: ${e}`,
+          );
+        }
       }
     }
 
     return {
       dispatched: eligibleIds,
+      dispatchedStreamCerts: eligibleStreamIds,
       skipped,
+      skippedStreamCerts: skippedStream,
       orderId: result.orderId,
     };
   }

@@ -5,6 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import { ErrorException } from "@shared/errors/error-exception";
 import { resolveProjectRoot } from "@infra/paths/project-root";
 import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { StudentStreamCertificationRepository } from "../../infrastructure/repositories/student-stream-certification.repository";
 
 /**
  * Merges previously-issued per-student certificate PDFs into a single document,
@@ -21,50 +22,73 @@ export class CertificatePdfMergeService {
 
   constructor(
     private readonly progressions: StudentLevelProgressionRepository,
+    private readonly streamCertifications: StudentStreamCertificationRepository,
   ) {}
 
-  /**
-   * Merge the certificate PDFs of the given progression IDs into a single
-   * `Uint8Array` PDF. Order of input IDs is preserved in output pages.
-   *
-   * - If a row has no `certificatePdfPath`, it is skipped (warning logged).
-   * - If the file is missing on disk, it is skipped (warning logged).
-   * - If NO pages can be added, throws `INTERNAL` rather than returning an
-   *   empty PDF, so the caller surfaces a clear error to the admin UI.
-   */
   async mergeIssuedCertificates(progressionIds: number[]): Promise<Uint8Array> {
-    if (!progressionIds.length) {
+    return this.mergeForDispatch(progressionIds, []);
+  }
+
+  /**
+   * Merge level-cert PDFs (by progression id) and stream-cert PDFs (by stream
+   * certification id) into one document — level certs first, then stream
+   * certs, each preserving caller order.
+   */
+  async mergeForDispatch(
+    progressionIds: number[],
+    streamCertificationIds: number[],
+  ): Promise<Uint8Array> {
+    if (!progressionIds.length && !streamCertificationIds.length) {
       throw new ErrorException("BAD_REQUEST", "No certificates to merge");
     }
-    const rows = await this.progressions.findByIdsForDispatch(progressionIds);
-    // Preserve caller order
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    const ordered = progressionIds
-      .map((id) => byId.get(id))
-      .filter((r): r is NonNullable<typeof r> => Boolean(r));
+
+    const entries: Array<{ label: string; relPath: string | null }> = [];
+
+    if (progressionIds.length) {
+      const rows = await this.progressions.findByIdsForDispatch(progressionIds);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      for (const id of progressionIds) {
+        const row = byId.get(id);
+        if (row)
+          entries.push({
+            label: `progression ${row.id}`,
+            relPath: row.certificatePdfPath,
+          });
+      }
+    }
+
+    if (streamCertificationIds.length) {
+      const rows = await this.streamCertifications.findDispatchEligibleByIds(
+        streamCertificationIds,
+      );
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      for (const id of streamCertificationIds) {
+        const row = byId.get(id);
+        if (row)
+          entries.push({
+            label: `stream certification ${row.id}`,
+            relPath: row.certificatePdfPath,
+          });
+      }
+    }
 
     const merged = await PDFDocument.create();
     const uploadsRoot = path.join(resolveProjectRoot(), "uploads");
     let pagesAdded = 0;
 
-    for (const row of ordered) {
-      const relPath = row.certificatePdfPath;
-      if (!relPath) {
-        this.log.warn(
-          `Progression ${row.id} has no certificatePdfPath; skipping`,
-        );
+    for (const entry of entries) {
+      if (!entry.relPath) {
+        this.log.warn(`${entry.label} has no certificatePdfPath; skipping`);
         continue;
       }
-      const abs = path.isAbsolute(relPath)
-        ? relPath
-        : path.join(uploadsRoot, relPath);
+      const abs = path.isAbsolute(entry.relPath)
+        ? entry.relPath
+        : path.join(uploadsRoot, entry.relPath);
       let bytes: Buffer;
       try {
         bytes = fs.readFileSync(abs);
       } catch (e) {
-        this.log.warn(
-          `Cannot read certificate PDF for progression ${row.id} at ${abs}: ${e}`,
-        );
+        this.log.warn(`Cannot read certificate PDF for ${entry.label} at ${abs}: ${e}`);
         continue;
       }
       try {
@@ -75,7 +99,7 @@ export class CertificatePdfMergeService {
           pagesAdded += 1;
         }
       } catch (e) {
-        this.log.warn(`Failed to copy pages from progression ${row.id}: ${e}`);
+        this.log.warn(`Failed to copy pages from ${entry.label}: ${e}`);
         continue;
       }
     }
