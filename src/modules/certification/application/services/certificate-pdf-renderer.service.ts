@@ -8,13 +8,31 @@ import { resolveProjectRoot } from "@infra/paths/project-root";
 export interface RenderCertificateOptions {
   /** Template PDF path — absolute, or relative to uploads/. */
   templatePdfPath: string;
-  /** Field placement spec from certificate_template.fieldCoordinates. */
+  /**
+   * Field placement spec from certificate_template.fieldCoordinates.
+   * Per key: { rect: [x1,y1,x2,y2] (PDF points, bottom-left origin),
+   * size?: number (pt), font?: keyof FONT_MAP, hidden?: boolean, page?: number }.
+   * Text is always centered inside rect.
+   */
   fieldCoordinates: Record<string, any>;
   /** key -> text to draw. Keys missing from this map render as empty. */
   fields: Record<string, string>;
   /** Franchisee signature SVG path — absolute, or relative to uploads/. */
   franchiseeSignaturePath: string | null;
 }
+
+/**
+ * Per-field font keys saved by the template editor. Defaults to
+ * helvetica-bold for templates saved before fonts were configurable.
+ */
+const FONT_MAP: Record<string, StandardFonts> = {
+  helvetica: StandardFonts.Helvetica,
+  "helvetica-bold": StandardFonts.HelveticaBold,
+  times: StandardFonts.TimesRoman,
+  "times-bold": StandardFonts.TimesRomanBold,
+  "times-italic": StandardFonts.TimesRomanItalic,
+  courier: StandardFonts.Courier,
+};
 
 /**
  * Stateless pdf-lib renderer shared by level certificates
@@ -33,7 +51,17 @@ export class CertificatePdfRendererService {
         : path.join(resolveProjectRoot(), "uploads", opts.templatePdfPath);
       const basePdfBytes = fs.readFileSync(templatePath);
       const pdfDoc = await PDFDocument.load(basePdfBytes);
-      const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+      // Fonts are embedded lazily — most templates use one or two.
+      const embeddedFonts = new Map<StandardFonts, any>();
+      const getFont = async (fontKey: string | undefined) => {
+        const std = FONT_MAP[fontKey ?? ""] ?? StandardFonts.HelveticaBold;
+        let embedded = embeddedFonts.get(std);
+        if (!embedded) {
+          embedded = await pdfDoc.embedFont(std);
+          embeddedFonts.set(std, embedded);
+        }
+        return embedded;
+      };
       const pages = pdfDoc.getPages();
 
       const signaturePng = await this.renderFranchiseeSignaturePng(
@@ -41,6 +69,7 @@ export class CertificatePdfRendererService {
       );
 
       for (const [key, coord] of Object.entries(opts.fieldCoordinates)) {
+        if (coord.hidden === true) continue;
         const rect: number[] | undefined = coord.rect;
         const size: number = coord.size ?? 13;
         const pageIndex = (coord.page ?? 1) - 1;
@@ -68,6 +97,7 @@ export class CertificatePdfRendererService {
         }
 
         const text = opts.fields[key] ?? "";
+        const font = await getFont(coord.font);
         let x: number;
         let y: number;
         if (rect && rect.length >= 4) {
