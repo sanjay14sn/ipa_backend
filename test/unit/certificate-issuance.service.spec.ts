@@ -17,6 +17,7 @@ describe('CertificateIssuanceService', () => {
     const students = {
       findByIdForFranchise: jest.fn().mockResolvedValue({ id: 22, programId: 3, levelId: 5 }),
       findManyByIdForFranchise: jest.fn().mockResolvedValue([{ id: 22, programId: 3, levelId: 5 }]),
+      getCertificateCompletionWindows: jest.fn().mockResolvedValue(new Map()),
     };
     const ciTrainingReads = {
       listEligibleForCertificate: jest.fn().mockResolvedValue([{ id: 8 }]),
