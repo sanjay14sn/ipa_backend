@@ -75,6 +75,18 @@ export class CertificatePdfRendererService {
         const pageIndex = (coord.page ?? 1) - 1;
         const page = pages[pageIndex] ?? pages[0];
 
+        // Saved coordinates are relative to the visible page (pdf.js view
+        // space, origin at the crop/media box corner). pdf-lib draws in raw
+        // user space, so pages whose box origin isn't (0,0) — scanner output
+        // commonly starts at a small y offset — need translating, or every
+        // field prints shifted by that origin.
+        const box =
+          typeof (page as any).getCropBox === "function"
+            ? page.getCropBox()
+            : page.getMediaBox();
+        const offX = box.x ?? 0;
+        const offY = box.y ?? 0;
+
         if (key === "franchisee") {
           if (!signaturePng || !rect || rect.length < 4) continue;
           const rectWidth = rect[2] - rect[0];
@@ -90,8 +102,8 @@ export class CertificatePdfRendererService {
             drawH = drawW / aspect;
           }
           const rectCenterX = (rect[0] + rect[2]) / 2;
-          const x = rectCenterX - drawW / 2;
-          const y = rect[1];
+          const x = offX + rectCenterX - drawW / 2;
+          const y = offY + rect[1];
           page.drawImage(png, { x, y, width: drawW, height: drawH });
           continue;
         }
@@ -115,7 +127,13 @@ export class CertificatePdfRendererService {
           x = coord.x ?? 0;
           y = coord.y ?? 0;
         }
-        page.drawText(text, { x, y, size, font, color: rgb(0, 0, 0) });
+        page.drawText(text, {
+          x: offX + x,
+          y: offY + y,
+          size,
+          font,
+          color: rgb(0, 0, 0),
+        });
       }
       return await pdfDoc.save();
     } catch (e) {
