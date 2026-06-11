@@ -33,6 +33,10 @@ export class CertificateTemplate extends Model<
   @BelongsTo(() => Program, { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
+  /** null = per-program LEVEL template; set = STREAM completion template. */
+  @Attribute(DataTypes.INTEGER)
+  declare streamId: number | null;
+
   @Attribute(DataTypes.STRING)
   @NotNull
   declare templatePdfPath: string;

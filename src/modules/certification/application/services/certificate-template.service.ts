@@ -53,6 +53,7 @@ export class CertificateTemplateService {
       additionalText?: string;
       isActive?: boolean;
     },
+    streamId?: number | null,
   ) {
     if (file.mimetype !== "application/pdf") {
       throw new BadRequestException("Only PDF files are allowed");
@@ -63,13 +64,17 @@ export class CertificateTemplateService {
       "certificate-templates",
     );
     fs.mkdirSync(dir, { recursive: true });
-    const filename = `template-${programId}-${Date.now()}.pdf`;
+    const filename = streamId
+      ? `template-stream-${streamId}-${Date.now()}.pdf`
+      : `template-${programId}-${Date.now()}.pdf`;
     const fullPath = path.join(dir, filename);
     fs.writeFileSync(fullPath, file.buffer);
     const templatePdfPath = `certificate-templates/${filename}`;
 
     try {
-      const existing = await this.templates.findActiveByProgram(programId);
+      const existing = streamId
+        ? await this.templates.findActiveByStream(streamId)
+        : await this.templates.findActiveByProgram(programId);
       if (existing) {
         await this.templates.update(
           { id: existing.id } as any,
@@ -89,9 +94,13 @@ export class CertificateTemplateService {
       } else {
         return this.templates.create({
           programId,
+          streamId: streamId ?? null,
           templatePdfPath,
           certificateTitle:
-            data.certificateTitle || "Certificate of Completion",
+            data.certificateTitle ||
+            (streamId
+              ? "Stream Completion Certificate"
+              : "Certificate of Completion"),
           issuerName: data.issuerName || "Ideal Play Abacus",
           fieldCoordinates: data.fieldCoordinates ?? DEFAULT_FIELD_COORDINATES,
           additionalText: data.additionalText ?? null,

@@ -30,4 +30,9 @@ export class SetCertificateTemplateDto {
   @IsOptional()
   @IsString()
   additionalText?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  streamId?: number;
 }

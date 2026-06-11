@@ -18,18 +18,27 @@ export class CertificateTemplateRepository extends BaseRepository<
   }
 
   findActiveByProgram(programId: number): Promise<CertificateTemplate | null> {
-    return this.findOne({ programId, isActive: true } as any);
+    // streamId null = the program's LEVEL certificate template.
+    return this.findOne({ programId, streamId: null, isActive: true } as any);
+  }
+
+  findActiveByStream(streamId: number): Promise<CertificateTemplate | null> {
+    return this.findOne({ streamId, isActive: true } as any);
   }
 
   list(query: ListQueryDto) {
     const staticWhere: Record<string, unknown> = {};
     if ((query as any).programId)
       staticWhere.programId = (query as any).programId;
+    // Default to level templates (streamId null); pass streamId query param for stream templates.
+    staticWhere.streamId = (query as any).streamId
+      ? Number((query as any).streamId)
+      : null;
     return this.pagination.paginateWithQuery<CertificateTemplate>(
       CertificateTemplate,
       query,
       {
-        staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
+        staticWhere,
         searchFields: ["certificateTitle", "issuerName"],
         defaultSortField: "id",
       },

@@ -184,6 +184,7 @@ export class CertificationAdminController {
     @Body("programId") programId: string,
     @Body("data") rawData: string,
     @UploadedFile() file: CertificateTemplateUploadFile,
+    @Body("streamId") streamId?: string,
   ) {
     const data = rawData ? JSON.parse(rawData) : {};
     return this.templateService.uploadAndSaveTemplate(
@@ -191,6 +192,7 @@ export class CertificationAdminController {
       admin.sub,
       file,
       data,
+      streamId ? Number(streamId) : null,
     );
   }
 
