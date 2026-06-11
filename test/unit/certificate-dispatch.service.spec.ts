@@ -43,7 +43,7 @@ function makeDeps() {
     createAggregate: jest.fn().mockResolvedValue({ toProps: () => ({ id: 555 }) }),
   };
   const shipments = { findByOrderId: jest.fn().mockResolvedValue(null) };
-  const merge = { mergeForDispatch: jest.fn() };
+  const merge = { mergeIssuedCertificates: jest.fn() };
   const transactions = {
     run: jest.fn(async (fn: any) => fn({ /* txn stub */ })),
   };
@@ -57,14 +57,6 @@ function makeDeps() {
     deleteByProgressionIds: jest.fn().mockResolvedValue(0),
   };
 
-  const streamCertifications = {
-    findDispatchEligibleByIds: jest.fn().mockResolvedValue([]),
-    findDispatchEligibleByStudentIds: jest.fn().mockResolvedValue([]),
-    markManyDispatched: jest.fn().mockResolvedValue(0),
-    findByDispatchOrderId: jest.fn().mockResolvedValue([]),
-    revertDispatchByOrderId: jest.fn().mockResolvedValue(0),
-  };
-
   const service = new CertificateDispatchService(
     progressions as any,
     students as any,
@@ -75,7 +67,6 @@ function makeDeps() {
     events as any,
     issuance as any,
     dispatchItems as any,
-    streamCertifications as any,
   );
 
   return { service, progressions, students, orders, shipments, merge, transactions, events, issuance, dispatchItems };
@@ -92,7 +83,7 @@ describe('CertificateDispatchService', () => {
       const { service, progressions, merge } = makeDeps();
       progressions.findDispatchEligibleByIds.mockResolvedValue([makeRow({ id: 1 })]);
       await expect(service.previewMergedPdf([1, 2, 3])).rejects.toThrow(/Ineligible.*\[2, 3\]/);
-      expect(merge.mergeForDispatch).not.toHaveBeenCalled();
+      expect(merge.mergeIssuedCertificates).not.toHaveBeenCalled();
     });
 
     it('returns merged PDF bytes when all eligible', async () => {
@@ -102,9 +93,9 @@ describe('CertificateDispatchService', () => {
         makeRow({ id: 2 }),
       ]);
       const bytes = new Uint8Array([1, 2, 3]);
-      merge.mergeForDispatch.mockResolvedValue(bytes);
+      merge.mergeIssuedCertificates.mockResolvedValue(bytes);
       await expect(service.previewMergedPdf([1, 2])).resolves.toBe(bytes);
-      expect(merge.mergeForDispatch).toHaveBeenCalledWith([1, 2], []);
+      expect(merge.mergeIssuedCertificates).toHaveBeenCalledWith([1, 2]);
     });
   });
 

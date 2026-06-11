@@ -14,7 +14,6 @@ export interface CreateDispatchOrderItemData {
   programId: number;
   levelId: number | null;
   progressionId: number | null;
-  streamCertificationId?: number | null;
   marksObtained: number | null;
   franchiseId: string;
 }
@@ -78,23 +77,6 @@ export class DispatchOrderItemRepository {
       where: {
         itemType: "CERTIFICATE",
         progressionId: { [Op.in]: ids },
-      } as any,
-      ...(txn ? { transaction: txn } : {}),
-    } as any);
-  }
-
-  /** Delete CERTIFICATE line items for the given stream certification ids —
-   * delete-then-insert idempotency guard for stream cert re-dispatch. */
-  async deleteByStreamCertificationIds(
-    streamCertificationIds: number[],
-    txn?: Transaction,
-  ): Promise<number> {
-    const ids = [...new Set(streamCertificationIds.filter((id) => Number(id) > 0))];
-    if (!ids.length) return 0;
-    return DispatchOrderItemRecord.destroy({
-      where: {
-        itemType: "CERTIFICATE",
-        streamCertificationId: { [Op.in]: ids },
       } as any,
       ...(txn ? { transaction: txn } : {}),
     } as any);

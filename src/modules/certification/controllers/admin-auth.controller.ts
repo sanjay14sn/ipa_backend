@@ -24,7 +24,6 @@ import {
   type CertificateTemplateUploadFile,
 } from "../application/services/certificate-template.service";
 import { CertificateDispatchService } from "../application/services/certificate-dispatch.service";
-import { StreamCertificateService } from "@students/application/services/stream-certificate.service";
 import { RejectCertificateDto } from "../application/dto/reject-certificate.dto";
 import { SetCertificateTemplateDto } from "../application/dto/set-certificate-template.dto";
 
@@ -35,7 +34,6 @@ export class CertificationAdminController {
     private readonly issuance: CertificateIssuanceService,
     private readonly templateService: CertificateTemplateService,
     private readonly dispatch: CertificateDispatchService,
-    private readonly streamCertificates: StreamCertificateService,
   ) {}
 
   @Get("summary")
@@ -131,13 +129,10 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-dispatch/preview")
   async previewBulkDispatch(
-    @Body() dto: { ids?: number[]; streamCertIds?: number[] },
+    @Body() dto: { ids?: number[] },
     @Res() res: Response,
   ) {
-    const bytes = await this.dispatch.previewMergedPdf(
-      dto.ids ?? [],
-      dto.streamCertIds ?? [],
-    );
+    const bytes = await this.dispatch.previewMergedPdf(dto.ids ?? []);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",
@@ -154,49 +149,10 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-dispatch/confirm")
   confirmBulkDispatch(
-    @Body() dto: { ids?: number[]; streamCertIds?: number[]; orderId?: number },
+    @Body() dto: { ids?: number[]; orderId?: number },
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.dispatch.confirmDispatch(
-      dto.ids ?? [],
-      admin.sub,
-      dto.orderId,
-      dto.streamCertIds ?? [],
-    );
-  }
-
-  // ── Stream completion certificates ──────────────────────────────────────────
-
-  @Get("stream-certificates")
-  listStreamCertificates(@Query() query: ListQueryDto) {
-    return this.streamCertificates.listForAdmin(query);
-  }
-
-  @Get("stream-certificates/dispatch-eligible")
-  listStreamCertificatesDispatchEligible(@Query() query: ListQueryDto) {
-    return this.streamCertificates.listDispatchEligible(query);
-  }
-
-  @Patch("stream-certificate/:id/approve")
-  approveStreamCertificate(
-    @Param("id", ParseIntPipe) id: number,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.streamCertificates.issuePending(id, admin.sub);
-  }
-
-  @Get("stream-certificate/:id/pdf")
-  async getStreamCertificatePdf(
-    @Param("id", ParseIntPipe) id: number,
-    @Res() res: Response,
-  ) {
-    const pdfBytes = await this.streamCertificates.getPdfBytes(id);
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `inline; filename="stream-certificate-${id}.pdf"`,
-    );
-    res.send(Buffer.from(pdfBytes));
+    return this.dispatch.confirmDispatch(dto.ids ?? [], admin.sub, dto.orderId);
   }
 
   @Patch("certificate/:id/approve")

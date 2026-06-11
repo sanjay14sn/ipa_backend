@@ -32,8 +32,7 @@ describe('CertificatePdfMergeService', () => {
 
   it('throws BAD_REQUEST when called with empty list', async () => {
     const progressions = { findByIdsForDispatch: jest.fn() };
-    const streamCertifications = { findDispatchEligibleByIds: jest.fn().mockResolvedValue([]) };
-    const svc = new CertificatePdfMergeService(progressions as any, streamCertifications as any);
+    const svc = new CertificatePdfMergeService(progressions as any);
     await expect(svc.mergeIssuedCertificates([])).rejects.toThrow(/No certificates/);
   });
 
@@ -51,8 +50,7 @@ describe('CertificatePdfMergeService', () => {
     mockOnce(b);
     mockOnce(c);
 
-    const streamCertifications = { findDispatchEligibleByIds: jest.fn().mockResolvedValue([]) };
-    const svc = new CertificatePdfMergeService(progressions as any, streamCertifications as any);
+    const svc = new CertificatePdfMergeService(progressions as any);
     const out = await svc.mergeIssuedCertificates(ids);
 
     expect(out).toBeInstanceOf(Uint8Array);
@@ -71,8 +69,7 @@ describe('CertificatePdfMergeService', () => {
     const b = await singlePagePdfBytes('B');
     mockOnce(b);
 
-    const streamCertifications = { findDispatchEligibleByIds: jest.fn().mockResolvedValue([]) };
-    const svc = new CertificatePdfMergeService(progressions as any, streamCertifications as any);
+    const svc = new CertificatePdfMergeService(progressions as any);
     const out = await svc.mergeIssuedCertificates(ids);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(1);
@@ -90,8 +87,7 @@ describe('CertificatePdfMergeService', () => {
     });
     mockOnce(await singlePagePdfBytes('B'));
 
-    const streamCertifications = { findDispatchEligibleByIds: jest.fn().mockResolvedValue([]) };
-    const svc = new CertificatePdfMergeService(progressions as any, streamCertifications as any);
+    const svc = new CertificatePdfMergeService(progressions as any);
     const out = await svc.mergeIssuedCertificates(ids);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(1);
@@ -108,8 +104,7 @@ describe('CertificatePdfMergeService', () => {
       throw new Error('ENOENT');
     });
 
-    const streamCertifications = { findDispatchEligibleByIds: jest.fn().mockResolvedValue([]) };
-    const svc = new CertificatePdfMergeService(progressions as any, streamCertifications as any);
+    const svc = new CertificatePdfMergeService(progressions as any);
     await expect(svc.mergeIssuedCertificates(ids)).rejects.toThrow(
       /Failed to merge any certificate PDFs/,
     );

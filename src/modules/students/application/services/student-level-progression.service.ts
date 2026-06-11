@@ -19,7 +19,6 @@ import { FranchiseeRepository } from "../../../partner-identity/infrastructure/r
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../../../certification/infrastructure/repositories/certificate-template.repository";
 import { CertificatePdfRendererService } from "../../../certification/application/services/certificate-pdf-renderer.service";
-import { StreamCertificateService } from "./stream-certificate.service";
 
 @Injectable()
 export class StudentLevelProgressionService {
@@ -37,7 +36,6 @@ export class StudentLevelProgressionService {
     private readonly certTemplates: CertificateTemplateRepository,
     private readonly pdfRenderer: CertificatePdfRendererService,
     private readonly events: EventPublisher,
-    private readonly streamCertificates: StreamCertificateService,
   ) {}
 
   // ── Progression lifecycle ───────────────────────────────────────────────────
@@ -313,23 +311,6 @@ export class StudentLevelProgressionService {
       adminId,
     );
 
-    // Stream completion: if this was the last level of the stream, issue the
-    // stream certificate. Must never fail the level approval.
-    try {
-      await this.streamCertificates.onLevelCertificateIssued({
-        studentId: row.studentId,
-        completedLevelId: row.levelId,
-        programId: student.programId,
-        franchiseId: student.franchiseId,
-        requestedBy: row.createdBy,
-        actorId: adminId,
-      });
-    } catch (e) {
-      this.log.warn(
-        `stream certificate issuance failed after progression ${progressionId}: ${e}`,
-      );
-    }
-
     const issueDate = new Date().toISOString().slice(0, 10);
     const event = new CertificateIssuedEvent(
       progressionId,
@@ -461,9 +442,78 @@ export class StudentLevelProgressionService {
       year: String(new Date().getFullYear()),
     };
 
-    return this.pdfRenderer.render({
+    const levelBytes = await this.pdfRenderer.render({
       templatePdfPath: template!.templatePdfPath,
       fieldCoordinates: template!.fieldCoordinates as Record<string, any>,
+      fields,
+      franchiseeSignaturePath: franchiseeRaw?.franchiseeSignature ?? null,
+    });
+    if (!levelBytes) return levelBytes;
+
+    // Stream completion is coupled to the last level: when this level closes
+    // its stream and a stream template exists, the certificate becomes a
+    // two-page document — level cert page 1, stream completion page 2. One
+    // artifact for viewing, the issuance email, and dispatch; no separate
+    // tracking. Never fails the level certificate.
+    try {
+      const streamBytes = await this.buildStreamCompletionPage(
+        level,
+        stream,
+        student,
+        franchiseeRaw,
+        franchiseRaw,
+      );
+      if (streamBytes) {
+        return await this.pdfRenderer.concat([levelBytes, streamBytes]);
+      }
+    } catch (e) {
+      this.log.warn(
+        `stream completion page failed for progression ${row!.id}: ${e}`,
+      );
+    }
+    return levelBytes;
+  }
+
+  /**
+   * Renders the stream completion certificate page when `level` is the last
+   * level of its stream (nextLevelId null, or the next level belongs to a
+   * different stream) and an active stream template exists. Returns null
+   * otherwise (mid-stream level, or no template uploaded yet — uploading the
+   * template later heals automatically because PDFs re-render on view).
+   */
+  private async buildStreamCompletionPage(
+    level: { id: number; streamId: number; nextLevelId: number | null } | null,
+    stream: { name?: string } | null,
+    student: { name?: string | null; franchiseId: string },
+    franchiseeRaw:
+      | { name?: string; franchiseeSignature?: string | null }
+      | undefined,
+    franchiseRaw: { name?: string } | undefined,
+  ): Promise<Uint8Array | null> {
+    if (!level) return null;
+    let isLastOfStream = level.nextLevelId == null;
+    if (!isLastOfStream) {
+      const next = await this.levels.findById(level.nextLevelId!);
+      isLastOfStream = !next || (next as any).streamId !== level.streamId;
+    }
+    if (!isLastOfStream) return null;
+
+    const streamTemplate = await this.certTemplates.findActiveByStream(
+      level.streamId,
+    );
+    if (!streamTemplate) return null;
+
+    const streamName = stream?.name ?? "";
+    const fields: Record<string, string> = {
+      student_name: student.name ?? "",
+      student_stream: streamName,
+      student_program: streamName,
+      franchise_name: franchiseRaw?.name ?? student.franchiseId,
+      year: String(new Date().getFullYear()),
+    };
+    return this.pdfRenderer.render({
+      templatePdfPath: streamTemplate.templatePdfPath,
+      fieldCoordinates: streamTemplate.fieldCoordinates as Record<string, any>,
       fields,
       franchiseeSignaturePath: franchiseeRaw?.franchiseeSignature ?? null,
     });

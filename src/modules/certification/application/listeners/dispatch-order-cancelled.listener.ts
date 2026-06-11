@@ -8,7 +8,6 @@ import {
 import { OrderType } from "@shared/enums/domain.enums";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
-import { StudentStreamCertificationRepository } from "../../infrastructure/repositories/student-stream-certification.repository";
 
 /**
  * When a CERTIFICATE_DISPATCH order is cancelled, revert every SLP row that
@@ -29,7 +28,6 @@ export class DispatchOrderCancelledListener {
   constructor(
     private readonly progressions: StudentLevelProgressionRepository,
     private readonly events: EventPublisher,
-    private readonly streamCertifications: StudentStreamCertificationRepository,
   ) {}
 
   @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true })
@@ -39,43 +37,32 @@ export class DispatchOrderCancelledListener {
 
     try {
       const rows = await this.progressions.findByDispatchOrderId(event.orderId);
+      if (!rows.length) return;
 
-      if (rows.length) {
-        const affected = await this.progressions.revertDispatchByOrderId(
-          event.orderId,
-        );
-        if (affected > 0) {
-          const now = new Date();
-          for (const row of rows) {
-            const payload = new CertificateDispatchRevertedEvent(
-              row.id,
-              row.studentId,
-              event.orderId,
-              now,
-              "ORDER_CANCELLED",
+      const affected = await this.progressions.revertDispatchByOrderId(
+        event.orderId,
+      );
+      if (affected > 0) {
+        const now = new Date();
+        for (const row of rows) {
+          const payload = new CertificateDispatchRevertedEvent(
+            row.id,
+            row.studentId,
+            event.orderId,
+            now,
+            "ORDER_CANCELLED",
+          );
+          try {
+            await this.events.publish(
+              DomainEvent.CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED,
+              payload,
             );
-            try {
-              await this.events.publish(
-                DomainEvent.CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED,
-                payload,
-              );
-            } catch (e) {
-              this.log.warn(
-                `dispatch-reverted emit failed for progression ${row.id}: ${e}`,
-              );
-            }
+          } catch (e) {
+            this.log.warn(
+              `dispatch-reverted emit failed for progression ${row.id}: ${e}`,
+            );
           }
         }
-      }
-
-      // Stream certificates attached to the cancelled order revert the same
-      // way. No domain event — no consumers exist for stream-cert reverts yet.
-      const streamReverted =
-        await this.streamCertifications.revertDispatchByOrderId(event.orderId);
-      if (streamReverted > 0) {
-        this.log.log(
-          `Reverted ${streamReverted} stream certificate dispatch(es) for cancelled order ${event.orderId}`,
-        );
       }
     } catch (e) {
       this.log.error(

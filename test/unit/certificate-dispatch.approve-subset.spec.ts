@@ -16,7 +16,7 @@ function makeDeps(opts: { classify?: any } = {}) {
   const students = { findById: jest.fn() };
   const orders = { findById: jest.fn(), createAggregate: jest.fn() };
   const shipments = { findByOrderId: jest.fn() };
-  const merge = { mergeForDispatch: jest.fn() };
+  const merge = { mergeIssuedCertificates: jest.fn() };
   const transactions = { run: jest.fn(async (fn: any) => fn({})) };
   const events = { publish: jest.fn() };
   const issuance = {
@@ -25,13 +25,6 @@ function makeDeps(opts: { classify?: any } = {}) {
   const dispatchItems = {
     createMany: jest.fn().mockResolvedValue([]),
     deleteByProgressionIds: jest.fn().mockResolvedValue(0),
-  };
-  const streamCertifications = {
-    findDispatchEligibleByIds: jest.fn().mockResolvedValue([]),
-    findDispatchEligibleByStudentIds: jest.fn().mockResolvedValue([]),
-    markManyDispatched: jest.fn().mockResolvedValue(0),
-    findByDispatchOrderId: jest.fn().mockResolvedValue([]),
-    revertDispatchByOrderId: jest.fn().mockResolvedValue(0),
   };
   const service = new CertificateDispatchService(
     progressions as any,
@@ -43,7 +36,6 @@ function makeDeps(opts: { classify?: any } = {}) {
     events as any,
     issuance as any,
     dispatchItems as any,
-    streamCertifications as any,
   );
   return { service, progressions, issuance };
 }

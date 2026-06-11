@@ -62,11 +62,6 @@ export class DispatchOrderItemRecord extends Model<
   @Attribute(DataTypes.INTEGER)
   declare progressionId: number | null;
 
-  /** FK to student_stream_certifications for dispatched STREAM certificates.
-   * Level certs use progressionId; stream certs use this. Both nullable. */
-  @Attribute(DataTypes.INTEGER)
-  declare streamCertificationId: number | null;
-
   @Attribute(DataTypes.DECIMAL(6, 2))
   declare marksObtained: number | null;
 

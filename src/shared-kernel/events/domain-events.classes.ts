@@ -442,22 +442,6 @@ export class CertificateIssuedEvent {
   ) {}
 }
 
-export class StreamCertificateIssuedEvent {
-  constructor(
-    readonly streamCertificationId: number,
-    readonly studentId: number,
-    readonly studentName: string,
-    readonly studentEmail: string | null,
-    readonly franchiseId: string,
-    readonly franchiseeId: number,
-    readonly programId: number,
-    readonly streamId: number,
-    readonly streamName: string,
-    readonly issueDate: string,
-    readonly pdfBuffer: Buffer | null,
-  ) {}
-}
-
 export class CertificateDispatchedEvent {
   constructor(
     readonly progressionId: number,

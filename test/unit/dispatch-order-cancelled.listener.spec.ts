@@ -30,13 +30,9 @@ function makeDeps() {
     revertDispatchByOrderId: jest.fn(),
   };
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
-  const streamCertifications = {
-    revertDispatchByOrderId: jest.fn().mockResolvedValue(0),
-  };
   const listener = new DispatchOrderCancelledListener(
     progressions as any,
     events as any,
-    streamCertifications as any,
   );
   return { listener, progressions, events };
 }

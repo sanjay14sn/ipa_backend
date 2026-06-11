@@ -35,10 +35,9 @@ const FONT_MAP: Record<string, StandardFonts> = {
 };
 
 /**
- * Stateless pdf-lib renderer shared by level certificates
- * (StudentLevelProgressionService) and stream certificates
- * (StreamCertificateService). Returns null (and logs) on any failure so
- * callers decide whether that is fatal.
+ * Stateless pdf-lib renderer for certificate pages (level certificate and the
+ * stream completion page appended by StudentLevelProgressionService). Returns
+ * null (and logs) on any failure so callers decide whether that is fatal.
  */
 @Injectable()
 export class CertificatePdfRendererService {
@@ -140,6 +139,17 @@ export class CertificatePdfRendererService {
       this.log.warn(`Certificate PDF render failed: ${e}`);
       return null;
     }
+  }
+
+  /** Concatenate rendered PDFs into one document, pages in caller order. */
+  async concat(docs: Uint8Array[]): Promise<Uint8Array> {
+    const merged = await PDFDocument.create();
+    for (const bytes of docs) {
+      const src = await PDFDocument.load(bytes);
+      const pages = await merged.copyPages(src, src.getPageIndices());
+      for (const p of pages) merged.addPage(p);
+    }
+    return merged.save();
   }
 
   private async renderFranchiseeSignaturePng(
