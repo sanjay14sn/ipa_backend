@@ -100,6 +100,26 @@ export class StudentStreamCertificationRepository extends BaseRepository<
     } as any);
   }
 
+  /**
+   * ISSUED + NOT_DISPATCHED rows for the given students — used by the
+   * dispatch flow to auto-bundle stream certificates with the level
+   * certificates being dispatched (stream completion is coupled to the
+   * last level's certificate, so they always ship together).
+   */
+  findDispatchEligibleByStudentIds(
+    studentIds: number[],
+  ): Promise<StudentStreamCertification[]> {
+    if (!studentIds.length) return Promise.resolve([]);
+    return StudentStreamCertification.findAll({
+      where: {
+        studentId: { [Op.in]: studentIds },
+        certificateStatus: "ISSUED",
+        certificateDispatchStatus: "NOT_DISPATCHED",
+      } as any,
+      order: [["id", "ASC"]],
+    } as any);
+  }
+
   /** Paginated dispatch-eligible list for the admin picker. */
   async listDispatchEligible(query: ListQueryDto & Record<string, unknown>) {
     const page = Math.max(1, Number((query as any).page) || 1);

@@ -59,6 +59,7 @@ function makeDeps() {
 
   const streamCertifications = {
     findDispatchEligibleByIds: jest.fn().mockResolvedValue([]),
+    findDispatchEligibleByStudentIds: jest.fn().mockResolvedValue([]),
     markManyDispatched: jest.fn().mockResolvedValue(0),
     findByDispatchOrderId: jest.fn().mockResolvedValue([]),
     revertDispatchByOrderId: jest.fn().mockResolvedValue(0),

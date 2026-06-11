@@ -141,6 +141,7 @@ export class CertificateDispatchService {
     if (!ids?.length && !streamCertIds?.length) {
       throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
+    let autoStreamIds: number[] = [];
     if (ids?.length) {
       const eligible = await this.progressions.findDispatchEligibleByIds(ids);
       const eligibleIds = new Set(eligible.map((r) => r.id));
@@ -151,6 +152,14 @@ export class CertificateDispatchService {
           `Ineligible for dispatch (must be ISSUED + NOT_DISPATCHED): [${ineligibleIds.join(", ")}]`,
         );
       }
+      // Stream completion is coupled to the last level's certificate — a
+      // student's issued, un-dispatched stream certs always ship with their
+      // level certs, so the preview bundles them automatically.
+      const bundled =
+        await this.streamCertifications.findDispatchEligibleByStudentIds([
+          ...new Set(eligible.map((r) => (r as any).studentId as number)),
+        ]);
+      autoStreamIds = bundled.map((r) => r.id);
     }
     if (streamCertIds?.length) {
       const eligibleStream =
@@ -166,7 +175,10 @@ export class CertificateDispatchService {
         );
       }
     }
-    return this.merge.mergeForDispatch(ids ?? [], streamCertIds ?? []);
+    const combinedStreamIds = [
+      ...new Set([...(streamCertIds ?? []), ...autoStreamIds]),
+    ];
+    return this.merge.mergeForDispatch(ids ?? [], combinedStreamIds);
   }
 
   async confirmDispatch(
@@ -184,9 +196,22 @@ export class CertificateDispatchService {
     const eligibleIds = eligible.map((r) => r.id);
     const skipped = (ids ?? []).filter((id) => !eligibleIds.includes(id));
 
-    const eligibleStream = streamCertIds?.length
+    // Stream completion is coupled to the last level's certificate, so any
+    // issued, un-dispatched stream certs of the selected students are
+    // bundled into this dispatch automatically (union with explicit ids).
+    const autoBundledStream = eligible.length
+      ? await this.streamCertifications.findDispatchEligibleByStudentIds([
+          ...new Set(eligible.map((r) => (r as any).studentId as number)),
+        ])
+      : [];
+    const explicitStream = streamCertIds?.length
       ? await this.streamCertifications.findDispatchEligibleByIds(streamCertIds)
       : [];
+    const streamById = new Map<number, any>();
+    for (const row of [...explicitStream, ...autoBundledStream]) {
+      streamById.set((row as any).id, row);
+    }
+    const eligibleStream = [...streamById.values()];
     const eligibleStreamIds = eligibleStream.map((r) => r.id);
     const skippedStream = (streamCertIds ?? []).filter(
       (id) => !eligibleStreamIds.includes(id),

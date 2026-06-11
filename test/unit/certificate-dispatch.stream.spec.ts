@@ -4,10 +4,12 @@ describe('CertificateDispatchService (stream certificates)', () => {
   function makeService(opts?: {
     slpEligible?: any[];
     streamEligible?: any[];
+    autoBundled?: any[];
     students?: Map<number, any>;
   }) {
     const slpEligible = opts?.slpEligible ?? [];
     const streamEligible = opts?.streamEligible ?? [];
+    const autoBundled = opts?.autoBundled ?? [];
     const studentMap =
       opts?.students ??
       new Map([
@@ -44,7 +46,10 @@ describe('CertificateDispatchService (stream certificates)', () => {
     };
     const streamCertifications = {
       findDispatchEligibleByIds: jest.fn().mockResolvedValue(streamEligible),
-      markManyDispatched: jest.fn().mockResolvedValue(streamEligible.length),
+      findDispatchEligibleByStudentIds: jest.fn().mockResolvedValue(autoBundled),
+      markManyDispatched: jest
+        .fn()
+        .mockImplementation((ids: number[]) => Promise.resolve(ids.length)),
       findByDispatchOrderId: jest.fn().mockResolvedValue([]),
       revertDispatchByOrderId: jest.fn().mockResolvedValue(0),
     };
@@ -94,6 +99,52 @@ describe('CertificateDispatchService (stream certificates)', () => {
     );
     expect(result.dispatchedStreamCerts).toEqual([55]);
     expect(result.orderId).toBe(900);
+  });
+
+  it('auto-bundles eligible stream certs of the dispatched students', async () => {
+    const { service, streamCertifications, dispatchItems } = makeService({
+      slpEligible: [slpRow],
+      autoBundled: [streamRow],
+    });
+    // No explicit streamCertIds — the student's stream cert rides along.
+    const result = await service.confirmDispatch([1], 7);
+
+    expect(
+      streamCertifications.findDispatchEligibleByStudentIds,
+    ).toHaveBeenCalledWith([22]);
+    expect(streamCertifications.markManyDispatched).toHaveBeenCalledWith(
+      [55], 900, expect.any(Date), 7, expect.anything(),
+    );
+    expect(dispatchItems.createMany).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({ streamCertificationId: 55, studentId: 22 }),
+      ]),
+      expect.anything(),
+    );
+    expect(result.dispatchedStreamCerts).toEqual([55]);
+    expect(result.skippedStreamCerts).toEqual([]);
+  });
+
+  it('dedupes when a stream cert is both explicit and auto-bundled', async () => {
+    const { service, streamCertifications } = makeService({
+      slpEligible: [slpRow],
+      streamEligible: [streamRow],
+      autoBundled: [streamRow],
+    });
+    const result = await service.confirmDispatch([1], 7, undefined, [55]);
+    expect(streamCertifications.markManyDispatched).toHaveBeenCalledWith(
+      [55], 900, expect.any(Date), 7, expect.anything(),
+    );
+    expect(result.dispatchedStreamCerts).toEqual([55]);
+  });
+
+  it('previewMergedPdf bundles the dispatched students stream certs', async () => {
+    const { service, merge } = makeService({
+      slpEligible: [slpRow],
+      autoBundled: [streamRow],
+    });
+    await service.previewMergedPdf([1]);
+    expect(merge.mergeForDispatch).toHaveBeenCalledWith([1], [55]);
   });
 
   it('dispatches with ONLY stream certs (no level ids)', async () => {

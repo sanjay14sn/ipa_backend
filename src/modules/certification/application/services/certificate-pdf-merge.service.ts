@@ -31,8 +31,10 @@ export class CertificatePdfMergeService {
 
   /**
    * Merge level-cert PDFs (by progression id) and stream-cert PDFs (by stream
-   * certification id) into one document — level certs first, then stream
-   * certs, each preserving caller order.
+   * certification id) into one document. A stream certificate is placed
+   * immediately AFTER its student's level certificate (stream completion is
+   * coupled to the last level, so each student's pair prints back-to-back);
+   * stream certs whose student has no level cert in the batch go at the end.
    */
   async mergeForDispatch(
     progressionIds: number[],
@@ -44,19 +46,11 @@ export class CertificatePdfMergeService {
 
     const entries: Array<{ label: string; relPath: string | null }> = [];
 
-    if (progressionIds.length) {
-      const rows = await this.progressions.findByIdsForDispatch(progressionIds);
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      for (const id of progressionIds) {
-        const row = byId.get(id);
-        if (row)
-          entries.push({
-            label: `progression ${row.id}`,
-            relPath: row.certificatePdfPath,
-          });
-      }
-    }
-
+    // Stream cert rows queued per student, in caller order.
+    const streamByStudent = new Map<
+      number,
+      Array<{ id: number; certificatePdfPath: string | null }>
+    >();
     if (streamCertificationIds.length) {
       const rows = await this.streamCertifications.findDispatchEligibleByIds(
         streamCertificationIds,
@@ -64,12 +58,46 @@ export class CertificatePdfMergeService {
       const byId = new Map(rows.map((r) => [r.id, r]));
       for (const id of streamCertificationIds) {
         const row = byId.get(id);
-        if (row)
-          entries.push({
-            label: `stream certification ${row.id}`,
-            relPath: row.certificatePdfPath,
-          });
+        if (!row) continue;
+        const studentId = (row as any).studentId as number;
+        if (!streamByStudent.has(studentId)) streamByStudent.set(studentId, []);
+        streamByStudent.get(studentId)!.push({
+          id: row.id,
+          certificatePdfPath: row.certificatePdfPath,
+        });
       }
+    }
+
+    const pushStreamEntries = (studentId: number) => {
+      const queued = streamByStudent.get(studentId);
+      if (!queued) return;
+      streamByStudent.delete(studentId);
+      for (const cert of queued) {
+        entries.push({
+          label: `stream certification ${cert.id}`,
+          relPath: cert.certificatePdfPath,
+        });
+      }
+    };
+
+    if (progressionIds.length) {
+      const rows = await this.progressions.findByIdsForDispatch(progressionIds);
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      for (const id of progressionIds) {
+        const row = byId.get(id);
+        if (!row) continue;
+        entries.push({
+          label: `progression ${row.id}`,
+          relPath: row.certificatePdfPath,
+        });
+        pushStreamEntries((row as any).studentId as number);
+      }
+    }
+
+    // Stream certs with no level cert in this batch (e.g. issued after the
+    // level cert had already been dispatched).
+    for (const studentId of [...streamByStudent.keys()]) {
+      pushStreamEntries(studentId);
     }
 
     const merged = await PDFDocument.create();
