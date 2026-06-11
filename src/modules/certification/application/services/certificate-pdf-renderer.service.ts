@@ -104,9 +104,13 @@ export class CertificatePdfRendererService {
           const textWidth = font.widthOfTextAtSize(text, size);
           const rectWidth = rect[2] - rect[0];
           x = rect[0] + (rectWidth - textWidth) / 2;
-          const textHeight = font.heightAtSize(size);
+          // drawText's y is the BASELINE. Centering with the full glyph
+          // height (ascender + descender) pushes the baseline too low and
+          // prints text below the box center — center the ascender height
+          // instead so glyphs land optically centered, matching the editor.
+          const ascenderHeight = font.heightAtSize(size, { descender: false });
           const rectHeight = rect[3] - rect[1];
-          y = rect[1] + (rectHeight - textHeight) / 2;
+          y = rect[1] + (rectHeight - ascenderHeight) / 2;
         } else {
           x = coord.x ?? 0;
           y = coord.y ?? 0;
