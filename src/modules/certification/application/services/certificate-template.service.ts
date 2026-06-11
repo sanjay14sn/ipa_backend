@@ -32,6 +32,7 @@ export class CertificateTemplateService {
   createTemplate(adminId: number, dto: SetCertificateTemplateDto) {
     return this.templates.create({
       programId: dto.programId,
+      streamId: dto.streamId ?? null,
       templatePdfPath: dto.templatePdfPath,
       certificateTitle: dto.certificateTitle,
       issuerName: dto.issuerName,
