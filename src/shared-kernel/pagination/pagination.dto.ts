@@ -76,6 +76,18 @@ export class ListQueryDto extends PaginationQueryDto {
   @IsInt()
   levelId?: number;
 
+  /** Stream scope — certificate templates and stream certifications. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  streamId?: number;
+
+  /** Student scope — stream certification lists. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  studentId?: number;
+
   @IsOptional()
   @IsString()
   idStatus?: string;
