@@ -2,6 +2,7 @@ import { Module, forwardRef } from "@nestjs/common";
 import { ContractingModule } from "../contracting/contracting.module";
 import { BulkImportModule } from "../bulk-import/bulk-import.module";
 import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
+import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentEnrollmentService } from "./application/services/student-enrollment.service";
@@ -35,6 +36,7 @@ import { StudentStreamCertificationRepository } from "../certification/infrastru
     forwardRef(() => ContractingModule),
     forwardRef(() => BulkImportModule),
     forwardRef(() => AcademicCatalogModule),
+    forwardRef(() => PartnerIdentityModule),
   ],
   controllers: [
     StudentFranchiseeController,
