@@ -133,4 +133,16 @@ describe('CertificateDispatchService (stream certificates)', () => {
       'Stream certificates ineligible',
     );
   });
+
+  it('throws CONFLICT when stream cert mark-dispatched races', async () => {
+    const { service, streamCertifications } = makeService({
+      slpEligible: [],
+      streamEligible: [streamRow],
+    });
+    // Simulate concurrent dispatch: markManyDispatched returns 0 (already taken)
+    streamCertifications.markManyDispatched.mockResolvedValue(0);
+    await expect(service.confirmDispatch([], 7, undefined, [55])).rejects.toThrow(
+      'Dispatch race',
+    );
+  });
 });
