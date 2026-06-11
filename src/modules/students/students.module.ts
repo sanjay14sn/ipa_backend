@@ -23,6 +23,7 @@ import { StudentBulkImportAdminController } from "./controllers/student-bulk-imp
 import { StudentProgressionController } from "./controllers/student-progression.controller";
 import { FranchiseRepository } from "../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../certification/infrastructure/repositories/certificate-template.repository";
+import { CertificatePdfRendererService } from "../certification/application/services/certificate-pdf-renderer.service";
 import { LevelRepository } from "../academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "../academic-catalog/infrastructure/repositories/stream-transition.repository";
 import { StreamRepository } from "../academic-catalog/infrastructure/repositories/stream.repository";
@@ -53,6 +54,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentsReadFacade,
     FranchiseRepository,
     CertificateTemplateRepository,
+    CertificatePdfRendererService,
     LevelRepository,
     StreamTransitionRepository,
     StreamRepository,

@@ -10,6 +10,7 @@ import { CertificatePdfMergeService } from "./application/services/certificate-p
 import { DispatchOrderCancelledListener } from "./application/listeners/dispatch-order-cancelled.listener";
 import { CertificationFranchiseeController } from "./controllers/franchisee-auth.controller";
 import { CertificationAdminController } from "./controllers/admin-auth.controller";
+import { CertificatePdfRendererService } from "./application/services/certificate-pdf-renderer.service";
 
 @Module({
   // OrderManagementModule imports StudentsModule (not Certification), so adding
@@ -26,6 +27,7 @@ import { CertificationAdminController } from "./controllers/admin-auth.controlle
     CertificateTemplateService,
     CertificatePdfMergeService,
     CertificateDispatchService,
+    CertificatePdfRendererService,
     // Listens for ORDER_MANAGEMENT_ORDER_CANCELLED and reverts SLP dispatch
     // state for cancelled CERTIFICATE_DISPATCH orders.
     DispatchOrderCancelledListener,
