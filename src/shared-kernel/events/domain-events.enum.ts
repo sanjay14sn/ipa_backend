@@ -45,6 +45,13 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   RECEIVABLES_ITEM_WAIVED = 'receivables.item-waived',
   CERTIFICATION_CERTIFICATE_ISSUED = 'certification.certificate-issued',
   /**
+   * Fired when a student's STREAM completion certificate is issued (auto, when
+   * the last level cert of the stream is approved, or via the admin
+   * stream-certificate approve endpoint). Mirrors CERTIFICATION_CERTIFICATE_ISSUED;
+   * consumed by the communications mailer listener.
+   */
+  CERTIFICATION_STREAM_CERTIFICATE_ISSUED = 'certification.stream-certificate-issued',
+  /**
    * Fired when an admin confirms bulk-dispatch of issued certificates and the
    * SLP row(s) flip to `certificateDispatchStatus = 'DISPATCHED'`. One event
    * per progression (per-aggregate granularity). No listeners yet — contract
