@@ -19,6 +19,7 @@ import { FranchiseeRepository } from "../../../partner-identity/infrastructure/r
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../../../certification/infrastructure/repositories/certificate-template.repository";
 import { CertificatePdfRendererService } from "../../../certification/application/services/certificate-pdf-renderer.service";
+import { StreamCertificateService } from "./stream-certificate.service";
 
 @Injectable()
 export class StudentLevelProgressionService {
@@ -36,6 +37,7 @@ export class StudentLevelProgressionService {
     private readonly certTemplates: CertificateTemplateRepository,
     private readonly pdfRenderer: CertificatePdfRendererService,
     private readonly events: EventPublisher,
+    private readonly streamCertificates: StreamCertificateService,
   ) {}
 
   // ── Progression lifecycle ───────────────────────────────────────────────────
@@ -310,6 +312,23 @@ export class StudentLevelProgressionService {
       student.programId,
       adminId,
     );
+
+    // Stream completion: if this was the last level of the stream, issue the
+    // stream certificate. Must never fail the level approval.
+    try {
+      await this.streamCertificates.onLevelCertificateIssued({
+        studentId: row.studentId,
+        completedLevelId: row.levelId,
+        programId: student.programId,
+        franchiseId: student.franchiseId,
+        requestedBy: row.createdBy,
+        actorId: adminId,
+      });
+    } catch (e) {
+      this.log.warn(
+        `stream certificate issuance failed after progression ${progressionId}: ${e}`,
+      );
+    }
 
     const issueDate = new Date().toISOString().slice(0, 10);
     const event = new CertificateIssuedEvent(

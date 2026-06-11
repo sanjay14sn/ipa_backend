@@ -27,6 +27,8 @@ import { CertificatePdfRendererService } from "../certification/application/serv
 import { LevelRepository } from "../academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "../academic-catalog/infrastructure/repositories/stream-transition.repository";
 import { StreamRepository } from "../academic-catalog/infrastructure/repositories/stream.repository";
+import { StreamCertificateService } from "./application/services/stream-certificate.service";
+import { StudentStreamCertificationRepository } from "../certification/infrastructure/repositories/student-stream-certification.repository";
 
 @Module({
   imports: [
@@ -58,6 +60,8 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     LevelRepository,
     StreamTransitionRepository,
     StreamRepository,
+    StreamCertificateService,
+    StudentStreamCertificationRepository,
   ],
   exports: [
     StudentEnrollmentService,
@@ -66,6 +70,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentLevelProgressionService,
     StudentLevelProgressionRepository,
     StudentLifecycleService,
+    StreamCertificateService,
   ],
 })
 export class StudentsModule {}
