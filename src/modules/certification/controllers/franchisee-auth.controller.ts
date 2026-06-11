@@ -18,6 +18,7 @@ import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator
 import type { FranchiseeJwtPayload } from "../../../infrastructure/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { CertificateIssuanceService } from "../application/services/certificate-issuance.service";
+import { StreamCertificateService } from "@students/application/services/stream-certificate.service";
 import { BulkCertificateRequestDto } from "../application/dto/bulk-certificate-request.dto";
 
 class SingleCertificateRequestDto {
@@ -33,7 +34,10 @@ class SingleCertificateRequestDto {
 @Controller("certification")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class CertificationFranchiseeController {
-  constructor(private readonly issuance: CertificateIssuanceService) {}
+  constructor(
+    private readonly issuance: CertificateIssuanceService,
+    private readonly streamCertificates: StreamCertificateService,
+  ) {}
 
   @Post("request")
   singleRequest(
@@ -70,6 +74,32 @@ export class CertificationFranchiseeController {
     @Query() query: ListQueryDto,
   ) {
     return this.issuance.listForFranchise(user.franchiseId, query);
+  }
+
+  @Get("stream-certificates/student/:studentId")
+  listStreamCertificatesForStudent(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("studentId", ParseIntPipe) studentId: number,
+  ) {
+    return this.streamCertificates.listForStudent(studentId, user.franchiseId);
+  }
+
+  @Get("stream-certificates/:id/pdf")
+  async getStreamCertificatePdf(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Res() res: Response,
+  ) {
+    const pdfBytes = await this.streamCertificates.getPdfBytes(
+      id,
+      user.franchiseId,
+    );
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="stream-certificate-${id}.pdf"`,
+    );
+    res.send(Buffer.from(pdfBytes));
   }
 
   @Get(":id/pdf")
