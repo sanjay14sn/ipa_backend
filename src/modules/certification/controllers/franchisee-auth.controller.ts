@@ -76,6 +76,11 @@ export class CertificationFranchiseeController {
     return this.issuance.listForFranchise(user.franchiseId, query);
   }
 
+  @Get("stream-certificates")
+  listStreamCertificates(@CurrentUser() user: FranchiseeJwtPayload) {
+    return this.streamCertificates.listForFranchise(user.franchiseId);
+  }
+
   @Get("stream-certificates/student/:studentId")
   listStreamCertificatesForStudent(
     @CurrentUser() user: FranchiseeJwtPayload,

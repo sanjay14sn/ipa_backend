@@ -58,6 +58,18 @@ export class StudentStreamCertificationRepository extends BaseRepository<
     return { rows, total: count, page, limit };
   }
 
+  /** All stream certificates for a franchise (Certificate History view). */
+  listForFranchise(franchiseId: string): Promise<StudentStreamCertification[]> {
+    return StudentStreamCertification.findAll({
+      where: { franchiseId } as any,
+      include: [
+        { association: "student", attributes: ["id", "name", "rollNo"], required: false },
+        { association: "stream", attributes: ["id", "name"], required: false },
+      ],
+      order: [["id", "DESC"]],
+    } as any);
+  }
+
   /** Franchisee-scoped list of a student's stream certificates. */
   listForStudent(
     studentId: number,

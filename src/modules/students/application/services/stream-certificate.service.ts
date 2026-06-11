@@ -94,6 +94,10 @@ export class StreamCertificateService {
     return this.repo.listForStudent(studentId, franchiseId);
   }
 
+  listForFranchise(franchiseId: string) {
+    return this.repo.listForFranchise(franchiseId);
+  }
+
   listDispatchEligible(query: ListQueryDto) {
     return this.repo.listDispatchEligible(query as any);
   }

@@ -20,7 +20,19 @@ import { Stream } from "../../../academic-catalog/infrastructure/persistence/str
 export type StreamCertificateStatus = "PENDING" | "ISSUED";
 export type StreamCertificateDispatchStatus = "NOT_DISPATCHED" | "DISPATCHED";
 
-@Table({ tableName: "student_stream_certifications", timestamps: true })
+@Table({
+  tableName: "student_stream_certifications",
+  timestamps: true,
+  // One certification per (student, stream) — the idempotency backstop for
+  // the auto-issue trigger's find-or-create and the backfill's ON CONFLICT.
+  indexes: [
+    {
+      unique: true,
+      name: "uq_ssc_student_stream",
+      fields: ["studentId", "streamId"],
+    },
+  ],
+})
 export class StudentStreamCertification extends Model<
   InferAttributes<StudentStreamCertification>,
   InferCreationAttributes<StudentStreamCertification>
