@@ -1,5 +1,9 @@
 import { CertificateTemplate } from "./certificate-template.model";
+import { StudentStreamCertification } from "./student-stream-certification.model";
 
-export { CertificateTemplate };
+export { CertificateTemplate, StudentStreamCertification };
 
-export const certificationModels = [CertificateTemplate];
+export const certificationModels = [
+  CertificateTemplate,
+  StudentStreamCertification,
+];
