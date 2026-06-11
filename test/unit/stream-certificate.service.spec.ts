@@ -33,7 +33,7 @@ describe('StreamCertificateService', () => {
       streams as any, franchisees as any, franchises as any,
       studentsFacade as any, events as any,
     );
-    return { service, repo, certTemplates, renderer, levels, events };
+    return { service, repo, certTemplates, renderer, levels, events, studentsFacade };
   }
 
   const input = {
@@ -123,5 +123,15 @@ describe('StreamCertificateService', () => {
     await expect(service.issuePending(55, 7)).rejects.toThrow(
       'Stream certificate is not in Pending state',
     );
+  });
+
+  it('throws when student not found during auto-issuance', async () => {
+    const { service, repo, levels, studentsFacade } = makeService();
+    levels.findById.mockResolvedValueOnce({ id: 5, streamId: 12, nextLevelId: null });
+    studentsFacade.findById.mockResolvedValue(null);
+    repo.findByStudentAndStream.mockResolvedValue(null);
+    repo.create.mockResolvedValue({ id: 55, certificateStatus: 'PENDING', studentId: 22, streamId: 12, programId: 3, franchiseId: 'F-1', createdBy: 44 });
+    repo.findById.mockResolvedValue({ id: 55, studentId: 22, streamId: 12, programId: 3, franchiseId: 'F-1', certificateStatus: 'PENDING', createdBy: 44 });
+    await expect(service.onLevelCertificateIssued(input)).rejects.toThrow('Student not found');
   });
 });
