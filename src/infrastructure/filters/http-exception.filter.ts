@@ -40,6 +40,39 @@ function readable(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+const HTTP_STATUS_CODE: Record<number, string> = {
+  [HttpStatus.UNAUTHORIZED]: 'UNAUTHORIZED',
+  [HttpStatus.FORBIDDEN]: 'FORBIDDEN',
+  [HttpStatus.NOT_FOUND]: 'NOT_FOUND',
+};
+
+function resolveCode(
+  exception: unknown,
+  status: number,
+  isValidationError: boolean,
+  rawObject: { code?: unknown } | undefined,
+): string {
+  if (exception instanceof ErrorException) return exception.code;
+  if (isValidationError) return 'VALIDATION_FAILED';
+  if (status >= HttpStatus.INTERNAL_SERVER_ERROR) return 'INTERNAL_SERVER_ERROR';
+  if (typeof rawObject?.code === 'string') return rawObject.code;
+  return HTTP_STATUS_CODE[status] ?? 'BAD_REQUEST';
+}
+
+function resolveMessage(
+  exception: unknown,
+  status: number,
+  isValidationError: boolean,
+  rawMessage: string | string[],
+  defMessage: string,
+): string {
+  if (exception instanceof ErrorException) return exception.publicMessage;
+  if (status >= HttpStatus.INTERNAL_SERVER_ERROR) return defMessage;
+  if (isValidationError) return defMessage;
+  if (Array.isArray(rawMessage)) return rawMessage.join('; ');
+  return readable(rawMessage) ? rawMessage : defMessage;
+}
+
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
@@ -67,22 +100,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       typeof rawResponse === 'object' && rawResponse !== null
         ? (rawResponse as { code?: unknown; title?: unknown })
         : undefined;
-    const code =
-      exception instanceof ErrorException
-        ? exception.code
-        : isValidationError
-          ? 'VALIDATION_FAILED'
-          : status >= HttpStatus.INTERNAL_SERVER_ERROR
-            ? 'INTERNAL_SERVER_ERROR'
-            : typeof rawObject?.code === 'string'
-              ? rawObject.code
-              : status === HttpStatus.UNAUTHORIZED
-                ? 'UNAUTHORIZED'
-                : status === HttpStatus.FORBIDDEN
-                  ? 'FORBIDDEN'
-                  : status === HttpStatus.NOT_FOUND
-                    ? 'NOT_FOUND'
-                    : 'BAD_REQUEST';
+    const code = resolveCode(exception, status, isValidationError, rawObject);
     const def = getErrorDefinition(code);
     const title =
       exception instanceof ErrorException
@@ -90,18 +108,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         : readable(rawObject?.title)
           ? rawObject.title
           : def.title;
-    const message =
-      exception instanceof ErrorException
-        ? exception.publicMessage
-        : status >= HttpStatus.INTERNAL_SERVER_ERROR
-          ? def.message
-          : isValidationError
-            ? def.message
-            : Array.isArray(rawMessage)
-              ? rawMessage.join('; ')
-              : readable(rawMessage)
-                ? rawMessage
-                : def.message;
+    const message = resolveMessage(exception, status, isValidationError, rawMessage, def.message);
     const details =
       exception instanceof ErrorException
         ? exception.details

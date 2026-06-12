@@ -479,35 +479,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
 
   /** Admin list of dispatch-eligible certificates, paginated, filterable. */
   async listDispatchEligibleForAdmin(query: ListQueryDto) {
-    const fid = query.franchiseId?.trim();
-    const studentWhere: Record<string, unknown> = {};
-    if (fid) studentWhere.franchiseId = fid;
-
-    const studentInclude = {
-      model: Student,
-      attributes: [
-        "id",
-        "name",
-        "rollNo",
-        "dateOfBirth",
-        "sex",
-        "standard",
-        "status",
-        "dateOfJoining",
-        "idIssued",
-        "idIssueDate",
-        "franchiseId",
-      ],
-      required: true,
-      ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
-      include: [{ model: Franchise, attributes: ["id", "name"] }],
-    };
-
-    const include = [
-      studentInclude,
-      StudentLevelProgressionRepository.certIncludes[1],
-      StudentLevelProgressionRepository.certIncludes[2],
-    ];
+    const include = this._certAdminInclude(query);
 
     const extraWhere: Record<string, unknown> = {
       certificateStatus: "ISSUED",
@@ -537,35 +509,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
    * yet issued. Eligibility = PENDING OR (ISSUED + NOT_DISPATCHED).
    */
   async listApproveAndDispatchEligibleForAdmin(query: ListQueryDto) {
-    const fid = query.franchiseId?.trim();
-    const studentWhere: Record<string, unknown> = {};
-    if (fid) studentWhere.franchiseId = fid;
-
-    const studentInclude = {
-      model: Student,
-      attributes: [
-        "id",
-        "name",
-        "rollNo",
-        "dateOfBirth",
-        "sex",
-        "standard",
-        "status",
-        "dateOfJoining",
-        "idIssued",
-        "idIssueDate",
-        "franchiseId",
-      ],
-      required: true,
-      ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
-      include: [{ model: Franchise, attributes: ["id", "name"] }],
-    };
-
-    const include = [
-      studentInclude,
-      StudentLevelProgressionRepository.certIncludes[1],
-      StudentLevelProgressionRepository.certIncludes[2],
-    ];
+    const include = this._certAdminInclude(query);
 
     // PENDING is eligible regardless of dispatch state (dispatch is meaningless
     // before issuance). ISSUED is only eligible if not already dispatched.
@@ -741,35 +685,7 @@ export class StudentLevelProgressionRepository extends BaseRepository<
       extraWhere = { [Op.and]: [extraWhere, searchOr] };
     }
 
-    const fid = query.franchiseId?.trim();
-    const studentWhere: Record<string, unknown> = {};
-    if (fid) studentWhere.franchiseId = fid;
-
-    const studentInclude = {
-      model: Student,
-      attributes: [
-        "id",
-        "name",
-        "rollNo",
-        "dateOfBirth",
-        "sex",
-        "standard",
-        "status",
-        "dateOfJoining",
-        "idIssued",
-        "idIssueDate",
-        "franchiseId",
-      ],
-      required: true,
-      ...(Object.keys(studentWhere).length ? { where: studentWhere } : {}),
-      include: [{ model: Franchise, attributes: ["id", "name"] }],
-    };
-
-    const include = [
-      studentInclude,
-      StudentLevelProgressionRepository.certIncludes[1],
-      StudentLevelProgressionRepository.certIncludes[2],
-    ];
+    const include = this._certAdminInclude(query);
 
     const result =
       await this.pagination.paginateWithQuery<StudentLevelProgression>(
@@ -910,6 +826,30 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     }
 
     return { rows, total, page, limit };
+  }
+
+  private _certStudentInclude(franchiseId?: string) {
+    const where: Record<string, unknown> = {};
+    const fid = franchiseId?.trim();
+    if (fid) where.franchiseId = fid;
+    return {
+      model: Student,
+      attributes: [
+        "id", "name", "rollNo", "dateOfBirth", "sex", "standard",
+        "status", "dateOfJoining", "idIssued", "idIssueDate", "franchiseId",
+      ],
+      required: true,
+      ...(Object.keys(where).length ? { where } : {}),
+      include: [{ model: Franchise, attributes: ["id", "name"] }],
+    };
+  }
+
+  private _certAdminInclude(query: ListQueryDto) {
+    return [
+      this._certStudentInclude(query.franchiseId),
+      StudentLevelProgressionRepository.certIncludes[1],
+      StudentLevelProgressionRepository.certIncludes[2],
+    ];
   }
 
   private certAdminStudentWhereForSummary(

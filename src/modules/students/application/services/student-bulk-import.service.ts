@@ -261,189 +261,18 @@ export class StudentBulkImportService {
     );
 
     const rows: Array<PreviewRow<StudentRowData>> = parsed.rows.map((r) => {
-      const errors: Array<{ field: string; message: string }> = [];
-
-      // Structural check first — if the row's raw field count doesn't match
-      // the header count, an unquoted comma has shifted every cell after
-      // that point. Surface ONE clear error pointing at the real fix
-      // (wrap commas in quotes) instead of letting downstream validators
-      // emit a cascade of "must be a number" / "not found" noise.
-      if (r.fieldCount !== expectedFieldCount) {
-        errors.push({
-          field: "row",
-          message:
-            r.fieldCount > expectedFieldCount
-              ? `Row has ${r.fieldCount} columns, expected ${expectedFieldCount}. A field likely contains an unquoted comma — wrap any text with commas in double quotes (e.g. "123 Main Street, Chennai").`
-              : `Row has ${r.fieldCount} columns, expected ${expectedFieldCount}. Some fields are missing — check the row matches the header layout.`,
-        });
-      }
-
-      // Required cell checks
-      for (const field of REQUIRED_FIELDS) {
-        if (!r.data[field]) {
-          errors.push({ field, message: `${field} is required` });
-        }
-      }
-
-      // Franchise: build {id, name} object from CSV name + resolved ID.
-      let franchise: FranchiseRef | null = null;
-      const franchiseId = r.data.franchiseName
-        ? franchiseMap.get(r.data.franchiseName)
-        : undefined;
-      if (!r.data.franchiseName) {
-        errors.push({ field: "franchise", message: "Franchise is required" });
-      } else if (!franchiseId) {
-        errors.push({
-          field: "franchise",
-          message: `Franchise '${r.data.franchiseName}' not found`,
-        });
-      } else {
-        franchise = { id: franchiseId, name: r.data.franchiseName };
-      }
-
-      // Program
-      let program: ProgramRef | null = null;
-      const programId = r.data.programCode
-        ? programMap.get(r.data.programCode)
-        : undefined;
-      if (!r.data.programCode) {
-        errors.push({ field: "program", message: "Program is required" });
-      } else if (programId == null) {
-        errors.push({
-          field: "program",
-          message: `Program '${r.data.programCode}' not found`,
-        });
-      } else {
-        program = { id: programId, name: r.data.programCode };
-      }
-
-      // Agreement validity
-      if (franchise && program) {
-        const ok = agreementValidityMap.get(`${franchise.id}|${program.id}`);
-        if (ok === false) {
-          errors.push({
-            field: "program",
-            message: `Franchise '${franchise.name}' has no active agreement for program '${program.name}'`,
-          });
-        }
-      }
-
-      // Stream (scoped by program)
-      let stream: StreamRef | null = null;
-      if (program && r.data.streamName) {
-        const found = streamMap.get(`${program.id}|${r.data.streamName}`);
-        if (found) {
-          stream = found;
-        } else {
-          errors.push({
-            field: "stream",
-            message: `Stream '${r.data.streamName}' not found in program '${program.name}'`,
-          });
-        }
-      } else if (!r.data.streamName) {
-        errors.push({ field: "stream", message: "Stream is required" });
-      }
-
-      // Level (scoped by program); must also belong to the picked stream
-      // (the unique index on levels is `(streamId, displayOrder)`).
-      let level: LevelRef | null = null;
-      if (program && r.data.levelCode) {
-        const found = levelMap.get(`${program.id}|${r.data.levelCode}`);
-        if (found) {
-          if (stream && found.streamId !== stream.id) {
-            errors.push({
-              field: "level",
-              message: `Level '${r.data.levelCode}' is not in stream '${stream.name}' (belongs to a different stream of program '${program.name}')`,
-            });
-          } else {
-            level = found;
-          }
-        } else {
-          errors.push({
-            field: "level",
-            message: `Level '${r.data.levelCode}' not found in program '${program.name}'`,
-          });
-        }
-      } else if (!r.data.levelCode) {
-        errors.push({ field: "level", message: "Level is required" });
-      }
-
-      // Bulk import is existing-only — always treat the row as a transfer.
-      const isExisting = true;
-      let previousLevel: LevelRef | null = null;
-      let previousInstructor: InstructorRef | null = null;
-      let previousMarks: number | null = null;
-
-      if (isExisting) {
-        // previousLevelCode is no longer needed in the CSV — the frontend
-        // auto-derives previousLevel from the picked level. The OTHER
-        // previous-* fields are still required on every row.
-        const checks: Array<[string, string]> = [
-          ["previousMarks", "previousMarks"],
-          ["previousCompletedAt", "previousCompletedAt"],
-          ["previousInstructorCode", "previousInstructor"],
-        ];
-        for (const [srcKey, errKey] of checks) {
-          if (!r.data[srcKey]) {
-            errors.push({
-              field: errKey,
-              message: `${errKey} is required`,
-            });
-          }
-        }
-
-        if (program && r.data.previousLevelCode) {
-          const found = levelMap.get(`${program.id}|${r.data.previousLevelCode}`);
-          if (found) {
-            if (stream && found.streamId !== stream.id) {
-              errors.push({
-                field: "previousLevel",
-                message: `Previous level '${r.data.previousLevelCode}' is not in stream '${stream.name}' (belongs to a different stream)`,
-              });
-            } else {
-              previousLevel = found;
-            }
-          } else {
-            errors.push({
-              field: "previousLevel",
-              message: `Previous level '${r.data.previousLevelCode}' not found in program '${program.name}'`,
-            });
-          }
-        }
-
-        if (r.data.previousInstructorCode) {
-          const entry = instructorMap.get(r.data.previousInstructorCode);
-          if (!entry) {
-            errors.push({
-              field: "previousInstructor",
-              message: `Course instructor '${r.data.previousInstructorCode}' not found`,
-            });
-          } else if (franchise && entry.franchiseId !== franchise.id) {
-            errors.push({
-              field: "previousInstructor",
-              message: `Course instructor '${r.data.previousInstructorCode}' belongs to a different franchise (cannot be the previous CI for a student at '${franchise.name}')`,
-            });
-          } else {
-            previousInstructor = {
-              id: entry.id,
-              instructorCode: r.data.previousInstructorCode,
-              name: entry.name,
-            };
-          }
-        }
-
-        if (r.data.previousMarks) {
-          const n = Number(r.data.previousMarks);
-          if (!Number.isFinite(n)) {
-            errors.push({
-              field: "previousMarks",
-              message: "previousMarks must be a number",
-            });
-          } else {
-            previousMarks = n;
-          }
-        }
-      }
+      const errors: Array<{ field: string; message: string }> = this._validateRowShape(r, expectedFieldCount);
+      const { franchise, program, stream, level, errors: refErrors } = this._resolvePlacementRefs(r, {
+        franchiseMap,
+        programMap,
+        streamMap,
+        levelMap,
+        agreementValidityMap,
+      });
+      errors.push(...refErrors);
+      const { previousLevel, previousInstructor, previousMarks, errors: prevErrors } =
+        this._resolvePreviousLevelRefs(r, franchise, stream, program, levelMap, instructorMap);
+      errors.push(...prevErrors);
 
       const previousLevelOptions: EligiblePreviousLevelRef[] = level
         ? (eligibilityByLevelId.get(level.id) ?? [])
@@ -470,7 +299,7 @@ export class StudentBulkImportService {
         motherQualification: r.data.motherQualification ?? "",
         email: r.data.email ?? "",
         residentialAddress: r.data.residentialAddress ?? "",
-        existing: isExisting,
+        existing: true,
         previousLevel,
         previousLevelOptions,
         previousMarks,
@@ -480,12 +309,7 @@ export class StudentBulkImportService {
         previousCertificateDispatched: parseTruthy(r.data.previousCertificateDispatched),
       };
 
-      return {
-        rowIndex: r.rowIndex,
-        data,
-        errors,
-        warnings: [],
-      };
+      return { rowIndex: r.rowIndex, data, errors, warnings: [] };
     });
 
     const valid = rows.filter((r) => r.errors.length === 0).length;
@@ -493,6 +317,232 @@ export class StudentBulkImportService {
       rows,
       summary: { total: rows.length, valid, invalid: rows.length - valid },
     };
+  }
+
+  private _validateRowShape(
+    r: { fieldCount: number; data: Record<string, string> },
+    expectedFieldCount: number,
+  ): Array<{ field: string; message: string }> {
+    const errors: Array<{ field: string; message: string }> = [];
+
+    // Structural check first — if the row's raw field count doesn't match
+    // the header count, an unquoted comma has shifted every cell after
+    // that point. Surface ONE clear error pointing at the real fix
+    // (wrap commas in quotes) instead of letting downstream validators
+    // emit a cascade of "must be a number" / "not found" noise.
+    if (r.fieldCount !== expectedFieldCount) {
+      errors.push({
+        field: "row",
+        message:
+          r.fieldCount > expectedFieldCount
+            ? `Row has ${r.fieldCount} columns, expected ${expectedFieldCount}. A field likely contains an unquoted comma — wrap any text with commas in double quotes (e.g. "123 Main Street, Chennai").`
+            : `Row has ${r.fieldCount} columns, expected ${expectedFieldCount}. Some fields are missing — check the row matches the header layout.`,
+      });
+    }
+
+    // Required cell checks
+    for (const field of REQUIRED_FIELDS) {
+      if (!r.data[field]) {
+        errors.push({ field, message: `${field} is required` });
+      }
+    }
+
+    return errors;
+  }
+
+  private _resolvePlacementRefs(
+    r: { data: Record<string, string> },
+    maps: {
+      franchiseMap: Map<string, string>;
+      programMap: Map<string, number>;
+      streamMap: Map<string, import("@modules/bulk-import/application/services/lookup-resolver.service").ResolvedStream>;
+      levelMap: Map<string, import("@modules/bulk-import/application/services/lookup-resolver.service").ResolvedLevel>;
+      agreementValidityMap: Map<string, boolean>;
+    },
+  ): {
+    franchise: FranchiseRef | null;
+    program: ProgramRef | null;
+    stream: StreamRef | null;
+    level: LevelRef | null;
+    errors: Array<{ field: string; message: string }>;
+  } {
+    const errors: Array<{ field: string; message: string }> = [];
+    const { franchiseMap, programMap, streamMap, levelMap, agreementValidityMap } = maps;
+
+    // Franchise: build {id, name} object from CSV name + resolved ID.
+    let franchise: FranchiseRef | null = null;
+    const franchiseId = r.data.franchiseName
+      ? franchiseMap.get(r.data.franchiseName)
+      : undefined;
+    if (!r.data.franchiseName) {
+      errors.push({ field: "franchise", message: "Franchise is required" });
+    } else if (!franchiseId) {
+      errors.push({
+        field: "franchise",
+        message: `Franchise '${r.data.franchiseName}' not found`,
+      });
+    } else {
+      franchise = { id: franchiseId, name: r.data.franchiseName };
+    }
+
+    // Program
+    let program: ProgramRef | null = null;
+    const programId = r.data.programCode
+      ? programMap.get(r.data.programCode)
+      : undefined;
+    if (!r.data.programCode) {
+      errors.push({ field: "program", message: "Program is required" });
+    } else if (programId == null) {
+      errors.push({
+        field: "program",
+        message: `Program '${r.data.programCode}' not found`,
+      });
+    } else {
+      program = { id: programId, name: r.data.programCode };
+    }
+
+    // Agreement validity
+    if (franchise && program) {
+      const ok = agreementValidityMap.get(`${franchise.id}|${program.id}`);
+      if (ok === false) {
+        errors.push({
+          field: "program",
+          message: `Franchise '${franchise.name}' has no active agreement for program '${program.name}'`,
+        });
+      }
+    }
+
+    // Stream (scoped by program)
+    let stream: StreamRef | null = null;
+    if (program && r.data.streamName) {
+      const found = streamMap.get(`${program.id}|${r.data.streamName}`);
+      if (found) {
+        stream = found;
+      } else {
+        errors.push({
+          field: "stream",
+          message: `Stream '${r.data.streamName}' not found in program '${program.name}'`,
+        });
+      }
+    } else if (!r.data.streamName) {
+      errors.push({ field: "stream", message: "Stream is required" });
+    }
+
+    // Level (scoped by program); must also belong to the picked stream
+    // (the unique index on levels is `(streamId, displayOrder)`).
+    let level: LevelRef | null = null;
+    if (program && r.data.levelCode) {
+      const found = levelMap.get(`${program.id}|${r.data.levelCode}`);
+      if (found) {
+        if (stream && found.streamId !== stream.id) {
+          errors.push({
+            field: "level",
+            message: `Level '${r.data.levelCode}' is not in stream '${stream.name}' (belongs to a different stream of program '${program.name}')`,
+          });
+        } else {
+          level = found;
+        }
+      } else {
+        errors.push({
+          field: "level",
+          message: `Level '${r.data.levelCode}' not found in program '${program.name}'`,
+        });
+      }
+    } else if (!r.data.levelCode) {
+      errors.push({ field: "level", message: "Level is required" });
+    }
+
+    return { franchise, program, stream, level, errors };
+  }
+
+  private _resolvePreviousLevelRefs(
+    r: { data: Record<string, string> },
+    franchise: FranchiseRef | null,
+    stream: StreamRef | null,
+    program: ProgramRef | null,
+    levelMap: Map<string, import("@modules/bulk-import/application/services/lookup-resolver.service").ResolvedLevel>,
+    instructorMap: Map<string, import("@modules/bulk-import/application/services/lookup-resolver.service").ResolvedInstructor>,
+  ): {
+    previousLevel: LevelRef | null;
+    previousInstructor: InstructorRef | null;
+    previousMarks: number | null;
+    errors: Array<{ field: string; message: string }>;
+  } {
+    const errors: Array<{ field: string; message: string }> = [];
+    let previousLevel: LevelRef | null = null;
+    let previousInstructor: InstructorRef | null = null;
+    let previousMarks: number | null = null;
+
+    // previousLevelCode is no longer needed in the CSV — the frontend
+    // auto-derives previousLevel from the picked level. The OTHER
+    // previous-* fields are still required on every row.
+    const checks: Array<[string, string]> = [
+      ["previousMarks", "previousMarks"],
+      ["previousCompletedAt", "previousCompletedAt"],
+      ["previousInstructorCode", "previousInstructor"],
+    ];
+    for (const [srcKey, errKey] of checks) {
+      if (!r.data[srcKey]) {
+        errors.push({
+          field: errKey,
+          message: `${errKey} is required`,
+        });
+      }
+    }
+
+    if (program && r.data.previousLevelCode) {
+      const found = levelMap.get(`${program.id}|${r.data.previousLevelCode}`);
+      if (found) {
+        if (stream && found.streamId !== stream.id) {
+          errors.push({
+            field: "previousLevel",
+            message: `Previous level '${r.data.previousLevelCode}' is not in stream '${stream.name}' (belongs to a different stream)`,
+          });
+        } else {
+          previousLevel = found;
+        }
+      } else {
+        errors.push({
+          field: "previousLevel",
+          message: `Previous level '${r.data.previousLevelCode}' not found in program '${program.name}'`,
+        });
+      }
+    }
+
+    if (r.data.previousInstructorCode) {
+      const entry = instructorMap.get(r.data.previousInstructorCode);
+      if (!entry) {
+        errors.push({
+          field: "previousInstructor",
+          message: `Course instructor '${r.data.previousInstructorCode}' not found`,
+        });
+      } else if (franchise && entry.franchiseId !== franchise.id) {
+        errors.push({
+          field: "previousInstructor",
+          message: `Course instructor '${r.data.previousInstructorCode}' belongs to a different franchise (cannot be the previous CI for a student at '${franchise.name}')`,
+        });
+      } else {
+        previousInstructor = {
+          id: entry.id,
+          instructorCode: r.data.previousInstructorCode,
+          name: entry.name,
+        };
+      }
+    }
+
+    if (r.data.previousMarks) {
+      const n = Number(r.data.previousMarks);
+      if (!Number.isFinite(n)) {
+        errors.push({
+          field: "previousMarks",
+          message: "previousMarks must be a number",
+        });
+      } else {
+        previousMarks = n;
+      }
+    }
+
+    return { previousLevel, previousInstructor, previousMarks, errors };
   }
 
   /**
