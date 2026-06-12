@@ -69,9 +69,9 @@ export class ReceivablePlanAggregate {
     cycleDay: number;
     shortMonthThresholdDays: number;
     /**
-     * Mirror of `Agreement.gstFranchiseFee`. When `false`, each item carries
-     * an 18% GST surcharge so the Razorpay charge matches `payableAmount`.
-     * `null` / `true` → treated as inclusive (no surcharge).
+     * Mirror of `Agreement.gstFranchiseFee`. When `false` or `null`, each item
+     * carries an 18% GST surcharge so the Razorpay charge matches `payableAmount`.
+     * `true` → inclusive (no surcharge). See applyGstToFranchiseFee.
      */
     gstInclusive: boolean | null;
   }) {
