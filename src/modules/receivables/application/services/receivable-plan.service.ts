@@ -400,11 +400,16 @@ export class ReceivablePlanService {
     if (!summary) return null;
 
     const payableItem =
-      summary.initialPayableItem && !summary.initialPayableItem.paidAt
+      summary.initialPayableItem &&
+      !summary.initialPayableItem.paidAt &&
+      summary.initialPayableItem.status !== "waived"
         ? summary.initialPayableItem
         : (summary.items
             .filter(
-              (item) => item.kind === "installment" && item.paidAt == null,
+              (item) =>
+                item.kind === "installment" &&
+                item.paidAt == null &&
+                item.status !== "waived",
             )
             .sort((left, right) => {
               const leftAt = left.dueAt?.getTime() ?? Number.MAX_SAFE_INTEGER;
@@ -435,12 +440,13 @@ export class ReceivablePlanService {
       throw new ReceivableAccessForbiddenError();
     }
     const item = plan.findItemById(input.receivableItemId);
-    if (!item || item.toProps().paidAt) return null;
+    const itemProps = item?.toProps();
+    if (!item || itemProps!.paidAt || itemProps!.status === "waived") return null;
     return {
-      receivableItemId: item.toProps().id,
-      amount: item.toProps().amount,
-      label: item.toProps().label,
-      kind: item.toProps().kind,
+      receivableItemId: itemProps!.id,
+      amount: itemProps!.amount,
+      label: itemProps!.label,
+      kind: itemProps!.kind,
       agreementId: plan.agreementId,
       franchiseId: plan.franchiseId,
     };
@@ -508,7 +514,8 @@ export class ReceivablePlanService {
       if (!plan) throw new ReceivablePlanNotFoundError();
       const item = plan.findItemById(event.receivableItemId!);
       if (!item) throw new ReceivableItemNotFoundError();
-      if (item.toProps().paidAt)
+      const itemProps = item.toProps();
+      if (itemProps.paidAt || itemProps.status === "waived")
         return {
           saved: null,
           savedItem: null,
