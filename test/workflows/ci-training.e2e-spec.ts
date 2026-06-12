@@ -9,13 +9,11 @@ import {
   seedProgram,
   seedTrainingLevels,
 } from '../helpers/seed.helper';
-import { FranchiseStatus } from '@shared/enums/domain.enums';
-import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
+import { AgreementStatus, AgreementType, CiStatus, FranchiseStatus } from '@shared/enums/domain.enums';
 import { CITraining } from '../../src/modules/ci-training/infrastructure/persistence/ci-training.model';
 import { CITrainingReceivable } from '../../src/modules/ci-training/infrastructure/persistence/ci-training-installment.model';
 import { CourseInstructor } from '../../src/modules/course-instructor/infrastructure/persistence/course-instructor.model';
 import { Agreement } from '../../src/modules/contracting/infrastructure/persistence/agreement.model';
-import { CiStatus } from '@shared/enums/domain.enums';
 
 describe('CI training workflow (e2e)', () => {
   let app: INestApplication | undefined;

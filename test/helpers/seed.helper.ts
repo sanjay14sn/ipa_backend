@@ -155,6 +155,7 @@ export async function seedInventory(input: {
     name: input.name,
     sku: input.sku,
     category: input.category,
+    unitPrice: input.unitPrice,
     description: null,
     itemCode: null,
     isoCode: null,
