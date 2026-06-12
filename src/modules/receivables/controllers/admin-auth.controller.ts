@@ -6,6 +6,7 @@ import {
   Query,
   Put,
   Post,
+  Patch,
   ParseIntPipe,
   ParseFloatPipe,
   UseGuards,
@@ -17,6 +18,7 @@ import { ReceivableTemplateService } from "../application/services/receivable-te
 import { ReceivablePlanService } from "../application/services/receivable-plan.service";
 import { UpsertOnboardingReceivableTemplateDto } from "../application/dto/upsert-onboarding-receivable-template.dto";
 import { WaiveReceivableItemDto } from "../application/dto/waive-receivable-item.dto";
+import { RescheduleReceivableItemDto } from "../application/dto/reschedule-receivable-item.dto";
 
 @Controller("admin/receivables")
 @UseGuards(AdminJwtGuard)
@@ -74,6 +76,19 @@ export class ReceivablesAdminAuthController {
     return this.plans.waiveReceivableItem({
       itemId,
       reason: dto.reason,
+      adminId: admin.sub,
+    });
+  }
+
+  @Patch("item/:itemId/due-date")
+  rescheduleItemDueDate(
+    @Param("itemId", ParseIntPipe) itemId: number,
+    @Body() dto: RescheduleReceivableItemDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.plans.rescheduleReceivableItemDueDate({
+      itemId,
+      dueAt: new Date(dto.dueAt),
       adminId: admin.sub,
     });
   }

@@ -636,6 +636,35 @@ export class ReceivablePlanService {
     return savedPlan;
   }
 
+  async rescheduleReceivableItemDueDate(input: {
+    itemId: number;
+    dueAt: Date;
+    adminId: number;
+  }) {
+    return this.transactions.run(async (t) => {
+      const plan = await this.plans.findByItemIdForUpdate(input.itemId, t);
+      if (!plan) throw new ReceivablePlanNotFoundError();
+      const item = plan.findItemById(input.itemId);
+      if (!item) throw new ReceivableItemNotFoundError();
+      const oldDueAt = item.toProps().dueAt;
+      const updated = plan.rescheduleItemDueAt(input.itemId, input.dueAt, new Date());
+      const saved = await this.plans.save(updated, { transaction: t });
+      if (!saved) throw new ReceivablePlanNotFoundError();
+      await this.actions.recordOnce({
+        planId: saved.id,
+        itemId: input.itemId,
+        actionType: "due-date-changed",
+        actionKey: `due-date-changed:${input.itemId}:${Date.now()}`,
+        metadata: {
+          oldDueAt: oldDueAt?.toISOString() ?? null,
+          newDueAt: input.dueAt.toISOString(),
+          adminId: input.adminId,
+        },
+      });
+      return saved.toProps();
+    });
+  }
+
   async processDaily(now = new Date()) {
     const plans = await this.plans.listOpenPlans();
     for (const plan of plans) {

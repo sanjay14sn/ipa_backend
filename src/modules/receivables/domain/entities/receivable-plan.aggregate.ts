@@ -352,6 +352,15 @@ export class ReceivablePlanAggregate {
     }).evaluate(now);
   }
 
+  rescheduleItemDueAt(itemId: number, dueAt: Date, now: Date) {
+    const target = this.findItemById(itemId);
+    if (!target) throw new ReceivableItemNotFoundError();
+    const items = this.items.map((item) =>
+      item.id === itemId ? item.rescheduleDueAt(dueAt).toProps() : item.toProps(),
+    );
+    return ReceivablePlanAggregate.reconstitute({ ...this.props, items }).evaluate(now);
+  }
+
   evaluate(now: Date) {
     const items = this.items.map((item) => {
       if (item.paidAt || item.status === "waived") return item.toProps();

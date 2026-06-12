@@ -131,6 +131,20 @@ export class ReceivableItemEntity {
     });
   }
 
+  rescheduleDueAt(dueAt: Date) {
+    if (this.props.paidAt || this.props.status === "paid") {
+      throw new InvalidReceivablePlanStateError(
+        "Cannot reschedule a paid receivable item",
+      );
+    }
+    if (this.props.status === "waived") {
+      throw new InvalidReceivablePlanStateError(
+        "Cannot reschedule a waived receivable item",
+      );
+    }
+    return new ReceivableItemEntity({ ...this.props, dueAt });
+  }
+
   withPlanId(planId: number) {
     return new ReceivableItemEntity({
       ...this.props,
