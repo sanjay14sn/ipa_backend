@@ -14,7 +14,7 @@ export function ciCookie(
   const secret = config.get<string>('jwt.courseInstructorAccessSecret');
   const token = jwt.sign(
     { sub: franchiseeId, instructorId, franchiseId, programId, role: 'course-instructor' } as any,
-    { secret, expiresIn: 3600 },
+    { secret, expiresIn: '1h' },
   );
   return `courseInstructorAccessToken=${token}`;
 }

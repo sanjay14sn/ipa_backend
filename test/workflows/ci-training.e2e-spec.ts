@@ -10,11 +10,11 @@ import {
   seedTrainingLevels,
 } from '../helpers/seed.helper';
 import { FranchiseStatus } from '@shared/enums/domain.enums';
-import { AgreementStatus } from '@shared/enums/domain.enums';
+import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
 import { CITraining } from '../../src/modules/ci-training/infrastructure/persistence/ci-training.model';
 import { CITrainingReceivable } from '../../src/modules/ci-training/infrastructure/persistence/ci-training-installment.model';
 import { CourseInstructor } from '../../src/modules/course-instructor/infrastructure/persistence/course-instructor.model';
-import { CIAgreementModel } from '../../src/modules/contracting/infrastructure/persistence/ci-agreement.model';
+import { Agreement } from '../../src/modules/contracting/infrastructure/persistence/agreement.model';
 import { CiStatus } from '@shared/enums/domain.enums';
 
 describe('CI training workflow (e2e)', () => {
@@ -41,6 +41,7 @@ describe('CI training workflow (e2e)', () => {
     });
     const program = await seedProgram('CI Program');
     const trainingLevels = await seedTrainingLevels(program.id, 2);
+    expect(trainingLevels.length).toBe(2);
 
     const fCookie = franchiseeCookie(app, fe.id, franchiseId);
     const aCookie = adminCookie(app, admin.id);
@@ -69,23 +70,37 @@ describe('CI training workflow (e2e)', () => {
     const afterApprove = await CourseInstructor.findByPk(ciRow.id);
     expect(afterApprove!.status).toBe(CiStatus.Approved);
 
-    // Seed a valid CI agreement so initiateReceivablePayment passes ensureInstructorValid
-    await CIAgreementModel.create({
+    // Seed a valid CI agreement so initiateReceivablePayment passes ensureInstructorValid.
+    // Must use the Agreement model (agreements table) — that's what findLatestSignedCiAgreementByInstructor queries.
+    await Agreement.create({
+      type: AgreementType.CI_AGREEMENT,
+      status: AgreementStatus.Valid,
+      courseInstructorId: ciRow.id,
       franchiseId,
       franchiseeId: fe.id,
-      courseInstructorId: ciRow.id,
       programId: program.id,
       title: 'E2E CI Agreement',
+      notes: null,
       tenure: 12,
+      expiresAt: new Date(Date.now() + 86400000 * 365),
+      franchiseFee: 0,
+      monthlyFee: 0,
+      materialCost: 0,
+      kitCost: 0,
+      royalty: 0,
       ciShare: 0,
-      ciSigned: true,
-      ciSignedAt: new Date(),
-      franchiseeSigned: true,
+      franchiseShare: 0,
+      gstFranchiseFee: false,
+      gstRoyalty: false,
+      gstMaterialCost: false,
+      installment: false,
+      metadata: null,
+      paymentId: null,
+      franchiseeSignature: 'e2e',
       franchiseeSignedAt: new Date(),
       dateOfSigning: new Date(),
-      status: AgreementStatus.Valid,
-      expiresAt: new Date(Date.now() + 86400000 * 365),
-      metadata: null,
+      createdBy: null,
+      updatedBy: null,
     } as any);
 
     // Step 3: Admin creates receivable plan covering all training levels (displayOrder 1–2)
