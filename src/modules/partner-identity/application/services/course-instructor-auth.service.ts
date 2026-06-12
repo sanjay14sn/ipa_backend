@@ -11,6 +11,7 @@ import {
 } from "@infra/auth/auth.types";
 import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
 import { parseExpiresToSeconds } from "@infra/auth/jwt-expires.util";
+import { writeAuthCookiePair } from "@infra/auth/auth-cookies.helper";
 import { RedisService } from "@infra/cache/redis.service";
 import { ErrorException } from "@shared/errors/error-exception";
 import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
@@ -65,22 +66,15 @@ export class CourseInstructorAuthService {
   }
 
   setCookies(res: Response, access: string, refresh: string) {
-    const isProd = process.env.NODE_ENV === "production";
-    const accessMs = parseExpiresToSeconds(this.accessExpiresIn(), 900) * 1000;
-    const refreshMs =
-      parseExpiresToSeconds(this.refreshExpiresIn(), 604800) * 1000;
-    res.cookie(COOKIE_CI_ACCESS, access, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: isProd,
-      maxAge: accessMs,
-    });
-    res.cookie(COOKIE_CI_REFRESH, refresh, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: isProd,
-      maxAge: refreshMs,
-    });
+    writeAuthCookiePair(
+      res,
+      COOKIE_CI_ACCESS,
+      COOKIE_CI_REFRESH,
+      access,
+      refresh,
+      parseExpiresToSeconds(this.accessExpiresIn(), 900) * 1000,
+      parseExpiresToSeconds(this.refreshExpiresIn(), 604800) * 1000,
+    );
   }
 
   clearCookies(res: Response) {

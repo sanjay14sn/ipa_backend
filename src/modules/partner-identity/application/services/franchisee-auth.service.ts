@@ -13,6 +13,7 @@ import {
 } from "@infra/auth/auth.types";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { parseExpiresToSeconds } from "@infra/auth/jwt-expires.util";
+import { writeAuthCookiePair } from "@infra/auth/auth-cookies.helper";
 import { RedisService } from "@infra/cache/redis.service";
 import { LoginFranchiseeDto } from "../dto/login-franchisee.dto";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
@@ -65,22 +66,15 @@ export class FranchiseeAuthService {
   }
 
   setCookies(res: Response, access: string, refresh: string) {
-    const isProd = process.env.NODE_ENV === "production";
-    const accessMs = parseExpiresToSeconds(this.accessExpiresIn(), 900) * 1000;
-    const refreshMs =
-      parseExpiresToSeconds(this.refreshExpiresIn(), 604800) * 1000;
-    res.cookie(COOKIE_FRANCHISEE_ACCESS, access, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: isProd,
-      maxAge: accessMs,
-    });
-    res.cookie(COOKIE_FRANCHISEE_REFRESH, refresh, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: isProd,
-      maxAge: refreshMs,
-    });
+    writeAuthCookiePair(
+      res,
+      COOKIE_FRANCHISEE_ACCESS,
+      COOKIE_FRANCHISEE_REFRESH,
+      access,
+      refresh,
+      parseExpiresToSeconds(this.accessExpiresIn(), 900) * 1000,
+      parseExpiresToSeconds(this.refreshExpiresIn(), 604800) * 1000,
+    );
   }
 
   clearCookies(res: Response) {
