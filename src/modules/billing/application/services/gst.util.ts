@@ -1,4 +1,5 @@
-export const GST_RATE = 0.18;
+const _parsed = Number(process.env.GST_RATE);
+export const GST_RATE = Number.isFinite(_parsed) && _parsed > 0 && _parsed < 1 ? _parsed : 0.18;
 
 export interface GstBreakdown {
   base: number;
