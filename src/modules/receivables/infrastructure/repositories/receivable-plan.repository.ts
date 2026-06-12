@@ -7,6 +7,12 @@ import { ReceivablePlanMapper } from "../mappers/receivable-plan.mapper";
 import { ReceivableItem } from "../persistence/receivable-item.model";
 import { ReceivablePlan } from "../persistence/receivable-plan.model";
 import { ErrorException } from "@shared/errors/error-exception";
+import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import {
+  PaymentPayerType,
+  PaymentRecordStatus,
+  PaymentType,
+} from "@shared/enums/domain.enums";
 
 @Injectable()
 export class ReceivablePlanRepository extends BaseRepository<
@@ -244,5 +250,50 @@ export class ReceivablePlanRepository extends BaseRepository<
     }
 
     return this.findByAgreementId(props.agreementId, { transaction: t });
+  }
+
+  async createManualPayment(
+    input: {
+      franchiseeId: number;
+      franchiseId: string;
+      agreementId: number;
+      amount: number;
+      paidAt: Date;
+      method: string;
+      reference: string | null;
+      adminId: number;
+    },
+    opts: { transaction: Transaction },
+  ) {
+    const row = await FranchiseePayment.create(
+      {
+        franchiseeId: input.franchiseeId,
+        payerType: PaymentPayerType.FRANCHISEE,
+        franchiseId: input.franchiseId,
+        type: PaymentType.FRANCHISE_FEE,
+        agreementId: input.agreementId,
+        razorpayOrderId: `admin-manual-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        razorpayPaymentId: null,
+        amount: input.amount,
+        currency: "INR",
+        status: PaymentRecordStatus.Completed,
+        method: input.method,
+        bank: null,
+        wallet: null,
+        vpa: null,
+        email: null,
+        contact: null,
+        fee: null,
+        tax: null,
+        acquirerData: {
+          manualEntry: true,
+          adminId: input.adminId,
+          ...(input.reference ? { reference: input.reference } : {}),
+        },
+        paidAt: input.paidAt,
+      } as any,
+      { transaction: opts.transaction },
+    );
+    return row.getDataValue("id") as number;
   }
 }

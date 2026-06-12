@@ -19,6 +19,7 @@ import { ReceivablePlanService } from "../application/services/receivable-plan.s
 import { UpsertOnboardingReceivableTemplateDto } from "../application/dto/upsert-onboarding-receivable-template.dto";
 import { WaiveReceivableItemDto } from "../application/dto/waive-receivable-item.dto";
 import { RescheduleReceivableItemDto } from "../application/dto/reschedule-receivable-item.dto";
+import { RecordReceivablePaymentDto } from "../application/dto/record-receivable-payment.dto";
 
 @Controller("admin/receivables")
 @UseGuards(AdminJwtGuard)
@@ -89,6 +90,21 @@ export class ReceivablesAdminAuthController {
     return this.plans.rescheduleReceivableItemDueDate({
       itemId,
       dueAt: new Date(dto.dueAt),
+      adminId: admin.sub,
+    });
+  }
+
+  @Post("item/:itemId/record-payment")
+  recordManualPayment(
+    @Param("itemId", ParseIntPipe) itemId: number,
+    @Body() dto: RecordReceivablePaymentDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.plans.recordManualPayment({
+      itemId,
+      paidAt: new Date(dto.paidAt),
+      mode: dto.mode,
+      reference: dto.reference ?? null,
       adminId: admin.sub,
     });
   }

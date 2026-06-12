@@ -24,6 +24,7 @@ import {
 } from "../dto/receivable-summary.dto";
 import {
   ReceivableAccessForbiddenError,
+  InvalidReceivablePlanStateError,
   ReceivableItemNotFoundError,
   ReceivablePlanNotFoundError,
 } from "../../receivables.errors";
@@ -663,6 +664,131 @@ export class ReceivablePlanService {
       });
       return saved.toProps();
     });
+  }
+
+  async recordManualPayment(input: {
+    itemId: number;
+    paidAt: Date;
+    mode: string;
+    reference: string | null;
+    adminId: number;
+  }) {
+    const {
+      savedPlan,
+      savedItem,
+      beforeStanding,
+      paymentId,
+    } = await this.transactions.run(async (t) => {
+      const plan = await this.plans.findByItemIdForUpdate(input.itemId, t);
+      if (!plan) throw new ReceivablePlanNotFoundError();
+      const item = plan.findItemById(input.itemId);
+      if (!item) throw new ReceivableItemNotFoundError();
+      const itemProps = item.toProps();
+      if (itemProps.paidAt || itemProps.status === "paid") {
+        throw new InvalidReceivablePlanStateError("Item is already paid");
+      }
+      if (itemProps.status === "waived") {
+        throw new InvalidReceivablePlanStateError(
+          "Cannot record payment for a waived item",
+        );
+      }
+      if (input.paidAt > new Date()) {
+        throw new InvalidReceivablePlanStateError(
+          "paidAt cannot be in the future",
+        );
+      }
+
+      const planProps = plan.toProps();
+      const paymentId = await this.plans.createManualPayment(
+        {
+          franchiseeId: planProps.franchiseeId,
+          franchiseId: planProps.franchiseId,
+          agreementId: planProps.agreementId,
+          amount: itemProps.payableAmount,
+          paidAt: input.paidAt,
+          method: input.mode,
+          reference: input.reference,
+          adminId: input.adminId,
+        },
+        { transaction: t },
+      );
+
+      const updated = plan.applyCapturedPayment({
+        itemId: input.itemId,
+        paymentId,
+        paidAt: input.paidAt,
+      });
+      const saved = await this.plans.save(updated, { transaction: t });
+      if (!saved) throw new ReceivablePlanNotFoundError();
+      const savedItem = saved.findItemById(input.itemId);
+      if (!savedItem) throw new ReceivableItemNotFoundError();
+
+      await this.actions.recordOnce({
+        planId: saved.id,
+        itemId: input.itemId,
+        actionType: "manual-payment",
+        actionKey: `manual-payment:${input.itemId}:${Date.now()}`,
+        metadata: {
+          paymentId,
+          paidAt: input.paidAt.toISOString(),
+          mode: input.mode,
+          adminId: input.adminId,
+        },
+      });
+
+      return {
+        savedPlan: saved.toProps(),
+        savedItem: savedItem.toProps(),
+        beforeStanding: plan.standing,
+        paymentId,
+      };
+    });
+
+    await this.events.emitInstallmentPaid(
+      new ReceivablesInstallmentPaidEvent(
+        savedPlan.id!,
+        savedPlan.agreementId,
+        savedPlan.franchiseId,
+        savedPlan.franchiseeId,
+        savedItem.id!,
+        paymentId,
+        savedItem.kind,
+        savedItem.sequenceNumber,
+        savedItem.paidAt ?? input.paidAt,
+      ),
+    );
+
+    const itemIsInitialPayable =
+      savedPlan.initialPayableItemId != null
+        ? savedPlan.initialPayableItemId === savedItem.id
+        : savedItem.isInitialPayable;
+    if (itemIsInitialPayable) {
+      await this.events.emitInitialPayableCollected(
+        new ReceivablesInitialPayableCollectedEvent(
+          savedPlan.id!,
+          savedPlan.agreementId,
+          savedPlan.franchiseId,
+          savedPlan.franchiseeId,
+          savedItem.id!,
+          paymentId,
+          savedItem.paidAt ?? input.paidAt,
+        ),
+      );
+    }
+
+    if (beforeStanding === "on-hold" && savedPlan.standing !== "on-hold") {
+      await this.events.emitAgreementHoldCleared(
+        new ReceivablesAgreementHoldClearedEvent(
+          savedPlan.id!,
+          savedPlan.agreementId,
+          savedPlan.franchiseId,
+          savedPlan.franchiseeId,
+          new Date(),
+        ),
+      );
+    }
+
+    return savedPlan;
   }
 
   async processDaily(now = new Date()) {
