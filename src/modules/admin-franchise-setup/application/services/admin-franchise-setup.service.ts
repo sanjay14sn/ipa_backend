@@ -17,6 +17,7 @@ import { AgreementEntity } from "@contracting/domain/entities/agreement.entity";
 import { ProgramReadRepository } from "@franchise-network/infrastructure/repositories/program-read.repository";
 import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
 import { AdminFranchiseSetupRepository } from "../../infrastructure/repositories/admin-franchise-setup.repository";
+import { applyGstToFranchiseFee } from "@billing/application/services/gst.util";
 import {
   PriorPaymentDto,
   ProgramSetupDto,
@@ -385,6 +386,10 @@ export class AdminFranchiseSetupService {
     };
   }
 
+  private grossPayment(netAmount: number, gstInclusive: boolean | null | undefined) {
+    return applyGstToFranchiseFee(netAmount, gstInclusive);
+  }
+
   /* ---------- per-program orchestration ---------- */
 
   private async setupProgram(args: {
@@ -459,16 +464,18 @@ export class AdminFranchiseSetupService {
     let advanceSum = 0;
     let firstPaymentId: number | null = null;
     for (const ap of program.advancePayments ?? []) {
+      const apBreakdown = this.grossPayment(Number(ap.amount), program.terms.gstFranchiseFee);
       const payment = await this.repo.createFranchiseePayment(
         {
           franchiseeId,
           franchiseId,
           agreementId,
           type: PaymentType.FRANCHISE_FEE,
-          amount: ap.amount,
+          amount: apBreakdown.payable,
           paidAt: new Date(ap.paidAt),
           method: ap.mode,
           reference: ap.reference ?? null,
+          gst: apBreakdown.inclusive ? undefined : { enteredPrincipal: apBreakdown.base, gstAmount: apBreakdown.gst },
         },
         { transaction: t },
       );
@@ -479,16 +486,18 @@ export class AdminFranchiseSetupService {
     if (!installment) {
       const lump = program.lumpSum?.lumpSumPayment;
       if (lump) {
+        const lumpBreakdown = this.grossPayment(Number(lump.amount), program.terms.gstFranchiseFee);
         const payment = await this.repo.createFranchiseePayment(
           {
             franchiseeId,
             franchiseId,
             agreementId,
             type: PaymentType.FRANCHISE_FEE,
-            amount: lump.amount,
+            amount: lumpBreakdown.payable,
             paidAt: new Date(lump.paidAt),
             method: lump.mode,
             reference: lump.reference ?? null,
+            gst: lumpBreakdown.inclusive ? undefined : { enteredPrincipal: lumpBreakdown.base, gstAmount: lumpBreakdown.gst },
           },
           { transaction: t },
         );
@@ -555,16 +564,18 @@ export class AdminFranchiseSetupService {
         );
       }
 
+      const ppBreakdown = this.grossPayment(Number(pp.amount), program.terms.gstFranchiseFee);
       const paymentRow = await this.repo.createFranchiseePayment(
         {
           franchiseeId,
           franchiseId,
           agreementId,
           type: PaymentType.FRANCHISE_FEE,
-          amount: pp.amount,
+          amount: ppBreakdown.payable,
           paidAt: new Date(pp.paidAt),
           method: pp.mode,
           reference: pp.reference ?? null,
+          gst: ppBreakdown.inclusive ? undefined : { enteredPrincipal: ppBreakdown.base, gstAmount: ppBreakdown.gst },
         },
         { transaction: t },
       );

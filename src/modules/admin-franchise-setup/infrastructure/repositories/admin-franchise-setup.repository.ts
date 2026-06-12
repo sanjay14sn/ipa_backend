@@ -75,6 +75,7 @@ export interface CreateFranchiseePaymentInput {
   paidAt: Date;
   method: string | null;
   reference: string | null;
+  gst?: { enteredPrincipal: number; gstAmount: number };
 }
 
 @Injectable()
@@ -396,7 +397,13 @@ export class AdminFranchiseSetupRepository {
         contact: null,
         fee: null,
         tax: null,
-        acquirerData: input.reference ? { reference: input.reference } : null,
+        acquirerData:
+          input.reference || input.gst
+            ? {
+                ...(input.reference ? { reference: input.reference } : {}),
+                ...(input.gst ? { gstBreakdown: input.gst } : {}),
+              }
+            : null,
         paidAt: input.paidAt,
       } as any,
       { transaction: opts.transaction },
