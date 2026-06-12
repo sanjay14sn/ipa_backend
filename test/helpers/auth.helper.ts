@@ -2,6 +2,23 @@ import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 
+export function ciCookie(
+  app: INestApplication,
+  franchiseeId: number,
+  instructorId: number,
+  franchiseId: string,
+  programId: number,
+): string {
+  const jwt = app.get(JwtService);
+  const config = app.get(ConfigService);
+  const secret = config.get<string>('jwt.courseInstructorAccessSecret');
+  const token = jwt.sign(
+    { sub: franchiseeId, instructorId, franchiseId, programId, role: 'course-instructor' } as any,
+    { secret, expiresIn: 3600 },
+  );
+  return `courseInstructorAccessToken=${token}`;
+}
+
 export function adminCookie(app: INestApplication, adminId: number): string {
   const jwt = app.get(JwtService);
   const config = app.get(ConfigService);

@@ -6,7 +6,6 @@ import {
   seedFranchise,
   seedFranchisee,
   seedInventory,
-  seedInventoryCategory,
   seedLevel,
   seedPayroll,
   seedProgram,
@@ -64,25 +63,24 @@ describe('Order lifecycle (e2e)', () => {
       kitCost: 200,
     });
 
-    const cat = await seedInventoryCategory();
     const level1Item = await seedInventory({
       name: 'Level 1 Material',
       sku: `SKU-L1-${Date.now()}`,
-      categoryId: cat.id,
+      category: 'Books',
       unitPrice: 50,
       stockQuantity: 100,
     });
     const level2Item = await seedInventory({
       name: 'Level 2 Material',
       sku: `SKU-L2-${Date.now()}`,
-      categoryId: cat.id,
+      category: 'Books',
       unitPrice: 60,
       stockQuantity: 100,
     });
     const kitItem = await seedInventory({
       name: 'Starter Kit',
       sku: `SKU-KIT-${Date.now()}`,
-      categoryId: cat.id,
+      category: 'Books',
       unitPrice: 75,
       stockQuantity: 100,
     });
@@ -289,18 +287,17 @@ describe('Order lifecycle (e2e)', () => {
       kitCost: 200,
     });
 
-    const cat = await seedInventoryCategory();
     const level1Item = await seedInventory({
       name: 'Kit Overlap Level Item',
       sku: `SKU-L1K-${Date.now()}`,
-      categoryId: cat.id,
+      category: 'Books',
       unitPrice: 50,
       stockQuantity: 100,
     });
     const kitItem = await seedInventory({
       name: 'Kit Overlap Kit Piece',
       sku: `SKU-KK-${Date.now()}`,
-      categoryId: cat.id,
+      category: 'Books',
       unitPrice: 75,
       stockQuantity: 100,
     });

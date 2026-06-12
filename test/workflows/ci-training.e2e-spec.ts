@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { INestApplication } from '@nestjs/common';
 import { createE2eApp, unwrap } from '../helpers/app.helper';
-import { adminCookie, franchiseeCookie } from '../helpers/auth.helper';
+import { adminCookie, ciCookie, franchiseeCookie } from '../helpers/auth.helper';
 import {
   seedAdmin,
   seedFranchise,
@@ -10,12 +10,12 @@ import {
   seedTrainingLevels,
 } from '../helpers/seed.helper';
 import { FranchiseStatus } from '@shared/enums/domain.enums';
-import { PaymentType } from '@shared/enums/domain.enums';
-import { CITraining } from '../../src/contexts/course-instructor/infrastructure/persistence/ci-training.model';
-import { CITrainingFee } from '../../src/contexts/course-instructor/infrastructure/persistence/ci-training-fee.model';
-import { CourseInstructor } from '../../src/contexts/course-instructor/infrastructure/persistence/course-instructor.model';
+import { AgreementStatus } from '@shared/enums/domain.enums';
+import { CITraining } from '../../src/modules/ci-training/infrastructure/persistence/ci-training.model';
+import { CITrainingReceivable } from '../../src/modules/ci-training/infrastructure/persistence/ci-training-installment.model';
+import { CourseInstructor } from '../../src/modules/course-instructor/infrastructure/persistence/course-instructor.model';
+import { CIAgreementModel } from '../../src/modules/contracting/infrastructure/persistence/ci-agreement.model';
 import { CiStatus } from '@shared/enums/domain.enums';
-import { Op } from '@sequelize/core';
 
 describe('CI training workflow (e2e)', () => {
   let app: INestApplication | undefined;
@@ -28,8 +28,9 @@ describe('CI training workflow (e2e)', () => {
     if (app) await app.close();
   });
 
-  it('apply â†’ approve â†’ schedule â†’ pay â†’ fee rows â†’ complete â†’ Active', async () => {
+  it('apply → approve → create receivable plan → pay receivable → assert paid', async () => {
     if (!app) throw new Error('App failed to bootstrap (check PostgreSQL / DB_NAME)');
+
     const admin = await seedAdmin({ name: 'ci-admin' });
     const fe = await seedFranchisee('ci1');
     const franchiseId = 'FR-E2E-CI-001';
@@ -39,11 +40,12 @@ describe('CI training workflow (e2e)', () => {
       status: FranchiseStatus.Approved,
     });
     const program = await seedProgram('CI Program');
-    await seedTrainingLevels(program.id, 2);
+    const trainingLevels = await seedTrainingLevels(program.id, 2);
 
     const fCookie = franchiseeCookie(app, fe.id, franchiseId);
     const aCookie = adminCookie(app, admin.id);
 
+    // Step 1: Apply
     const applyRes = await request(app.getHttpServer())
       .post('/course-instructor')
       .set('Cookie', fCookie)
@@ -58,6 +60,7 @@ describe('CI training workflow (e2e)', () => {
     const ciRow = unwrap(applyRes.body);
     expect(ciRow.status).toBe(CiStatus.Pending);
 
+    // Step 2: Approve
     await request(app.getHttpServer())
       .patch(`/admin/course-instructor/${ciRow.id}/approve`)
       .set('Cookie', aCookie)
@@ -66,74 +69,71 @@ describe('CI training workflow (e2e)', () => {
     const afterApprove = await CourseInstructor.findByPk(ciRow.id);
     expect(afterApprove!.status).toBe(CiStatus.Approved);
 
-    await request(app.getHttpServer())
-      .post(`/admin/course-instructor/${ciRow.id}/schedule-training`)
-      .set('Cookie', aCookie)
-      .expect(200);
-
-    const afterSched = await CourseInstructor.findByPk(ciRow.id);
-    expect(afterSched!.status).toBe(CiStatus.Payment);
-
-    const trainings = await CITraining.findAll({
-      where: { instructorId: ciRow.id } as any,
-      order: [['displayOrder', 'ASC']],
+    // Seed a valid CI agreement so initiateReceivablePayment passes ensureInstructorValid
+    await CIAgreementModel.create({
+      franchiseId,
+      franchiseeId: fe.id,
+      courseInstructorId: ciRow.id,
+      programId: program.id,
+      title: 'E2E CI Agreement',
+      tenure: 12,
+      ciShare: 0,
+      ciSigned: true,
+      ciSignedAt: new Date(),
+      franchiseeSigned: true,
+      franchiseeSignedAt: new Date(),
+      dateOfSigning: new Date(),
+      status: AgreementStatus.Valid,
+      expiresAt: new Date(Date.now() + 86400000 * 365),
+      metadata: null,
     } as any);
-    expect(trainings.length).toBe(2);
-    const t1 = trainings[0];
-    const t2 = trainings[1];
 
-    const initRes = await request(app.getHttpServer())
-      .post('/billing/payment/initiate')
-      .set('Cookie', fCookie)
+    // Step 3: Admin creates receivable plan covering all training levels (displayOrder 1–2)
+    const planRes = await request(app.getHttpServer())
+      .post(`/admin/ci-training/instructors/${ciRow.id}/receivables`)
+      .set('Cookie', aCookie)
       .send({
-        type: PaymentType.CI_TRAINING_FEE,
-        amount: Number(t1.amount) + Number(t2.amount),
-        franchiseId,
-        acquirerData: { ciTrainingIds: [t1.id, t2.id] },
+        receivables: [{ levelFrom: 1, levelTo: 2, fee: 300 }],
       })
       .expect(200);
-    const init = unwrap(initRes.body);
+    const plan = unwrap(planRes.body);
+    expect(plan).toHaveLength(1);
+    const receivable = plan[0];
+    expect(receivable.status).toBe('pending');
+    expect(Number(receivable.fee)).toBe(300);
 
+    // Step 4: CI initiates payment (requires CourseInstructorJwtGuard)
+    const instructorCookie = ciCookie(app, fe.id, ciRow.id, franchiseId, program.id);
+    const payRes = await request(app.getHttpServer())
+      .post(`/ci/training/receivables/${receivable.id}/pay`)
+      .set('Cookie', instructorCookie)
+      .expect(200);
+    const payData = unwrap(payRes.body);
+    expect(payData.razorpayOrderId).toBeDefined();
+
+    // Step 5: Verify payment (CI auth route)
     await request(app.getHttpServer())
-      .post('/billing/payment/verify')
-      .set('Cookie', fCookie)
+      .post('/ci/billing/payment/verify')
+      .set('Cookie', instructorCookie)
       .send({
-        razorpayOrderId: init.razorpayOrderId,
-        razorpayPaymentId: 'pay_ci_1',
+        razorpayOrderId: payData.razorpayOrderId,
+        razorpayPaymentId: 'pay_ci_e2e_1',
         signature: 'sig',
       })
       .expect(200);
 
-    const fees = await CITrainingFee.count({
-      where: { ciTrainingId: { [Op.in]: [t1.id, t2.id] } } as any,
+    // Step 6: Assert receivable is now paid
+    const paidReceivable = await CITrainingReceivable.findByPk(receivable.id);
+    expect(paidReceivable!.status).toBe('paid');
+
+    // Step 7: Assert CITraining rows were unlocked (paid=true) for each training level
+    const trainings = await CITraining.findAll({
+      where: { instructorId: ciRow.id } as any,
+      order: [['displayOrder', 'ASC']],
     } as any);
-    expect(fees).toBe(2);
-
-    const t1After = await CITraining.findByPk(t1.id);
-    expect(t1After!.paid).toBe(true);
-
-    const instAfterPay = await CourseInstructor.findByPk(ciRow.id);
-    expect(instAfterPay!.status).toBe(CiStatus.Training);
-
-    await request(app.getHttpServer())
-      .patch(`/admin/course-instructor/training/${t1.id}/complete`)
-      .set('Cookie', aCookie)
-      .send({ marks: 75 })
-      .expect(200);
-
-    const t2AfterFirst = await CITraining.findByPk(t2.id);
-    expect(t2AfterFirst!.isActive).toBe(true);
-
-    await request(app.getHttpServer())
-      .patch(`/admin/course-instructor/training/${t2.id}/complete`)
-      .set('Cookie', aCookie)
-      .send({ marks: 80 })
-      .expect(200);
-
-    // Training completion no longer flips the CI status to Active — operational
-    // standing (valid/expired/void) derives from the CI agreement now. The
-    // review status remains Approved after admin approval.
-    const final = await CourseInstructor.findByPk(ciRow.id);
-    expect(final!.status).toBe(CiStatus.Approved);
+    expect(trainings.length).toBe(trainingLevels.length);
+    for (const training of trainings) {
+      expect(training.paid).toBe(true);
+    }
   });
 });

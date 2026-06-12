@@ -6,7 +6,6 @@ import { Program } from '@academic-catalog/infrastructure/persistence/program.mo
 import { Agreement } from '@contracting/infrastructure/persistence/agreement.model';
 import { Stream } from '@academic-catalog/infrastructure/persistence/stream.model';
 import { Level } from '@academic-catalog/infrastructure/persistence/level.model';
-import { InventoryCategoryRecord } from '@inventory-management/infrastructure/persistence/inventory-category.model';
 import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
 import {
   AgreementStatus,
@@ -148,14 +147,14 @@ export async function seedPayroll(input: {
 export async function seedInventory(input: {
   name: string;
   sku: string;
-  categoryId: number;
+  category: string;
   unitPrice: number;
   stockQuantity: number;
 }) {
   return InventoryItem.create({
     name: input.name,
     sku: input.sku,
-    categoryId: input.categoryId,
+    category: input.category,
     description: null,
     itemCode: null,
     isoCode: null,
@@ -165,10 +164,6 @@ export async function seedInventory(input: {
     reorderCycleDays: 30,
     isActive: true,
   } as any);
-}
-
-export async function seedInventoryCategory(name = 'E2E Cat') {
-  return InventoryCategoryRecord.create({ name, isActive: true } as any);
 }
 
 export async function seedTrainingLevels(programId: number, count: number) {
