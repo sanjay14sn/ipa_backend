@@ -11,6 +11,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   Min,
   ValidateNested,
@@ -47,7 +48,7 @@ export class PriorPaymentMatchDto {
 
 export class PriorPaymentDto {
   @IsNumber()
-  @Min(0)
+  @IsPositive()
   amount: number;
 
   @IsDateString()
@@ -74,7 +75,7 @@ export class PriorPaymentDto {
  */
 export class AdvancePaymentDto {
   @IsNumber()
-  @Min(0)
+  @IsPositive()
   amount: number;
 
   @IsDateString()

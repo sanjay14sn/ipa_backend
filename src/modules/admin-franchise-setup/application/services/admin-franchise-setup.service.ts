@@ -250,6 +250,36 @@ export class AdminFranchiseSetupService {
           );
         }
       }
+
+      for (const ap of p.advancePayments ?? []) {
+        const t = new Date(ap.paidAt).getTime();
+        if (Number.isNaN(t)) {
+          throw new ErrorException("BAD_REQUEST", `Program ${p.programId}: invalid paidAt`);
+        }
+        if (t > Date.now()) {
+          throw new ErrorException("BAD_REQUEST", `Program ${p.programId}: paidAt cannot be in the future`);
+        }
+      }
+      if (p.installmentEnabled && p.emi) {
+        for (const pp of p.emi.priorPayments) {
+          const t = new Date(pp.paidAt).getTime();
+          if (Number.isNaN(t)) {
+            throw new ErrorException("BAD_REQUEST", `Program ${p.programId}: invalid paidAt`);
+          }
+          if (t > Date.now()) {
+            throw new ErrorException("BAD_REQUEST", `Program ${p.programId}: paidAt cannot be in the future`);
+          }
+        }
+      }
+      if (!p.installmentEnabled && p.lumpSum?.lumpSumPayment) {
+        const t = new Date(p.lumpSum.lumpSumPayment.paidAt).getTime();
+        if (Number.isNaN(t)) {
+          throw new ErrorException("BAD_REQUEST", `Program ${p.programId}: invalid paidAt`);
+        }
+        if (t > Date.now()) {
+          throw new ErrorException("BAD_REQUEST", `Program ${p.programId}: paidAt cannot be in the future`);
+        }
+      }
     }
   }
 
