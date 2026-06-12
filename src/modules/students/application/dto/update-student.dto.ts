@@ -1,83 +1,13 @@
-import { OmitType } from "@nestjs/mapped-types";
-import {
-  IsDateString,
-  IsIn,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-} from "class-validator";
+import { OmitType, PartialType } from "@nestjs/mapped-types";
+import { IsIn, IsOptional } from "class-validator";
+import { EnrollStudentDto } from "./enroll-student.dto";
 
-export class UpdateStudentDto {
-  @IsOptional()
-  @IsInt()
-  programId?: number;
-
-  @IsOptional()
-  @IsInt()
-  levelId?: number;
-
-  @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  name?: string;
-
-  @IsOptional()
-  @IsString()
-  sex?: string;
-
-  @IsOptional()
-  @IsDateString()
-  dateOfBirth?: string;
-
-  @IsOptional()
-  @IsString()
-  fatherName?: string;
-
-  @IsOptional()
-  @IsString()
-  fatherOccupation?: string;
-
-  @IsOptional()
-  @IsString()
-  fatherQualification?: string;
-
-  @IsOptional()
-  @IsString()
-  motherName?: string;
-
-  @IsOptional()
-  @IsString()
-  motherOccupation?: string;
-
-  @IsOptional()
-  @IsString()
-  motherQualification?: string;
-
-  @IsOptional()
-  @IsString()
-  residentialAddress?: string;
-
-  @IsOptional()
-  @IsString()
-  fatherContactNo?: string;
-
-  @IsOptional()
-  @IsString()
-  motherContactNo?: string;
-
-  @IsOptional()
-  @IsString()
-  email?: string;
-
-  @IsOptional()
-  @IsString()
-  standard?: string;
-
-  @IsOptional()
-  @IsDateString()
-  dateOfJoining?: string;
-
+export class UpdateStudentDto extends OmitType(PartialType(EnrollStudentDto), [
+  "existing",
+  "idIssued",
+  "idIssueDate",
+  "previousLevel",
+] as const) {
   @IsOptional()
   @IsIn(["active", "inactive"])
   status?: "active" | "inactive";

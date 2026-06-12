@@ -1,48 +1,12 @@
-import {
-  ArrayMinSize,
-  IsArray,
-  IsBoolean,
-  IsInt,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Min,
-  ValidateNested,
-} from "class-validator";
+import { OmitType } from "@nestjs/mapped-types";
+import { ArrayMinSize, IsArray, IsInt, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
+import { UpsertSupplierItemTermDto } from "./upsert-supplier-item-term.dto";
 
-export class BulkUpsertSupplierItemTermLineDto {
-  @IsInt()
-  inventoryItemId: number;
-
-  @IsOptional()
-  @IsString()
-  supplierSku?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isPreferred?: boolean;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  currentUnitCost?: number;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  leadTimeDays?: number;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  moq?: number;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  casePack?: number;
-}
+export class BulkUpsertSupplierItemTermLineDto extends OmitType(
+  UpsertSupplierItemTermDto,
+  ["supplierId"] as const,
+) {}
 
 export class BulkUpsertSupplierItemTermsDto {
   @IsInt()
