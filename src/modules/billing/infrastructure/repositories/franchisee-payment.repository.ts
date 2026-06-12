@@ -10,6 +10,7 @@ import { PaymentRecordStatus, PaymentType } from "@shared/enums/domain.enums";
 import { FranchiseePaymentProps } from "../../domain/entities/franchisee-payment.entity";
 import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import { BillingPaymentListQueryDto } from "../../application/dto/billing-payment-list-query.dto";
 
 export interface FranchisePaymentSummaryRow {
   franchiseId: string | null;
@@ -114,7 +115,7 @@ export class FranchiseePaymentRepository extends BaseRepository<
   }
 
   async findAdminPaymentsPaginated(
-    query: ListQueryDto,
+    query: BillingPaymentListQueryDto,
     franchiseIds?: string[],
   ): Promise<PaginatedResult<FranchiseePayment>> {
     const page = query.page ?? 1;
@@ -168,6 +169,17 @@ export class FranchiseePaymentRepository extends BaseRepository<
     const normalizedMethod = query.method?.trim().toLowerCase();
     if (normalizedMethod) {
       where.method = normalizedMethod;
+    }
+
+    if (query.dateFrom || query.dateTo) {
+      const createdAtFilter: Record<symbol, Date> = {} as any;
+      if (query.dateFrom) {
+        createdAtFilter[Op.gte] = new Date(query.dateFrom);
+      }
+      if (query.dateTo) {
+        createdAtFilter[Op.lte] = new Date(query.dateTo + "T23:59:59.999Z");
+      }
+      where.createdAt = createdAtFilter;
     }
 
     const search = query.search?.trim();

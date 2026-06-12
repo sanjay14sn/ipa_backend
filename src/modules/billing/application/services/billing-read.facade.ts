@@ -4,6 +4,7 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { PaymentType } from "@shared/enums/domain.enums";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
+import { BillingPaymentListQueryDto } from "../dto/billing-payment-list-query.dto";
 
 /** Full payment detail returned for order detail responses and stored in the payment map. */
 export interface PaymentDetail {
@@ -79,7 +80,7 @@ export class BillingReadFacade {
     });
   }
 
-  async listAdminPayments(query: ListQueryDto, admin?: AdminJwtPayload) {
+  async listAdminPayments(query: BillingPaymentListQueryDto, admin?: AdminJwtPayload) {
     if (!admin || this.isSuperAdmin(admin)) {
       return this.payments.findAdminPaymentsPaginated(query);
     }
