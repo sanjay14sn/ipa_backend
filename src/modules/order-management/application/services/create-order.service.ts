@@ -443,35 +443,9 @@ export class CreateOrderService {
       const props = created.toProps();
 
       if (dto.paymentRecordId != null) {
-        const [updatedRows] = await this.payments.update(
-          { id: dto.paymentRecordId, orderId: null, franchiseeId } as any,
-          { orderId: props.id } as any,
-        );
-        if (updatedRows === 0) {
-          throw new ErrorException(
-            "CONFLICT",
-            "Payment record has already been used for another order",
-          );
-        }
+        await this._applyPaymentRecord(dto.paymentRecordId, franchiseeId, props.id!);
       }
-
-      await this.outbox.publish({
-        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
-        aggregateName: "order",
-        aggregateId: props.id!,
-        payload: new OrderManagementOrderPaidEvent(
-          props.id!,
-          props.franchiseId,
-          props.franchiseeId,
-          props.lines.map((line) => ({
-            orderItemId: line.id!,
-            inventoryItemId: line.inventoryItemId,
-            orderedQty: line.quantity,
-            reservedQty: 0,
-            backorderedQty: 0,
-          })),
-        ) as any,
-      });
+      await this._publishOrderPaid(props);
 
       if (students.length > 0) {
         const studentIds = students.map((s) => s.id);
@@ -488,85 +462,10 @@ export class CreateOrderService {
     franchiseId: string,
     franchiseeId: number,
   ) {
-    const uniqueIds = [...new Set(dto.instructorIds)];
-    const instructors = await this.ciInstructors.findByIds(uniqueIds);
+    const { lines, trainingIds: eligibleTrainingIds, programIds } =
+      await this._buildCILines(dto.instructorIds, franchiseId);
 
-    if (instructors.length !== uniqueIds.length) {
-      throw new ErrorException(
-        "NOT_FOUND",
-        "One or more instructors not found",
-      );
-    }
-    if (instructors.some((ci) => ci.franchiseId !== franchiseId)) {
-      throw new ErrorException("FORBIDDEN", "Instructor not in franchise");
-    }
-
-    const activeTrainings =
-      await this.ciTrainings.findActiveByInstructorIds(uniqueIds);
-
-    if (activeTrainings.length === 0) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "None of the selected instructors have an active training level",
-      );
-    }
-
-    const eligibleTrainings = activeTrainings.filter(
-      (t) => !t.materialsOrdered,
-    );
-    if (eligibleTrainings.length === 0) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "Materials have already been ordered for all selected instructors at their current training level",
-      );
-    }
-
-    const activeLevelIds = [
-      ...new Set(eligibleTrainings.map((t) => t.trainingLevelId)),
-    ];
-    const templates =
-      await this.ciLevelTemplates.findByTrainingLevelIds(activeLevelIds);
-
-    if (templates.length === 0) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "No inventory templates configured for the selected instructors",
-      );
-    }
-
-    const templatesByLevelId = new Map<number, any[]>();
-    for (const template of templates) {
-      const bucket = templatesByLevelId.get(template.ciTrainingLevelId) ?? [];
-      bucket.push(template);
-      templatesByLevelId.set(template.ciTrainingLevelId, bucket);
-    }
-
-    const activeByInstructor = new Map<number, any>();
-    for (const training of eligibleTrainings) {
-      activeByInstructor.set(training.instructorId, training);
-    }
-
-    const lines = uniqueIds.flatMap((id) => {
-      const activeTraining = activeByInstructor.get(id);
-      if (!activeTraining) return [];
-      return (templatesByLevelId.get(activeTraining.trainingLevelId) ?? []).map(
-        (template) => ({
-          inventoryItemId: template.inventoryItemId,
-          quantity: template.defaultQuantity,
-          unitPrice: 0,
-          totalPrice: 0,
-          studentId: null,
-          instructorId: id,
-          reservedQty: 0,
-          backorderedQty: 0,
-          fulfilledQty: 0,
-        }),
-      );
-    });
-
-    const programId = pickDominantProgramId(
-      instructors.map((ci) => ci.programId),
-    );
+    const programId = pickDominantProgramId(programIds);
     const created = await this.orders.createAggregate(
       OrderAggregate.create({
         referenceId: `ORD-${Date.now()}`,
@@ -590,27 +489,8 @@ export class CreateOrderService {
 
     if (created) {
       const props = created.toProps();
-      await this.outbox.publish({
-        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
-        aggregateName: "order",
-        aggregateId: props.id!,
-        payload: new OrderManagementOrderPaidEvent(
-          props.id!,
-          props.franchiseId,
-          props.franchiseeId,
-          props.lines.map((line) => ({
-            orderItemId: line.id!,
-            inventoryItemId: line.inventoryItemId,
-            orderedQty: line.quantity,
-            reservedQty: 0,
-            backorderedQty: 0,
-          })),
-        ) as any,
-      });
-
-      await this.ciTrainings.markMaterialsOrdered(
-        eligibleTrainings.map((t) => t.id),
-      );
+      await this._publishOrderPaid(props);
+      await this.ciTrainings.markMaterialsOrdered(eligibleTrainingIds);
     }
 
     return created;
@@ -816,35 +696,9 @@ export class CreateOrderService {
       const props = created.toProps();
 
       if (dto.paymentRecordId != null) {
-        const [updatedRows] = await this.payments.update(
-          { id: dto.paymentRecordId, orderId: null, franchiseeId } as any,
-          { orderId: props.id } as any,
-        );
-        if (updatedRows === 0) {
-          throw new ErrorException(
-            "CONFLICT",
-            "Payment record has already been used for another order",
-          );
-        }
+        await this._applyPaymentRecord(dto.paymentRecordId, franchiseeId, props.id!);
       }
-
-      await this.outbox.publish({
-        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
-        aggregateName: "order",
-        aggregateId: props.id!,
-        payload: new OrderManagementOrderPaidEvent(
-          props.id!,
-          props.franchiseId,
-          props.franchiseeId,
-          props.lines.map((line) => ({
-            orderItemId: line.id!,
-            inventoryItemId: line.inventoryItemId,
-            orderedQty: line.quantity,
-            reservedQty: 0,
-            backorderedQty: 0,
-          })),
-        ) as any,
-      });
+      await this._publishOrderPaid(props);
 
       if (studentMeta) {
         await this.progressions.setMaterialsOrdered(
@@ -1369,25 +1223,51 @@ export class CreateOrderService {
 
     if (paymentStatus === OrderPaymentStatus.FREE && created) {
       const props = created.toProps();
-      await this.outbox.publish({
-        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
-        aggregateName: "order",
-        aggregateId: props.id!,
-        payload: new OrderManagementOrderPaidEvent(
-          props.id!,
-          props.franchiseId,
-          props.franchiseeId,
-          props.lines.map((line) => ({
-            orderItemId: line.id!,
-            inventoryItemId: line.inventoryItemId,
-            orderedQty: line.quantity,
-            reservedQty: 0,
-            backorderedQty: 0,
-          })),
-        ) as any,
-      });
+      await this._publishOrderPaid(props);
     }
 
     return created;
+  }
+
+  private async _publishOrderPaid(props: {
+    id?: number | null;
+    franchiseId: string;
+    franchiseeId: number;
+    lines: Array<{ id?: number | null; inventoryItemId: number; quantity: number }>;
+  }) {
+    await this.outbox.publish({
+      eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+      aggregateName: "order",
+      aggregateId: props.id!,
+      payload: new OrderManagementOrderPaidEvent(
+        props.id!,
+        props.franchiseId,
+        props.franchiseeId,
+        props.lines.map((line) => ({
+          orderItemId: line.id!,
+          inventoryItemId: line.inventoryItemId,
+          orderedQty: line.quantity,
+          reservedQty: 0,
+          backorderedQty: 0,
+        })),
+      ) as any,
+    });
+  }
+
+  private async _applyPaymentRecord(
+    paymentRecordId: number,
+    franchiseeId: number,
+    orderId: number,
+  ) {
+    const [updatedRows] = await this.payments.update(
+      { id: paymentRecordId, orderId: null, franchiseeId } as any,
+      { orderId } as any,
+    );
+    if (updatedRows === 0) {
+      throw new ErrorException(
+        "CONFLICT",
+        "Payment record has already been used for another order",
+      );
+    }
   }
 }
