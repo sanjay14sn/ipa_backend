@@ -108,4 +108,12 @@ export class ReceivablesAdminAuthController {
       adminId: admin.sub,
     });
   }
+
+  @Post("item/:itemId/remind")
+  sendManualReminder(
+    @Param("itemId", ParseIntPipe) itemId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.plans.sendManualReminder({ itemId, adminId: admin.sub });
+  }
 }

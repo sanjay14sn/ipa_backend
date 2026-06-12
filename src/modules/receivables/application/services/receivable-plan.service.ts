@@ -791,6 +791,52 @@ export class ReceivablePlanService {
     return savedPlan;
   }
 
+  async sendManualReminder(input: { itemId: number; adminId: number }) {
+    const plan = await this.plans.findByItemId(input.itemId);
+    if (!plan) throw new ReceivablePlanNotFoundError();
+    const item = plan.findItemById(input.itemId);
+    if (!item) throw new ReceivableItemNotFoundError();
+    const itemProps = item.toProps();
+    if (itemProps.paidAt || itemProps.status === "paid" || itemProps.status === "waived") {
+      throw new InvalidReceivablePlanStateError("Cannot remind for a paid or waived item");
+    }
+    if (!itemProps.dueAt) {
+      throw new InvalidReceivablePlanStateError("Item has no due date scheduled yet");
+    }
+
+    const now = new Date();
+    const daysPastDue = calendarDayDiffInTimeZone(now, itemProps.dueAt);
+    if (daysPastDue < 0) {
+      throw new InvalidReceivablePlanStateError("Can only send reminders for items that are due or overdue");
+    }
+
+    const reminderType: "due-today" | "overdue" = daysPastDue === 0 ? "due-today" : "overdue";
+    const planProps = plan.toProps();
+
+    await this.actions.recordOnce({
+      planId: planProps.id,
+      itemId: input.itemId,
+      actionType: "manual-reminder",
+      actionKey: `manual-reminder:${input.itemId}:${Date.now()}`,
+      metadata: { reminderType, adminId: input.adminId },
+    });
+
+    await this.events.emitInstallmentReminderRequested(
+      new ReceivablesInstallmentReminderRequestedEvent(
+        planProps.id,
+        planProps.agreementId,
+        planProps.franchiseId,
+        planProps.franchiseeId,
+        itemProps.id,
+        itemProps.label,
+        reminderType,
+        itemProps.dueAt,
+      ),
+    );
+
+    return { sent: true, reminderType };
+  }
+
   async processDaily(now = new Date()) {
     const plans = await this.plans.listOpenPlans();
     for (const plan of plans) {
