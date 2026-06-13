@@ -149,6 +149,10 @@ export class Agreement extends Model<
   @Attribute(DataTypes.BOOLEAN)
   declare installment: boolean | null;
 
+  /** Order id of the one-time free franchise kit dispatch; null = not yet dispatched. */
+  @Attribute(DataTypes.INTEGER)
+  declare franchiseKitOrderId: number | null;
+
   @Attribute(DataTypes.JSONB)
   declare metadata: Record<string, unknown> | null;
 

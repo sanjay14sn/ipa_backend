@@ -697,6 +697,24 @@ export class AgreementsService {
     return this.agreementRepo.countValidForFranchise(franchiseId);
   }
 
+  /** Entity load for the franchise-kit dispatch guard (admin-guarded route in order-management). */
+  async getAgreementEntityById(
+    agreementId: number,
+  ): Promise<AgreementEntity | null> {
+    return this.agreementRepo.findEntityById(agreementId);
+  }
+
+  /**
+   * Race-safe one-time claim of the free franchise kit dispatch — succeeds
+   * only while `franchiseKitOrderId` is still NULL.
+   */
+  async claimFranchiseKitDispatch(
+    agreementId: number,
+    orderId: number,
+  ): Promise<boolean> {
+    return this.agreementRepo.claimFranchiseKitDispatch(agreementId, orderId);
+  }
+
   /**
    * Count of operational franchises (≥1 Valid, non-CI agreement) — for admin
    * dashboards. `franchiseIds` undefined → all; empty → none; else scoped.

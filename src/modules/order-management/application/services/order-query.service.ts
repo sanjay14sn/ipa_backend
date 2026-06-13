@@ -15,6 +15,7 @@ import { InventoryItemRepository } from "@inventory-management/infrastructure/re
 import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
 import { InventoryLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-level-template.repository";
 import { ProgramKitRepository } from "@inventory-management/infrastructure/repositories/program-kit.repository";
+import { FranchiseProgramKitRepository } from "@inventory-management/infrastructure/repositories/franchise-program-kit.repository";
 import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
 import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
@@ -65,6 +66,7 @@ export class OrderQueryService {
     private readonly inventoryBalances: InventoryBalanceRepository,
     private readonly levelTemplates: InventoryLevelTemplateRepository,
     private readonly programKits: ProgramKitRepository,
+    private readonly franchiseProgramKits: FranchiseProgramKitRepository,
     private readonly students: StudentRepository,
     private readonly dispatchItems: DispatchOrderItemRepository,
     private readonly levels: LevelRepository,
@@ -577,7 +579,13 @@ export class OrderQueryService {
           return "Ready to ship";
       }
     }
-    if (order.paymentStatus !== OrderPaymentStatus.PAID)
+    // FREE orders (franchise-kit dispatch, CI training, zero-total) carry no
+    // balance and are allocated like paid orders — only a genuinely
+    // outstanding payment (PENDING/FAILED) should read as "Pending payment".
+    if (
+      order.paymentStatus !== OrderPaymentStatus.PAID &&
+      order.paymentStatus !== OrderPaymentStatus.FREE
+    )
       return "Pending payment";
     if (order.allocationStatus === OrderAllocationStatus.BACKORDERED) {
       return "Backordered";
@@ -745,10 +753,55 @@ export class OrderQueryService {
       this.programKits.findByProgramIdsActive(programIds),
     ]);
 
+    // Limit program-kit items to those configured for the franchise's
+    // agreement (resolved per program); fall back to the seeded default set
+    // when an agreement was never explicitly configured.
+    const agreementIdByProgramId = new Map<number, number | null>(
+      await Promise.all(
+        programIds.map(
+          async (programId): Promise<[number, number | null]> => {
+            const signed =
+              await this.contracting.getLatestSignedForFranchiseProgram(
+                franchiseId,
+                programId,
+              );
+            return [programId, signed?.id ?? null];
+          },
+        ),
+      ),
+    );
+
+    const kitRowsByProgramId = new Map<number, typeof programKitRows>();
+    for (const kit of programKitRows) {
+      const bucket = kitRowsByProgramId.get(kit.programId) ?? [];
+      bucket.push(kit);
+      kitRowsByProgramId.set(kit.programId, bucket);
+    }
+
+    const effectiveProgramKitIds = new Set<number>(
+      (
+        await Promise.all(
+          [...kitRowsByProgramId.entries()].map(([programId, kits]) =>
+            this.franchiseProgramKits.findEffectiveSelections(
+              franchiseId,
+              kits.map((k) => k.id),
+              agreementIdByProgramId.get(programId) ?? null,
+            ),
+          ),
+        )
+      )
+        .flat()
+        .map((row) => row.programKitId),
+    );
+
+    const effectiveProgramKitRows = programKitRows.filter((k) =>
+      effectiveProgramKitIds.has(k.id),
+    );
+
     const allInventoryItemIds = [
       ...new Set([
         ...levelTemplateRows.map((t) => t.inventoryItemId),
-        ...programKitRows.map((k) => k.inventoryItemId),
+        ...effectiveProgramKitRows.map((k) => k.inventoryItemId),
       ]),
     ];
 
@@ -776,7 +829,7 @@ export class OrderQueryService {
     }
 
     const kitInventoryItemIds = new Set(
-      programKitRows.map((k) => k.inventoryItemId),
+      effectiveProgramKitRows.map((k) => k.inventoryItemId),
     );
     const inventoryById = new Map(
       activeInventoryItems.map((item) => [item.id, item]),

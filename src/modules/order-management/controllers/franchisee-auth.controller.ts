@@ -20,6 +20,7 @@ import {
 import { CreateOrderDto } from "../application/dto/create-order.dto";
 import { PreviewInvoiceDto } from "../application/dto/preview-invoice.dto";
 import { CreateCustomOrderDto } from "../application/dto/create-custom-order.dto";
+import { CreateFranchiseKitOrderDto } from "../application/dto/create-franchise-kit-order.dto";
 import { CreateOrderService } from "../application/services/create-order.service";
 import { OrderPricingService } from "../application/services/order-pricing.service";
 import { OrderQueryService } from "../application/services/order-query.service";
@@ -87,6 +88,33 @@ export class OrderManagementFranchiseeAuthController {
     return this.queries.listAvailableItemsForStudents(
       dto.studentIds,
       user.franchiseId,
+    );
+  }
+
+  @Post("programs/:programId/franchise-kit/preview-invoice")
+  previewFranchiseKitInvoice(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("programId", ParseIntPipe) programId: number,
+    @Body() dto: CreateFranchiseKitOrderDto,
+  ) {
+    return this.createOrder.previewFranchiseKitOrder(
+      dto.items,
+      user.franchiseId,
+      programId,
+    );
+  }
+
+  @Post("programs/:programId/franchise-kit")
+  createFranchiseKitOrder(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("programId", ParseIntPipe) programId: number,
+    @Body() dto: CreateFranchiseKitOrderDto,
+  ) {
+    return this.createOrder.executeFranchiseKitReorder(
+      dto,
+      user.franchiseId,
+      user.sub,
+      programId,
     );
   }
 

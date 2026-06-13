@@ -24,6 +24,12 @@ export class AgreementForbiddenError extends ErrorException {
   }
 }
 
+export class FranchiseKitDispatchNotAllowedError extends ErrorException {
+  constructor(message: string) {
+    super("CONFLICT", message);
+  }
+}
+
 export class CannotVoidSignedAgreementError extends ErrorException {
   constructor() {
     super("INVALID_STATE", "Cannot void a signed agreement");

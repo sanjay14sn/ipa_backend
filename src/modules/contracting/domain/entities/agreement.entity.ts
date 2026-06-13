@@ -4,6 +4,7 @@ import {
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
   AgreementPaymentAlreadyLinkedError,
+  FranchiseKitDispatchNotAllowedError,
 } from "../../contracting.errors";
 
 export interface AgreementProps {
@@ -36,6 +37,8 @@ export interface AgreementProps {
   gstRoyalty: boolean | null;
   gstMaterialCost: boolean | null;
   installment: boolean | null;
+  /** Order id of the one-time free franchise kit dispatch; null = not yet dispatched. */
+  franchiseKitOrderId: number | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
   createdAt?: Date | null;
@@ -150,6 +153,7 @@ export class AgreementEntity {
       gstRoyalty: input.gstRoyalty ?? null,
       gstMaterialCost: input.gstMaterialCost ?? null,
       installment: input.installment ?? null,
+      franchiseKitOrderId: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -212,6 +216,7 @@ export class AgreementEntity {
       gstRoyalty: input.gstRoyalty,
       gstMaterialCost: input.gstMaterialCost,
       installment: input.installment,
+      franchiseKitOrderId: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -401,6 +406,31 @@ export class AgreementEntity {
       ...this.props,
       status: AgreementStatus.Valid,
     });
+  }
+
+  /**
+   * Guards the one-time free franchise kit dispatch: only a Valid
+   * NEW_FRANCHISE agreement that has not already had its kit dispatched
+   * qualifies. The actual claim is a conditional repository update
+   * (`WHERE franchiseKitOrderId IS NULL`) to stay race-safe.
+   */
+  assertCanDispatchFranchiseKit(): void {
+    if (this.props.type !== AgreementType.NEW_FRANCHISE) {
+      throw new FranchiseKitDispatchNotAllowedError(
+        "Franchise kit can only be dispatched for a NEW_FRANCHISE agreement",
+      );
+    }
+    if (this.props.status !== AgreementStatus.Valid) {
+      throw new AgreementInvalidTransitionError(
+        "dispatchFranchiseKit",
+        this.props.status,
+      );
+    }
+    if (this.props.franchiseKitOrderId != null) {
+      throw new FranchiseKitDispatchNotAllowedError(
+        `Franchise kit already dispatched (order #${this.props.franchiseKitOrderId})`,
+      );
+    }
   }
 
   /** Admin temporarily suspends a Valid agreement. */

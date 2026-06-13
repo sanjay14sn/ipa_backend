@@ -63,6 +63,24 @@ export class AgreementRepository
     return AgreementMapper.toDomain(row as Agreement).toProps();
   }
 
+  /**
+   * Race-safe one-time claim of the free franchise kit dispatch: only
+   * succeeds while `franchiseKitOrderId` is still NULL. Returns true when
+   * this caller won the claim.
+   */
+  async claimFranchiseKitDispatch(
+    agreementId: number,
+    orderId: number,
+    t?: Transaction,
+  ): Promise<boolean> {
+    const [affected] = await this.update(
+      { id: agreementId, franchiseKitOrderId: null } as any,
+      { franchiseKitOrderId: orderId } as any,
+      t ? ({ transaction: t } as any) : undefined,
+    );
+    return affected > 0;
+  }
+
   async findEntityById(id: number): Promise<AgreementEntity | null> {
     const row = await (this.model as typeof Agreement).findByPk(id);
     if (!row) return null;

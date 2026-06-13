@@ -13,6 +13,7 @@ import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { MarkOrderPaidService } from "../application/services/mark-order-paid.service";
+import { CreateOrderService } from "../application/services/create-order.service";
 import { CancelOrderService } from "../application/services/cancel-order.service";
 import { AdminCancelOrderBodyDto } from "../application/dto/admin-cancel-order.dto";
 import { OrderQueryService } from "../application/services/order-query.service";
@@ -28,7 +29,16 @@ export class OrderManagementAdminAuthController {
     private readonly queries: OrderQueryService,
     private readonly attachItem: AttachDispatchItemToOrderService,
     private readonly refreshAllocation: RefreshOrderAllocationService,
+    private readonly createOrder: CreateOrderService,
   ) {}
+
+  @Post("agreement/:agreementId/dispatch-franchise-kit")
+  dispatchFranchiseKit(
+    @Param("agreementId", ParseIntPipe) agreementId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.createOrder.executeFranchiseKitDispatch(agreementId, admin.sub);
+  }
 
   @Get()
   list(

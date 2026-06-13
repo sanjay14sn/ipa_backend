@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { forwardRef, Inject, Injectable } from "@nestjs/common";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { ErrorException } from "@shared/errors/error-exception";
+import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
 import {
@@ -22,6 +23,9 @@ import { StudentLevelProgressionRepository } from "@students/infrastructure/repo
 import { InventoryLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-level-template.repository";
 import { ProgramKitRepository } from "@inventory-management/infrastructure/repositories/program-kit.repository";
 import { FranchiseProgramKitRepository } from "@inventory-management/infrastructure/repositories/franchise-program-kit.repository";
+import { FranchiseKitService } from "@inventory-management/application/services/franchise-kit.service";
+import { AgreementsService } from "@contracting/application/services/agreements.service";
+import { CreateFranchiseKitOrderDto } from "../dto/create-franchise-kit-order.dto";
 import { InventoryCITrainingLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-ci-training-level-template.repository";
 import { FranchiseePaymentRepository } from "@billing/infrastructure/repositories/franchisee-payment.repository";
 import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
@@ -74,6 +78,9 @@ export class CreateOrderService {
     private readonly streams: StreamRepository,
     private readonly levels: LevelRepository,
     private readonly franchiseNetwork: FranchiseNetworkService,
+    private readonly franchiseKit: FranchiseKitService,
+    @Inject(forwardRef(() => AgreementsService))
+    private readonly agreements: AgreementsService,
   ) {}
 
   private async getSelectedProgramKits(
@@ -83,45 +90,61 @@ export class CreateOrderService {
   ) {
     const selectedByProgramId = new Map<
       number,
-      Array<{ inventoryItemId: number; quantity: number }>
+      Array<{ inventoryItemId: number; quantity: number; category: string | null }>
     >();
 
     if (programIds.length === 0) return selectedByProgramId;
 
+    // *WithItem so each kit carries `inventoryItem.category` — needed to keep
+    // t-shirts out of the general order lines (they ship via the dropdown).
     const programKits =
-      await this.programKits.findByProgramIdsActive(programIds);
+      await this.programKits.findActiveProgramKitsWithItem(programIds);
     if (programKits.length === 0) return selectedByProgramId;
 
-    const programKitIds = programKits.map((kit) => kit.id);
-    const selectionRows =
-      await this.franchiseProgramKits.findByFranchiseAndProgramKitIds(
-        franchiseId,
-        programKitIds,
-      );
-
-    const selectionsByProgramKitId = new Map<number, any[]>();
-    for (const row of selectionRows) {
-      const bucket = selectionsByProgramKitId.get(row.programKitId) ?? [];
-      bucket.push(row);
-      selectionsByProgramKitId.set(row.programKitId, bucket);
-    }
-
+    // Group active program kits by program so each program resolves against
+    // its own agreement (a single order can span multiple programs).
+    const kitsByProgramId = new Map<number, typeof programKits>();
     for (const kit of programKits) {
-      const candidates = selectionsByProgramKitId.get(kit.id) ?? [];
-      const agreementId = agreementIdByProgramId.get(kit.programId) ?? null;
-      const selected =
-        candidates.find((row) => row.agreementId === agreementId) ??
-        candidates.find((row) => row.agreementId == null);
-      if (!selected) continue;
-
-      const quantity = Math.max(
-        1,
-        Number(selected.quantity ?? kit.defaultQuantity ?? 1),
-      );
-      const bucket = selectedByProgramId.get(kit.programId) ?? [];
-      bucket.push({ inventoryItemId: kit.inventoryItemId, quantity });
-      selectedByProgramId.set(kit.programId, bucket);
+      const bucket = kitsByProgramId.get(kit.programId) ?? [];
+      bucket.push(kit);
+      kitsByProgramId.set(kit.programId, bucket);
     }
+
+    await Promise.all(
+      [...kitsByProgramId.entries()].map(async ([programId, kits]) => {
+        const agreementId = agreementIdByProgramId.get(programId) ?? null;
+        const selections =
+          await this.franchiseProgramKits.findEffectiveSelections(
+            franchiseId,
+            kits.map((kit) => kit.id),
+            agreementId,
+          );
+        const quantityByProgramKitId = new Map(
+          selections.map((row) => [row.programKitId, row.quantity]),
+        );
+
+        const bucket: Array<{
+          inventoryItemId: number;
+          quantity: number;
+          category: string | null;
+        }> = [];
+        for (const kit of kits) {
+          if (!quantityByProgramKitId.has(kit.id)) continue;
+          const quantity = Math.max(
+            1,
+            Number(
+              quantityByProgramKitId.get(kit.id) ?? kit.defaultQuantity ?? 1,
+            ),
+          );
+          bucket.push({
+            inventoryItemId: kit.inventoryItemId,
+            quantity,
+            category: (kit as any).inventoryItem?.category ?? null,
+          });
+        }
+        if (bucket.length) selectedByProgramId.set(programId, bucket);
+      }),
+    );
 
     return selectedByProgramId;
   }
@@ -1108,10 +1131,15 @@ export class CreateOrderService {
           inventoryItemId: t.inventoryItemId,
           baseQty: Math.max(1, Number(t.defaultQuantity ?? 1)),
         })),
-        ...kitItems.map((k) => ({
-          inventoryItemId: k.inventoryItemId,
-          baseQty: Math.max(1, Number(k.quantity ?? 1)),
-        })),
+        // T-shirts are fulfilled via the per-row dropdown selection below, not
+        // as general kit lines — exclude them here to avoid double-counting.
+        // (They remain in `kitsByProgramId` for the selection validation.)
+        ...kitItems
+          .filter((k) => k.category !== InventoryCategory.TShirts)
+          .map((k) => ({
+            inventoryItemId: k.inventoryItemId,
+            baseQty: Math.max(1, Number(k.quantity ?? 1)),
+          })),
       ];
 
       for (const item of allItems) {
@@ -1123,9 +1151,27 @@ export class CreateOrderService {
       }
     }
 
-    // Per-row t-shirt selection becomes an extra order line so the t-shirt is fulfilled at checkout.
+    // Per-row t-shirt selection becomes an extra order line so the t-shirt is
+    // fulfilled at checkout. Defense-in-depth: the t-shirt must be an
+    // agreement-configured program-kit item for that stream's program (the
+    // dropdown is filtered the same way, but the client payload is not trusted).
+    const programIdByStreamId = new Map<number, number>(
+      firstLevels.map((lv) => [lv.streamId, lv.programId]),
+    );
     for (const row of items) {
       if (row.tshirtItemId == null) continue;
+      const programId = programIdByStreamId.get(row.streamId);
+      const configured =
+        programId != null &&
+        (kitsByProgramId.get(programId) ?? []).some(
+          (k) => k.inventoryItemId === row.tshirtItemId,
+        );
+      if (!configured) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "Selected t-shirt is not configured for this agreement",
+        );
+      }
       quantityByInventoryItemId.set(
         row.tshirtItemId,
         (quantityByInventoryItemId.get(row.tshirtItemId) ?? 0) + row.quantity,
@@ -1146,6 +1192,84 @@ export class CreateOrderService {
       }),
     );
     return { lines, programIds };
+  }
+
+  /**
+   * Defense-in-depth for custom orders: every submitted inventory item must be
+   * one the student is actually offered — a level-template item for their level
+   * or an agreement-configured program-kit item for their program. Mirrors the
+   * allowed set returned by OrderQueryService.listAvailableItemsForStudents.
+   */
+  private async _assertCustomItemsAllowed(
+    students: Array<{ id: number; levelId: number; programId: number }>,
+    customItems: Array<{ studentId: number; inventoryItemId: number }>,
+    franchiseId: string,
+  ) {
+    const studentById = new Map(students.map((s) => [s.id, s]));
+    const levelIds = [...new Set(students.map((s) => s.levelId))];
+    const programIds = [...new Set(students.map((s) => s.programId))];
+
+    const [levelTemplateRows, programKitRows] = await Promise.all([
+      this.levelTemplates.findByLevelIds(levelIds),
+      this.programKits.findByProgramIdsActive(programIds),
+    ]);
+
+    const levelItemIdsByLevelId = new Map<number, Set<number>>();
+    for (const t of levelTemplateRows) {
+      const set = levelItemIdsByLevelId.get(t.levelId) ?? new Set<number>();
+      set.add(t.inventoryItemId);
+      levelItemIdsByLevelId.set(t.levelId, set);
+    }
+
+    const kitRowsByProgramId = new Map<number, typeof programKitRows>();
+    for (const kit of programKitRows) {
+      const bucket = kitRowsByProgramId.get(kit.programId) ?? [];
+      bucket.push(kit);
+      kitRowsByProgramId.set(kit.programId, bucket);
+    }
+    const kitItemIdsByProgramId = new Map<number, Set<number>>();
+    await Promise.all(
+      [...kitRowsByProgramId.entries()].map(async ([programId, kits]) => {
+        const terms =
+          await this.franchiseNetwork.getInvoiceTermsForFranchiseProgram(
+            franchiseId,
+            programId,
+          );
+        const selections =
+          await this.franchiseProgramKits.findEffectiveSelections(
+            franchiseId,
+            kits.map((k) => k.id),
+            terms?.id ?? null,
+          );
+        const selectedKitIds = new Set(selections.map((s) => s.programKitId));
+        kitItemIdsByProgramId.set(
+          programId,
+          new Set(
+            kits
+              .filter((k) => selectedKitIds.has(k.id))
+              .map((k) => k.inventoryItemId),
+          ),
+        );
+      }),
+    );
+
+    for (const item of customItems) {
+      const student = studentById.get(item.studentId);
+      if (!student) throw new ErrorException("STUDENT_NOT_FOUND");
+      const allowed =
+        (levelItemIdsByLevelId.get(student.levelId)?.has(item.inventoryItemId) ??
+          false) ||
+        (kitItemIdsByProgramId
+          .get(student.programId)
+          ?.has(item.inventoryItemId) ??
+          false);
+      if (!allowed) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "One or more items are not available for the selected student",
+        );
+      }
+    }
   }
 
   async executeCustom(
@@ -1170,6 +1294,8 @@ export class CreateOrderService {
     if (students.some((s) => s.franchiseId !== franchiseId)) {
       throw new ErrorException("FORBIDDEN", "Student not in franchise");
     }
+
+    await this._assertCustomItemsAllowed(students, dto.customItems, franchiseId);
 
     const preview = await this.pricing.previewCustomOrder(
       { studentIds: uniqueStudentIds, customItems: dto.customItems },
@@ -1223,6 +1349,243 @@ export class CreateOrderService {
 
     if (paymentStatus === OrderPaymentStatus.FREE && created) {
       const props = created.toProps();
+      await this._publishOrderPaid(props);
+    }
+
+    return created;
+  }
+
+  /**
+   * Admin one-time free franchise kit dispatch for a Valid NEW_FRANCHISE
+   * agreement. Idempotent: the agreement's `franchiseKitOrderId` is claimed
+   * with a conditional update, so a concurrent double-click loses the race
+   * and gets a CONFLICT.
+   */
+  async executeFranchiseKitDispatch(agreementId: number, adminId: number) {
+    const entity = await this.agreements.getAgreementEntityById(agreementId);
+    if (!entity) {
+      throw new ErrorException("NOT_FOUND", "Agreement not found");
+    }
+    entity.assertCanDispatchFranchiseKit();
+    const agreement = entity.toProps();
+
+    const kitLines = await this.franchiseKit.getFranchiseKitLines(
+      agreement.franchiseId,
+      agreement.programId,
+    );
+    if (kitLines.length === 0) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "No franchise kit configured for this franchise",
+      );
+    }
+
+    const created = await this.orders.createAggregate(
+      OrderAggregate.create({
+        referenceId: `ORD-${Date.now()}`,
+        franchiseId: agreement.franchiseId,
+        franchiseeId: agreement.franchiseeId,
+        programId: agreement.programId,
+        orderType: OrderType.FRANCHISE_KIT,
+        paymentStatus: OrderPaymentStatus.FREE,
+        status: OrderLifecycleStatus.ACTIVE,
+        allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+        fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+        totalAmount: 0,
+        subtotalAmount: 0,
+        gstAmount: 0,
+        isGstInclusive: true,
+        notes: null,
+        createdBy: adminId,
+        lines: kitLines.map((line) => ({
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          unitPrice: 0,
+          totalPrice: 0,
+          unitNetPrice: 0,
+          unitGstAmount: 0,
+          lineGstAmount: 0,
+          lineCategory: "KIT",
+          studentId: null,
+          instructorId: null,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        })),
+      }),
+    );
+    const props = created!.toProps();
+
+    const claimed = await this.agreements.claimFranchiseKitDispatch(
+      agreementId,
+      props.id!,
+    );
+    if (!claimed) {
+      // Lost the race — discard the never-published order.
+      await this.orderLines.destroy({ orderId: props.id! } as any);
+      await this.orders.destroy({ id: props.id! } as any);
+      throw new ErrorException(
+        "CONFLICT",
+        "Franchise kit has already been dispatched for this agreement",
+      );
+    }
+
+    await this._publishOrderPaid(props);
+    return created;
+  }
+
+  /**
+   * Server-side pricing for a franchisee's paid franchise-kit re-order.
+   * Item choice is restricted to the franchise's configured kit; prices come
+   * from the per-franchise override or the inventory catalog price.
+   */
+  async previewFranchiseKitOrder(
+    items: Array<{ inventoryItemId: number; quantity: number }>,
+    franchiseId: string,
+    programId: number,
+  ) {
+    if (!items?.length) {
+      throw new ErrorException("BAD_REQUEST", "items required");
+    }
+    const uniqueIds = new Set(items.map((item) => item.inventoryItemId));
+    if (uniqueIds.size !== items.length) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Duplicate inventoryItemId entries are not allowed",
+      );
+    }
+
+    const kitLines = await this.franchiseKit.getFranchiseKitLines(franchiseId, programId);
+    const priceByInventoryItemId = new Map(
+      kitLines.map((line) => [line.inventoryItemId, line.effectiveUnitPrice]),
+    );
+
+    const invalid = items.filter(
+      (item) => !priceByInventoryItemId.has(item.inventoryItemId),
+    );
+    if (invalid.length > 0) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        `Items not in this franchise's kit: ${invalid.map((i) => i.inventoryItemId).join(", ")}`,
+      );
+    }
+
+    const roundPaise = (n: number) => Math.round(n * 100) / 100;
+    const lines = items.map((item) => {
+      const unitPrice = priceByInventoryItemId.get(item.inventoryItemId)!;
+      return {
+        inventoryItemId: item.inventoryItemId,
+        quantity: item.quantity,
+        unitPrice,
+        totalPrice: roundPaise(unitPrice * item.quantity),
+      };
+    });
+    const totalAmount = roundPaise(
+      lines.reduce((sum, line) => sum + line.totalPrice, 0),
+    );
+
+    return {
+      franchiseId,
+      lines,
+      totalAmount,
+      subtotalAmount: totalAmount,
+      gstAmount: 0,
+      isGstInclusive: true,
+    };
+  }
+
+  /** Franchisee paid re-order of individual franchise-kit items (pay-first flow). */
+  async executeFranchiseKitReorder(
+    dto: CreateFranchiseKitOrderDto,
+    franchiseId: string,
+    franchiseeId: number,
+    programId: number,
+  ) {
+    const preview = await this.previewFranchiseKitOrder(dto.items, franchiseId, programId);
+    const totalAmount = Number(preview.totalAmount ?? 0);
+
+    if (dto.paymentRecordId != null) {
+      const payment = await this.payments.findOne({
+        id: dto.paymentRecordId,
+        franchiseeId,
+      } as any);
+      if (!payment) {
+        throw new ErrorException("NOT_FOUND", "Payment record not found");
+      }
+      if (payment.status !== PaymentRecordStatus.Completed) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "Payment is not in a completed state",
+        );
+      }
+      if (Number(payment.amount ?? 0) < totalAmount) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "Payment amount does not match the order total",
+        );
+      }
+    }
+
+    const paymentStatus =
+      dto.paymentRecordId != null
+        ? OrderPaymentStatus.PAID
+        : totalAmount <= 0
+          ? OrderPaymentStatus.FREE
+          : OrderPaymentStatus.PENDING;
+
+    const invoicePreviewSnapshot = JSON.parse(
+      JSON.stringify(preview),
+    ) as Record<string, unknown>;
+
+    const created = await this.orders.createAggregate(
+      OrderAggregate.create({
+        referenceId: `ORD-${Date.now()}`,
+        franchiseId,
+        franchiseeId,
+        programId,
+        orderType: OrderType.FRANCHISE_KIT,
+        paymentStatus,
+        status: OrderLifecycleStatus.ACTIVE,
+        allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+        fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+        totalAmount,
+        subtotalAmount: totalAmount,
+        gstAmount: 0,
+        isGstInclusive: true,
+        notes: dto.notes?.trim() || null,
+        invoicePreview: invoicePreviewSnapshot,
+        createdBy: franchiseeId,
+        lines: preview.lines.map((line) => ({
+          inventoryItemId: line.inventoryItemId,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          totalPrice: line.totalPrice,
+          unitNetPrice: line.unitPrice,
+          unitGstAmount: 0,
+          lineGstAmount: 0,
+          lineCategory: "KIT",
+          studentId: null,
+          instructorId: null,
+          reservedQty: 0,
+          backorderedQty: 0,
+          fulfilledQty: 0,
+        })),
+      }),
+    );
+
+    if (
+      (paymentStatus === OrderPaymentStatus.FREE ||
+        paymentStatus === OrderPaymentStatus.PAID) &&
+      created
+    ) {
+      const props = created.toProps();
+      if (dto.paymentRecordId != null) {
+        await this._applyPaymentRecord(
+          dto.paymentRecordId,
+          franchiseeId,
+          props.id!,
+        );
+      }
       await this._publishOrderPaid(props);
     }
 

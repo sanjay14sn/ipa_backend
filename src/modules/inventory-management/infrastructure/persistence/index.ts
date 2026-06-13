@@ -1,3 +1,5 @@
+import { FranchiseKitItem } from "./franchise-kit-item.model";
+import { FranchiseKitSelection } from "./franchise-kit-selection.model";
 import { FranchiseProgramKit } from "./franchise-program-kit.model";
 import { InventoryBalance } from "./inventory-balance.model";
 import { InventoryCITrainingLevelTemplate } from "./inventory-ci-training-level-template.model";
@@ -9,6 +11,8 @@ import { ProgramKit } from "./program-kit.model";
 import { StockAdjustment } from "./stock-adjustment.model";
 
 export {
+  FranchiseKitItem,
+  FranchiseKitSelection,
   FranchiseProgramKit,
   InventoryBalance,
   InventoryCITrainingLevelTemplate,
@@ -29,5 +33,7 @@ export const inventoryManagementPersistenceModels = [
   InventoryLevelTemplate,
   ProgramKit,
   FranchiseProgramKit,
+  FranchiseKitItem,
+  FranchiseKitSelection,
   StockAdjustment,
 ];

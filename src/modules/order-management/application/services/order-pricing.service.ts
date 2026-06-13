@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ErrorException } from "@shared/errors/error-exception";
+import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { FranchiseNetworkService } from "@franchise-network/application/services/franchise-network.service";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
@@ -35,7 +36,12 @@ export class OrderPricingService {
   ) {
     const selectedByProgramId = new Map<
       number,
-      Array<{ inventoryItemId: number; quantity: number; name: string }>
+      Array<{
+        inventoryItemId: number;
+        quantity: number;
+        name: string;
+        category: string | null;
+      }>
     >();
 
     if (programIds.length === 0) return selectedByProgramId;
@@ -44,40 +50,53 @@ export class OrderPricingService {
       await this.programKits.findActiveProgramKitsWithItem(programIds);
     if (programKits.length === 0) return selectedByProgramId;
 
-    const programKitIds = programKits.map((kit) => kit.id);
-    const selectionRows =
-      await this.franchiseProgramKits.findByFranchiseAndProgramKitIds(
-        franchiseId,
-        programKitIds,
-      );
-
-    const selectionsByProgramKitId = new Map<number, any[]>();
-    for (const row of selectionRows) {
-      const bucket = selectionsByProgramKitId.get(row.programKitId) ?? [];
-      bucket.push(row);
-      selectionsByProgramKitId.set(row.programKitId, bucket);
-    }
-
+    // Group active program kits by program so each program resolves against
+    // its own agreement (a single preview can span multiple programs).
+    const kitsByProgramId = new Map<number, typeof programKits>();
     for (const kit of programKits) {
-      const candidates = selectionsByProgramKitId.get(kit.id) ?? [];
-      const agreementId = agreementIdByProgramId.get(kit.programId) ?? null;
-      const selected =
-        candidates.find((row) => row.agreementId === agreementId) ??
-        candidates.find((row) => row.agreementId == null);
-      if (!selected) continue;
-
-      const quantity = Math.max(
-        1,
-        Number(selected.quantity ?? kit.defaultQuantity ?? 1),
-      );
-      const bucket = selectedByProgramId.get(kit.programId) ?? [];
-      bucket.push({
-        inventoryItemId: kit.inventoryItemId,
-        quantity,
-        name: (kit as any).inventoryItem?.name ?? `Item ${kit.inventoryItemId}`,
-      });
-      selectedByProgramId.set(kit.programId, bucket);
+      const bucket = kitsByProgramId.get(kit.programId) ?? [];
+      bucket.push(kit);
+      kitsByProgramId.set(kit.programId, bucket);
     }
+
+    await Promise.all(
+      [...kitsByProgramId.entries()].map(async ([programId, kits]) => {
+        const agreementId = agreementIdByProgramId.get(programId) ?? null;
+        const selections =
+          await this.franchiseProgramKits.findEffectiveSelections(
+            franchiseId,
+            kits.map((kit) => kit.id),
+            agreementId,
+          );
+        const quantityByProgramKitId = new Map(
+          selections.map((row) => [row.programKitId, row.quantity]),
+        );
+
+        const bucket: Array<{
+          inventoryItemId: number;
+          quantity: number;
+          name: string;
+          category: string | null;
+        }> = [];
+        for (const kit of kits) {
+          if (!quantityByProgramKitId.has(kit.id)) continue;
+          const quantity = Math.max(
+            1,
+            Number(
+              quantityByProgramKitId.get(kit.id) ?? kit.defaultQuantity ?? 1,
+            ),
+          );
+          bucket.push({
+            inventoryItemId: kit.inventoryItemId,
+            quantity,
+            name:
+              (kit as any).inventoryItem?.name ?? `Item ${kit.inventoryItemId}`,
+            category: (kit as any).inventoryItem?.category ?? null,
+          });
+        }
+        if (bucket.length) selectedByProgramId.set(programId, bucket);
+      }),
+    );
 
     return selectedByProgramId;
   }
@@ -719,10 +738,15 @@ export class OrderPricingService {
             name: (t as any).inventoryItem?.name ?? `Item ${t.inventoryItemId}`,
             quantity: Math.max(1, Number(t.defaultQuantity ?? 1)) * totalQty,
           })),
-          ...kitRowsForGroup.map((k) => ({
-            name: k.name,
-            quantity: Math.max(1, Number(k.quantity ?? 1)) * totalQty,
-          })),
+          // T-shirts are chosen via the dropdown and surfaced in
+          // `tshirtBreakdown`; exclude them from the general kit items so they
+          // are not double-counted in the invoice.
+          ...kitRowsForGroup
+            .filter((k) => k.category !== InventoryCategory.TShirts)
+            .map((k) => ({
+              name: k.name,
+              quantity: Math.max(1, Number(k.quantity ?? 1)) * totalQty,
+            })),
         ],
         tshirtBreakdown: rows.map((r) => ({
           tshirtItemId: r.tshirtItemId,

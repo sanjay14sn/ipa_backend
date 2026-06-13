@@ -11,6 +11,8 @@ import { InventoryLevelTemplateRepository } from "./infrastructure/repositories/
 import { InventoryCITrainingLevelTemplateRepository } from "./infrastructure/repositories/inventory-ci-training-level-template.repository";
 import { ProgramKitRepository } from "./infrastructure/repositories/program-kit.repository";
 import { FranchiseProgramKitRepository } from "./infrastructure/repositories/franchise-program-kit.repository";
+import { FranchiseKitItemRepository } from "./infrastructure/repositories/franchise-kit-item.repository";
+import { FranchiseKitSelectionRepository } from "./infrastructure/repositories/franchise-kit-selection.repository";
 import { InventoryReservationRepository } from "./infrastructure/repositories/inventory-reservation.repository";
 import { StockAdjustmentRepository } from "./infrastructure/repositories/stock-adjustment.repository";
 import { CreateInventoryItemService } from "./application/services/create-inventory-item.service";
@@ -21,6 +23,7 @@ import { ApplyProcurementReceiptService } from "./application/services/apply-pro
 import { ApplyStockAdjustmentService } from "./application/services/apply-stock-adjustment.service";
 import { RunStockMonitoringService } from "./application/services/run-stock-monitoring.service";
 import { InventoryQueryService } from "./application/services/inventory-query.service";
+import { FranchiseKitService } from "./application/services/franchise-kit.service";
 import { InventoryBootstrapService } from "./application/services/inventory-bootstrap.service";
 import { OrderPaidListener } from "./application/listeners/order-paid.listener";
 import { OrderCancelledListener } from "./application/listeners/order-cancelled.listener";
@@ -41,6 +44,8 @@ import { FranchiseApprovedListener } from "./application/listeners/franchise-app
     InventoryCITrainingLevelTemplateRepository,
     ProgramKitRepository,
     FranchiseProgramKitRepository,
+    FranchiseKitItemRepository,
+    FranchiseKitSelectionRepository,
     InventoryReservationRepository,
     StockAdjustmentRepository,
     CreateInventoryItemService,
@@ -51,6 +56,7 @@ import { FranchiseApprovedListener } from "./application/listeners/franchise-app
     ApplyStockAdjustmentService,
     RunStockMonitoringService,
     InventoryQueryService,
+    FranchiseKitService,
     InventoryBootstrapService,
     OrderPaidListener,
     OrderCancelledListener,
@@ -65,8 +71,11 @@ import { FranchiseApprovedListener } from "./application/listeners/franchise-app
     InventoryCITrainingLevelTemplateRepository,
     ProgramKitRepository,
     FranchiseProgramKitRepository,
+    FranchiseKitItemRepository,
+    FranchiseKitSelectionRepository,
     RunStockMonitoringService,
     InventoryQueryService,
+    FranchiseKitService,
   ],
 })
 export class InventoryManagementModule {}

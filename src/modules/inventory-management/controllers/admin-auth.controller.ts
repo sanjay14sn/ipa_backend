@@ -24,6 +24,13 @@ import { BulkAssignLevelItemDto } from "../application/dto/bulk-assign-level-ite
 import { BulkAssignTrainingLevelItemDto } from "../application/dto/bulk-assign-training-level-item.dto";
 import { UpdateProgramKitDto } from "../application/dto/update-program-kit.dto";
 import { SetFranchiseProgramKitSelectionDto } from "../application/dto/set-franchise-program-kit-selection.dto";
+import {
+  AssignFranchiseKitItemDto,
+  BulkAssignFranchiseKitItemsDto,
+} from "../application/dto/assign-franchise-kit-item.dto";
+import { UpdateFranchiseKitItemDto } from "../application/dto/update-franchise-kit-item.dto";
+import { SetFranchiseKitSelectionDto } from "../application/dto/set-franchise-kit-selection.dto";
+import { FranchiseKitService } from "../application/services/franchise-kit.service";
 import { CreateInventoryItemService } from "../application/services/create-inventory-item.service";
 import { UpdateInventoryItemService } from "../application/services/update-inventory-item.service";
 import { ApplyStockAdjustmentService } from "../application/services/apply-stock-adjustment.service";
@@ -36,6 +43,7 @@ export class InventoryManagementAdminAuthController {
     private readonly updateInventoryItem: UpdateInventoryItemService,
     private readonly applyStockAdjustment: ApplyStockAdjustmentService,
     private readonly queries: InventoryQueryService,
+    private readonly franchiseKit: FranchiseKitService,
   ) {}
 
   @Get("inventory")
@@ -252,6 +260,69 @@ export class InventoryManagementAdminAuthController {
     @Body() dto: SetFranchiseProgramKitSelectionDto,
   ) {
     return this.queries.setAgreementKitItems(agreementId, dto);
+  }
+
+  @Get("inventory/programs/:programId/franchise-kit/items")
+  @UseGuards(AdminJwtGuard)
+  listFranchiseKitTemplateItems(
+    @Param("programId", ParseIntPipe) programId: number,
+  ) {
+    return this.franchiseKit.listTemplateItems(programId);
+  }
+
+  @Post("inventory/programs/:programId/franchise-kit/items/assign")
+  @UseGuards(AdminJwtGuard)
+  assignFranchiseKitTemplateItem(
+    @Param("programId", ParseIntPipe) programId: number,
+    @Body() dto: AssignFranchiseKitItemDto,
+  ) {
+    return this.franchiseKit.assignTemplateItem(programId, dto);
+  }
+
+  @Post("inventory/programs/:programId/franchise-kit/items/bulk-assign")
+  @UseGuards(AdminJwtGuard)
+  bulkAssignFranchiseKitTemplateItems(
+    @Param("programId", ParseIntPipe) programId: number,
+    @Body() dto: BulkAssignFranchiseKitItemsDto,
+  ) {
+    return this.franchiseKit.bulkAssignTemplateItems(programId, dto.items);
+  }
+
+  @Patch("inventory/franchise-kit/items/:franchiseKitItemId")
+  @UseGuards(AdminJwtGuard)
+  updateFranchiseKitTemplateItem(
+    @Param("franchiseKitItemId", ParseIntPipe) franchiseKitItemId: number,
+    @Body() dto: UpdateFranchiseKitItemDto,
+  ) {
+    return this.franchiseKit.updateTemplateItem(franchiseKitItemId, dto);
+  }
+
+  @Delete("inventory/franchise-kit/items/:franchiseKitItemId")
+  @UseGuards(AdminJwtGuard)
+  async removeFranchiseKitTemplateItem(
+    @Param("franchiseKitItemId", ParseIntPipe) franchiseKitItemId: number,
+  ) {
+    await this.franchiseKit.removeTemplateItem(franchiseKitItemId);
+    return { message: "Franchise kit item removed" };
+  }
+
+  @Get("inventory/programs/:programId/franchise/:franchiseId/franchise-kit")
+  @UseGuards(AdminJwtGuard)
+  listFranchiseKit(
+    @Param("franchiseId") franchiseId: string,
+    @Param("programId", ParseIntPipe) programId: number,
+  ) {
+    return this.franchiseKit.listFranchiseKit(franchiseId, programId);
+  }
+
+  @Put("inventory/programs/:programId/franchise/:franchiseId/franchise-kit")
+  @UseGuards(AdminJwtGuard)
+  setFranchiseKit(
+    @Param("franchiseId") franchiseId: string,
+    @Param("programId", ParseIntPipe) programId: number,
+    @Body() dto: SetFranchiseKitSelectionDto,
+  ) {
+    return this.franchiseKit.setFranchiseKit(franchiseId, programId, dto);
   }
 
   @Get("inventory/monitoring")

@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
 } from "@nestjs/common";
 import { UniqueConstraintError } from "@sequelize/core";
+import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { TransactionService } from "@infra/database/transaction.service";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { ProgramRepository } from "@academic-catalog/infrastructure/repositories/program.repository";
@@ -311,6 +312,52 @@ export class InventoryQueryService {
       selectedIds,
       quantityByProgramKitId,
     );
+  }
+
+  /**
+   * T-shirt options for a franchisee's order screen: only the program-kit
+   * items configured for the franchise's agreement (or the seeded default set
+   * when the agreement was never configured) that fall in the T-Shirts
+   * category. Mirrors the `{ id, sku, name, unitPrice }` shape of
+   * `listByCategoryName` so the frontend type is unchanged.
+   */
+  async listFranchiseAgreementTshirts(franchiseId: string, programId: number) {
+    await this.requireFranchiseForProgram(franchiseId, programId);
+
+    const signed = await this.contracting.getLatestSignedForFranchiseProgram(
+      franchiseId,
+      programId,
+    );
+    const agreementId = signed?.id ?? null;
+
+    const programKitRows =
+      await this.programKits.findActiveProgramKits(programId);
+    if (programKitRows.length === 0) return [];
+
+    const selections = await this.franchiseProgramKits.findEffectiveSelections(
+      franchiseId,
+      programKitRows.map((pk) => pk.id),
+      agreementId,
+    );
+    const selectedProgramKitIds = new Set(
+      selections.map((row) => row.programKitId),
+    );
+    const selectedItemIds = programKitRows
+      .filter((pk) => selectedProgramKitIds.has(pk.id))
+      .map((pk) => pk.inventoryItemId);
+    if (selectedItemIds.length === 0) return [];
+
+    const items = await this.inventoryItems.findByIds(selectedItemIds);
+    return items
+      .filter(
+        (item) => item.isActive && item.category === InventoryCategory.TShirts,
+      )
+      .map((item) => ({
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+        unitPrice: Number(item.unitPrice ?? 0),
+      }));
   }
 
   async listAllFranchiseKitItems(franchiseId: string) {

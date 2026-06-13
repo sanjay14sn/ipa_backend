@@ -33,6 +33,34 @@ export class FranchiseProgramKitRepository extends BaseRepository<
     } as any);
   }
 
+  /**
+   * Effective program-kit selection for an order/preview.
+   *
+   * When the agreement has its OWN explicit selection, those rows win and the
+   * seeded franchise-wide default (`agreementId: null`) is ignored entirely —
+   * so items deselected from the agreement do not reappear. Only when the
+   * agreement was never configured (no agreement rows, or no agreement at all)
+   * do we fall back to the seeded default set.
+   */
+  async findEffectiveSelections(
+    franchiseId: string,
+    programKitIds: number[],
+    agreementId: number | null,
+    t?: Transaction,
+  ): Promise<FranchiseProgramKit[]> {
+    if (!programKitIds.length) return [];
+    if (agreementId != null) {
+      const agreementRows = await this.findFranchiseSelections(
+        franchiseId,
+        programKitIds,
+        agreementId,
+        t,
+      );
+      if (agreementRows.length > 0) return agreementRows;
+    }
+    return this.findFranchiseSelections(franchiseId, programKitIds, null, t);
+  }
+
   async findByFranchiseAndAgreement(
     franchiseId: string,
     agreementId: number,
