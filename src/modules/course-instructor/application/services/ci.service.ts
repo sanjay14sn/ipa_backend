@@ -291,7 +291,11 @@ export class CIService {
         // Derived operational standing (valid/expired/void) from the latest CI
         // agreement — replaces the removed CiStatus.Active/Inactive column.
         operationalStatus: operationalById.get((ci as any).id) ?? "void",
-        materialsOrdered: activeTraining?.materialsOrdered ?? false,
+        // No active, incomplete training => nothing to order => report as
+        // "ordered" so the franchisee dialog ( !materialsOrdered ) excludes
+        // graduated / between-level CIs (mirrors how completed students drop out
+        // of the material request via their terminal status).
+        materialsOrdered: activeTraining ? activeTraining.materialsOrdered : true,
       };
     });
     return { ...result, rows };

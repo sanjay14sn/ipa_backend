@@ -509,23 +509,6 @@ export class CITrainingService {
     await this.evaluateProgressAndAssign(input.instructorId);
   }
 
-  private hasCompletedPrerequisites(trainings: CITraining[], index: number): boolean {
-    for (let i = 0; i < index; i += 1) {
-      if (!trainings[i].isCompleted) return false;
-    }
-    return true;
-  }
-
-  private findNextEligibleTraining(trainings: CITraining[]): CITraining | null {
-    for (let index = 0; index < trainings.length; index += 1) {
-      const row = trainings[index];
-      if (!row.paid || row.isCompleted) continue;
-      if (!this.hasCompletedPrerequisites(trainings, index)) continue;
-      return row;
-    }
-    return null;
-  }
-
   private async getTrainingsOrdered(instructorId: number): Promise<CITraining[]> {
     return this.trainings.findAll({
       where: { instructorId } as any,
@@ -605,9 +588,55 @@ export class CITrainingService {
     );
   }
 
+  /**
+   * Resolves the CI's current next-eligible training by walking the program's
+   * `nextLevelId` chain (mirrors student progression, which advances via
+   * `Level.nextLevelId`). The catalog chain is the source of order; advancement
+   * stays payment-gated. The first non-completed level in chain order is the
+   * current one: returned iff the CI has a paid `ci_training` row for it.
+   * Returns null when every level is completed (terminal — finished all
+   * training) or the next level isn't unlocked yet (waiting for payment).
+   */
+  private async findNextEligibleTraining(
+    instructorId: number,
+  ): Promise<CITraining | null> {
+    const ci = await this.ensureInstructor(instructorId);
+    const [levels, rows] = await Promise.all([
+      this.catalog.findTrainingLevelsByProgram(ci.programId),
+      this.getTrainingsOrdered(instructorId),
+    ]);
+
+    const levelById = new Map<
+      number,
+      { id: number; nextLevelId: number | null }
+    >();
+    for (const lvl of levels) {
+      levelById.set(lvl.id, { id: lvl.id, nextLevelId: lvl.nextLevelId });
+    }
+    const rowByLevelId = new Map<number, CITraining>();
+    for (const row of rows) rowByLevelId.set(row.trainingLevelId, row);
+
+    let cursor = levels.length ? levelById.get(levels[0].id) : undefined;
+    const visited = new Set<number>();
+    while (cursor && !visited.has(cursor.id)) {
+      visited.add(cursor.id);
+      const row = rowByLevelId.get(cursor.id);
+      if (row?.isCompleted) {
+        cursor =
+          cursor.nextLevelId != null
+            ? levelById.get(cursor.nextLevelId)
+            : undefined;
+        continue;
+      }
+      // First non-completed level in the chain is the current one: it's the
+      // active training iff the CI has paid for it; otherwise nothing is active.
+      return row?.paid ? row : null;
+    }
+    return null;
+  }
+
   private async evaluateProgressAndAssign(instructorId: number) {
-    const trainings = await this.getTrainingsOrdered(instructorId);
-    const next = this.findNextEligibleTraining(trainings);
+    const next = await this.findNextEligibleTraining(instructorId);
     await this.trainings.setActiveTrainingForInstructor(
       instructorId,
       next ? next.id : null,
@@ -645,8 +674,7 @@ export class CITrainingService {
       const valid = await this.contracting.isCourseInstructorCurrentlyValid(ci.id);
       if (!valid) continue;
 
-      const all = await this.getTrainingsOrdered(assignment.instructorId);
-      const next = this.findNextEligibleTraining(all);
+      const next = await this.findNextEligibleTraining(assignment.instructorId);
       if (!next || next.id !== training.id) continue;
 
       await this.assignments.update(
@@ -1155,8 +1183,7 @@ export class CITrainingService {
       const valid = await this.contracting.isCourseInstructorCurrentlyValid(ci.id);
       if (!valid) { skipped++; continue; }
 
-      const all = await this.getTrainingsOrdered(assignment.instructorId);
-      const next = this.findNextEligibleTraining(all);
+      const next = await this.findNextEligibleTraining(assignment.instructorId);
       if (!next || next.id !== training.id) { skipped++; continue; }
 
       await this.assignments.update(
@@ -1395,7 +1422,7 @@ export class CITrainingService {
   async getInstructorOnboardingTrainingState(instructorId: number) {
     const trainings = await this.getTrainingsOrdered(instructorId);
     const active = trainings.find((row) => row.isActive && !row.isCompleted) ?? null;
-    const next = this.findNextEligibleTraining(trainings);
+    const next = await this.findNextEligibleTraining(instructorId);
     const hasPaid = trainings.some((row) => row.paid);
     const hasCompleted = trainings.some((row) => row.isCompleted);
     const waiting = await this.assignments.findAll({
@@ -1543,8 +1570,7 @@ export class CITrainingService {
   }
 
   async findNextCompletableTrainingId(instructorId: number) {
-    const rows = await this.getTrainingsOrdered(instructorId);
-    const next = this.findNextEligibleTraining(rows);
+    const next = await this.findNextEligibleTraining(instructorId);
     return next?.id ?? null;
   }
 

@@ -182,5 +182,11 @@ export async function seedTrainingLevels(programId: number, count: number) {
       } as any),
     );
   }
+  // Mirror CITrainingLevelService.recomputeProgramChain: link each level to the
+  // next by displayOrder; the last level stays null (terminal). The seeder
+  // creates rows directly (bypassing the service), so set the chain here.
+  for (let i = 0; i < rows.length - 1; i++) {
+    await rows[i].update({ nextLevelId: rows[i + 1].id } as any);
+  }
   return rows;
 }

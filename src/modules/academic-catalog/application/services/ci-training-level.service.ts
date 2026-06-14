@@ -56,6 +56,9 @@ export class CITrainingLevelService {
     const row = await this.trainingLevelRepo.create(
       CITrainingLevelMapper.toCreateValues(entity) as any,
     );
+    // Keep the program's nextLevelId chain consistent — the new level may sit
+    // between two existing ones, giving the predecessor a new `next`.
+    await this.recomputeProgramChain(dto.programId);
     return CITrainingLevelMapper.toDomain(row).toProps();
   }
 
@@ -104,7 +107,47 @@ export class CITrainingLevelService {
 
     const updated = await this.trainingLevelRepo.findById(id);
     if (!updated) throw new CiTrainingLevelNotFoundError();
+    // displayOrder may have changed — recompute the chain. programId is
+    // immutable on update, so only this one program's chain is affected.
+    await this.recomputeProgramChain(current.programId);
     return CITrainingLevelMapper.toDomain(updated).toProps();
+  }
+
+  /**
+   * Walks a program's CI training levels in `displayOrder` ASC and points every
+   * level's `nextLevelId` at its immediate successor; the last level's pointer
+   * is nulled (terminal). Mirrors `LevelService.recomputeSameStreamChain` but
+   * scoped by program — CI levels have no cross-program transitions. Cheap: one
+   * program's rows plus at most one update per changed row.
+   */
+  async recomputeProgramChain(programId: number): Promise<void> {
+    const ordered = await this.trainingLevelRepo.findAll({
+      where: { programId } as any,
+      order: [
+        ["displayOrder", "ASC"],
+        ["id", "ASC"],
+      ],
+    } as any);
+    if (ordered.length === 0) return;
+
+    for (let i = 0; i < ordered.length - 1; i++) {
+      const me = ordered[i];
+      const next = ordered[i + 1];
+      if (me.nextLevelId !== next.id) {
+        await this.trainingLevelRepo.update(
+          { id: me.id } as any,
+          { nextLevelId: next.id } as any,
+        );
+      }
+    }
+
+    const last = ordered[ordered.length - 1];
+    if (last.nextLevelId != null) {
+      await this.trainingLevelRepo.update(
+        { id: last.id } as any,
+        { nextLevelId: null } as any,
+      );
+    }
   }
 
   async getStudentLevelMappings(ciTrainingLevelId: number) {
@@ -164,7 +207,12 @@ export class CITrainingLevelService {
   async deleteTrainingLevel(id: number): Promise<number> {
     const row = await this.trainingLevelRepo.findById(id);
     if (!row) throw new CiTrainingLevelNotFoundError();
-    return this.trainingLevelRepo.destroy({ id } as any);
+    const programId = row.programId;
+    const result = await this.trainingLevelRepo.destroy({ id } as any);
+    // The removed level may have been another level's `nextLevelId`; recompute
+    // rewrites that predecessor's pointer to the new successor (or null).
+    await this.recomputeProgramChain(programId);
+    return result;
   }
 
   private async requireProgram(programId: number): Promise<void> {

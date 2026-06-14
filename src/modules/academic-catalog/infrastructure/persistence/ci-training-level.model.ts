@@ -88,6 +88,16 @@ export class CITrainingLevel extends Model<
   @NotNull
   declare displayOrder: number;
 
+  /**
+   * Self-FK to the training level a CI progresses to after completing this one.
+   * Auto-maintained by `CITrainingLevelService.recomputeProgramChain`: the
+   * next-higher-displayOrder level within the same program; null for the last
+   * level (terminal — CI levels have no cross-program transitions). Mirrors
+   * `Level.nextLevelId` for student levels.
+   */
+  @Attribute(DataTypes.INTEGER)
+  declare nextLevelId: number | null;
+
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
   declare isActive: boolean;
