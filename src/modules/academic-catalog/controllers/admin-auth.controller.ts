@@ -44,7 +44,7 @@ export class AcademicCatalogAdminAuthController {
     @Body() dto: CreateProgramDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.programs.createProgram(dto.name, admin.sub);
+    return this.programs.createProgram(dto.name, admin.sub, dto.code);
   }
 
   @Patch("program/update/:id")

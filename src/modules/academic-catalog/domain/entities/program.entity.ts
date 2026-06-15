@@ -13,13 +13,18 @@ export interface ProgramProps {
 export class ProgramEntity {
   private constructor(private readonly props: ProgramProps) {}
 
-  static create(name: string, adminId: number): ProgramEntity {
+  static create(
+    name: string,
+    adminId: number,
+    code?: string | null,
+  ): ProgramEntity {
     const trimmed = name?.trim();
     if (!trimmed) throw new ProgramNameRequiredError();
+    const trimmedCode = code?.trim();
     return new ProgramEntity({
       id: 0,
       name: trimmed,
-      code: null,
+      code: trimmedCode ? trimmedCode : null,
       description: null,
       isActive: true,
       createdBy: adminId,

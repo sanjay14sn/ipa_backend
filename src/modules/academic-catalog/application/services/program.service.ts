@@ -25,8 +25,12 @@ export class ProgramService {
     return this.getProgram(id);
   }
 
-  async createProgram(name: string, adminId: number): Promise<ProgramProps> {
-    const entity = ProgramEntity.create(name, adminId);
+  async createProgram(
+    name: string,
+    adminId: number,
+    code?: string | null,
+  ): Promise<ProgramProps> {
+    const entity = ProgramEntity.create(name, adminId, code);
     const row = await this.programRepo.create(
       ProgramMapper.toCreateValues(entity) as any,
     );
