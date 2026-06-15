@@ -153,6 +153,22 @@ export class Agreement extends Model<
   @Attribute(DataTypes.INTEGER)
   declare franchiseKitOrderId: number | null;
 
+  /**
+   * Readable "franchise kit dispatched" tag (mirrors the students'/CIs'
+   * `materialsOrdered` flag). false until the admin performs the first free
+   * kit dispatch (set atomically with `franchiseKitOrderId`) or the admin
+   * marks an onboarded existing franchise as already dispatched. Once true,
+   * the franchisee may re-order franchise-kit items themselves.
+   */
+  @Attribute(DataTypes.BOOLEAN)
+  @NotNull
+  @Default(false)
+  declare materialsDispatched: boolean;
+
+  /** When the franchise kit was dispatched through the system; null otherwise. */
+  @Attribute(DataTypes.DATE)
+  declare materialsDispatchedAt: Date | null;
+
   @Attribute(DataTypes.JSONB)
   declare metadata: Record<string, unknown> | null;
 

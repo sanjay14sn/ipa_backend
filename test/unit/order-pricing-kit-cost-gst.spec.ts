@@ -79,6 +79,8 @@ function buildService(overrides: {
     franchiseProgramKits,
     inventoryItems,
     streams,
+    { getFranchiseKitLines: async () => [] } as any,
+    { getMainAgreementForFranchise: async () => null } as any,
   );
 }
 

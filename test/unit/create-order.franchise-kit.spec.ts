@@ -38,6 +38,8 @@ function agreementProps(overrides: Partial<AgreementProps> = {}): AgreementProps
     gstMaterialCost: null,
     installment: null,
     franchiseKitOrderId: null,
+    materialsDispatched: false,
+    materialsDispatchedAt: null,
     franchiseeSignedAt: new Date(),
     dateOfSigning: new Date(),
     paymentId: 7,
@@ -49,6 +51,7 @@ function agreementProps(overrides: Partial<AgreementProps> = {}): AgreementProps
 
 function makeDeps(input: {
   agreement?: AgreementProps | null;
+  mainAgreement?: AgreementProps | null;
   kitLines?: Array<{
     franchiseKitItemId: number;
     inventoryItemId: number;
@@ -57,6 +60,7 @@ function makeDeps(input: {
   }>;
   claimSucceeds?: boolean;
   payment?: { id: number; status: string; amount: number } | null;
+  preview?: any;
 }) {
   let lastCreated: any = null;
   const orders = {
@@ -91,15 +95,36 @@ function makeDeps(input: {
         ? null
         : AgreementEntity.reconstitute(input.agreement ?? agreementProps()),
     ),
+    // Drives the franchise-kit re-order gate. Default: kit already dispatched.
+    getMainAgreementForFranchise: jest.fn(async () =>
+      input.mainAgreement === undefined
+        ? agreementProps({ materialsDispatched: true })
+        : input.mainAgreement,
+    ),
     claimFranchiseKitDispatch: jest.fn(
       async () => input.claimSucceeds ?? true,
     ),
   };
 
+  const emptyPreview = {
+    totalAmount: 0,
+    subtotalAmount: 0,
+    gstAmount: 0,
+    isGstInclusive: true,
+    studentGroups: [],
+    startingKitGroups: [],
+    instructorGroups: [],
+    customGroups: [],
+    franchiseKitGroups: [],
+  };
+  const pricing = {
+    previewUnified: jest.fn(async () => input.preview ?? emptyPreview),
+  };
+
   const service = new CreateOrderService(
     orders as any,
     orderLines as any,
-    {} as any, // pricing
+    pricing as any, // pricing
     outbox as any,
     {} as any, // students
     {} as any, // progressions
@@ -117,7 +142,16 @@ function makeDeps(input: {
     agreements as any,
   );
 
-  return { service, orders, orderLines, outbox, payments, franchiseKit, agreements };
+  return {
+    service,
+    orders,
+    orderLines,
+    outbox,
+    payments,
+    franchiseKit,
+    agreements,
+    pricing,
+  };
 }
 
 const KIT_LINES = [
@@ -180,6 +214,21 @@ describe('CreateOrderService.executeFranchiseKitDispatch', () => {
     expect(deps.orders.createAggregate).not.toHaveBeenCalled();
   });
 
+  it('rejects when the kit is already flagged dispatched without an order (admin-onboarded existing franchise)', async () => {
+    const deps = makeDeps({
+      kitLines: KIT_LINES,
+      agreement: agreementProps({
+        franchiseKitOrderId: null,
+        materialsDispatched: true,
+      }),
+    });
+
+    await expect(
+      deps.service.executeFranchiseKitDispatch(1, 42),
+    ).rejects.toThrow(/already marked as dispatched/i);
+    expect(deps.orders.createAggregate).not.toHaveBeenCalled();
+  });
+
   it('rejects when no kit is configured for the franchise', async () => {
     const deps = makeDeps({ kitLines: [] });
 
@@ -220,6 +269,21 @@ describe('CreateOrderService.previewFranchiseKitOrder', () => {
         5,
       ),
     ).rejects.toThrow(/not in this franchise's kit/i);
+  });
+
+  it('blocks the franchisee until the admin has dispatched the first kit', async () => {
+    const deps = makeDeps({
+      kitLines: KIT_LINES,
+      mainAgreement: agreementProps({ materialsDispatched: false }),
+    });
+
+    await expect(
+      deps.service.previewFranchiseKitOrder(
+        [{ inventoryItemId: 100, quantity: 1 }],
+        'AP_DL_001',
+        5,
+      ),
+    ).rejects.toThrow(/hasn't been dispatched yet/i);
   });
 });
 
@@ -282,5 +346,96 @@ describe('CreateOrderService.executeFranchiseKitReorder', () => {
         5,
       ),
     ).rejects.toThrow(/payment amount does not match/i);
+  });
+
+  it('blocks the re-order until the admin has dispatched the first kit (before any order/payment)', async () => {
+    const deps = makeDeps({
+      kitLines: KIT_LINES,
+      mainAgreement: agreementProps({ materialsDispatched: false }),
+    });
+
+    await expect(
+      deps.service.executeFranchiseKitReorder(
+        { items: [{ inventoryItemId: 100, quantity: 1 }] } as any,
+        'AP_DL_001',
+        10,
+        5,
+      ),
+    ).rejects.toThrow(/hasn't been dispatched yet/i);
+    expect(deps.orders.createAggregate).not.toHaveBeenCalled();
+  });
+});
+
+describe('CreateOrderService.executeUnified — franchise kit items', () => {
+  const KIT_PREVIEW = {
+    totalAmount: 100,
+    subtotalAmount: 100,
+    gstAmount: 0,
+    isGstInclusive: true,
+    studentGroups: [],
+    startingKitGroups: [],
+    instructorGroups: [],
+    customGroups: [],
+    franchiseKitGroups: [
+      {
+        inventoryItemId: 100,
+        name: 'Kit Item A',
+        quantity: 2,
+        unitPrice: 50,
+        totalPrice: 100,
+      },
+    ],
+  };
+
+  it('folds franchise-kit items into the unified order and types a kit-only order FRANCHISE_KIT', async () => {
+    const deps = makeDeps({
+      mainAgreement: agreementProps({ materialsDispatched: true }),
+      preview: KIT_PREVIEW,
+    });
+
+    const created = await deps.service.executeUnified(
+      {
+        franchiseKitItems: [{ inventoryItemId: 100, quantity: 2 }],
+        franchiseKitProgramId: 5,
+      } as any,
+      'AP_DL_001',
+      10,
+    );
+    const props = created!.toProps();
+
+    expect(deps.pricing.previewUnified).toHaveBeenCalledWith(
+      expect.objectContaining({
+        franchiseKitItems: [{ inventoryItemId: 100, quantity: 2 }],
+        franchiseKitProgramId: 5,
+      }),
+      'AP_DL_001',
+    );
+    expect(props.orderType).toBe(OrderType.FRANCHISE_KIT);
+    expect(props.totalAmount).toBe(100);
+    // Unified clubbing collapses studentId to null and merges by SKU.
+    const kitLine = props.lines.find((l: any) => l.inventoryItemId === 100);
+    expect(kitLine).toBeTruthy();
+    expect(kitLine.quantity).toBe(2);
+    expect(kitLine.studentId).toBeNull();
+  });
+
+  it('rejects franchise-kit items when the kit has not been dispatched (gate runs before pricing/order)', async () => {
+    const deps = makeDeps({
+      mainAgreement: agreementProps({ materialsDispatched: false }),
+      preview: KIT_PREVIEW,
+    });
+
+    await expect(
+      deps.service.executeUnified(
+        {
+          franchiseKitItems: [{ inventoryItemId: 100, quantity: 2 }],
+          franchiseKitProgramId: 5,
+        } as any,
+        'AP_DL_001',
+        10,
+      ),
+    ).rejects.toThrow(/hasn't been dispatched yet/i);
+    expect(deps.pricing.previewUnified).not.toHaveBeenCalled();
+    expect(deps.orders.createAggregate).not.toHaveBeenCalled();
   });
 });

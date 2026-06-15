@@ -120,6 +120,11 @@ export class AdminFranchiseSetupService {
           franchiseId,
           adminId,
           isPrimaryProgram,
+          // The kit-dispatched tag lives on the primary NEW_FRANCHISE agreement.
+          // Existing franchises default to already-dispatched; admin can opt out.
+          materialsDispatched: isPrimaryProgram
+            ? (dto.franchise.materialsDispatched ?? true)
+            : false,
           t,
         });
         agreementIds.push(agreementId);
@@ -428,10 +433,18 @@ export class AdminFranchiseSetupService {
     franchiseId: string;
     adminId: number;
     isPrimaryProgram: boolean;
+    materialsDispatched: boolean;
     t: Transaction;
   }): Promise<{ agreementId: number; planId: number | null }> {
-    const { program, franchiseeId, franchiseId, adminId, isPrimaryProgram, t } =
-      args;
+    const {
+      program,
+      franchiseeId,
+      franchiseId,
+      adminId,
+      isPrimaryProgram,
+      materialsDispatched,
+      t,
+    } = args;
 
     const installment = program.installmentEnabled;
     const agreementType = isPrimaryProgram
@@ -466,6 +479,7 @@ export class AdminFranchiseSetupService {
       gstRoyalty: program.terms.gstRoyalty,
       gstMaterialCost: program.terms.gstMaterialCost,
       installment,
+      materialsDispatched,
       createdBy: adminId,
     });
     const signed = approved.useExistingSignature(

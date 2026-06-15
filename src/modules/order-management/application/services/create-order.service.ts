@@ -528,9 +528,16 @@ export class CreateOrderService {
     const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
     const hasKits = (dto.startingKitItems?.length ?? 0) > 0;
     const hasCustom = (dto.customItems?.length ?? 0) > 0;
+    const hasFranchiseKit = (dto.franchiseKitItems?.length ?? 0) > 0;
 
-    if (!hasStudents && !hasCIs && !hasKits && !hasCustom) {
+    if (!hasStudents && !hasCIs && !hasKits && !hasCustom && !hasFranchiseKit) {
       throw new ErrorException("BAD_REQUEST", "Nothing to order");
+    }
+
+    // Franchise-kit items can only be re-ordered once the admin has dispatched
+    // the first (free) kit — same gate as the standalone re-order flow.
+    if (hasFranchiseKit) {
+      await this._assertFranchiseKitDispatched(franchiseId);
     }
 
     const preview = await this.pricing.previewUnified(
@@ -539,6 +546,8 @@ export class CreateOrderService {
         instructorIds: dto.instructorIds,
         startingKitItems: dto.startingKitItems,
         customItems: dto.customItems,
+        franchiseKitItems: dto.franchiseKitItems,
+        franchiseKitProgramId: dto.franchiseKitProgramId,
       },
       franchiseId,
     );
@@ -638,13 +647,47 @@ export class CreateOrderService {
         })),
     );
 
-    // Student program dominates; fall back to CI then kit when there are no students.
+    // Franchise-kit re-order lines: franchise-level (no student), KIT category,
+    // already validated + priced by previewUnified off the configured kit
+    // (GST-exempt). Built straight from the preview so client prices aren't trusted.
+    const franchiseKitLines = (preview.franchiseKitGroups ?? []).map(
+      (line: {
+        inventoryItemId: number;
+        quantity: number;
+        unitPrice: number;
+        totalPrice: number;
+      }) => ({
+        inventoryItemId: line.inventoryItemId,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        totalPrice: line.totalPrice,
+        unitNetPrice: line.unitPrice,
+        unitGstAmount: 0,
+        lineGstAmount: 0,
+        lineCategory: "KIT",
+        studentId: null,
+        instructorId: null,
+        reservedQty: 0,
+        backorderedQty: 0,
+        fulfilledQty: 0,
+      }),
+    );
+
+    // Student program dominates; fall back to CI, starting-kit, then the
+    // franchise-kit program (kit-only orders carry no student/CI program).
     const programId =
       pickDominantProgramId(studentProgramIds) ??
       pickDominantProgramId(ciProgramIds) ??
-      pickDominantProgramId(kitProgramIds);
+      pickDominantProgramId(kitProgramIds) ??
+      dto.franchiseKitProgramId;
 
-    const allLines = [...studentLines, ...ciLines, ...kitLines, ...customLines];
+    const allLines = [
+      ...studentLines,
+      ...ciLines,
+      ...kitLines,
+      ...customLines,
+      ...franchiseKitLines,
+    ];
     const persistedLines = clubOrderLinesForUnifiedPersistence(allLines);
 
     if (dto.paymentRecordId != null) {
@@ -677,11 +720,13 @@ export class CreateOrderService {
 
     const orderType = hasStudents
       ? OrderType.STUDENT_LEVEL_REQUEST
-      : hasCIs && !hasKits && !hasCustom
+      : hasCIs && !hasKits && !hasCustom && !hasFranchiseKit
         ? OrderType.CI_TRAINING
-        : hasCustom && !hasKits
-          ? OrderType.STUDENT_CUSTOM_ORDER
-          : OrderType.STUDENT_LEVEL_REQUEST;
+        : hasFranchiseKit && !hasCIs && !hasKits && !hasCustom
+          ? OrderType.FRANCHISE_KIT
+          : hasCustom && !hasKits
+            ? OrderType.STUDENT_CUSTOM_ORDER
+            : OrderType.STUDENT_LEVEL_REQUEST;
 
     const invoicePreviewSnapshot = JSON.parse(
       JSON.stringify(preview),
@@ -1435,6 +1480,25 @@ export class CreateOrderService {
   }
 
   /**
+   * The first franchise kit is dispatched by the admin (free, one-time). Until
+   * that happens the franchisee may not order franchise-kit items themselves.
+   * Read the gate off the franchise's NEW_FRANCHISE agreement `materialsDispatched`
+   * tag (flipped by the admin dispatch, or preset at admin existing-franchise
+   * setup). Enforced on the franchise-kit preview, which both the standalone
+   * preview endpoint and `executeFranchiseKitReorder` pass through before payment.
+   */
+  private async _assertFranchiseKitDispatched(franchiseId: string) {
+    const agreement =
+      await this.agreements.getMainAgreementForFranchise(franchiseId);
+    if (!agreement?.materialsDispatched) {
+      throw new ErrorException(
+        "FORBIDDEN",
+        "Your franchise kit hasn't been dispatched yet. The admin dispatches the first franchise kit; you'll be able to order kit items here once that's done.",
+      );
+    }
+  }
+
+  /**
    * Server-side pricing for a franchisee's paid franchise-kit re-order.
    * Item choice is restricted to the franchise's configured kit; prices come
    * from the per-franchise override or the inventory catalog price.
@@ -1444,6 +1508,7 @@ export class CreateOrderService {
     franchiseId: string,
     programId: number,
   ) {
+    await this._assertFranchiseKitDispatched(franchiseId);
     if (!items?.length) {
       throw new ErrorException("BAD_REQUEST", "items required");
     }

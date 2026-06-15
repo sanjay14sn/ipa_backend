@@ -212,6 +212,14 @@ export class FranchiseInputDto {
   @IsString() @IsNotEmpty() state: string;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() pincode?: string;
+  /**
+   * Whether the franchise kit is already dispatched for this existing franchise.
+   * Applies to the primary (NEW_FRANCHISE) agreement. Defaults to true — existing
+   * franchises usually already have their kit; setting it does NOT generate a kit
+   * order. When false, the franchisee can't re-order kit items until an admin
+   * dispatches the kit.
+   */
+  @IsOptional() @IsBoolean() materialsDispatched?: boolean;
 }
 
 export class SetupExistingFranchiseDto {

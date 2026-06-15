@@ -4,10 +4,12 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Min,
   ValidateNested,
 } from "class-validator";
 import { StartingKitItemDto } from "./starting-kit-item.dto";
 import { CustomLineDto } from "./custom-line.dto";
+import { FranchiseKitOrderItemDto } from "./create-franchise-kit-order.dto";
 
 export class PreviewInvoiceDto {
   @IsOptional()
@@ -33,6 +35,20 @@ export class PreviewInvoiceDto {
   @ValidateNested({ each: true })
   @Type(() => CustomLineDto)
   customItems?: CustomLineDto[];
+
+  /** Franchise-kit re-order items to price alongside materials. Requires `franchiseKitProgramId`. */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => FranchiseKitOrderItemDto)
+  franchiseKitItems?: FranchiseKitOrderItemDto[];
+
+  /** Program scope the franchise-kit items belong to (kits are per-program). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  franchiseKitProgramId?: number;
 
   @IsOptional()
   @IsString()

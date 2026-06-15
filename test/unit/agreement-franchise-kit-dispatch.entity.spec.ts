@@ -35,6 +35,8 @@ function baseProps(overrides: Partial<AgreementProps> = {}): AgreementProps {
     gstMaterialCost: null,
     installment: null,
     franchiseKitOrderId: null,
+    materialsDispatched: false,
+    materialsDispatchedAt: null,
     franchiseeSignedAt: new Date(),
     dateOfSigning: new Date(),
     paymentId: 7,
@@ -75,5 +77,52 @@ describe('AgreementEntity.assertCanDispatchFranchiseKit', () => {
     expect(() => entity.assertCanDispatchFranchiseKit()).toThrow(
       FranchiseKitDispatchNotAllowedError,
     );
+  });
+
+  it('rejects when materials are flagged dispatched without an order (admin-onboarded existing franchise)', () => {
+    const entity = AgreementEntity.reconstitute(
+      baseProps({ franchiseKitOrderId: null, materialsDispatched: true }),
+    );
+    expect(() => entity.assertCanDispatchFranchiseKit()).toThrow(
+      FranchiseKitDispatchNotAllowedError,
+    );
+  });
+});
+
+describe('AgreementEntity.createApproved materialsDispatched', () => {
+  const terms = {
+    type: AgreementType.NEW_FRANCHISE,
+    franchiseId: 'AP_DL_001',
+    franchiseeId: 10,
+    programId: 5,
+    title: 'Test agreement',
+    tenure: 12,
+    expiresAt: null,
+    franchiseFee: 100000,
+    monthlyFee: 0,
+    materialCost: 0,
+    kitCost: 0,
+    royalty: 0,
+    ciShare: 0,
+    franchiseShare: 0,
+    gstFranchiseFee: false,
+    gstRoyalty: false,
+    gstMaterialCost: false,
+    installment: false,
+    createdBy: 1,
+  };
+
+  it('defaults materialsDispatched to false (new franchise — admin dispatches first)', () => {
+    const props = AgreementEntity.createApproved({ ...terms }).toProps();
+    expect(props.materialsDispatched).toBe(false);
+    expect(props.materialsDispatchedAt).toBeNull();
+  });
+
+  it('carries materialsDispatched=true when set (admin onboarding an existing franchise)', () => {
+    const props = AgreementEntity.createApproved({
+      ...terms,
+      materialsDispatched: true,
+    }).toProps();
+    expect(props.materialsDispatched).toBe(true);
   });
 });

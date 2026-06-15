@@ -39,6 +39,10 @@ export interface AgreementProps {
   installment: boolean | null;
   /** Order id of the one-time free franchise kit dispatch; null = not yet dispatched. */
   franchiseKitOrderId: number | null;
+  /** Readable "franchise kit dispatched" tag (mirrors students'/CIs' `materialsOrdered`); false until the admin's first dispatch. */
+  materialsDispatched: boolean;
+  /** When the kit was dispatched through the system; null otherwise. */
+  materialsDispatchedAt: Date | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
   createdAt?: Date | null;
@@ -154,6 +158,8 @@ export class AgreementEntity {
       gstMaterialCost: input.gstMaterialCost ?? null,
       installment: input.installment ?? null,
       franchiseKitOrderId: null,
+      materialsDispatched: false,
+      materialsDispatchedAt: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -189,6 +195,8 @@ export class AgreementEntity {
     gstRoyalty: boolean;
     gstMaterialCost: boolean;
     installment: boolean;
+    /** Mark the franchise kit as already dispatched (admin onboarding of an existing franchise). Defaults false. */
+    materialsDispatched?: boolean;
     createdBy: number | null;
   }): AgreementEntity {
     return new AgreementEntity({
@@ -217,6 +225,8 @@ export class AgreementEntity {
       gstMaterialCost: input.gstMaterialCost,
       installment: input.installment,
       franchiseKitOrderId: null,
+      materialsDispatched: input.materialsDispatched ?? false,
+      materialsDispatchedAt: null,
       franchiseeSignedAt: null,
       dateOfSigning: null,
       paymentId: null,
@@ -411,8 +421,12 @@ export class AgreementEntity {
   /**
    * Guards the one-time free franchise kit dispatch: only a Valid
    * NEW_FRANCHISE agreement that has not already had its kit dispatched
-   * qualifies. The actual claim is a conditional repository update
-   * (`WHERE franchiseKitOrderId IS NULL`) to stay race-safe.
+   * qualifies. "Already dispatched" means either an actual dispatch order was
+   * claimed (`franchiseKitOrderId`) OR the kit is flagged `materialsDispatched`
+   * — the latter covers admin-onboarded existing franchises that were marked
+   * dispatched at setup without generating a kit order. The actual claim is a
+   * conditional repository update (`WHERE franchiseKitOrderId IS NULL`) to stay
+   * race-safe.
    */
   assertCanDispatchFranchiseKit(): void {
     if (this.props.type !== AgreementType.NEW_FRANCHISE) {
@@ -429,6 +443,11 @@ export class AgreementEntity {
     if (this.props.franchiseKitOrderId != null) {
       throw new FranchiseKitDispatchNotAllowedError(
         `Franchise kit already dispatched (order #${this.props.franchiseKitOrderId})`,
+      );
+    }
+    if (this.props.materialsDispatched) {
+      throw new FranchiseKitDispatchNotAllowedError(
+        "Franchise kit is already marked as dispatched for this franchise",
       );
     }
   }

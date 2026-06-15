@@ -12,6 +12,8 @@ import { ProgramKitRepository } from "@inventory-management/infrastructure/repos
 import { FranchiseProgramKitRepository } from "@inventory-management/infrastructure/repositories/franchise-program-kit.repository";
 import { InventoryItemRepository } from "@inventory-management/infrastructure/repositories/inventory-item.repository";
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
+import { FranchiseKitService } from "@inventory-management/application/services/franchise-kit.service";
+import { AgreementsService } from "@contracting/application/services/agreements.service";
 
 @Injectable()
 export class OrderPricingService {
@@ -27,6 +29,8 @@ export class OrderPricingService {
     private readonly franchiseProgramKits: FranchiseProgramKitRepository,
     private readonly inventoryItems: InventoryItemRepository,
     private readonly streams: StreamRepository,
+    private readonly franchiseKit: FranchiseKitService,
+    private readonly agreements: AgreementsService,
   ) {}
 
   private async getSelectedProgramKits(
@@ -779,6 +783,11 @@ export class OrderPricingService {
         inventoryItemId: number;
         quantity: number;
       }>;
+      franchiseKitItems?: Array<{
+        inventoryItemId: number;
+        quantity: number;
+      }>;
+      franchiseKitProgramId?: number;
     },
     franchiseId: string,
   ) {
@@ -786,11 +795,12 @@ export class OrderPricingService {
     const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
     const hasKits = (dto.startingKitItems?.length ?? 0) > 0;
     const hasCustom = (dto.customItems?.length ?? 0) > 0;
+    const hasFranchiseKit = (dto.franchiseKitItems?.length ?? 0) > 0;
 
-    if (!hasStudents && !hasCIs && !hasKits && !hasCustom) {
+    if (!hasStudents && !hasCIs && !hasKits && !hasCustom && !hasFranchiseKit) {
       throw new ErrorException(
         "BAD_REQUEST",
-        "At least one of studentIds, instructorIds, startingKitItems, or customItems is required",
+        "At least one of studentIds, instructorIds, startingKitItems, customItems, or franchiseKitItems is required",
       );
     }
 
@@ -859,6 +869,14 @@ export class OrderPricingService {
       totalPrice: number;
     }> = [];
 
+    let franchiseKitGroups: Array<{
+      inventoryItemId: number;
+      name: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+    }> = [];
+
     if (hasStudents) {
       const studentPreview = await this.previewForStudents(
         dto.studentIds!,
@@ -900,6 +918,23 @@ export class OrderPricingService {
       totalAmount += Number(customPreview.totalAmount);
     }
 
+    if (hasFranchiseKit) {
+      if (dto.franchiseKitProgramId == null) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "franchiseKitProgramId is required when ordering franchise-kit items",
+        );
+      }
+      const fkPreview = await this._previewFranchiseKit(
+        dto.franchiseKitItems!,
+        franchiseId,
+        dto.franchiseKitProgramId,
+      );
+      franchiseKitGroups = fkPreview.franchiseKitGroups;
+      // Franchise-kit items are GST-exempt: add to the total but not gstAmount.
+      totalAmount += Number(fkPreview.totalAmount);
+    }
+
     // Sum GST across all groups; subtotal = total − gst keeps the UI math exact.
     const roundPaiseTotal = (n: number) => Math.round(n * 100) / 100;
     const studentGst = studentGroups.reduce(
@@ -931,6 +966,7 @@ export class OrderPricingService {
       startingKitGroups: startingKitGroups ?? [],
       instructorGroups: instructorGroups ?? [],
       customGroups: customGroups ?? [],
+      franchiseKitGroups: franchiseKitGroups ?? [],
     };
   }
 
@@ -1152,5 +1188,89 @@ export class OrderPricingService {
     }
 
     return { customGroups: [...groupsByStudent.values()], totalAmount };
+  }
+
+  /**
+   * Prices franchise-kit re-order items for the unified order. Items must belong
+   * to the franchise's configured kit for the given program; priced off the
+   * kit's effective unit price (per-franchise override or catalog price) and
+   * GST-exempt. Mirrors `CreateOrderService.previewFranchiseKitOrder`.
+   */
+  async _previewFranchiseKit(
+    items: Array<{ inventoryItemId: number; quantity: number }>,
+    franchiseId: string,
+    programId: number,
+  ): Promise<{
+    franchiseKitGroups: Array<{
+      inventoryItemId: number;
+      name: string;
+      quantity: number;
+      unitPrice: number;
+      totalPrice: number;
+    }>;
+    totalAmount: number;
+  }> {
+    if (!items?.length) return { franchiseKitGroups: [], totalAmount: 0 };
+
+    // Gate (pre-payment): the franchisee may re-order franchise-kit items only
+    // after the admin has dispatched the first (free) kit. Enforced here so the
+    // live preview AND the payment total are blocked before any Razorpay charge,
+    // not just at order creation.
+    const mainAgreement =
+      await this.agreements.getMainAgreementForFranchise(franchiseId);
+    if (!mainAgreement?.materialsDispatched) {
+      throw new ErrorException(
+        "FORBIDDEN",
+        "Your franchise kit hasn't been dispatched yet. The admin dispatches the first franchise kit; you'll be able to order kit items here once that's done.",
+      );
+    }
+
+    const uniqueIds = [...new Set(items.map((i) => i.inventoryItemId))];
+    if (uniqueIds.length !== items.length) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Duplicate inventoryItemId entries are not allowed in franchise kit items",
+      );
+    }
+
+    const kitLines = await this.franchiseKit.getFranchiseKitLines(
+      franchiseId,
+      programId,
+    );
+    const priceByInventoryItemId = new Map(
+      kitLines.map((line) => [line.inventoryItemId, line.effectiveUnitPrice]),
+    );
+
+    const invalid = items.filter(
+      (i) => !priceByInventoryItemId.has(i.inventoryItemId),
+    );
+    if (invalid.length > 0) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        `Items not in this franchise's kit: ${invalid
+          .map((i) => i.inventoryItemId)
+          .join(", ")}`,
+      );
+    }
+
+    const inventoryItems = await this.inventoryItems.findActiveByIds(uniqueIds);
+    const nameById = new Map(inventoryItems.map((i) => [i.id, i.name]));
+
+    const roundPaise = (n: number) => Math.round(n * 100) / 100;
+    let totalAmount = 0;
+    const franchiseKitGroups = items.map((item) => {
+      const unitPrice = priceByInventoryItemId.get(item.inventoryItemId)!;
+      const totalPrice = roundPaise(unitPrice * item.quantity);
+      totalAmount += totalPrice;
+      return {
+        inventoryItemId: item.inventoryItemId,
+        name: nameById.get(item.inventoryItemId) ?? "",
+        quantity: item.quantity,
+        unitPrice,
+        totalPrice,
+      };
+    });
+
+    return { franchiseKitGroups, totalAmount: roundPaise(totalAmount) };
   }
 }
