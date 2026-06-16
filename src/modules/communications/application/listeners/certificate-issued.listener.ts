@@ -17,16 +17,20 @@ export class CertificateIssuedListener {
   @OnEvent(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, { async: true })
   async onCertificateIssued(event: CertificateIssuedEvent) {
     const year = new Date().getFullYear();
-    const subject = `Certificate Issued - ${event.studentName}`;
-    const attachment = this.buildCertificateAttachment(
-      event.certificateId,
-      event.pdfBuffer,
-    );
+    const count = event.certificates.length;
+    const subject =
+      count > 1
+        ? `${count} Certificates Issued - ${event.studentName}`
+        : `Certificate Issued - ${event.studentName}`;
+    // One email per progression (level completion) with every issued cert attached.
+    const attachments = event.certificates
+      .map((c) => this.buildCertificateAttachment(c.certificateId, c.pdfBuffer))
+      .filter((a): a is NonNullable<typeof a> => a !== null);
 
     const body = (recipientLabel: string) =>
       `
 <p>Dear ${recipientLabel},</p>
-<p>The certificate for <strong>${event.studentName}</strong> has been issued on ${event.issueDate}.</p>
+<p>${count > 1 ? `${count} certificates` : "The certificate"} for <strong>${event.studentName}</strong> ${count > 1 ? "have" : "has"} been issued on ${event.issueDate}.</p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();
 
@@ -37,7 +41,7 @@ export class CertificateIssuedListener {
           subject,
           body(event.studentName),
           {
-            attachments: attachment ? [attachment] : undefined,
+            attachments: attachments.length ? attachments : undefined,
           },
         );
       } catch (e) {
@@ -51,7 +55,7 @@ export class CertificateIssuedListener {
     if (franchiseeEmail) {
       try {
         await this.mail.sendMail(franchiseeEmail, subject, body("Franchisee"), {
-          attachments: attachment ? [attachment] : undefined,
+          attachments: attachments.length ? attachments : undefined,
         });
       } catch (e) {
         this.log.warn(

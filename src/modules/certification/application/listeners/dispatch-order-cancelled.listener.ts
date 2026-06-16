@@ -7,26 +7,26 @@ import {
 } from "@shared/events/domain-events.classes";
 import { OrderType } from "@shared/enums/domain.enums";
 import { EventPublisher } from "@shared/events/event-publisher";
-import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { StudentLevelCertificateRepository } from "@students/infrastructure/repositories/student-level-certificate.repository";
 
 /**
- * When a CERTIFICATE_DISPATCH order is cancelled, revert every SLP row that
+ * When a CERTIFICATE_DISPATCH order is cancelled, revert every certificate that
  * was stamped DISPATCHED via that order back to NOT_DISPATCHED. The PDF still
  * exists (`certificateStatus` stays ISSUED) — only the physical hand-off is
- * undone, making the rows re-eligible for a future dispatch.
+ * undone, making the certs re-eligible for a future dispatch.
  *
  * Runs asynchronously after the cancellation commits (transactional outbox
  * pattern). Cannot fail the cancellation. Idempotent on replay: the WHERE
  * filter only matches DISPATCHED rows, so a second invocation updates 0 rows
- * and emits no events. Rows that were concurrently re-attached to a different
- * order between cancel-commit and listener-fire are correctly skipped.
+ * and emits no events. Certs concurrently re-attached to a different order
+ * between cancel-commit and listener-fire are correctly skipped.
  */
 @Injectable()
 export class DispatchOrderCancelledListener {
   private readonly log = new Logger(DispatchOrderCancelledListener.name);
 
   constructor(
-    private readonly progressions: StudentLevelProgressionRepository,
+    private readonly certs: StudentLevelCertificateRepository,
     private readonly events: EventPublisher,
   ) {}
 
@@ -36,17 +36,16 @@ export class DispatchOrderCancelledListener {
     if (event.orderType !== OrderType.CERTIFICATE_DISPATCH) return;
 
     try {
-      const rows = await this.progressions.findByDispatchOrderId(event.orderId);
+      const rows = await this.certs.findByDispatchOrderId(event.orderId);
       if (!rows.length) return;
 
-      const affected = await this.progressions.revertDispatchByOrderId(
-        event.orderId,
-      );
+      const affected = await this.certs.revertDispatchByOrderId(event.orderId);
       if (affected > 0) {
         const now = new Date();
         for (const row of rows) {
           const payload = new CertificateDispatchRevertedEvent(
             row.id,
+            row.progressionId,
             row.studentId,
             event.orderId,
             now,
@@ -59,7 +58,7 @@ export class DispatchOrderCancelledListener {
             );
           } catch (e) {
             this.log.warn(
-              `dispatch-reverted emit failed for progression ${row.id}: ${e}`,
+              `dispatch-reverted emit failed for certificate ${row.id}: ${e}`,
             );
           }
         }

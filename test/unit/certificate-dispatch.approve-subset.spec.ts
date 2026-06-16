@@ -6,12 +6,16 @@ import { CertificateDispatchService } from '../../src/modules/certification/appl
  * shipments, merge, transactions, events) are stubbed but unused here.
  */
 function makeDeps(opts: { classify?: any } = {}) {
-  const progressions = {
+  const certs = {
     classifyForApproveAndDispatch: jest
       .fn()
       .mockResolvedValue(
         opts.classify ?? { approveIds: [], alreadyIssuedIds: [], ineligible: [] },
       ),
+    // Maps selected cert ids → their progression ids (identity in these tests).
+    findProgressionIdsByCertIds: jest
+      .fn()
+      .mockImplementation((ids: number[]) => Promise.resolve(ids)),
   };
   const students = { findById: jest.fn() };
   const orders = { findById: jest.fn(), createAggregate: jest.fn() };
@@ -24,10 +28,10 @@ function makeDeps(opts: { classify?: any } = {}) {
   };
   const dispatchItems = {
     createMany: jest.fn().mockResolvedValue([]),
-    deleteByProgressionIds: jest.fn().mockResolvedValue(0),
+    deleteByCertificateIds: jest.fn().mockResolvedValue(0),
   };
   const service = new CertificateDispatchService(
-    progressions as any,
+    certs as any,
     students as any,
     orders as any,
     shipments as any,
@@ -37,7 +41,7 @@ function makeDeps(opts: { classify?: any } = {}) {
     issuance as any,
     dispatchItems as any,
   );
-  return { service, progressions, issuance };
+  return { service, certs, issuance };
 }
 
 describe('CertificateDispatchService — approveSubset (combined flow)', () => {
@@ -119,8 +123,8 @@ describe('CertificateDispatchService — approveSubset (combined flow)', () => {
 describe('CertificateDispatchService — classifyForApproveAndDispatch (delegate)', () => {
   it('delegates straight to the repository', async () => {
     const expected = { approveIds: [1], alreadyIssuedIds: [], ineligible: [] };
-    const { service, progressions } = makeDeps({ classify: expected });
+    const { service, certs } = makeDeps({ classify: expected });
     await expect(service.classifyForApproveAndDispatch([1])).resolves.toBe(expected);
-    expect(progressions.classifyForApproveAndDispatch).toHaveBeenCalledWith([1]);
+    expect(certs.classifyForApproveAndDispatch).toHaveBeenCalledWith([1]);
   });
 });

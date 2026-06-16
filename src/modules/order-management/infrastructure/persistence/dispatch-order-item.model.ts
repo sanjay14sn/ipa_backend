@@ -62,6 +62,10 @@ export class DispatchOrderItemRecord extends Model<
   @Attribute(DataTypes.INTEGER)
   declare progressionId: number | null;
 
+  /** The per-cert child row (student_level_certificates.id) — the dispatch unit. */
+  @Attribute(DataTypes.INTEGER)
+  declare certificateId: number | null;
+
   @Attribute(DataTypes.DECIMAL(6, 2))
   declare marksObtained: number | null;
 

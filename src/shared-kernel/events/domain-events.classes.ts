@@ -425,9 +425,21 @@ export class InventoryManagementStockAdjustedEvent {
   ) {}
 }
 
+/** One issued certificate within a progression's issuance event. */
+export interface IssuedCertificateInfo {
+  certificateId: number;
+  templateName: string;
+  pdfBuffer: Buffer | null;
+}
+
+/**
+ * Emitted once per progression when its certificates are issued (a level may
+ * have many attached templates). Carries every issued cert so the listener can
+ * send a single email with all PDFs attached.
+ */
 export class CertificateIssuedEvent {
   constructor(
-    readonly certificateId: number,
+    readonly progressionId: number,
     readonly studentId: number,
     readonly studentName: string,
     readonly studentEmail: string | null,
@@ -436,7 +448,7 @@ export class CertificateIssuedEvent {
     readonly programId: number,
     readonly levelId: number,
     readonly issueDate: string,
-    readonly pdfBuffer: Buffer | null,
+    readonly certificates: IssuedCertificateInfo[],
     readonly targetOrderId?: number,
     readonly marksObtained?: number | null,
   ) {}
@@ -444,6 +456,7 @@ export class CertificateIssuedEvent {
 
 export class CertificateDispatchedEvent {
   constructor(
+    readonly certificateId: number,
     readonly progressionId: number,
     readonly studentId: number,
     readonly dispatchOrderId: number,
@@ -457,6 +470,7 @@ export class CertificateDispatchedEvent {
 
 export class CertificateDispatchRevertedEvent {
   constructor(
+    readonly certificateId: number,
     readonly progressionId: number,
     readonly studentId: number,
     readonly previousDispatchOrderId: number,

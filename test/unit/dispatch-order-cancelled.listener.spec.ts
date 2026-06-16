@@ -6,8 +6,8 @@ import {
   OrderManagementOrderCancelledEvent,
 } from '../../src/shared-kernel/events/domain-events.classes';
 
-function makeRow(id: number, studentId = 100): any {
-  return { id, studentId };
+function makeRow(id: number, studentId = 100, progressionId = id * 10): any {
+  return { id, studentId, progressionId };
 }
 
 function makeEvent(
@@ -25,51 +25,54 @@ function makeEvent(
 }
 
 function makeDeps() {
-  const progressions = {
+  const certs = {
     findByDispatchOrderId: jest.fn(),
     revertDispatchByOrderId: jest.fn(),
   };
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
   const listener = new DispatchOrderCancelledListener(
-    progressions as any,
+    certs as any,
     events as any,
   );
-  return { listener, progressions, events };
+  return { listener, certs, events };
 }
 
 describe('DispatchOrderCancelledListener', () => {
   it('ignores non-CERTIFICATE_DISPATCH cancellations', async () => {
-    const { listener, progressions, events } = makeDeps();
+    const { listener, certs, events } = makeDeps();
     await listener.handle(makeEvent({ orderType: 'SOMETHING_ELSE' }));
-    expect(progressions.findByDispatchOrderId).not.toHaveBeenCalled();
-    expect(progressions.revertDispatchByOrderId).not.toHaveBeenCalled();
+    expect(certs.findByDispatchOrderId).not.toHaveBeenCalled();
+    expect(certs.revertDispatchByOrderId).not.toHaveBeenCalled();
     expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('no-ops when no SLP rows are linked to the cancelled order', async () => {
-    const { listener, progressions, events } = makeDeps();
-    progressions.findByDispatchOrderId.mockResolvedValue([]);
+  it('no-ops when no certificates are linked to the cancelled order', async () => {
+    const { listener, certs, events } = makeDeps();
+    certs.findByDispatchOrderId.mockResolvedValue([]);
     await listener.handle(makeEvent());
-    expect(progressions.revertDispatchByOrderId).not.toHaveBeenCalled();
+    expect(certs.revertDispatchByOrderId).not.toHaveBeenCalled();
     expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('reverts matching SLPs and emits per-row events', async () => {
-    const { listener, progressions, events } = makeDeps();
+  it('reverts matching certs and emits per-cert events', async () => {
+    const { listener, certs, events } = makeDeps();
     const rows = [makeRow(1, 100), makeRow(2, 101), makeRow(3, 102)];
-    progressions.findByDispatchOrderId.mockResolvedValue(rows);
-    progressions.revertDispatchByOrderId.mockResolvedValue(3);
+    certs.findByDispatchOrderId.mockResolvedValue(rows);
+    certs.revertDispatchByOrderId.mockResolvedValue(3);
 
     await listener.handle(makeEvent({ orderId: 555 }));
 
-    expect(progressions.findByDispatchOrderId).toHaveBeenCalledWith(555);
-    expect(progressions.revertDispatchByOrderId).toHaveBeenCalledWith(555);
+    expect(certs.findByDispatchOrderId).toHaveBeenCalledWith(555);
+    expect(certs.revertDispatchByOrderId).toHaveBeenCalledWith(555);
     expect(events.publish).toHaveBeenCalledTimes(3);
     for (let i = 0; i < 3; i++) {
       const [eventName, payload] = events.publish.mock.calls[i];
-      expect(eventName).toBe(DomainEvent.CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED);
+      expect(eventName).toBe(
+        DomainEvent.CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED,
+      );
       expect(payload).toBeInstanceOf(CertificateDispatchRevertedEvent);
-      expect(payload.progressionId).toBe(rows[i].id);
+      expect(payload.certificateId).toBe(rows[i].id);
+      expect(payload.progressionId).toBe(rows[i].progressionId);
       expect(payload.studentId).toBe(rows[i].studentId);
       expect(payload.previousDispatchOrderId).toBe(555);
       expect(payload.reason).toBe('ORDER_CANCELLED');
@@ -77,22 +80,19 @@ describe('DispatchOrderCancelledListener', () => {
   });
 
   it('on idempotent replay (revert affects 0 rows) emits no extra events', async () => {
-    const { listener, progressions, events } = makeDeps();
-    // findByDispatchOrderId may still return rows (their dispatchOrderId hasn't
-    // been updated yet from the listener's view), but revertDispatchByOrderId
-    // returns 0 because the rows are no longer in DISPATCHED state.
-    progressions.findByDispatchOrderId.mockResolvedValue([makeRow(1)]);
-    progressions.revertDispatchByOrderId.mockResolvedValue(0);
+    const { listener, certs, events } = makeDeps();
+    certs.findByDispatchOrderId.mockResolvedValue([makeRow(1)]);
+    certs.revertDispatchByOrderId.mockResolvedValue(0);
 
     await listener.handle(makeEvent());
 
     expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('swallows publish errors and still attempts every row', async () => {
-    const { listener, progressions, events } = makeDeps();
-    progressions.findByDispatchOrderId.mockResolvedValue([makeRow(1), makeRow(2)]);
-    progressions.revertDispatchByOrderId.mockResolvedValue(2);
+  it('swallows publish errors and still attempts every cert', async () => {
+    const { listener, certs, events } = makeDeps();
+    certs.findByDispatchOrderId.mockResolvedValue([makeRow(1), makeRow(2)]);
+    certs.revertDispatchByOrderId.mockResolvedValue(2);
     events.publish
       .mockRejectedValueOnce(new Error('emit failed'))
       .mockResolvedValueOnce(undefined);
@@ -102,8 +102,8 @@ describe('DispatchOrderCancelledListener', () => {
   });
 
   it('swallows repo errors without throwing (must not fail the upstream event flow)', async () => {
-    const { listener, progressions, events } = makeDeps();
-    progressions.findByDispatchOrderId.mockRejectedValue(new Error('db down'));
+    const { listener, certs, events } = makeDeps();
+    certs.findByDispatchOrderId.mockRejectedValue(new Error('db down'));
     await expect(listener.handle(makeEvent())).resolves.toBeUndefined();
     expect(events.publish).not.toHaveBeenCalled();
   });

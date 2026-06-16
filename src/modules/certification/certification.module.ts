@@ -3,8 +3,10 @@ import { CITrainingModule } from "../ci-training/ci-training.module";
 import { StudentsModule } from "../students/students.module";
 import { OrderManagementModule } from "../order-management/order-management.module";
 import { CertificateTemplateRepository } from "./infrastructure/repositories/certificate-template.repository";
+import { CertificateTemplateLevelRepository } from "./infrastructure/repositories/certificate-template-level.repository";
 import { CertificateIssuanceService } from "./application/services/certificate-issuance.service";
 import { CertificateTemplateService } from "./application/services/certificate-template.service";
+import { CertificateLevelService } from "./application/services/certificate-level.service";
 import { CertificateDispatchService } from "./application/services/certificate-dispatch.service";
 import { CertificatePdfMergeService } from "./application/services/certificate-pdf-merge.service";
 import { DispatchOrderCancelledListener } from "./application/listeners/dispatch-order-cancelled.listener";
@@ -23,8 +25,10 @@ import { CertificatePdfRendererService } from "./application/services/certificat
   ],
   providers: [
     CertificateTemplateRepository,
+    CertificateTemplateLevelRepository,
     CertificateIssuanceService,
     CertificateTemplateService,
+    CertificateLevelService,
     CertificatePdfMergeService,
     CertificateDispatchService,
     CertificatePdfRendererService,

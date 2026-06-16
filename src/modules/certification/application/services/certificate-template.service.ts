@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
+import { ForeignKeyConstraintError } from "@sequelize/core";
 import * as fs from "fs";
 import * as path from "path";
+import { ErrorException } from "@shared/errors/error-exception";
 import { CertificateTemplateRepository } from "../../infrastructure/repositories/certificate-template.repository";
+import { CertificateTemplateLevelRepository } from "../../infrastructure/repositories/certificate-template-level.repository";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { SetCertificateTemplateDto } from "../dto/set-certificate-template.dto";
 import { resolveProjectRoot } from "@infra/paths/project-root";
@@ -21,24 +24,42 @@ const DEFAULT_FIELD_COORDINATES = {
   franchisee: { rect: [431, 98, 539, 114], label: "Franchisee" },
 };
 
+/**
+ * Manages a program's POOL of named certificate templates. Every upload/create
+ * INSERTs a new template (many per program) — there is no longer a single
+ * "active" template per program/stream. Templates are attached to levels via
+ * {@link CertificateLevelService}.
+ */
 @Injectable()
 export class CertificateTemplateService {
-  constructor(private readonly templates: CertificateTemplateRepository) {}
+  constructor(
+    private readonly templates: CertificateTemplateRepository,
+    private readonly levelTemplates: CertificateTemplateLevelRepository,
+  ) {}
 
   listTemplates(query: ListQueryDto = {}) {
     return this.templates.list(query);
   }
 
+  /** Full pool for a program (named templates, many per program). */
+  listForProgram(programId: number) {
+    return this.templates.findByProgram(programId);
+  }
+
+  getById(id: number) {
+    return this.templates.findById(id);
+  }
+
   createTemplate(adminId: number, dto: SetCertificateTemplateDto) {
     return this.templates.create({
       programId: dto.programId,
-      streamId: dto.streamId ?? null,
+      name: dto.name,
       templatePdfPath: dto.templatePdfPath,
       certificateTitle: dto.certificateTitle,
       issuerName: dto.issuerName,
       fieldCoordinates: dto.fieldCoordinates,
       additionalText: dto.additionalText ?? null,
-      isActive: true,
+      isActive: dto.isActive ?? true,
       createdBy: adminId,
     } as any);
   }
@@ -48,69 +69,48 @@ export class CertificateTemplateService {
     adminId: number,
     file: CertificateTemplateUploadFile,
     data: {
+      name?: string;
       certificateTitle?: string;
       issuerName?: string;
       fieldCoordinates?: Record<string, unknown>;
       additionalText?: string;
       isActive?: boolean;
     },
-    streamId?: number | null,
   ) {
     if (file.mimetype !== "application/pdf") {
       throw new BadRequestException("Only PDF files are allowed");
     }
+    const name = data.name?.trim();
+    if (!name) {
+      throw new BadRequestException("Certificate name is required");
+    }
+
     const dir = path.join(
       resolveProjectRoot(),
       "uploads",
       "certificate-templates",
     );
     fs.mkdirSync(dir, { recursive: true });
-    const filename = streamId
-      ? `template-stream-${streamId}-${Date.now()}.pdf`
-      : `template-${programId}-${Date.now()}.pdf`;
+    const filename = `template-${programId}-${Date.now()}.pdf`;
     const fullPath = path.join(dir, filename);
     fs.writeFileSync(fullPath, file.buffer);
     const templatePdfPath = `certificate-templates/${filename}`;
 
     try {
-      const existing = streamId
-        ? await this.templates.findActiveByStream(streamId)
-        : await this.templates.findActiveByProgram(programId);
-      if (existing) {
-        await this.templates.update(
-          { id: existing.id } as any,
-          {
-            templatePdfPath,
-            certificateTitle:
-              data.certificateTitle ?? existing.certificateTitle,
-            issuerName: data.issuerName ?? existing.issuerName,
-            fieldCoordinates:
-              data.fieldCoordinates ?? DEFAULT_FIELD_COORDINATES,
-            additionalText: data.additionalText ?? existing.additionalText,
-            isActive: data.isActive ?? existing.isActive,
-            updatedBy: adminId,
-          } as any,
-        );
-        return this.templates.findById(existing.id);
-      } else {
-        return this.templates.create({
-          programId,
-          streamId: streamId ?? null,
-          templatePdfPath,
-          certificateTitle:
-            data.certificateTitle ||
-            (streamId
-              ? "Stream Completion Certificate"
-              : "Certificate of Completion"),
-          issuerName: data.issuerName || "Ideal Play Abacus",
-          fieldCoordinates: data.fieldCoordinates ?? DEFAULT_FIELD_COORDINATES,
-          additionalText: data.additionalText ?? null,
-          isActive: data.isActive ?? true,
-          createdBy: adminId,
-        } as any);
-      }
+      // Always a new pool template — no replace of an "active" one.
+      return await this.templates.create({
+        programId,
+        name,
+        templatePdfPath,
+        certificateTitle: data.certificateTitle || "Certificate of Completion",
+        issuerName: data.issuerName || "Ideal Play Abacus",
+        fieldCoordinates: data.fieldCoordinates ?? DEFAULT_FIELD_COORDINATES,
+        additionalText: data.additionalText ?? null,
+        isActive: data.isActive ?? true,
+        createdBy: adminId,
+      } as any);
     } catch (err) {
-      // Revert the saved file if DB operation fails
+      // Revert the saved file if the DB write fails.
       try {
         fs.unlinkSync(fullPath);
       } catch {
@@ -126,6 +126,7 @@ export class CertificateTemplateService {
     dto: Partial<SetCertificateTemplateDto>,
   ) {
     const patch: Record<string, unknown> = { updatedBy: adminId };
+    if (dto.name !== undefined) patch.name = dto.name;
     if (dto.templatePdfPath !== undefined)
       patch.templatePdfPath = dto.templatePdfPath;
     if (dto.certificateTitle !== undefined)
@@ -135,7 +136,31 @@ export class CertificateTemplateService {
       patch.fieldCoordinates = dto.fieldCoordinates;
     if (dto.additionalText !== undefined)
       patch.additionalText = dto.additionalText;
+    if (dto.isActive !== undefined) patch.isActive = dto.isActive;
     await this.templates.update({ id } as any, patch as any);
     return this.templates.findById(id);
+  }
+
+  /**
+   * Remove a template from the pool. Detaches it from every level first (also
+   * enforced by the join-table FK cascade). If the template has already been
+   * issued to students, the `student_level_certificates` FK is RESTRICT, so the
+   * delete is blocked and we surface a friendly error — issued history is never
+   * silently wiped.
+   */
+  async deleteTemplate(id: number): Promise<void> {
+    await this.levelTemplates.deleteByTemplateId(id);
+    try {
+      await this.templates.destroy({ id } as any);
+    } catch (err) {
+      if (err instanceof ForeignKeyConstraintError) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "This certificate has already been issued to students and cannot be deleted. " +
+            "It has been removed from all levels so it won't be issued again.",
+        );
+      }
+      throw err;
+    }
   }
 }

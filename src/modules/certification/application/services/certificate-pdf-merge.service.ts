@@ -4,41 +4,37 @@ import * as fs from "fs";
 import { PDFDocument } from "pdf-lib";
 import { ErrorException } from "@shared/errors/error-exception";
 import { resolveProjectRoot } from "@infra/paths/project-root";
-import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { StudentLevelCertificateRepository } from "@students/infrastructure/repositories/student-level-certificate.repository";
 
 /**
- * Merges previously-issued per-student certificate PDFs into a single document
- * suitable for downloading and physically printing as a single batch. Pulls
- * each row's `certificatePdfPath` from `uploads/` on disk. A stored
- * certificate may span multiple pages — a stream-terminal level's PDF carries
- * the stream completion certificate as its second page — and all pages are
- * copied through.
+ * Merges previously-issued certificate PDFs (one per `student_level_certificates`
+ * row) into a single document suitable for downloading and physically printing
+ * as a batch. Pulls each row's `certificatePdfPath` from `uploads/` on disk and
+ * copies all of its pages through.
  *
  * Lives in the certification module (not students) to keep merge concerns next
- * to the issuance/dispatch services and avoid circular module imports —
- * `OrderManagementModule` already imports `StudentsModule`.
+ * to the issuance/dispatch services; the child repo is consumed via
+ * `StudentsModule`, which exports it.
  */
 @Injectable()
 export class CertificatePdfMergeService {
   private readonly log = new Logger(CertificatePdfMergeService.name);
 
-  constructor(
-    private readonly progressions: StudentLevelProgressionRepository,
-  ) {}
+  constructor(private readonly certs: StudentLevelCertificateRepository) {}
 
-  async mergeIssuedCertificates(progressionIds: number[]): Promise<Uint8Array> {
-    if (!progressionIds.length) {
+  async mergeIssuedCertificates(certIds: number[]): Promise<Uint8Array> {
+    if (!certIds.length) {
       throw new ErrorException("BAD_REQUEST", "No certificates to merge");
     }
 
     const entries: Array<{ label: string; relPath: string | null }> = [];
-    const rows = await this.progressions.findByIdsForDispatch(progressionIds);
+    const rows = await this.certs.findByIdsForDispatch(certIds);
     const byId = new Map(rows.map((r) => [r.id, r]));
-    for (const id of progressionIds) {
+    for (const id of certIds) {
       const row = byId.get(id);
       if (row)
         entries.push({
-          label: `progression ${row.id}`,
+          label: `certificate ${row.id}`,
           relPath: row.certificatePdfPath,
         });
     }

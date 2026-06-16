@@ -4,57 +4,70 @@ jest.mock('fs', () => ({
   unlinkSync: jest.fn(),
 }));
 
-import * as fs from 'fs';
 import { CertificateTemplateService } from '../../src/modules/certification/application/services/certificate-template.service';
 
-describe('CertificateTemplateService (stream templates)', () => {
+// Stream-keyed templates were removed; certificates are now a named per-program
+// POOL attached to levels. These cover the pool create/delete semantics.
+describe('CertificateTemplateService (named pool)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   function makeService() {
     const templates = {
-      findActiveByProgram: jest.fn().mockResolvedValue(null),
-      findActiveByStream: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockImplementation((d: any) => Promise.resolve({ id: 1, ...d })),
+      findByProgram: jest.fn().mockResolvedValue([]),
+      create: jest
+        .fn()
+        .mockImplementation((d: any) => Promise.resolve({ id: 1, ...d })),
       update: jest.fn().mockResolvedValue(undefined),
+      destroy: jest.fn().mockResolvedValue(1),
       findById: jest.fn().mockResolvedValue({ id: 1 }),
     };
-    const service = new CertificateTemplateService(templates as any);
-    return { service, templates };
+    const levelTemplates = {
+      deleteByTemplateId: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new CertificateTemplateService(
+      templates as any,
+      levelTemplates as any,
+    );
+    return { service, templates, levelTemplates };
   }
 
   const pdf = { mimetype: 'application/pdf', buffer: Buffer.from('%PDF') };
 
-  it('creates a stream-keyed template when streamId is given', async () => {
+  it('always inserts a new named pool template (no upsert)', async () => {
     const { service, templates } = makeService();
-    await service.uploadAndSaveTemplate(3, 7, pdf as any, {}, 12);
-    expect(templates.findActiveByStream).toHaveBeenCalledWith(12);
-    expect(templates.findActiveByProgram).not.toHaveBeenCalled();
+    await service.uploadAndSaveTemplate(3, 7, pdf as any, { name: 'Foundation' });
     expect(templates.create).toHaveBeenCalledWith(
-      expect.objectContaining({ programId: 3, streamId: 12 }),
+      expect.objectContaining({ programId: 3, name: 'Foundation', createdBy: 7 }),
     );
   });
 
-  it('updates the existing active stream template instead of duplicating', async () => {
+  it('requires a name on upload', async () => {
     const { service, templates } = makeService();
-    templates.findActiveByStream.mockResolvedValue({
-      id: 9, certificateTitle: 'T', issuerName: 'I', additionalText: null, isActive: true,
-    });
-    await service.uploadAndSaveTemplate(3, 7, pdf as any, {}, 12);
-    expect(templates.update).toHaveBeenCalledWith(
-      { id: 9 },
-      expect.objectContaining({ updatedBy: 7 }),
-    );
+    await expect(
+      service.uploadAndSaveTemplate(3, 7, pdf as any, {}),
+    ).rejects.toThrow(/name is required/i);
     expect(templates.create).not.toHaveBeenCalled();
   });
 
-  it('keeps the program-keyed (level) path when streamId is absent', async () => {
+  it('rejects non-PDF uploads', async () => {
     const { service, templates } = makeService();
-    await service.uploadAndSaveTemplate(3, 7, pdf as any, {});
-    expect(templates.findActiveByProgram).toHaveBeenCalledWith(3);
-    expect(templates.create).toHaveBeenCalledWith(
-      expect.objectContaining({ programId: 3, streamId: null }),
-    );
+    await expect(
+      service.uploadAndSaveTemplate(
+        3,
+        7,
+        { mimetype: 'image/png', buffer: Buffer.from('x') } as any,
+        { name: 'X' },
+      ),
+    ).rejects.toThrow(/PDF/);
+    expect(templates.create).not.toHaveBeenCalled();
+  });
+
+  it('deleteTemplate detaches from every level then destroys', async () => {
+    const { service, templates, levelTemplates } = makeService();
+    await service.deleteTemplate(9);
+    expect(levelTemplates.deleteByTemplateId).toHaveBeenCalledWith(9);
+    expect(templates.destroy).toHaveBeenCalledWith({ id: 9 });
   });
 });

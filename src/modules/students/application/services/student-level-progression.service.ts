@@ -5,7 +5,10 @@ import { Transaction } from "@sequelize/core";
 import { ErrorException } from "@shared/errors/error-exception";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
-import { CertificateIssuedEvent } from "@shared/events/domain-events.classes";
+import {
+  CertificateIssuedEvent,
+  type IssuedCertificateInfo,
+} from "@shared/events/domain-events.classes";
 import { resolveProjectRoot } from "@infra/paths/project-root";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { StudentLevelProgressionRepository } from "../../infrastructure/repositories/student-level-progression.repository";
@@ -18,6 +21,11 @@ import { StreamRepository } from "../../../academic-catalog/infrastructure/repos
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../../../certification/infrastructure/repositories/certificate-template.repository";
+import { CertificateTemplateLevelRepository } from "../../../certification/infrastructure/repositories/certificate-template-level.repository";
+import {
+  StudentLevelCertificateRepository,
+  type PendingCertificateEntry,
+} from "../../infrastructure/repositories/student-level-certificate.repository";
 import { CertificatePdfRendererService } from "../../../certification/application/services/certificate-pdf-renderer.service";
 
 @Injectable()
@@ -34,6 +42,8 @@ export class StudentLevelProgressionService {
     private readonly franchisees: FranchiseeRepository,
     private readonly franchises: FranchiseRepository,
     private readonly certTemplates: CertificateTemplateRepository,
+    private readonly certTemplateLevels: CertificateTemplateLevelRepository,
+    private readonly slcRepo: StudentLevelCertificateRepository,
     private readonly pdfRenderer: CertificatePdfRendererService,
     private readonly events: EventPublisher,
   ) {}
@@ -128,49 +138,48 @@ export class StudentLevelProgressionService {
       throw new ErrorException("NOT_FOUND", "Student not found");
     }
 
-    const template = await this.certTemplates.findActiveByProgram(programId);
-    if (!template) {
-      await this.repo.destroy({ id: row.id } as any);
-      throw new ErrorException("NOT_FOUND", "Certificate template not found");
-    }
+    // Issue one historical child certificate per template attached to this
+    // level. The level's pool may be empty — that's fine (no certs, no error).
+    const attached = await this.certTemplateLevels.findByLevelId(prev.levelId);
+    const templateIds = attached.map((a) => a.certificateTemplateId);
+    const templates = templateIds.length
+      ? await this.certTemplates.findActiveByIds(templateIds)
+      : [];
 
-    const reloaded = await this.repo.findById(row.id);
-    const pdfBytes = await this.buildPdfBytesForProgression(
-      reloaded,
-      student,
-      template,
-    );
-    if (!pdfBytes) {
-      await this.repo.destroy({ id: row.id } as any);
-      throw new ErrorException("INTERNAL", "PDF generation failed");
-    }
-
-    const pdfRelPath = `certificates/progression-${row.id}.pdf`;
-    const absPath = path.join(resolveProjectRoot(), "uploads", pdfRelPath);
-    try {
-      fs.mkdirSync(path.dirname(absPath), { recursive: true });
-      fs.writeFileSync(absPath, pdfBytes);
-    } catch (e) {
-      await this.repo.destroy({ id: row.id } as any);
-      this.log.warn(`PDF write failed for progression ${row.id}: ${e}`);
-      throw new ErrorException("INTERNAL", "PDF write failed");
-    }
-
-    await this.repo.setCertificateIssued(
-      row.id,
-      pdfRelPath,
-      createdBy,
-      completedAtDate,
-    );
-
-    if (prev.previousCertificateDispatched) {
-      await this.repo.update(
-        { id: row.id } as any,
-        {
-          certificateDispatchStatus: "DISPATCHED",
-          certificateDispatchedAt: completedAtDate,
-        } as any,
-      );
+    for (const template of templates) {
+      const pdfBytes = await this.buildPdfBytesForTemplate(row, student, template);
+      if (!pdfBytes) continue;
+      const pdfRelPath = `certificates/progression-${row.id}-template-${template.id}.pdf`;
+      const absPath = path.join(resolveProjectRoot(), "uploads", pdfRelPath);
+      try {
+        fs.mkdirSync(path.dirname(absPath), { recursive: true });
+        fs.writeFileSync(absPath, pdfBytes);
+      } catch (e) {
+        this.log.warn(
+          `PDF write failed for progression ${row.id} template ${template.id}: ${e}`,
+        );
+        continue;
+      }
+      await this.slcRepo.create({
+        progressionId: row.id,
+        certificateTemplateId: template.id,
+        studentId,
+        levelId: prev.levelId,
+        instructorId: prev.instructorId,
+        marks: prev.marks,
+        certificateStatus: "ISSUED",
+        certificateRequestDate: completedAtDate,
+        certificateIssuedAt: completedAtDate,
+        certificatePdfPath: pdfRelPath,
+        certificateDispatchStatus: prev.previousCertificateDispatched
+          ? "DISPATCHED"
+          : "NOT_DISPATCHED",
+        certificateDispatchedAt: prev.previousCertificateDispatched
+          ? completedAtDate
+          : null,
+        createdBy,
+        updatedBy: null,
+      } as any);
     }
 
     return this.repo.findById(row.id);
@@ -213,7 +222,7 @@ export class StudentLevelProgressionService {
   // ── Certificate workflow ────────────────────────────────────────────────────
 
   listCertificatesForFranchise(franchiseId: string, query: ListQueryDto) {
-    return this.repo.listCertificatesForFranchise(franchiseId, query);
+    return this.slcRepo.listCertificatesForFranchise(franchiseId, query);
   }
 
   listCertificatesForStudent(
@@ -221,19 +230,23 @@ export class StudentLevelProgressionService {
     franchiseId: string,
     query: ListQueryDto,
   ) {
-    return this.repo.listCertificatesForStudent(studentId, franchiseId, query);
+    return this.slcRepo.listCertificatesForStudent(
+      studentId,
+      franchiseId,
+      query,
+    );
   }
 
   listCertificatesForStudentAdmin(studentId: number, query: ListQueryDto) {
-    return this.repo.listCertificatesForStudentAdmin(studentId, query);
+    return this.slcRepo.listCertificatesForStudentAdmin(studentId, query);
   }
 
   listCertificatesForAdmin(query: ListQueryDto) {
-    return this.repo.listCertificatesForAdmin(query);
+    return this.slcRepo.listCertificatesForAdmin(query);
   }
 
   listCertificateSummariesForAdmin(query: ListQueryDto) {
-    return this.repo.listCertificateSummariesForAdmin(query);
+    return this.slcRepo.listCertificateSummariesForAdmin(query);
   }
 
   async bulkRequestCertificate(
@@ -264,7 +277,41 @@ export class StudentLevelProgressionService {
       })),
     );
     await this.repo.bulkSetCertificatePending(entries, opts);
-    return this.repo.listCertificatesForFranchise(franchiseId, {});
+
+    // Create one PENDING child certificate per template attached to each level.
+    const levelIds = [...new Set(entries.map((e) => e.levelId))];
+    const templatesByLevel = new Map<number, number[]>();
+    for (const levelId of levelIds) {
+      const attached = await this.certTemplateLevels.findByLevelId(levelId);
+      templatesByLevel.set(
+        levelId,
+        attached.map((a) => a.certificateTemplateId),
+      );
+    }
+
+    const requestDate = new Date();
+    const childEntries: PendingCertificateEntry[] = [];
+    for (const e of entries) {
+      const templateIds = templatesByLevel.get(e.levelId) ?? [];
+      if (!templateIds.length) continue;
+      const prog = await this.repo.findByStudentAndLevel(e.studentId, e.levelId);
+      if (!prog) continue;
+      for (const templateId of templateIds) {
+        childEntries.push({
+          progressionId: prog.id,
+          certificateTemplateId: templateId,
+          studentId: e.studentId,
+          levelId: e.levelId,
+          instructorId: e.instructorId,
+          marks: e.marksObtained,
+          requestDate,
+          createdBy: franchiseeId,
+        });
+      }
+    }
+    await this.slcRepo.bulkUpsertPending(childEntries, opts);
+
+    return this.slcRepo.listCertificatesForFranchise(franchiseId, {});
   }
 
   async approveCertificate(
@@ -274,36 +321,55 @@ export class StudentLevelProgressionService {
   ) {
     const row = await this.repo.findById(progressionId);
     if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
-    if (row.certificateStatus !== "PENDING") {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Certificate is not in Pending state",
-      );
-    }
 
     const student = await this.studentsFacade.findById(row.studentId);
     if (!student) throw new ErrorException("NOT_FOUND", "Student not found");
 
-    const template = await this.certTemplates.findActiveByProgram(
-      student.programId,
-    );
-    if (!template)
-      throw new ErrorException("NOT_FOUND", "Certificate template not found");
+    // Issue every PENDING certificate attached to this level (one per template).
+    const childCerts = await this.slcRepo.findByProgressionId(progressionId);
+    const pending = childCerts.filter((c) => c.certificateStatus === "PENDING");
+    if (!pending.length) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "No pending certificates for this progression",
+      );
+    }
 
-    const pdfBytes = await this.buildPdfBytesForProgression(
-      row,
-      student,
-      template,
-    );
-    if (!pdfBytes)
-      throw new ErrorException("INTERNAL", "PDF generation failed");
+    const issued: IssuedCertificateInfo[] = [];
+    for (const cert of pending) {
+      const template =
+        (cert as any).template ??
+        (await this.certTemplates.findById(cert.certificateTemplateId));
+      if (!template || !(template as any).isActive) continue;
 
-    const pdfRelPath = `certificates/progression-${progressionId}.pdf`;
-    const absPath = path.join(resolveProjectRoot(), "uploads", pdfRelPath);
-    fs.mkdirSync(path.dirname(absPath), { recursive: true });
-    fs.writeFileSync(absPath, pdfBytes);
+      const pdfBytes = await this.buildPdfBytesForTemplate(
+        row,
+        student,
+        template,
+      );
+      if (!pdfBytes) continue;
 
-    await this.repo.setCertificateIssued(progressionId, pdfRelPath, adminId);
+      const pdfRelPath = `certificates/progression-${progressionId}-template-${cert.certificateTemplateId}.pdf`;
+      const absPath = path.join(resolveProjectRoot(), "uploads", pdfRelPath);
+      fs.mkdirSync(path.dirname(absPath), { recursive: true });
+      fs.writeFileSync(absPath, pdfBytes);
+
+      await this.slcRepo.setCertificateIssued(cert.id, pdfRelPath, adminId);
+      issued.push({
+        certificateId: cert.id,
+        templateName: (template as any).name ?? "",
+        pdfBuffer: Buffer.from(pdfBytes),
+      });
+    }
+
+    if (!issued.length) {
+      throw new ErrorException(
+        "INTERNAL",
+        "No certificates could be issued (templates inactive or render failed)",
+      );
+    }
+
+    // Level completion is per-progression — advance the student once.
     await this.advanceStudentAfterCertificate(
       row.studentId,
       row.levelId,
@@ -311,6 +377,8 @@ export class StudentLevelProgressionService {
       adminId,
     );
 
+    // One issuance event per progression carrying all newly-issued certs, so the
+    // student/franchisee receive a single email with every certificate attached.
     const issueDate = new Date().toISOString().slice(0, 10);
     const event = new CertificateIssuedEvent(
       progressionId,
@@ -322,7 +390,7 @@ export class StudentLevelProgressionService {
       student.programId,
       row.levelId,
       issueDate,
-      Buffer.from(pdfBytes),
+      issued,
       targetOrderId,
       row.marks ?? null,
     );
@@ -337,47 +405,44 @@ export class StudentLevelProgressionService {
       );
     }
 
-    return this.repo.findById(progressionId);
+    return this.slcRepo.findByProgressionId(progressionId);
   }
 
-  async rejectCertificate(
-    progressionId: number,
-    reason: string,
-    adminId: number,
-  ) {
-    const row = await this.repo.findById(progressionId);
-    if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
-    if (row.certificateStatus !== "PENDING") {
+  async rejectCertificate(certId: number, reason: string, adminId: number) {
+    const cert = await this.slcRepo.findById(certId);
+    if (!cert) throw new ErrorException("NOT_FOUND", "Certificate not found");
+    if (cert.certificateStatus !== "PENDING") {
       throw new ErrorException(
         "INVALID_STATE",
         "Certificate is not in Pending state",
       );
     }
-    await this.repo.setCertificateRejected(progressionId, reason, adminId);
-    return this.repo.findById(progressionId);
+    await this.slcRepo.setCertificateRejected(certId, reason, adminId);
+    return this.slcRepo.findById(certId);
   }
 
   async buildCertificatePdfBuffer(
-    progressionId: number,
+    certId: number,
     expectedFranchiseId?: string,
   ): Promise<Uint8Array> {
-    const row = await this.repo.findById(progressionId);
-    if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
+    const cert = await this.slcRepo.findByIdWithDetails(certId);
+    if (!cert) throw new ErrorException("NOT_FOUND", "Certificate not found");
 
-    const student = await this.studentsFacade.findById(row.studentId);
+    const student = await this.studentsFacade.findById(cert.studentId);
     if (!student) throw new ErrorException("NOT_FOUND", "Student not found");
     if (expectedFranchiseId && student.franchiseId !== expectedFranchiseId) {
-      throw new ErrorException("NOT_FOUND", "Progression not found");
+      throw new ErrorException("NOT_FOUND", "Certificate not found");
     }
 
-    const template = await this.certTemplates.findActiveByProgram(
-      student.programId,
-    );
+    const template =
+      (cert as any).template ??
+      (await this.certTemplates.findById(cert.certificateTemplateId));
     if (!template)
       throw new ErrorException("NOT_FOUND", "Certificate template not found");
 
-    const pdfBytes = await this.buildPdfBytesForProgression(
-      row,
+    const progRow = await this.repo.findById(cert.progressionId);
+    const pdfBytes = await this.buildPdfBytesForTemplate(
+      progRow,
       student,
       template,
     );
@@ -408,7 +473,7 @@ export class StudentLevelProgressionService {
     await this.createForLevel(studentId, nextLevelId, adminId);
   }
 
-  private async buildPdfBytesForProgression(
+  private async buildPdfBytesForTemplate(
     row: Awaited<ReturnType<StudentLevelProgressionRepository["findById"]>>,
     student: {
       name: string;
@@ -417,9 +482,10 @@ export class StudentLevelProgressionService {
       levelId: number;
       email?: string | null;
     },
-    template: Awaited<
-      ReturnType<CertificateTemplateRepository["findActiveByProgram"]>
-    >,
+    template: {
+      templatePdfPath: string;
+      fieldCoordinates: Record<string, unknown>;
+    },
   ): Promise<Uint8Array | null> {
     const level = await this.levels.findById(row!.levelId);
     const franchisee = await this.franchisees.findById(row!.createdBy);
@@ -442,78 +508,9 @@ export class StudentLevelProgressionService {
       year: String(new Date().getFullYear()),
     };
 
-    const levelBytes = await this.pdfRenderer.render({
-      templatePdfPath: template!.templatePdfPath,
-      fieldCoordinates: template!.fieldCoordinates as Record<string, any>,
-      fields,
-      franchiseeSignaturePath: franchiseeRaw?.franchiseeSignature ?? null,
-    });
-    if (!levelBytes) return levelBytes;
-
-    // Stream completion is coupled to the last level: when this level closes
-    // its stream and a stream template exists, the certificate becomes a
-    // two-page document — level cert page 1, stream completion page 2. One
-    // artifact for viewing, the issuance email, and dispatch; no separate
-    // tracking. Never fails the level certificate.
-    try {
-      const streamBytes = await this.buildStreamCompletionPage(
-        level,
-        stream,
-        student,
-        franchiseeRaw,
-        franchiseRaw,
-      );
-      if (streamBytes) {
-        return await this.pdfRenderer.concat([levelBytes, streamBytes]);
-      }
-    } catch (e) {
-      this.log.warn(
-        `stream completion page failed for progression ${row!.id}: ${e}`,
-      );
-    }
-    return levelBytes;
-  }
-
-  /**
-   * Renders the stream completion certificate page when `level` is the last
-   * level of its stream (nextLevelId null, or the next level belongs to a
-   * different stream) and an active stream template exists. Returns null
-   * otherwise (mid-stream level, or no template uploaded yet — uploading the
-   * template later heals automatically because PDFs re-render on view).
-   */
-  private async buildStreamCompletionPage(
-    level: { id: number; streamId: number; nextLevelId: number | null } | null,
-    stream: { name?: string } | null,
-    student: { name?: string | null; franchiseId: string },
-    franchiseeRaw:
-      | { name?: string; franchiseeSignature?: string | null }
-      | undefined,
-    franchiseRaw: { name?: string } | undefined,
-  ): Promise<Uint8Array | null> {
-    if (!level) return null;
-    let isLastOfStream = level.nextLevelId == null;
-    if (!isLastOfStream) {
-      const next = await this.levels.findById(level.nextLevelId!);
-      isLastOfStream = !next || (next as any).streamId !== level.streamId;
-    }
-    if (!isLastOfStream) return null;
-
-    const streamTemplate = await this.certTemplates.findActiveByStream(
-      level.streamId,
-    );
-    if (!streamTemplate) return null;
-
-    const streamName = stream?.name ?? "";
-    const fields: Record<string, string> = {
-      student_name: student.name ?? "",
-      student_stream: streamName,
-      student_program: streamName,
-      franchise_name: franchiseRaw?.name ?? student.franchiseId,
-      year: String(new Date().getFullYear()),
-    };
     return this.pdfRenderer.render({
-      templatePdfPath: streamTemplate.templatePdfPath,
-      fieldCoordinates: streamTemplate.fieldCoordinates as Record<string, any>,
+      templatePdfPath: template.templatePdfPath,
+      fieldCoordinates: template.fieldCoordinates as Record<string, any>,
       fields,
       franchiseeSignaturePath: franchiseeRaw?.franchiseeSignature ?? null,
     });

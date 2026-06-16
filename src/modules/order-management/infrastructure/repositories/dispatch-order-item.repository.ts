@@ -14,6 +14,7 @@ export interface CreateDispatchOrderItemData {
   programId: number;
   levelId: number | null;
   progressionId: number | null;
+  certificateId?: number | null;
   marksObtained: number | null;
   franchiseId: string;
 }
@@ -77,6 +78,27 @@ export class DispatchOrderItemRepository {
       where: {
         itemType: "CERTIFICATE",
         progressionId: { [Op.in]: ids },
+      } as any,
+      ...(txn ? { transaction: txn } : {}),
+    } as any);
+  }
+
+  /**
+   * Delete CERTIFICATE line items for the given certificate (child-row) ids.
+   * The dispatch unit is now the per-cert child row, so this is the
+   * delete-then-insert idempotency key for re-dispatch (one progression has many
+   * certs, so the old progressionId-keyed guard would over-delete siblings).
+   */
+  async deleteByCertificateIds(
+    certificateIds: number[],
+    txn?: Transaction,
+  ): Promise<number> {
+    const ids = [...new Set(certificateIds.filter((id) => Number(id) > 0))];
+    if (!ids.length) return 0;
+    return DispatchOrderItemRecord.destroy({
+      where: {
+        itemType: "CERTIFICATE",
+        certificateId: { [Op.in]: ids },
       } as any,
       ...(txn ? { transaction: txn } : {}),
     } as any);

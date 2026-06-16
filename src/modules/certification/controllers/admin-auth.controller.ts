@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -26,6 +27,8 @@ import {
 import { CertificateDispatchService } from "../application/services/certificate-dispatch.service";
 import { RejectCertificateDto } from "../application/dto/reject-certificate.dto";
 import { SetCertificateTemplateDto } from "../application/dto/set-certificate-template.dto";
+import { CertificateLevelService } from "../application/services/certificate-level.service";
+import { BulkAssignLevelCertificateDto } from "../application/dto/bulk-assign-level-certificate.dto";
 
 @Controller("admin/certification")
 @UseGuards(AdminJwtGuard)
@@ -34,6 +37,7 @@ export class CertificationAdminController {
     private readonly issuance: CertificateIssuanceService,
     private readonly templateService: CertificateTemplateService,
     private readonly dispatch: CertificateDispatchService,
+    private readonly certLevels: CertificateLevelService,
   ) {}
 
   @Get("summary")
@@ -172,8 +176,16 @@ export class CertificationAdminController {
     return this.issuance.rejectCertificate(id, dto.reason, admin.sub);
   }
 
+  /**
+   * With `?programId=`, returns the program's full certificate pool (array of
+   * named templates). Without it, the legacy paginated list.
+   */
   @Get("template")
   listTemplates(@Query() query: ListQueryDto) {
+    const programId = (query as any).programId;
+    if (programId) {
+      return this.templateService.listForProgram(Number(programId));
+    }
     return this.templateService.listTemplates(query);
   }
 
@@ -184,7 +196,6 @@ export class CertificationAdminController {
     @Body("programId") programId: string,
     @Body("data") rawData: string,
     @UploadedFile() file: CertificateTemplateUploadFile,
-    @Body("streamId") streamId?: string,
   ) {
     const data = rawData ? JSON.parse(rawData) : {};
     return this.templateService.uploadAndSaveTemplate(
@@ -192,7 +203,6 @@ export class CertificationAdminController {
       admin.sub,
       file,
       data,
-      streamId ? Number(streamId) : null,
     );
   }
 
@@ -211,5 +221,41 @@ export class CertificationAdminController {
     @Body() dto: Partial<SetCertificateTemplateDto>,
   ) {
     return this.templateService.updateTemplate(id, admin.sub, dto);
+  }
+
+  @Delete("template/:id")
+  async deleteTemplate(@Param("id", ParseIntPipe) id: number) {
+    await this.templateService.deleteTemplate(id);
+    return { message: "Certificate template deleted" };
+  }
+
+  // ── Level ↔ certificate-template attachment (mirrors inventory level items) ──
+
+  /** Templates attached to a level (the certs issued on completing it). */
+  @Get("level/:levelId/templates")
+  listLevelTemplates(@Param("levelId", ParseIntPipe) levelId: number) {
+    return this.certLevels.listForLevel(levelId);
+  }
+
+  @Post("level/:levelId/templates/bulk-assign")
+  bulkAssignLevelTemplates(
+    @Param("levelId", ParseIntPipe) levelId: number,
+    @Body() dto: BulkAssignLevelCertificateDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.certLevels.bulkAssignLevelTemplates(
+      levelId,
+      dto.items,
+      admin.sub,
+    );
+  }
+
+  @Delete("level/:levelId/templates/:templateId")
+  async unassignLevelTemplate(
+    @Param("levelId", ParseIntPipe) levelId: number,
+    @Param("templateId", ParseIntPipe) templateId: number,
+  ) {
+    await this.certLevels.removeLevelTemplate(levelId, templateId);
+    return { message: "Certificate removed from level" };
   }
 }

@@ -5,6 +5,7 @@ import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.modu
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
+import { StudentLevelCertificateRepository } from "./infrastructure/repositories/student-level-certificate.repository";
 import { StudentEnrollmentService } from "./application/services/student-enrollment.service";
 import { StudentIdCardService } from "./application/services/student-id-card.service";
 import { StudentLevelProgressionService } from "./application/services/student-level-progression.service";
@@ -24,6 +25,7 @@ import { StudentBulkImportAdminController } from "./controllers/student-bulk-imp
 import { StudentProgressionController } from "./controllers/student-progression.controller";
 import { FranchiseRepository } from "../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../certification/infrastructure/repositories/certificate-template.repository";
+import { CertificateTemplateLevelRepository } from "../certification/infrastructure/repositories/certificate-template-level.repository";
 import { CertificatePdfRendererService } from "../certification/application/services/certificate-pdf-renderer.service";
 import { LevelRepository } from "../academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "../academic-catalog/infrastructure/repositories/stream-transition.repository";
@@ -47,6 +49,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
   providers: [
     StudentRepository,
     StudentLevelProgressionRepository,
+    StudentLevelCertificateRepository,
     StudentEnrollmentService,
     StudentIdCardService,
     StudentLevelProgressionService,
@@ -56,6 +59,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentsReadFacade,
     FranchiseRepository,
     CertificateTemplateRepository,
+    CertificateTemplateLevelRepository,
     CertificatePdfRendererService,
     LevelRepository,
     StreamTransitionRepository,
@@ -67,6 +71,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentRepository,
     StudentLevelProgressionService,
     StudentLevelProgressionRepository,
+    StudentLevelCertificateRepository,
     StudentLifecycleService,
   ],
 })

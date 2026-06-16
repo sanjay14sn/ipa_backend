@@ -1,5 +1,6 @@
 import { Type } from "class-transformer";
 import {
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsObject,
@@ -11,6 +12,11 @@ export class SetCertificateTemplateDto {
   @Type(() => Number)
   @IsInt()
   programId: number;
+
+  /** Admin-facing label within the program's certificate pool. */
+  @IsString()
+  @IsNotEmpty()
+  name: string;
 
   @IsString()
   @IsNotEmpty()
@@ -32,7 +38,6 @@ export class SetCertificateTemplateDto {
   additionalText?: string;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  streamId?: number;
+  @IsBoolean()
+  isActive?: boolean;
 }

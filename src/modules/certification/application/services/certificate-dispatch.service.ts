@@ -12,9 +12,9 @@ import {
 } from "@shared/enums/domain.enums";
 import { TransactionService } from "@infra/database/transaction.service";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
-import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
+import { StudentLevelCertificateRepository } from "@students/infrastructure/repositories/student-level-certificate.repository";
 import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
-import { StudentLevelProgressionMapper } from "@students/infrastructure/mappers/student-level-progression.mapper";
+import { StudentLevelCertificateMapper } from "@students/infrastructure/mappers/student-level-certificate.mapper";
 import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
 import { ShipmentReadRepository } from "@order-management/infrastructure/repositories/shipment-read.repository";
 import { DispatchOrderItemRepository } from "@order-management/infrastructure/repositories/dispatch-order-item.repository";
@@ -32,70 +32,58 @@ export interface ConfirmDispatchResult {
 }
 
 /**
- * Two-step bulk dispatch flow:
+ * Two-step bulk dispatch flow, now operating on per-cert child rows
+ * (`student_level_certificates`) — one row per (progression × template) is the
+ * dispatch unit. `ids` everywhere are certificate (child-row) ids.
  *
- *   1. `previewMergedPdf(ids)` — eligibility-gates the input, then returns the
- *      merged PDF bytes for the admin to download/print. Pure read; no state
- *      changes.
+ *   1. `previewMergedPdf(certIds)` — eligibility-gates, returns the merged PDF.
+ *   2. `confirmDispatch(certIds, adminId, targetOrderId?)` — in one transaction:
+ *      flips eligible certs to DISPATCHED, mirrors them into
+ *      `dispatch_order_items` (delete-then-insert keyed on `certificateId`), and
+ *      emits one `CERTIFICATE_DISPATCHED` event per cert after commit.
  *
- *   2. `confirmDispatch(ids, adminId, targetOrderId?)` — wrapped in a single
- *      transaction: re-fetches eligibility (idempotency guard), creates or
- *      validates the dispatch order header, atomically flips eligible SLP rows
- *      to DISPATCHED and mirrors them into `dispatch_order_items`, then emits
- *      one `CERTIFICATE_DISPATCHED` event per row after commit. Repeated calls
- *      with the same IDs are no-ops.
- *
- * The SLP row carries the certificate dispatch *lifecycle* (status, timestamp,
- * dispatchOrderId) and stays the source of truth for eligibility and the
- * cancel/revert flow. In addition, `confirmDispatch` writes one CERTIFICATE
- * `dispatch_order_items` row per cert (delete-then-insert, keyed on
- * progressionId) so the order / shipment / delivery-challan read paths — which
- * only read `dispatch_order_items` — can see dispatched certificates. The
- * delete-first step is the idempotency guard the old auto-create listener
- * (`order-management/application/listeners/certificate-dispatch.listener.ts`,
- * removed) lacked, so re-dispatch after a cancel cannot duplicate rows.
+ * The `dispatch_order_items` row keeps `progressionId` populated (the order /
+ * shipment / delivery-challan read paths re-derive level/marks/instructor from
+ * it) and adds `certificateId` as the new dispatch + idempotency key.
  */
 @Injectable()
 export class CertificateDispatchService {
   private readonly log = new Logger(CertificateDispatchService.name);
 
   constructor(
-    private readonly progressions: StudentLevelProgressionRepository,
+    private readonly certs: StudentLevelCertificateRepository,
     private readonly students: StudentRepository,
     private readonly orders: OrderRepository,
     private readonly shipments: ShipmentReadRepository,
     private readonly merge: CertificatePdfMergeService,
     private readonly transactions: TransactionService,
     private readonly events: EventPublisher,
-    // Used by the combined Approve-and-Dispatch flow to reuse the existing
-    // per-cert approval pipeline (which fires CERTIFICATION_CERTIFICATE_ISSUED
-    // and triggers the CertificateIssuedListener mailing).
+    // Reuses the per-progression approval pipeline (fires CERTIFICATE_ISSUED).
     private readonly issuance: CertificateIssuanceService,
-    // Mirrors dispatched certs into dispatch_order_items so the order/shipment
-    // read paths can see them (the SLP row alone isn't read by those views).
+    // Mirrors dispatched certs into dispatch_order_items for order/shipment views.
     private readonly dispatchItems: DispatchOrderItemRepository,
   ) {}
 
   listEligible(query: ListQueryDto) {
-    return this.progressions.listDispatchEligibleForAdmin(query);
+    return this.certs.listDispatchEligibleForAdmin(query);
   }
 
   /** Widened eligibility (PENDING ∪ ISSUED+NOT_DISPATCHED) for the combined modal. */
   listApproveAndDispatchEligible(query: ListQueryDto) {
-    return this.progressions.listApproveAndDispatchEligibleForAdmin(query);
+    return this.certs.listApproveAndDispatchEligibleForAdmin(query);
   }
 
-  /** Read-only classifier used by the combined modal for its summary panel. */
+  /** Read-only classifier used by the combined modal's summary panel. */
   classifyForApproveAndDispatch(ids: number[]) {
-    return this.progressions.classifyForApproveAndDispatch(ids);
+    return this.certs.classifyForApproveAndDispatch(ids);
   }
 
   /**
-   * Approve any PENDING ids in the input (no-op for already-ISSUED rows).
-   * Reuses `CertificateIssuanceService.approveCertificate` per cert so the
-   * existing `CertificateIssuedListener` mail pipeline runs unchanged.
-   * Throws BAD_REQUEST upfront if any id is REJECTED / NONE / already DISPATCHED
-   * — partial approval across an ineligible set is a foot-gun.
+   * Approve any PENDING certs in the input. Approval is per-progression (issuing
+   * a level's certs is all-or-nothing), so the selected PENDING cert ids are
+   * mapped to their distinct progression ids and each progression is approved —
+   * issuing every PENDING cert on it. Throws BAD_REQUEST upfront if any id is
+   * REJECTED / NONE / already DISPATCHED.
    */
   async approveSubset(
     ids: number[],
@@ -109,22 +97,24 @@ export class CertificateDispatchService {
       throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
     const { approveIds, alreadyIssuedIds, ineligible } =
-      await this.progressions.classifyForApproveAndDispatch(ids);
+      await this.certs.classifyForApproveAndDispatch(ids);
     if (ineligible.length) {
       throw new ErrorException(
         "BAD_REQUEST",
         `Ineligible for approve-and-dispatch: ${JSON.stringify(ineligible)}`,
       );
     }
+    const progressionIds =
+      await this.certs.findProgressionIdsByCertIds(approveIds);
     const approved: number[] = [];
     const failed: number[] = [];
-    for (const id of approveIds) {
+    for (const progId of progressionIds) {
       try {
-        await this.issuance.approveCertificate(id, adminId);
-        approved.push(id);
+        await this.issuance.approveCertificate(progId, adminId);
+        approved.push(progId);
       } catch (e) {
-        this.log.warn(`Approval failed for ${id} in combined flow: ${e}`);
-        failed.push(id);
+        this.log.warn(`Approval failed for progression ${progId}: ${e}`);
+        failed.push(progId);
       }
     }
     return { approved, alreadyIssued: alreadyIssuedIds, failed };
@@ -134,7 +124,7 @@ export class CertificateDispatchService {
     if (!ids?.length) {
       throw new ErrorException("BAD_REQUEST", "No certificate ids provided");
     }
-    const eligible = await this.progressions.findDispatchEligibleByIds(ids);
+    const eligible = await this.certs.findDispatchEligibleByIds(ids);
     const eligibleIds = new Set(eligible.map((r) => r.id));
     const ineligibleIds = ids.filter((id) => !eligibleIds.has(id));
     if (ineligibleIds.length) {
@@ -156,7 +146,7 @@ export class CertificateDispatchService {
     }
 
     // Idempotency guard: re-fetch eligibility right before write.
-    const eligible = await this.progressions.findDispatchEligibleByIds(ids);
+    const eligible = await this.certs.findDispatchEligibleByIds(ids);
     const eligibleIds = eligible.map((r) => r.id);
     const skipped = ids.filter((id) => !eligibleIds.includes(id));
 
@@ -167,8 +157,8 @@ export class CertificateDispatchService {
       );
     }
 
-    // All certs in a single dispatch must share one franchise + one program,
-    // because the dispatch order header carries franchiseId + programId.
+    // All certs in one dispatch must share one franchise + one program (the
+    // dispatch order header carries franchiseId + programId).
     const studentIds = [...new Set(eligible.map((r) => r.studentId))];
     const studentRows = await Promise.all(
       studentIds.map((sid) => this.students.findById(sid)),
@@ -202,12 +192,9 @@ export class CertificateDispatchService {
     }
     const programId = programIds[0];
 
-    // Use franchiseeId from the SLP createdBy field of the first eligible row.
-    // This is the franchise user who originally raised the cert request.
+    // The franchise user who originally raised the cert request (child.createdBy).
     const franchiseeId = (eligible[0] as any)?.createdBy ?? adminId;
 
-    // studentId → plain student, reused for the item rows (in-txn) and the
-    // per-progression events emitted after commit.
     const studentLookup = new Map<number, any>(
       studentPlains.map((s) => [s.id, s]),
     );
@@ -227,7 +214,7 @@ export class CertificateDispatchService {
         );
       }
 
-      const affected = await this.progressions.markManyDispatched(
+      const affected = await this.certs.markManyDispatched(
         eligibleIds,
         orderId,
         now,
@@ -235,19 +222,17 @@ export class CertificateDispatchService {
         t,
       );
       if (affected !== eligibleIds.length) {
-        // Concurrent race — fewer rows changed than expected. Roll back.
         throw new ErrorException(
           "CONFLICT",
           `Dispatch race: ${affected}/${eligibleIds.length} rows updated`,
         );
       }
 
-      // Mirror the dispatched certs into dispatch_order_items so the order read
-      // path (order-query.service) and the shipment / delivery-challan views can
-      // see them — the SLP row alone isn't read by those queries. Delete first,
-      // keyed on progressionId, so re-dispatching after an order cancel can't
-      // accumulate duplicate rows (the guard the old auto-create listener lacked).
-      await this.dispatchItems.deleteByProgressionIds(eligibleIds, t);
+      // Mirror dispatched certs into dispatch_order_items so the order/shipment/
+      // delivery-challan read paths can see them. Delete-then-insert keyed on
+      // certificateId (the new per-cert idempotency key); progressionId is kept
+      // populated for the order read path that re-derives level/marks from it.
+      await this.dispatchItems.deleteByCertificateIds(eligibleIds, t);
       await this.dispatchItems.createMany(
         eligible.map((row) => {
           const student = studentLookup.get((row as any).studentId);
@@ -260,7 +245,8 @@ export class CertificateDispatchService {
             dateOfBirth: student?.dateOfBirth ?? null,
             programId,
             levelId: (row as any).levelId ?? null,
-            progressionId: (row as any).id,
+            progressionId: (row as any).progressionId ?? null,
+            certificateId: (row as any).id,
             marksObtained: (row as any).marks ?? null,
             franchiseId,
           };
@@ -271,17 +257,16 @@ export class CertificateDispatchService {
       return { orderId };
     });
 
-    // Emit one event per progression AFTER commit (per-aggregate granularity).
-    // Sanity-load entity to confirm post-state (uses the new mapper).
-    const dispatchedRows =
-      await this.progressions.findByIdsForDispatch(eligibleIds);
+    // Emit one event per certificate AFTER commit. Sanity-load to confirm state.
+    const dispatchedRows = await this.certs.findByIdsForDispatch(eligibleIds);
     for (const row of dispatchedRows) {
-      const entity = StudentLevelProgressionMapper.toDispatchEntity(row);
+      const entity = StudentLevelCertificateMapper.toDispatchEntity(row);
       const props = entity.toProps();
       if (props.certificateDispatchStatus !== "DISPATCHED") continue;
       const student = studentLookup.get((row as any).studentId);
       const payload = new CertificateDispatchedEvent(
         props.id,
+        props.progressionId,
         props.studentId,
         result.orderId,
         now,
@@ -297,7 +282,7 @@ export class CertificateDispatchService {
         );
       } catch (e) {
         this.log.warn(
-          `certificate-dispatched event failed for progression ${props.id}: ${e}`,
+          `certificate-dispatched event failed for certificate ${props.id}: ${e}`,
         );
       }
     }
@@ -338,11 +323,6 @@ export class CertificateDispatchService {
   ): Promise<number> {
     // NOTE: OrderRepository.createAggregate doesn't accept a transaction option
     // in its current signature; the order row is created in its own write.
-    // The SLP markManyDispatched still happens inside the same outer txn, so
-    // the consistency boundary is: if SLP update fails, the dispatch order
-    // exists but no SLPs point at it — an orphan order, recoverable manually.
-    // If/when OrderRepository.createAggregate gains a `{ transaction }` opt,
-    // wire it through here.
     const aggregate = OrderAggregate.createDispatch({
       referenceId: `DSP-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       franchiseId,

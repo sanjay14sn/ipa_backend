@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Sequelize } from "@sequelize/core";
+import { Op, Sequelize } from "@sequelize/core";
 import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
 import { CertificateTemplate } from "../persistence/certificate-template.model";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
@@ -17,29 +17,40 @@ export class CertificateTemplateRepository extends BaseRepository<
     super(CertificateTemplate, s);
   }
 
-  findActiveByProgram(programId: number): Promise<CertificateTemplate | null> {
-    // streamId null = the program's LEVEL certificate template.
-    return this.findOne({ programId, streamId: null, isActive: true } as any);
+  /** Every template in a program's pool (named templates, many per program). */
+  findByProgram(programId: number): Promise<CertificateTemplate[]> {
+    return this.findAll({
+      where: { programId } as any,
+      order: [["id", "ASC"]],
+    } as any);
   }
 
-  findActiveByStream(streamId: number): Promise<CertificateTemplate | null> {
-    return this.findOne({ streamId, isActive: true } as any);
+  findByIds(ids: number[]): Promise<CertificateTemplate[]> {
+    const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
+    if (!uniq.length) return Promise.resolve([]);
+    return this.findAll({ where: { id: { [Op.in]: uniq } } as any } as any);
+  }
+
+  /** Active templates among the given ids — resolved at issuance time. */
+  findActiveByIds(ids: number[]): Promise<CertificateTemplate[]> {
+    const uniq = [...new Set(ids.filter((id) => Number(id) > 0))];
+    if (!uniq.length) return Promise.resolve([]);
+    return this.findAll({
+      where: { id: { [Op.in]: uniq }, isActive: true } as any,
+      order: [["id", "ASC"]],
+    } as any);
   }
 
   list(query: ListQueryDto) {
     const staticWhere: Record<string, unknown> = {};
     if ((query as any).programId)
       staticWhere.programId = (query as any).programId;
-    // Default to level templates (streamId null); pass streamId query param for stream templates.
-    staticWhere.streamId = (query as any).streamId
-      ? Number((query as any).streamId)
-      : null;
     return this.pagination.paginateWithQuery<CertificateTemplate>(
       CertificateTemplate,
       query,
       {
         staticWhere,
-        searchFields: ["certificateTitle", "issuerName"],
+        searchFields: ["name", "certificateTitle", "issuerName"],
         defaultSortField: "id",
       },
     );

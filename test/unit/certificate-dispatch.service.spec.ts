@@ -5,6 +5,7 @@ function makeRow(over: Partial<any> = {}): any {
     id: 1,
     studentId: 100,
     levelId: 5,
+    progressionId: 1,
     certificateStatus: 'ISSUED',
     certificateDispatchStatus: 'NOT_DISPATCHED',
     certificateDispatchedAt: null,
@@ -54,7 +55,7 @@ function makeDeps() {
   const issuance = { approveCertificate: jest.fn() };
   const dispatchItems = {
     createMany: jest.fn().mockResolvedValue([]),
-    deleteByProgressionIds: jest.fn().mockResolvedValue(0),
+    deleteByCertificateIds: jest.fn().mockResolvedValue(0),
   };
 
   const service = new CertificateDispatchService(
@@ -164,8 +165,8 @@ describe('CertificateDispatchService', () => {
       const result = await service.confirmDispatch([1, 2], 7);
 
       expect(result.orderId).toBe(555);
-      // delete-by-progressionId guard runs before insert (prevents dup rows on re-dispatch)
-      expect(dispatchItems.deleteByProgressionIds).toHaveBeenCalledWith(
+      // delete-by-certificateId guard runs before insert (prevents dup rows on re-dispatch)
+      expect(dispatchItems.deleteByCertificateIds).toHaveBeenCalledWith(
         [1, 2],
         expect.anything(),
       );
@@ -176,6 +177,7 @@ describe('CertificateDispatchService', () => {
         orderId: 555,
         itemType: 'CERTIFICATE',
         studentId: 100,
+        certificateId: 1,
         progressionId: 1,
         programId: 3,
         franchiseId: 'F-1',
