@@ -1,6 +1,8 @@
 import {
   ConflictException,
   Injectable,
+  Inject,
+  forwardRef,
   NotFoundException,
   UnprocessableEntityException,
 } from "@nestjs/common";
@@ -43,6 +45,7 @@ export class InventoryQueryService {
     private readonly levelRepo: LevelRepository,
     private readonly ciTrainingLevels: CITrainingLevelService,
     private readonly franchiseRepo: FranchiseRepository,
+    @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
     private readonly inventoryItems: InventoryItemRepository,
     private readonly inventoryBalances: InventoryBalanceRepository,

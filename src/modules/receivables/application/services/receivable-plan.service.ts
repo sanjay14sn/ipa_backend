@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Inject, forwardRef } from "@nestjs/common";
 import { TransactionService } from "@infra/database/transaction.service";
 import { AgreementType } from "@shared/enums/domain.enums";
 import {
@@ -37,6 +37,7 @@ export class ReceivablePlanService {
     private readonly plans: ReceivablePlanRepository,
     private readonly actions: ReceivableActionRepository,
     private readonly templates: ReceivableTemplateService,
+    @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
     private readonly events: ReceivablesEventEmitter,
     private readonly transactions: TransactionService,

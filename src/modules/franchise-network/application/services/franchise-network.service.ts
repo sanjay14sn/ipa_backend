@@ -68,7 +68,9 @@ function toFranchiseePublic(fe: {
 export class FranchiseNetworkService {
   constructor(
     private readonly franchiseRepo: FranchiseRepository,
+    @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
+    @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contractingReads: ContractingReadFacade,
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly programReadRepo: ProgramReadRepository,

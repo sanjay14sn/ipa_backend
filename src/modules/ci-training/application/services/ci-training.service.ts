@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
@@ -55,6 +55,7 @@ export class CITrainingService {
     private readonly instructors: CourseInstructorReadFacade,
     private readonly ciRepo: CourseInstructorRepository,
     private readonly catalog: AcademicCatalogReadFacade,
+    @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly billing: BillingCommandFacade,

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
 import { TransactionService } from "@infra/database/transaction.service";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { RazorpayGateway } from "../../infrastructure/gateways/razorpay.gateway";
@@ -33,6 +33,7 @@ export class PaymentService {
 
   constructor(
     private readonly payments: FranchiseePaymentRepository,
+    @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
     private readonly receivables: ReceivablesReadFacade,
     private readonly gateway: RazorpayGateway,
