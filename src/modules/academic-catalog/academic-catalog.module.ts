@@ -15,6 +15,9 @@ import { AcademicCatalogPublicController } from "./controllers/public.controller
 import { AcademicCatalogAdminAuthController } from "./controllers/admin-auth.controller";
 import { AcademicCatalogBothAuthController } from "./controllers/both-auth.controller";
 import { CITrainingLevelRepository } from "./infrastructure/repositories/ci-training-level.repository";
+import { ProgramAgreementTemplateRepository } from "./infrastructure/repositories/program-agreement-template.repository";
+import { ProgramAgreementTemplateService } from "./application/services/program-agreement-template.service";
+import { ProgramAgreementTemplateReadFacade } from "./application/services/program-agreement-template-read.facade";
 
 @Module({
   imports: [forwardRef(() => StudentsModule)],
@@ -29,7 +32,10 @@ import { CITrainingLevelRepository } from "./infrastructure/repositories/ci-trai
     LevelRepository,
     StreamTransitionRepository,
     CITrainingLevelRepository,
+    ProgramAgreementTemplateRepository,
     ProgramService,
+    ProgramAgreementTemplateService,
+    ProgramAgreementTemplateReadFacade,
     StreamService,
     LevelService,
     CITrainingLevelService,
@@ -50,6 +56,9 @@ import { CITrainingLevelRepository } from "./infrastructure/repositories/ci-trai
     LevelRepository,
     StreamTransitionRepository,
     CITrainingLevelRepository,
+    ProgramAgreementTemplateRepository,
+    ProgramAgreementTemplateService,
+    ProgramAgreementTemplateReadFacade,
   ],
 })
 export class AcademicCatalogModule {}

@@ -18,6 +18,10 @@ export class AgreementMapper {
       title: model.title,
       notes: model.notes ?? null,
       metadata: model.metadata ?? null,
+      contentTemplateId:
+        model.contentTemplateId != null
+          ? Number(model.contentTemplateId)
+          : null,
       tenure: model.tenure ?? null,
       expiresAt: model.expiresAt ?? null,
       franchiseFee:
@@ -61,6 +65,7 @@ export class AgreementMapper {
       title: p.title,
       notes: p.notes,
       metadata: p.metadata,
+      contentTemplateId: p.contentTemplateId,
       tenure: p.tenure,
       expiresAt: p.expiresAt,
       franchiseFee: p.franchiseFee,

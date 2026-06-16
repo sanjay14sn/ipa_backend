@@ -20,6 +20,7 @@ import { ContractingCiAuthController } from "./controllers/ci-auth.controller";
 import { ContractingAdminCiAgreementController } from "./controllers/admin-ci-agreement.controller";
 import { AgreementDetailViewService } from "./application/services/agreement-detail-view.service";
 import { AgreementScheduleBDataService } from "./application/services/agreement-schedule-b-data.service";
+import { AgreementContentResolverService } from "./application/services/agreement-content-resolver.service";
 import { AgreementScheduleBPdfService } from "./application/services/agreement-schedule-b-pdf.service";
 import { ContractingReadFacade } from "./application/services/contracting-read.facade";
 import { IssueCiAgreementListener } from "./application/listeners/issue-ci-agreement.listener";
@@ -36,6 +37,12 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     forwardRef(() => FranchiseOnboardingModule),
     /** Lazy require breaks operations ⇄ contracting cycle (undefined `AcademicCatalogModule` / `OperationsModule`). */
     forwardRef(() => require("../operations/operations.module").OperationsModule),
+    /** Program agreement templates live in academic-catalog; lazy require avoids static cycles. */
+    forwardRef(
+      () =>
+        require("../academic-catalog/academic-catalog.module")
+          .AcademicCatalogModule,
+    ),
     forwardRef(() => ReceivablesModule),
     /** Lazy require breaks contracting ⇄ ci-training cycle. */
     forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
@@ -60,6 +67,7 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     CIAgreementsService,
     AgreementDetailViewService,
     AgreementScheduleBDataService,
+    AgreementContentResolverService,
     AgreementScheduleBPdfService,
     ContractingReadFacade,
     IssueCiAgreementListener,

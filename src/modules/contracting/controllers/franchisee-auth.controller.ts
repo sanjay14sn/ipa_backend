@@ -66,6 +66,18 @@ export class ContractingFranchiseeAuthController {
     return this.detailView.getForFranchisee(id, user.sub);
   }
 
+  /** Resolved legal document (clause text + dynamic values) for this agreement. */
+  @Get(":id/content")
+  content(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    return this.agreements.getResolvedAgreementContentForFranchisee(
+      id,
+      user.sub,
+    );
+  }
+
   @Get(":id/schedule-b-pdf")
   async scheduleBMine(
     @Param("id", ParseIntPipe) id: number,

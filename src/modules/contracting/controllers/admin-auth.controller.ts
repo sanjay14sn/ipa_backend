@@ -60,6 +60,15 @@ export class ContractingAdminAuthController {
     return this.detailView.getForAdmin(id, admin);
   }
 
+  /** Resolved legal document (clause text + dynamic values) for this agreement. */
+  @Get(":id/content")
+  content(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.agreements.getResolvedAgreementContentForAdmin(id, admin);
+  }
+
   @Get(":id/schedule-b-pdf")
   async scheduleBAdmin(
     @Param("id", ParseIntPipe) id: number,

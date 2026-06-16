@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   UseGuards,
 } from "@nestjs/common";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
@@ -18,6 +19,11 @@ import { LevelService } from "../application/services/level.service";
 import { StreamService } from "../application/services/stream.service";
 import { CreateProgramDto } from "../application/dto/create-program.dto";
 import { UpdateProgramDto } from "../application/dto/update-program.dto";
+import { SaveProgramAgreementTemplateDto } from "../application/dto/save-program-agreement-template.dto";
+import {
+  ProgramAgreementTemplateService,
+  parseAgreementTemplateKind,
+} from "../application/services/program-agreement-template.service";
 import { CreateStreamDto } from "../application/dto/create-stream.dto";
 import { UpdateStreamDto } from "../application/dto/update-stream.dto";
 import { CreateLevelDto } from "../application/dto/create-level.dto";
@@ -36,6 +42,7 @@ export class AcademicCatalogAdminAuthController {
     private readonly levels: LevelService,
     private readonly streams: StreamService,
     private readonly ciTrainingLevels: CITrainingLevelService,
+    private readonly programAgreementTemplates: ProgramAgreementTemplateService,
   ) {}
 
   @Post("program")
@@ -61,6 +68,46 @@ export class AcademicCatalogAdminAuthController {
   @UseGuards(SuperAdminGuard)
   deleteProgram(@Param("id", ParseIntPipe) id: number) {
     return this.programs.deleteProgram(id);
+  }
+
+  // --- Per-program agreement templates (INITIAL / RENEWAL) ---
+
+  @Get("program/:id/agreement-template/:kind")
+  getProgramAgreementTemplate(
+    @Param("id", ParseIntPipe) id: number,
+    @Param("kind") kind: string,
+  ) {
+    return this.programAgreementTemplates.getCurrentOrDefault(
+      id,
+      parseAgreementTemplateKind(kind),
+    );
+  }
+
+  @Get("program/:id/agreement-template/:kind/versions")
+  listProgramAgreementTemplateVersions(
+    @Param("id", ParseIntPipe) id: number,
+    @Param("kind") kind: string,
+  ) {
+    return this.programAgreementTemplates.listVersions(
+      id,
+      parseAgreementTemplateKind(kind),
+    );
+  }
+
+  @Put("program/:id/agreement-template/:kind")
+  @UseGuards(SuperAdminGuard)
+  saveProgramAgreementTemplate(
+    @Param("id", ParseIntPipe) id: number,
+    @Param("kind") kind: string,
+    @Body() dto: SaveProgramAgreementTemplateDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.programAgreementTemplates.saveNewVersion(
+      id,
+      parseAgreementTemplateKind(kind),
+      dto.content,
+      admin.sub,
+    );
   }
 
   @Post("level")

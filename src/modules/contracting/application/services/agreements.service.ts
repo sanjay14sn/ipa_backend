@@ -35,6 +35,12 @@ import {
   SubmitAgreementSignatureInput,
 } from "../dto/agreements-service.inputs";
 import { RenewProgramAgreementDto } from "../dto/renew-program-agreement.dto";
+import { ProgramAgreementTemplateReadFacade } from "@academic-catalog/application/services/program-agreement-template-read.facade";
+import { AgreementContentResolverService } from "./agreement-content-resolver.service";
+import type {
+  AgreementContent,
+  AgreementTemplateKind,
+} from "@shared/types/agreement-content";
 
 @Injectable()
 export class AgreementsService {
@@ -46,7 +52,44 @@ export class AgreementsService {
     private readonly franchiseeSignature: FranchiseeSignatureService,
     private readonly transactions: TransactionService,
     private readonly signatureAudit: AgreementSignatureAuditService,
+    private readonly agreementTemplates: ProgramAgreementTemplateReadFacade,
+    private readonly contentResolver: AgreementContentResolverService,
   ) {}
+
+  private agreementTemplateKind(type: AgreementType): AgreementTemplateKind {
+    return type === AgreementType.RENEWAL ? "RENEWAL" : "INITIAL";
+  }
+
+  /** Current template VERSION (program-specific or global default) to LOCK onto a new agreement at creation. */
+  private async lockedTemplateIdFor(
+    programId: number | null,
+    type: AgreementType,
+  ): Promise<number | null> {
+    const tpl = await this.agreementTemplates.getCurrentOrDefault(
+      programId,
+      this.agreementTemplateKind(type),
+    );
+    return tpl ? tpl.id : null;
+  }
+
+  /**
+   * Resolve an agreement's legal document ON DEMAND from its locked template
+   * version (falling back to the program's current/default template). The
+   * agreement is associated with an immutable template VERSION row rather than
+   * storing a per-agreement copy. Returns null when no template exists.
+   */
+  private async resolveAgreementContent(
+    props: AgreementProps,
+  ): Promise<AgreementContent | null> {
+    const kind = this.agreementTemplateKind(props.type);
+    const template =
+      (props.contentTemplateId != null
+        ? await this.agreementTemplates.getVersion(props.contentTemplateId)
+        : null) ??
+      (await this.agreementTemplates.getCurrentOrDefault(props.programId, kind));
+    if (!template) return null;
+    return this.contentResolver.resolve(template.content, props);
+  }
 
   /** Returns true when an active (non-Void, non-Expired) NEW_FRANCHISE or NEW_PROGRAM
    *  agreement already exists for the given franchise + program. */
@@ -258,8 +301,13 @@ export class AgreementsService {
       return this.toPlain(saved.toProps());
     }
 
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      input.programId,
+      AgreementType.NEW_FRANCHISE,
+    );
     const entity = AgreementEntity.create({
       type: AgreementType.NEW_FRANCHISE,
+      contentTemplateId,
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       programId: input.programId,
@@ -399,8 +447,13 @@ export class AgreementsService {
     createdBy: number;
   }): Promise<AgreementProps> {
     const tenure = input.tenure > 0 ? input.tenure : 12;
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      input.programId,
+      AgreementType.NEW_PROGRAM,
+    );
     const entity = AgreementEntity.createApproved({
       type: AgreementType.NEW_PROGRAM,
+      contentTemplateId,
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       programId: input.programId,
@@ -882,8 +935,13 @@ export class AgreementsService {
       );
     }
     const tenure = dto.tenure;
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      prev.programId,
+      AgreementType.RENEWAL,
+    );
     const entity = AgreementEntity.createApproved({
       type: AgreementType.RENEWAL,
+      contentTemplateId,
       franchiseId: prev.franchiseId,
       franchiseeId: prev.franchiseeId,
       programId: prev.programId,
@@ -1096,5 +1154,26 @@ export class AgreementsService {
       return propsAfterSave;
     });
     return this.toPlain(p);
+  }
+
+  /** Resolve the agreement's legal document for a franchisee (ownership-scoped read). */
+  async getResolvedAgreementContentForFranchisee(
+    agreementId: number,
+    franchiseeId: number,
+  ): Promise<AgreementContent | null> {
+    const props = await this.getAgreementForFranchisee(
+      agreementId,
+      franchiseeId,
+    );
+    return this.resolveAgreementContent(props);
+  }
+
+  /** Resolve the agreement's legal document for an admin. */
+  async getResolvedAgreementContentForAdmin(
+    agreementId: number,
+    admin?: AdminJwtPayload,
+  ): Promise<AgreementContent | null> {
+    const props = await this.getAgreementForAdmin(agreementId, admin);
+    return this.resolveAgreementContent(props);
   }
 }

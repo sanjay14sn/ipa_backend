@@ -172,6 +172,10 @@ export class Agreement extends Model<
   @Attribute(DataTypes.JSONB)
   declare metadata: Record<string, unknown> | null;
 
+  /** Locked at creation: the program template VERSION row this agreement's document renders from. */
+  @Attribute(DataTypes.INTEGER)
+  declare contentTemplateId: number | null;
+
   @Attribute(DataTypes.STRING)
   @Unique
   declare referenceCode: string | null;

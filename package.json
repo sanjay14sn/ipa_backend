@@ -19,7 +19,8 @@
     "seed:catalog-academic": "node scripts/seed-catalog-academic-sample.cjs",
     "backfill:level-next": "node scripts/backfill-level-next-id.cjs",
     "seed:program-codes": "node scripts/seed-program-codes.cjs",
-    "backfill:entity-codes": "node scripts/backfill-entity-codes.cjs"
+    "backfill:entity-codes": "node scripts/backfill-entity-codes.cjs",
+    "seed:agreement-templates": "node scripts/seed-agreement-templates.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.19",

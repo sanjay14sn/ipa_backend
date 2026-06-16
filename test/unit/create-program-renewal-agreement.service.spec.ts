@@ -76,6 +76,11 @@ function makeService(over: { expired?: any; activeRenewalId?: number | null } = 
   const franchiseeSignature = {};
   const transactions = {};
   const signatureAudit = {};
+  const agreementTemplates = {
+    getCurrentOrDefault: jest.fn().mockResolvedValue(null),
+    getVersion: jest.fn().mockResolvedValue(null),
+  };
+  const contentResolver = { resolve: jest.fn() };
   const service = new AgreementsService(
     agreementRepo as any,
     franchiseRepo as any,
@@ -84,6 +89,8 @@ function makeService(over: { expired?: any; activeRenewalId?: number | null } = 
     franchiseeSignature as any,
     transactions as any,
     signatureAudit as any,
+    agreementTemplates as any,
+    contentResolver as any,
   );
   jest
     .spyOn(service as any, "assertAdminCanAccessFranchise")

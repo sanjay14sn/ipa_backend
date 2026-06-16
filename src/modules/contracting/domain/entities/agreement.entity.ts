@@ -24,6 +24,8 @@ export interface AgreementProps {
   title: string;
   notes: string | null;
   metadata: Record<string, unknown> | null;
+  /** Locked at creation: the program template VERSION row this agreement's document renders from. */
+  contentTemplateId?: number | null;
   tenure: number | null;
   expiresAt: Date | null;
   franchiseFee: number | null;
@@ -117,6 +119,7 @@ export class AgreementEntity {
     title: string;
     notes?: string | null;
     metadata?: Record<string, unknown> | null;
+    contentTemplateId?: number | null;
     tenure?: number | null;
     expiresAt?: Date | null;
     franchiseFee?: number | null;
@@ -144,6 +147,7 @@ export class AgreementEntity {
       title: input.title,
       notes: input.notes ?? null,
       metadata: input.metadata ?? null,
+      contentTemplateId: input.contentTemplateId ?? null,
       tenure: input.tenure ?? null,
       expiresAt: input.expiresAt ?? null,
       franchiseFee: input.franchiseFee ?? null,
@@ -182,6 +186,7 @@ export class AgreementEntity {
     title: string;
     notes?: string | null;
     metadata?: Record<string, unknown> | null;
+    contentTemplateId?: number | null;
     tenure: number;
     expiresAt: Date | null;
     franchiseFee: number;
@@ -211,6 +216,7 @@ export class AgreementEntity {
       title: input.title,
       notes: input.notes ?? null,
       metadata: input.metadata ?? null,
+      contentTemplateId: input.contentTemplateId ?? null,
       tenure: input.tenure,
       expiresAt: input.expiresAt,
       franchiseFee: input.franchiseFee,
