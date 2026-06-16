@@ -133,6 +133,19 @@ export class CIService {
     const franchiseStateCode = (franchise as any).stateCode as string | null;
     const stateCode = franchiseStateCode ?? resolveStateCode((franchise as any).state as string);
 
+    // Reject a duplicate email up-front with a clear, fixable message instead
+    // of letting the unique constraint surface as an opaque 500 to the client.
+    const email = input.email?.trim();
+    if (email) {
+      const existingCi = await this.ciRepo.findByEmail(email);
+      if (existingCi) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "An account with this email already exists",
+        );
+      }
+    }
+
     // Allocate roll number inside a transaction
     return this.transactions.run(async (t) => {
       const rollSeq = await this.counters.allocate('ci:program-state', `${programCode}/${stateCode}`, t);
