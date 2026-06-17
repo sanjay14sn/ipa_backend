@@ -126,16 +126,22 @@ export class CITrainingFranchiseeAuthController {
   listSessionAssignments(
     @Param("id", ParseIntPipe) sessionId: number,
     @CurrentUser() user: FranchiseeJwtPayload,
+    @Query("programId", new ParseIntPipe({ optional: true })) programId?: number,
   ) {
-    return this.training.listSessionAssignmentsForFranchisee(sessionId, user);
+    return this.training.listSessionAssignmentsForFranchisee(
+      sessionId,
+      user,
+      programId,
+    );
   }
 
   @Get("ci-training/sessions/:id/waiting")
   listWaitingForSession(
     @Param("id", ParseIntPipe) sessionId: number,
     @CurrentUser() user: FranchiseeJwtPayload,
+    @Query("programId", new ParseIntPipe({ optional: true })) programId?: number,
   ) {
-    return this.training.listWaitingForSession(sessionId, user);
+    return this.training.listWaitingForSession(sessionId, user, programId);
   }
 
   @Post("ci-training/sessions/:id/bulk-assign")

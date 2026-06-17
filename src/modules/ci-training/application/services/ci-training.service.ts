@@ -1041,51 +1041,22 @@ export class CITrainingService {
     });
   }
 
-  async listWaitingForSession(sessionId: number, franchisee: FranchiseeJwtPayload) {
-    const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
-    if (!franchise?.state) {
-      throw new ErrorException('INVALID_STATE', 'Franchise region not found');
-    }
-    const region = franchise.state.trim();
-
-    const session = await this.sessions.findById(sessionId);
-    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
-
-    if (this.normalizeRegion(session.region) !== this.normalizeRegion(region)) {
-      throw new ErrorException('FORBIDDEN', 'Session does not belong to your region');
-    }
-
-    const waiting = await this.assignments.findWaitingByRegionAndLevel(
-      region,
-      session.trainingLevelId,
-    );
-
-    return Promise.all(
-      waiting.map(async (assignment) => {
-        const row =
-          typeof (assignment as any).get === 'function'
-            ? (assignment as any).get({ plain: true })
-            : assignment;
-        const instructor = await this.instructors.findById(row.instructorId);
-        const franchise2 = instructor?.franchiseId
-          ? await this.franchiseReads.findById(instructor.franchiseId)
-          : null;
-        return {
-          assignmentId: row.id,
-          instructorId: row.instructorId,
-          instructorName: instructor?.name ?? null,
-          instructorCode: instructor?.instructorCode ?? null,
-          franchiseName: franchise2?.name ?? null,
-          region: row.region,
-          trainingLevelId: row.trainingLevelId,
-        };
-      }),
-    );
+  /**
+   * Training levels are program-scoped (`ci_training_level.programId`), so a
+   * session's level pins the program a franchisee is assigning within. Returns
+   * null only when the level can't be resolved.
+   */
+  private async getSessionProgramId(
+    trainingLevelId: number,
+  ): Promise<number | null> {
+    const level = await this.catalog.findTrainingLevelById(trainingLevelId);
+    return level?.programId ?? null;
   }
 
-  async listSessionAssignmentsForFranchisee(
+  async listWaitingForSession(
     sessionId: number,
     franchisee: FranchiseeJwtPayload,
+    scopedProgramId?: number,
   ) {
     const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
     if (!franchise?.state) {
@@ -1100,37 +1071,140 @@ export class CITrainingService {
       throw new ErrorException('FORBIDDEN', 'Session does not belong to your region');
     }
 
-    const assignments = await this.assignments.listBySession(sessionId);
-    const activeRows = assignments.filter((assignment) => {
+    // A franchisee may only see CIs of their currently switched franchise +
+    // program. The program is the header scope passed from the client; it falls
+    // back to the session's own program when no scope was sent.
+    const programId =
+      scopedProgramId ?? (await this.getSessionProgramId(session.trainingLevelId));
+
+    const waiting = await this.assignments.findWaitingByRegionAndLevel(
+      region,
+      session.trainingLevelId,
+    );
+
+    const eligible: Array<{
+      assignmentId: number;
+      instructorId: number;
+      instructorName: string | null;
+      instructorCode: string | null;
+      franchiseName: string | null;
+      region: string;
+      trainingLevelId: number;
+    }> = [];
+
+    for (const assignment of waiting) {
       const row =
         typeof (assignment as any).get === 'function'
           ? (assignment as any).get({ plain: true })
           : assignment;
-      return row.status === 'ASSIGNED' || row.status === 'COMPLETED';
-    });
 
-    return Promise.all(
-      activeRows.map(async (assignment) => {
-        const row =
-          typeof (assignment as any).get === 'function'
-            ? (assignment as any).get({ plain: true })
-            : assignment;
-        const instructor = await this.instructors.findById(row.instructorId);
-        const franchise2 = instructor?.franchiseId
-          ? await this.franchiseReads.findById(instructor.franchiseId)
-          : null;
-        return {
-          assignmentId: row.id,
-          instructorId: row.instructorId,
-          instructorName: instructor?.name ?? null,
-          instructorCode: instructor?.instructorCode ?? null,
-          franchiseName: franchise2?.name ?? null,
-          region: row.region,
-          trainingLevelId: row.trainingLevelId,
-          status: row.status as 'ASSIGNED' | 'COMPLETED',
-        };
-      }),
-    );
+      const instructor = await this.instructors.findById(row.instructorId);
+      // Scope to this franchise + program profile — the region query returns
+      // every franchise's CIs in the state, across programs.
+      if (
+        !instructor ||
+        instructor.franchiseId !== franchisee.franchiseId ||
+        (programId != null && instructor.programId !== programId)
+      ) {
+        continue;
+      }
+
+      // Only surface CIs whose current (next-eligible) paid, not-yet-completed
+      // training is this very assignment. This drops CIs who have already
+      // cleared this level and mirrors what bulk-assign will actually accept.
+      const valid = await this.contracting.isCourseInstructorCurrentlyValid(
+        instructor.id,
+      );
+      if (!valid) continue;
+      const next = await this.findNextEligibleTraining(row.instructorId);
+      if (!next || next.id !== row.trainingId) continue;
+
+      const franchise2 = await this.franchiseReads.findById(
+        instructor.franchiseId,
+      );
+      eligible.push({
+        assignmentId: row.id,
+        instructorId: row.instructorId,
+        instructorName: instructor.name ?? null,
+        instructorCode: instructor.instructorCode ?? null,
+        franchiseName: franchise2?.name ?? null,
+        region: row.region,
+        trainingLevelId: row.trainingLevelId,
+      });
+    }
+
+    return eligible;
+  }
+
+  async listSessionAssignmentsForFranchisee(
+    sessionId: number,
+    franchisee: FranchiseeJwtPayload,
+    scopedProgramId?: number,
+  ) {
+    const franchise = await this.franchiseReads.findById(franchisee.franchiseId);
+    if (!franchise?.state) {
+      throw new ErrorException('INVALID_STATE', 'Franchise region not found');
+    }
+    const region = franchise.state.trim();
+
+    const session = await this.sessions.findById(sessionId);
+    if (!session) throw new ErrorException('NOT_FOUND', 'Training session not found');
+
+    if (this.normalizeRegion(session.region) !== this.normalizeRegion(region)) {
+      throw new ErrorException('FORBIDDEN', 'Session does not belong to your region');
+    }
+
+    // Show only this franchise + program's CIs — the session is region-wide and
+    // can hold other franchises' assignments. Program is the header scope passed
+    // from the client, falling back to the session's own program.
+    const programId =
+      scopedProgramId ?? (await this.getSessionProgramId(session.trainingLevelId));
+
+    const assignments = await this.assignments.listBySession(sessionId);
+
+    const result: Array<{
+      assignmentId: number;
+      instructorId: number;
+      instructorName: string | null;
+      instructorCode: string | null;
+      franchiseName: string | null;
+      region: string;
+      trainingLevelId: number;
+      status: 'ASSIGNED' | 'COMPLETED';
+    }> = [];
+
+    for (const assignment of assignments) {
+      const row =
+        typeof (assignment as any).get === 'function'
+          ? (assignment as any).get({ plain: true })
+          : assignment;
+      if (row.status !== 'ASSIGNED' && row.status !== 'COMPLETED') continue;
+
+      const instructor = await this.instructors.findById(row.instructorId);
+      if (
+        !instructor ||
+        instructor.franchiseId !== franchisee.franchiseId ||
+        (programId != null && instructor.programId !== programId)
+      ) {
+        continue;
+      }
+
+      const franchise2 = await this.franchiseReads.findById(
+        instructor.franchiseId,
+      );
+      result.push({
+        assignmentId: row.id,
+        instructorId: row.instructorId,
+        instructorName: instructor.name ?? null,
+        instructorCode: instructor.instructorCode ?? null,
+        franchiseName: franchise2?.name ?? null,
+        region: row.region,
+        trainingLevelId: row.trainingLevelId,
+        status: row.status as 'ASSIGNED' | 'COMPLETED',
+      });
+    }
+
+    return result;
   }
 
   async franchiseeBulkAssignToSession(
@@ -1158,6 +1232,10 @@ export class CITrainingService {
       throw new ErrorException('INVALID_STATE', 'Session is not available for assignment');
     }
 
+    // A franchisee may only assign CIs of their currently switched franchise +
+    // the program this session belongs to.
+    const programId = await this.getSessionProgramId(session.trainingLevelId);
+
     const idSet = new Set(assignmentIds);
     const waiting = await this.assignments.findWaitingByRegionAndLevel(
       region,
@@ -1180,7 +1258,12 @@ export class CITrainingService {
       }
 
       const ci = await this.instructors.findById(assignment.instructorId);
-      if (!ci) { skipped++; continue; }
+      // Reject CIs outside the franchisee's switched franchise + program.
+      if (
+        !ci ||
+        ci.franchiseId !== franchisee.franchiseId ||
+        (programId != null && ci.programId !== programId)
+      ) { skipped++; continue; }
       const valid = await this.contracting.isCourseInstructorCurrentlyValid(ci.id);
       if (!valid) { skipped++; continue; }
 
