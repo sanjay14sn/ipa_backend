@@ -9,19 +9,17 @@ import {
   Post,
   Query,
   Req,
-  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import type { Request, Response } from "express";
+import type { Request } from "express";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
-import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
 import { AgreementsService } from "../application/services/agreements.service";
 import { AgreementSwitcherService } from "../application/services/agreement-switcher.service";
 import {
@@ -35,7 +33,6 @@ export class ContractingFranchiseeAuthController {
   constructor(
     private readonly agreements: AgreementsService,
     private readonly detailView: AgreementDetailViewService,
-    private readonly scheduleB: AgreementScheduleBPdfService,
     private readonly switcher: AgreementSwitcherService,
     private readonly signatureSanitizer: SignatureSanitizerService,
   ) {}
@@ -76,25 +73,6 @@ export class ContractingFranchiseeAuthController {
       id,
       user.sub,
     );
-  }
-
-  @Get(":id/schedule-b-pdf")
-  async scheduleBMine(
-    @Param("id", ParseIntPipe) id: number,
-    @CurrentUser() user: FranchiseeJwtPayload,
-    @Res() res: Response,
-  ) {
-    const agreement = await this.agreements.getAgreementForFranchisee(
-      id,
-      user.sub,
-    );
-    const pdf = await this.scheduleB.buildBuffer(agreement);
-    res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="IPA-agreement-${id}-schedule-b.pdf"`,
-    );
-    res.send(Buffer.from(pdf));
   }
 
   /**
