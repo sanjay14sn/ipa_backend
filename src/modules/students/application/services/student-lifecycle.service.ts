@@ -193,6 +193,9 @@ export class StudentLifecycleService {
       lifecycleReactivatedAt:
         currentProgression?.lifecycleReactivatedAt ?? null,
       lifecycleManagedBy: currentProgression?.lifecycleManagedBy ?? null,
+      previousLevelCompletedAt: candidate?.previousCompletedAt
+        ? this.toDateOnly(new Date(candidate.previousCompletedAt))
+        : null,
     };
   }
 

@@ -220,5 +220,6 @@ describe('StudentLifecycleService', () => {
     // Month-level assertion is timezone-robust and pins the fix: June (from the Feb
     // completion), not September (from the May enrollment createdAt).
     expect(result.lifecycleDeadline?.slice(0, 7)).toBe('2026-06');
+    expect(result.previousLevelCompletedAt).toBe('2026-02-22');
   });
 });
