@@ -63,6 +63,15 @@ export class AcademicCatalogReadFacade {
     return this.levelsService.levelFindById(id);
   }
 
+  async findPassMarksByLevelIds(levelIds: number[]): Promise<Map<number, number>> {
+    const unique = [
+      ...new Set(levelIds.filter((id) => Number.isInteger(id) && id > 0)),
+    ];
+    if (!unique.length) return new Map();
+    const rows = await this.levels.findByIds(unique);
+    return new Map(rows.map((row) => [row.id, row.passMark ?? 0]));
+  }
+
   findLevelsByStream(streamId: number) {
     return this.levelsService.levelFindByStream(streamId);
   }

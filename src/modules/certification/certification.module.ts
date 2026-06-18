@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { CITrainingModule } from "../ci-training/ci-training.module";
 import { StudentsModule } from "../students/students.module";
+import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
 import { OrderManagementModule } from "../order-management/order-management.module";
 import { CertificateTemplateRepository } from "./infrastructure/repositories/certificate-template.repository";
 import { CertificateTemplateLevelRepository } from "./infrastructure/repositories/certificate-template-level.repository";
@@ -18,7 +19,7 @@ import { CertificatePdfRendererService } from "./application/services/certificat
   // OrderManagementModule imports StudentsModule (not Certification), so adding
   // it here is non-circular. The dispatch service needs OrderRepository and
   // ShipmentReadRepository — both exported by OrderManagementModule.
-  imports: [StudentsModule, CITrainingModule, OrderManagementModule],
+  imports: [StudentsModule, CITrainingModule, AcademicCatalogModule, OrderManagementModule],
   controllers: [
     CertificationFranchiseeController,
     CertificationAdminController,

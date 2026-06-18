@@ -2,14 +2,23 @@ import { Injectable } from "@nestjs/common";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { StudentLevelProgressionService } from "@students/application/services/student-level-progression.service";
 import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import {
   CertificateIneligibleInstructorError,
   CertificateStudentMismatchError,
   CertificateCompletionDateError,
+  CertificateStudentNotEligibleError,
 } from "../../certification.errors";
 import { BulkCertificateRequestDto } from "../dto/bulk-certificate-request.dto";
 import { StudentsReadFacade } from "@students/application/facades/students-read.facade";
 import { TransactionService } from "@infra/database/transaction.service";
+
+const NOT_ELIGIBLE_MESSAGE = "Student not eligible for certificate request";
+
+export interface BulkCertificateRequestResult {
+  succeeded: number[];
+  failed: Array<{ studentId: number; error: string }>;
+}
 
 @Injectable()
 export class CertificateIssuanceService {
@@ -17,6 +26,7 @@ export class CertificateIssuanceService {
     private readonly progression: StudentLevelProgressionService,
     private readonly students: StudentsReadFacade,
     private readonly ciTrainingReads: CITrainingReadFacade,
+    private readonly catalog: AcademicCatalogReadFacade,
     private readonly tx: TransactionService,
   ) {}
 
@@ -52,7 +62,7 @@ export class CertificateIssuanceService {
     franchiseeId: number,
     franchiseId: string,
     dto: BulkCertificateRequestDto,
-  ) {
+  ): Promise<BulkCertificateRequestResult> {
     // 1. Per-group CI eligibility check
     for (const group of dto.groups) {
       const eligible = await this.ciTrainingReads.listEligibleForCertificate(
@@ -85,9 +95,39 @@ export class CertificateIssuanceService {
       }
     }
 
-    // 3b. Validate completion dates against each student's course-duration window
-    const allCompletionDates = dto.groups.flatMap((g) =>
-      g.students.map((s) => ({ studentId: s.studentId, completionDate: s.completionDate }))
+    // 3a. Validate marks against each level's pass mark from the academic catalog
+    const levelIds = [...new Set(dto.groups.map((g) => g.levelId))];
+    const passMarkByLevel = await this.catalog.findPassMarksByLevelIds(levelIds);
+    const marksFailed: Array<{ studentId: number; error: string }> = [];
+    const eligibleGroups = dto.groups
+      .map((group) => {
+        const passMark = passMarkByLevel.get(group.levelId) ?? 0;
+        const eligibleStudents = group.students.filter((s) => {
+          const marks = s.marksObtained;
+          if (marks == null || marks < passMark) {
+            marksFailed.push({
+              studentId: s.studentId,
+              error: NOT_ELIGIBLE_MESSAGE,
+            });
+            return false;
+          }
+          return true;
+        });
+        return { ...group, students: eligibleStudents };
+      })
+      .filter((group) => group.students.length > 0);
+
+    const totalRequested = dto.groups.reduce((n, g) => n + g.students.length, 0);
+    if (marksFailed.length === totalRequested) {
+      if (totalRequested === 1) {
+        throw new CertificateStudentNotEligibleError();
+      }
+      return { succeeded: [], failed: marksFailed };
+    }
+
+    // 3b. Validate completion dates against each eligible student's course-duration window
+    const allCompletionDates = eligibleGroups.flatMap((g) =>
+      g.students.map((s) => ({ studentId: s.studentId, completionDate: s.completionDate })),
     );
     const allStudentIdsForWindow = [...new Set(allCompletionDates.map((e) => e.studentId))];
     const windows = await this.students.getCertificateCompletionWindows(
@@ -102,12 +142,19 @@ export class CertificateIssuanceService {
       if (minDate && cd < minDate) throw new CertificateCompletionDateError();
     }
 
-    // 4. Persist all groups in a single transaction
-    return this.tx.run(async (transaction) =>
-      this.progression.bulkRequestCertificate(franchiseeId, franchiseId, dto, {
+    if (!eligibleGroups.length) {
+      return { succeeded: [], failed: marksFailed };
+    }
+
+    // 4. Persist eligible groups in a single transaction
+    await this.tx.run(async (transaction) =>
+      this.progression.bulkRequestCertificate(franchiseeId, franchiseId, { groups: eligibleGroups }, {
         transaction,
       }),
     );
+
+    const succeeded = eligibleGroups.flatMap((g) => g.students.map((s) => s.studentId));
+    return { succeeded, failed: marksFailed };
   }
 
   approveCertificate(id: number, adminId: number, targetOrderId?: number) {

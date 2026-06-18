@@ -23,3 +23,9 @@ export class CertificateCompletionDateError extends ErrorException {
     super('BAD_REQUEST', 'Completion date is before the required course duration end or is in the future');
   }
 }
+
+export class CertificateStudentNotEligibleError extends ErrorException {
+  constructor() {
+    super('BAD_REQUEST', 'Student not eligible for certificate request');
+  }
+}
