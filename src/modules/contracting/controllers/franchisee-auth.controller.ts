@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -9,10 +10,12 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
@@ -20,8 +23,10 @@ import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
+import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
 import { AgreementsService } from "../application/services/agreements.service";
 import { AgreementSwitcherService } from "../application/services/agreement-switcher.service";
+import { ReceivablesReadFacade } from "../../receivables/application/services/receivables-read.facade";
 import {
   SignatureSanitizerService,
   UploadedSignatureBuffer,
@@ -35,6 +40,8 @@ export class ContractingFranchiseeAuthController {
     private readonly detailView: AgreementDetailViewService,
     private readonly switcher: AgreementSwitcherService,
     private readonly signatureSanitizer: SignatureSanitizerService,
+    private readonly scheduleB: AgreementScheduleBPdfService,
+    private readonly receivables: ReceivablesReadFacade,
   ) {}
 
   @Get()
@@ -73,6 +80,41 @@ export class ContractingFranchiseeAuthController {
       id,
       user.sub,
     );
+  }
+
+  /**
+   * Schedule B PDF — available once no franchise-fee receivable items remain
+   * outstanding on this agreement.
+   */
+  @Get(":id/schedule-b-pdf")
+  async scheduleBFranchisee(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Res() res: Response,
+  ) {
+    const agreement = await this.agreements.getAgreementForFranchisee(
+      id,
+      user.sub,
+    );
+    const summary = await this.receivables.getCompactSummaryForAgreement(
+      id,
+      user.sub,
+    );
+    const outstanding =
+      summary.payableOutstandingAmount ?? summary.outstandingAmount ?? 0;
+    if (outstanding > 0) {
+      throw new ForbiddenException(
+        "Schedule B is available after pending franchise fee payments are complete.",
+      );
+    }
+
+    const pdf = await this.scheduleB.buildBuffer(agreement);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="IPA-agreement-${id}-schedule-b.pdf"`,
+    );
+    res.send(Buffer.from(pdf));
   }
 
   /**
