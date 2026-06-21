@@ -59,7 +59,9 @@
     "uuid": "^14.0.0",
     "axios": "^1.15.1",
     "ip-address": "^10.1.1",
-    "js-yaml": "^4.2.0"
+    "js-yaml": "^4.2.0",
+    "glob": "^13.0.6",
+    "test-exclude": "^8.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.27.0",
@@ -84,5 +86,12 @@
     "ts-jest": "^29.4.9",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.32.1"
+  },
+  "allowScripts": {
+    "@nestjs/core@11.1.19": true,
+    "bcrypt@6.0.0": true,
+    "fsevents@2.3.3": true,
+    "puppeteer@24.43.1": true,
+    "unrs-resolver": true
   }
 }
