@@ -158,3 +158,4 @@ uploads
 .gitnexus
 .worktrees/
 .fallow/
+.DS_Store
