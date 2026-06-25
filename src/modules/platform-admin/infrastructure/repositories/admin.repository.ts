@@ -45,4 +45,11 @@ export class AdminRepository extends BaseRepository<Admin, number> {
     const rows = await this.findAll({ where: { isActive: true } } as any);
     return rows.map((r) => r.id);
   }
+
+  findActiveStaff(): Promise<Admin[]> {
+    return this.findAll({
+      where: { role: "staff", isActive: true },
+      order: [["id", "ASC"]],
+    } as any);
+  }
 }

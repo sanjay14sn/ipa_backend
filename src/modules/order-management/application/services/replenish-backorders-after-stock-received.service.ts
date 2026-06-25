@@ -11,6 +11,7 @@ import {
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
 import { OrderLineRepository } from "../../infrastructure/repositories/order-line.repository";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 
 @Injectable()
 export class ReplenishBackordersAfterStockReceivedService {
@@ -24,6 +25,7 @@ export class ReplenishBackordersAfterStockReceivedService {
     private readonly orders: OrderRepository,
     private readonly orderLines: OrderLineRepository,
     private readonly outbox: OutboxPublisherService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   async execute(payload: InventoryManagementStockReceivedEvent): Promise<void> {
@@ -36,7 +38,7 @@ export class ReplenishBackordersAfterStockReceivedService {
       distinctIds.push(item.inventoryItemId);
     }
     if (!distinctIds.length) return;
-    await this.replenishForItems(distinctIds);
+    await this.replenishForItems(distinctIds, payload.locationId ?? 1);
   }
 
   /**
@@ -46,21 +48,39 @@ export class ReplenishBackordersAfterStockReceivedService {
    * can drive it. Caller is responsible for filtering out adjustments
    * that should not trigger replenishment (e.g. negative stock deltas).
    */
-  async replenishForItems(inventoryItemIds: number[]): Promise<void> {
+  async replenishForItems(
+    inventoryItemIds: number[],
+    locationId = 1,
+  ): Promise<void> {
     if (!inventoryItemIds.length) return;
+
+    // Memoize franchise → warehouse so we only fill backorders served by the
+    // warehouse that just received stock (a receipt into region A must never
+    // satisfy region B's backorders).
+    const warehouseByFranchiseId = new Map<string, number>();
+    const resolveWarehouse = async (franchiseId: string): Promise<number> => {
+      const cached = warehouseByFranchiseId.get(franchiseId);
+      if (cached != null) return cached;
+      const resolved =
+        await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+          franchiseId,
+        );
+      warehouseByFranchiseId.set(franchiseId, resolved);
+      return resolved;
+    };
 
     for (const inventoryItemId of inventoryItemIds) {
       await this.transactions.run(async (t) => {
         let currentBalance =
           (await this.balances.findByItemAndLocationForUpdate(
             inventoryItemId,
-            1,
+            locationId,
             t,
           )) ??
           (await this.balances.createAggregate(
             InventoryBalanceAggregate.create({
               inventoryItemId,
-              locationId: 1,
+              locationId,
               onHandQty: 0,
               reservedQty: 0,
               onOrderQty: 0,
@@ -86,6 +106,14 @@ export class ReplenishBackordersAfterStockReceivedService {
               this.logger.warn(
                 `Skipping backorder replenishment for order line ${line.id}: order ${line.orderId} not found`,
               );
+              continue;
+            }
+
+            // Only fill backorders whose franchise is served by this warehouse.
+            const orderWarehouseId = await resolveWarehouse(
+              order.toProps().franchiseId,
+            );
+            if (orderWarehouseId !== locationId) {
               continue;
             }
 

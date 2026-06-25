@@ -33,6 +33,7 @@ import { CITrainingRepository } from "@ci-training/infrastructure/repositories/c
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { FranchiseNetworkService } from "@franchise-network/application/services/franchise-network.service";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { studentIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
 
 /** Pick the most-common programId (MODE) from a list, deterministic tiebreak on lowest id. */
@@ -79,6 +80,7 @@ export class CreateOrderService {
     private readonly levels: LevelRepository,
     private readonly franchiseNetwork: FranchiseNetworkService,
     private readonly franchiseKit: FranchiseKitService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
   ) {}
@@ -1663,6 +1665,10 @@ export class CreateOrderService {
     franchiseeId: number;
     lines: Array<{ id?: number | null; inventoryItemId: number; quantity: number }>;
   }) {
+    const locationId =
+      await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+        props.franchiseId,
+      );
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
       aggregateName: "order",
@@ -1678,6 +1684,7 @@ export class CreateOrderService {
           reservedQty: 0,
           backorderedQty: 0,
         })),
+        locationId,
       ) as any,
     });
   }

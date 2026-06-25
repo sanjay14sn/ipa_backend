@@ -54,6 +54,13 @@ export class Admin extends Model<
   @Attribute(DataTypes.INTEGER)
   declare createdByAdminId: number | null;
 
+  /**
+   * The regional (staff) admin's own warehouse — an `inventory_locations` row.
+   * Null for super admins, who operate the central warehouse (location id 1).
+   */
+  @Attribute(DataTypes.INTEGER)
+  declare warehouseLocationId: number | null;
+
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
   declare isActive: boolean;

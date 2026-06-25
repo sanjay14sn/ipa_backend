@@ -78,6 +78,7 @@ export type PurchaseOrderView = {
   expectedDeliveryAt: string | null;
   notes: string | null;
   createdBy: number | null;
+  locationId: number;
   supplier: ProcurementSupplierLiteView | null;
   lines: PurchaseOrderLineView[];
   receipts: PurchaseReceiptView[];
@@ -170,7 +171,11 @@ export class ProcurementReadRepository {
 
   async listPurchaseOrders(
     query: ProcurementListQueryDto,
-    options?: { draftOnly?: boolean; includeReceipts?: boolean },
+    options?: {
+      draftOnly?: boolean;
+      includeReceipts?: boolean;
+      locationId?: number;
+    },
   ): Promise<PurchaseOrderView[]> {
     const where: Record<string, unknown> = {};
     const status = query.status?.trim();
@@ -179,6 +184,9 @@ export class ProcurementReadRepository {
     }
     if (query.supplierId) {
       where.supplierId = query.supplierId;
+    }
+    if (options?.locationId != null) {
+      where.locationId = options.locationId;
     }
     if (query.fromDate || query.toDate) {
       const dateWhere: Record<symbol, string> = {} as Record<symbol, string>;
@@ -221,10 +229,19 @@ export class ProcurementReadRepository {
 
   async listPurchaseReceipts(
     query: ProcurementListQueryDto,
+    options?: { locationId?: number },
   ): Promise<PurchaseReceiptView[]> {
     const where: Record<string, unknown> = {};
     if (query.supplierId) {
       where.supplierId = query.supplierId;
+    }
+    if (options?.locationId != null) {
+      // Receipts have no location column; scope by the PO's destination warehouse.
+      const poRows = (await PurchaseOrder.findAll({
+        where: { locationId: options.locationId } as any,
+        attributes: ["id"],
+      } as any)) as PurchaseOrder[];
+      where.purchaseOrderId = { [Op.in]: poRows.map((row) => row.id) };
     }
 
     const receipts = (await PurchaseReceipt.findAll({
@@ -413,6 +430,7 @@ export class ProcurementReadRepository {
       expectedDeliveryAt: order.expectedDeliveryAt ?? null,
       notes: order.notes ?? null,
       createdBy: order.createdBy ?? null,
+      locationId: order.locationId ?? 1,
       supplier: supplierById.get(order.supplierId) ?? null,
       lines: linesByOrderId.get(order.id) ?? [],
       receipts: receiptsByOrderId.get(order.id) ?? [],

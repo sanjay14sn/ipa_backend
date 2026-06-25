@@ -11,6 +11,7 @@ import {
   ShipmentStatus,
 } from "@shared/enums/domain.enums";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { InventoryItemRepository } from "@inventory-management/infrastructure/repositories/inventory-item.repository";
 import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
 import { InventoryLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-level-template.repository";
@@ -59,6 +60,7 @@ export type DispatchEligibleOrderRow = {
 export class OrderQueryService {
   constructor(
     private readonly franchises: FranchiseRepository,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly orders: OrderRepository,
     private readonly orderLines: OrderLineRepository,
     private readonly shipmentRead: ShipmentReadRepository,
@@ -176,14 +178,13 @@ export class OrderQueryService {
     return this.loadEnrichedDispatchByOrderIds(orderIds);
   }
 
-  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === "super";
-  }
-
   private async getVisibleFranchiseIdsForAdmin(
     admin?: AdminJwtPayload,
   ): Promise<string[] | null> {
-    if (!admin || this.isSuperAdmin(admin)) return null;
+    // Owner-scoped for everyone, super admin included: the super admin's region
+    // is the unstaffed states that fall back to it. `null` (no scoping) only for
+    // the no-admin/system context (e.g., dashboard aggregation, which passes no admin).
+    if (!admin) return null;
 
     const rows = await this.franchises.findByAssignedAdmin(admin.sub);
     return rows.map((row) => row.id);
@@ -240,12 +241,30 @@ export class OrderQueryService {
     orderId: number,
     admin?: AdminJwtPayload,
   ): Promise<void> {
-    if (!admin || this.isSuperAdmin(admin)) return;
+    // Owner-only: an admin (super included) may handle an order only if its
+    // franchise is assigned to them. The super admin owns only fallback
+    // (unstaffed-state) franchises; staffed regions' orders return 403.
+    if (!admin) return;
     const order = await this.orders.findById(orderId);
     if (!order) return;
 
     const allowed = await this.franchises.findByIdAndAdmin(
       (order as any).franchiseId,
+      admin.sub,
+    );
+    if (!allowed) {
+      throw new ErrorException("FORBIDDEN");
+    }
+  }
+
+  /** Region guard for franchise-scoped endpoints — owner-only (the super admin owns only its fallback/unstaffed-state franchises). */
+  async assertAdminCanAccessFranchise(
+    franchiseId: string,
+    admin?: AdminJwtPayload,
+  ): Promise<void> {
+    if (!admin) return;
+    const allowed = await this.franchises.findByIdAndAdmin(
+      franchiseId,
       admin.sub,
     );
     if (!allowed) {
@@ -805,9 +824,18 @@ export class OrderQueryService {
       ]),
     ];
 
+    // Availability reflects the warehouse that will actually fulfil this
+    // franchise's orders (its region's warehouse, else central).
+    const warehouseLocationId =
+      await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+        franchiseId,
+      );
     const [inventoryItemRows, balances] = await Promise.all([
       this.inventoryItems.findByIds(allInventoryItemIds),
-      this.inventoryBalances.findByItemIds(allInventoryItemIds),
+      this.inventoryBalances.findByItemIds(
+        allInventoryItemIds,
+        warehouseLocationId,
+      ),
     ]);
 
     const activeInventoryItems = inventoryItemRows.filter((i) => i.isActive);

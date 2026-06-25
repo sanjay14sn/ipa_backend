@@ -15,6 +15,7 @@ import {
 } from "../../order-management.errors";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
 import { OrderQueryService } from "./order-query.service";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { instructorIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
 import { evaluateOrderCancellationEligibility } from "../../domain/policies/order-cancellation.policy";
 import { ShipmentReadRepository } from "../../infrastructure/repositories/shipment-read.repository";
@@ -30,6 +31,7 @@ export class CancelOrderService {
     private readonly orderQueries: OrderQueryService,
     private readonly shipments: ShipmentReadRepository,
     private readonly payments: PaymentService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   async execute(
@@ -134,6 +136,10 @@ export class CancelOrderService {
       props.invoicePreview as Record<string, unknown> | null | undefined,
     );
     const instructorIds = [...new Set([...fromLines, ...fromInvoice])];
+    const locationId =
+      await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+        props.franchiseId,
+      );
 
     const event = new OrderManagementOrderCancelledEvent(
       props.id!,
@@ -147,6 +153,7 @@ export class CancelOrderService {
         reservedQty: line.reservedQty,
         backorderedQty: line.backorderedQty,
       })),
+      locationId,
       props.orderType,
       instructorIds,
     );

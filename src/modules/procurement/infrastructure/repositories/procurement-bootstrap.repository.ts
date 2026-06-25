@@ -18,4 +18,21 @@ export class ProcurementBootstrapRepository {
       } as any);
     }
   }
+
+  /**
+   * The single supplier representing HQ / the central warehouse. Regional admins
+   * raise their warehouse-restock POs against this supplier (they communicate
+   * with HQ offline and receive the PO themselves). Idempotent.
+   */
+  async ensureHqSupplier(): Promise<void> {
+    const existing = await ProcurementSupplier.findOne({
+      where: { code: "HQ_SUPPLIER" } as any,
+    } as any);
+    if (existing) return;
+    await ProcurementSupplier.create({
+      code: "HQ_SUPPLIER",
+      name: "HQ / Central Warehouse",
+      isActive: true,
+    } as any);
+  }
 }

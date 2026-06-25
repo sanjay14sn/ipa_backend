@@ -19,6 +19,9 @@ export class StockAdjustedReplenishListener {
   @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_STOCK_ADJUSTED, { async: true })
   async handle(event: InventoryManagementStockAdjustedEvent) {
     if (event.deltaQty <= 0) return;
-    await this.replenish.replenishForItems([event.inventoryItemId]);
+    await this.replenish.replenishForItems(
+      [event.inventoryItemId],
+      event.locationId,
+    );
   }
 }

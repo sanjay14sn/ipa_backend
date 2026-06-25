@@ -13,6 +13,11 @@ export interface AdminJwtPayload {
   role: "admin";
   adminRole: "super" | "staff";
   state: string | null;
+  /**
+   * The admin's warehouse (inventory_locations id) used to scope operations.
+   * Super admin => 1 (central). Regional admin => their own warehouse.
+   */
+  warehouseLocationId: number | null;
   /** Present on refresh tokens only (used for Redis denylist on logout). */
   jti?: string;
 }

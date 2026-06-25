@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
+import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
 import { FranchiseNetworkService } from "./franchise-network.service";
 
 @Injectable()
@@ -8,16 +9,50 @@ export class FranchiseNetworkReadFacade {
   constructor(
     private readonly franchises: FranchiseRepository,
     private readonly franchiseNetwork: FranchiseNetworkService,
+    private readonly admins: AdminRepository,
   ) {}
 
   findById(franchiseId: string) {
     return this.franchises.findById(franchiseId);
   }
 
+  /**
+   * The warehouse (inventory_locations id) that fulfills a franchise's orders:
+   * the franchise's assigned regional admin's warehouse, falling back to
+   * central (1) when the franchise is unassigned or owned by the super admin.
+   */
+  async resolveWarehouseLocationIdForFranchise(
+    franchiseId: string,
+  ): Promise<number> {
+    const franchise = await this.franchises.findById(franchiseId);
+    const assignedAdminId = franchise?.assignedAdminId ?? null;
+    if (assignedAdminId == null) return 1;
+    const admin = await this.admins.findById(assignedAdminId);
+    return admin?.warehouseLocationId ?? 1;
+  }
+
   async listVisibleFranchiseIdsForAdmin(
     admin?: AdminJwtPayload,
   ): Promise<string[] | null> {
     if (!admin || admin.adminRole === "super") return null;
+    const page = await this.franchises.findAllPaginated(
+      { page: 1, limit: 10_000 },
+      { assignedAdminId: admin.sub },
+    );
+    return page.rows.map((row) => row.id);
+  }
+
+  /**
+   * Franchises this admin OPERATIONALLY owns (`assignedAdminId === admin.sub`),
+   * for EVERYONE including the super admin (whose region is the unstaffed states
+   * that fall back to it). Returns `null` only when there is no admin (system
+   * context). Unlike `listVisibleFranchiseIdsForAdmin`, the super admin is NOT
+   * unrestricted here — use this for order/shipping/payment operations scoping.
+   */
+  async listOperationalFranchiseIdsForAdmin(
+    admin?: AdminJwtPayload,
+  ): Promise<string[] | null> {
+    if (!admin) return null;
     const page = await this.franchises.findAllPaginated(
       { page: 1, limit: 10_000 },
       { assignedAdminId: admin.sub },

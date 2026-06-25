@@ -55,9 +55,9 @@ export class InventoryQueryService {
     private readonly franchiseProgramKits: FranchiseProgramKitRepository,
   ) {}
 
-  async listAll() {
+  async listAll(locationId = 1) {
     const rows = await this.inventoryItems.findAllOrdered();
-    return this.toSummaryList(rows);
+    return this.toSummaryList(rows, locationId);
   }
 
   async listByCategoryName(
@@ -122,10 +122,10 @@ export class InventoryQueryService {
     };
   }
 
-  async listPaginated(params: InventoryListParams) {
+  async listPaginated(params: InventoryListParams, locationId = 1) {
     const page = Math.max(1, Number(params.page ?? 1));
     const limit = Math.max(1, Number(params.limit ?? 10));
-    const all = await this.listFiltered(params);
+    const all = await this.listFiltered(params, locationId);
     const start = (page - 1) * limit;
     const rows = all.slice(start, start + limit);
 
@@ -677,9 +677,10 @@ export class InventoryQueryService {
     return { message: "Inventory item deleted" };
   }
 
-  async getMonitoringSummary() {
+  async getMonitoringSummary(locationId = 1) {
     const rows = await this.toSummaryList(
       await this.inventoryItems.findAllOrdered(),
+      locationId,
     );
 
     const lowStock = rows.filter((row) => row.availableQty <= row.reorderPoint);
@@ -691,9 +692,10 @@ export class InventoryQueryService {
     return { lowStock, staleStock };
   }
 
-  private async listFiltered(params: InventoryListParams) {
+  private async listFiltered(params: InventoryListParams, locationId = 1) {
     let rows = await this.toSummaryList(
       await this.inventoryItems.findAllOrdered(),
+      locationId,
     );
 
     if (params.search?.trim()) {
@@ -898,11 +900,14 @@ export class InventoryQueryService {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private async toSummaryList(rows: any[]) {
+  private async toSummaryList(rows: any[], locationId = 1) {
     if (rows.length === 0) return [];
 
     const itemIds = rows.map((row) => row.id);
-    const balances = await this.inventoryBalances.findByItemIds(itemIds);
+    const balances = await this.inventoryBalances.findByItemIds(
+      itemIds,
+      locationId,
+    );
 
     const balanceByItemId = new Map(
       balances.map((balance) => [balance.inventoryItemId, balance]),

@@ -10,6 +10,7 @@ import { OrderManagementOrderReadyToShipEvent } from "@shared/events/domain-even
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderNotFoundError } from "../../order-management.errors";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 
 export type RefreshOrderAllocationResult = {
   orderId: number;
@@ -28,6 +29,7 @@ export class RefreshOrderAllocationService {
     private readonly balances: InventoryBalanceRepository,
     private readonly orders: OrderRepository,
     private readonly outbox: OutboxPublisherService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   async execute(orderId: number): Promise<RefreshOrderAllocationResult> {
@@ -62,6 +64,11 @@ export class RefreshOrderAllocationService {
         return;
       }
 
+      const locationId =
+        await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+          props.franchiseId,
+        );
+
       const lineUpdates: {
         orderItemId: number;
         reservedQty: number;
@@ -71,7 +78,7 @@ export class RefreshOrderAllocationService {
       for (const line of backorderedLines) {
         const balance = await this.balances.findByItemAndLocationForUpdate(
           line.inventoryItemId,
-          1,
+          locationId,
           t,
         );
         if (!balance) continue;

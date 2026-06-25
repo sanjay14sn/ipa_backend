@@ -18,18 +18,19 @@ export class ApplyProcurementReceiptService {
   ) {}
 
   async execute(event: ProcurementPurchaseReceiptPostedEvent) {
+    const locationId = event.locationId ?? 1;
     for (const item of event.items) {
       await this.transactions.run(async (t) => {
         const current =
           (await this.balances.findByItemAndLocationForUpdate(
             item.inventoryItemId,
-            1,
+            locationId,
             t,
           )) ??
           (await this.balances.createAggregate(
             InventoryBalanceAggregate.create({
               inventoryItemId: item.inventoryItemId,
-              locationId: 1,
+              locationId,
               onHandQty: 0,
               reservedQty: 0,
               onOrderQty: 0,
@@ -48,6 +49,7 @@ export class ApplyProcurementReceiptService {
       event.purchaseOrderId,
       event.receiptId,
       event.items,
+      locationId,
     );
 
     await this.outbox.publish({

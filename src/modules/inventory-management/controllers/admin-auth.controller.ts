@@ -48,13 +48,14 @@ export class InventoryManagementAdminAuthController {
 
   @Get("inventory")
   @UseGuards(AdminJwtGuard)
-  listAll() {
-    return this.queries.listAll();
+  listAll(@CurrentUser() admin: AdminJwtPayload) {
+    return this.queries.listAll(admin.warehouseLocationId ?? 1);
   }
 
   @Get("inventory/paginated")
   @UseGuards(AdminJwtGuard)
   listPaginated(
+    @CurrentUser() admin: AdminJwtPayload,
     @Query("page") page?: number,
     @Query("limit") limit?: number,
     @Query("search") search?: string,
@@ -66,18 +67,21 @@ export class InventoryManagementAdminAuthController {
     @Query("sortBy") sortBy?: string,
     @Query("sortOrder") sortOrder?: string,
   ) {
-    return this.queries.listPaginated({
-      page,
-      limit,
-      search,
-      programId,
-      levelId,
-      status,
-      category,
-      lowStock: lowStock === "true" || lowStock === "1",
-      sortBy,
-      sortOrder,
-    });
+    return this.queries.listPaginated(
+      {
+        page,
+        limit,
+        search,
+        programId,
+        levelId,
+        status,
+        category,
+        lowStock: lowStock === "true" || lowStock === "1",
+        sortBy,
+        sortOrder,
+      },
+      admin.warehouseLocationId ?? 1,
+    );
   }
 
   @Get("inventory/level/:levelId/items")
@@ -327,8 +331,8 @@ export class InventoryManagementAdminAuthController {
 
   @Get("inventory/monitoring")
   @UseGuards(AdminJwtGuard)
-  monitoring() {
-    return this.queries.getMonitoringSummary();
+  monitoring(@CurrentUser() admin: AdminJwtPayload) {
+    return this.queries.getMonitoringSummary(admin.warehouseLocationId ?? 1);
   }
 
   @Post("inventory")
@@ -368,7 +372,7 @@ export class InventoryManagementAdminAuthController {
   ) {
     return this.applyStockAdjustment.execute({
       inventoryItemId: dto.inventoryItemId,
-      locationId: dto.locationId ?? 1,
+      locationId: dto.locationId ?? admin.warehouseLocationId ?? 1,
       deltaQty: dto.deltaQty,
       reason: dto.reason,
       unitCost: dto.unitCost ?? null,

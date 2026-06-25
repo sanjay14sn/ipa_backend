@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { AdminRepository } from "../../infrastructure/repositories/admin.repository";
+import { TransactionService } from "@infra/database/transaction.service";
+import { InventoryWarehouseFacade } from "@inventory-management/application/services/inventory-warehouse.facade";
 import { ErrorException } from "@shared/errors/error-exception";
 import { CreateAdminDto } from "../dto/create-admin.dto";
 import { UpdateAdminDto } from "../dto/update-admin.dto";
@@ -8,7 +10,11 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly adminRepo: AdminRepository) {}
+  constructor(
+    private readonly adminRepo: AdminRepository,
+    private readonly transactions: TransactionService,
+    private readonly warehouses: InventoryWarehouseFacade,
+  ) {}
 
   private toAdminSummary(admin: any) {
     return {
@@ -18,6 +24,7 @@ export class AdminService {
       phone: admin.phone,
       role: admin.role,
       state: admin.state ?? null,
+      warehouseLocationId: admin.warehouseLocationId ?? null,
       isActive: admin.isActive,
       createdByAdminId: admin.createdByAdminId ?? null,
       createdAt: (admin as any).createdAt,
@@ -44,16 +51,38 @@ export class AdminService {
     if (exists) throw new ErrorException("BAD_REQUEST", "Email exists");
     const state = dto.state.trim();
     if (!state) throw new ErrorException("BAD_REQUEST", "State is required");
+    const warehouseName = dto.warehouseName?.trim();
+    if (!warehouseName) {
+      throw new ErrorException("BAD_REQUEST", "Warehouse name is required");
+    }
     const hash = await bcrypt.hash(dto.password, 10);
-    const created = await this.adminRepo.create({
-      name: dto.name,
-      emailId: dto.emailId,
-      phone: dto.phone,
-      password: hash,
-      role: "staff",
-      state,
-      createdByAdminId,
-    } as any);
+
+    // Provision the regional admin's warehouse and create the admin atomically,
+    // so a failed admin insert rolls back the orphaned warehouse.
+    const created = await this.transactions.run(async (t) => {
+      const warehouse = await this.warehouses.provisionWarehouse(
+        {
+          name: warehouseName,
+          address: dto.warehouseAddress?.trim() || null,
+          city: dto.warehouseCity?.trim() || null,
+          state,
+        },
+        { transaction: t },
+      );
+      return this.adminRepo.create(
+        {
+          name: dto.name,
+          emailId: dto.emailId,
+          phone: dto.phone,
+          password: hash,
+          role: "staff",
+          state,
+          createdByAdminId,
+          warehouseLocationId: warehouse.id,
+        } as any,
+        { transaction: t } as any,
+      );
+    });
     return this.toAdminSummary(created);
   }
 

@@ -4,6 +4,8 @@ import { InventoryItemRepository } from "@inventory-management/infrastructure/re
 import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
 import { OrderLineRepository } from "@order-management/infrastructure/repositories/order-line.repository";
 import { OrderQueryService } from "@order-management/application/services/order-query.service";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ShipmentRepository } from "../../infrastructure/repositories/shipment.repository";
 
 @Injectable()
@@ -15,6 +17,7 @@ export class ListShipmentsService {
     private readonly franchises: FranchiseRepository,
     private readonly inventoryItems: InventoryItemRepository,
     private readonly orderQueries: OrderQueryService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   async execute(
@@ -25,11 +28,24 @@ export class ListShipmentsService {
       status?: string;
       franchiseId?: string;
     } = {},
+    admin?: AdminJwtPayload,
   ) {
-    const shipmentRows = await this.shipments.findFiltered({
+    let shipmentRows = await this.shipments.findFiltered({
       franchiseId: params.franchiseId,
       status: params.status,
     });
+
+    // Scope to the franchises this admin can see (regional admin → their region;
+    // super admin → all). Mirrors order/payment scoping so shipments are never
+    // leaked across regions.
+    const visibleFranchiseIds =
+      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(admin);
+    if (visibleFranchiseIds !== null) {
+      const allowed = new Set(visibleFranchiseIds);
+      shipmentRows = shipmentRows.filter((s: any) =>
+        allowed.has(s.franchiseId),
+      );
+    }
 
     if (!shipmentRows.length) {
       return this.paginate([], params.page, params.limit ?? 20);

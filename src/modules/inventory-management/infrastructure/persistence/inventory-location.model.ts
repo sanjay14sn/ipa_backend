@@ -40,6 +40,12 @@ export class InventoryLocation extends Model<
   @Attribute(DataTypes.STRING)
   declare gln: string | null;
 
+  @Attribute(DataTypes.STRING)
+  declare address: string | null;
+
+  @Attribute(DataTypes.STRING)
+  declare city: string | null;
+
   @Attribute(DataTypes.BOOLEAN)
   @Default(false)
   declare isDefault: boolean;

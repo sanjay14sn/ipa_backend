@@ -59,6 +59,7 @@ export class FranchiseOnboardingAdminAuthController {
   }
 
   @Post(":id/set-terms")
+  @UseGuards(SuperAdminGuard)
   setTerms(
     @Param("id") id: string,
     @CurrentUser() admin: AdminJwtPayload,
@@ -68,6 +69,7 @@ export class FranchiseOnboardingAdminAuthController {
   }
 
   @Post(":id/approve")
+  @UseGuards(SuperAdminGuard)
   approve(
     @Param("id") id: string,
     @CurrentUser() admin: AdminJwtPayload,
@@ -82,6 +84,7 @@ export class FranchiseOnboardingAdminAuthController {
   }
 
   @Post(":id/reject")
+  @UseGuards(SuperAdminGuard)
   reject(
     @Param("id") id: string,
     @CurrentUser() admin: AdminJwtPayload,
@@ -91,6 +94,7 @@ export class FranchiseOnboardingAdminAuthController {
   }
 
   @Post(":id/suspend")
+  @UseGuards(SuperAdminGuard)
   suspend(@Param("id") id: string, @CurrentUser() admin: AdminJwtPayload) {
     return this.franchiseNetwork.suspendFranchise(id, admin.sub, admin);
   }

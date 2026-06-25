@@ -68,6 +68,7 @@ export class CreateReplenishmentDraftService {
         expectedDeliveryAt: this.calculateExpectedDeliveryDate(leadTimeDays),
         notes: `Auto-created from low-stock signal for ${inputs.itemName} (${inputs.sku})`,
         createdBy: null,
+        locationId: 1,
         lines: [
           {
             inventoryItemId: event.inventoryItemId,

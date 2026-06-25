@@ -5,6 +5,7 @@ import { DomainEvent } from "@shared/events/domain-events.enum";
 import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderPaymentStatus } from "@shared/enums/domain.enums";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { OrderNotFoundError } from "../../order-management.errors";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
 import { OrderQueryService } from "./order-query.service";
@@ -16,6 +17,7 @@ export class MarkOrderPaidService {
     private readonly outbox: OutboxPublisherService,
     private readonly orderQueries: OrderQueryService,
     private readonly transactions: TransactionService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   async execute(orderId: number, admin?: AdminJwtPayload) {
@@ -34,6 +36,10 @@ export class MarkOrderPaidService {
       const paid = order.markPaid();
       const saved = await this.orders.updateAggregate(paid, { transaction: t });
       const savedProps = saved!.toProps();
+      const locationId =
+        await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+          savedProps.franchiseId,
+        );
       const event = new OrderManagementOrderPaidEvent(
         savedProps.id!,
         savedProps.franchiseId,
@@ -45,6 +51,7 @@ export class MarkOrderPaidService {
           reservedQty: line.reservedQty,
           backorderedQty: line.backorderedQty,
         })),
+        locationId,
       );
       return { saved, event };
     });

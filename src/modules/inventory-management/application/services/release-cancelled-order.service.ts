@@ -15,10 +15,11 @@ export class ReleaseCancelledOrderService {
   ) {}
 
   async execute(event: OrderManagementOrderCancelledEvent) {
+    const locationId = event.locationId ?? 1;
     for (const item of event.items) {
       const balance = await this.balances.findByItemAndLocation(
         item.inventoryItemId,
-        1,
+        locationId,
       );
       if (!balance) continue;
       await this.balances.updateAggregate(
@@ -31,6 +32,7 @@ export class ReleaseCancelledOrderService {
       event.franchiseId,
       event.franchiseeId,
       event.items,
+      locationId,
     );
 
     await this.outbox.publish({

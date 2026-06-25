@@ -7,6 +7,7 @@ import {
 import { OrderLifecycleStatus } from "@shared/enums/domain.enums";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { instructorIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
 
 @Injectable()
@@ -14,6 +15,7 @@ export class ApplyShipmentCancellationService {
   constructor(
     private readonly orders: OrderRepository,
     private readonly outbox: OutboxPublisherService,
+    private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
   async execute(event: FulfillmentShipmentCancelledEvent) {
@@ -32,6 +34,10 @@ export class ApplyShipmentCancellationService {
       props.invoicePreview as Record<string, unknown> | null | undefined,
     );
     const instructorIds = [...new Set([...fromLines, ...fromInvoice])];
+    const locationId =
+      await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+        props.franchiseId,
+      );
 
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED,
@@ -49,6 +55,7 @@ export class ApplyShipmentCancellationService {
           reservedQty: line.reservedQty,
           backorderedQty: line.backorderedQty,
         })),
+        locationId,
         props.orderType,
         instructorIds,
       ) as any,

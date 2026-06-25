@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ProcurementListQueryDto } from "../dto/procurement-list-query.dto";
 import {
   IInventoryItemReadFacade,
@@ -15,9 +16,28 @@ export class ProcurementQueryService {
     private readonly inventoryItems: IInventoryItemReadFacade,
   ) {}
 
-  async listSuppliers(query: ProcurementListQueryDto = {}) {
+  /**
+   * Every admin's procurement is scoped to their own warehouse; the super
+   * admin's warehouse is central (location 1). Cross-region procurement is
+   * visible only on the read-only Regions tracking page. `undefined` (no scope)
+   * only for the no-admin/system context.
+   */
+  private scopeLocationId(admin?: AdminJwtPayload): number | undefined {
+    if (!admin) return undefined;
+    return admin.warehouseLocationId ?? 1;
+  }
+
+  async listSuppliers(
+    query: ProcurementListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
     const rows = await this.reads.listSuppliers();
-    const filtered = rows.filter((row) => {
+    // Regional admins restock only from HQ, so they only ever see the HQ supplier.
+    const scoped =
+      admin?.adminRole === "staff"
+        ? rows.filter((row) => row.code === "HQ_SUPPLIER")
+        : rows;
+    const filtered = scoped.filter((row) => {
       const matchesStatus =
         !query.status ||
         query.status.toLowerCase() === "all" ||
@@ -72,8 +92,13 @@ export class ProcurementQueryService {
     return this.paginate(filtered, query);
   }
 
-  async listPurchaseOrders(query: ProcurementListQueryDto = {}) {
-    const orders = await this.reads.listPurchaseOrders(query);
+  async listPurchaseOrders(
+    query: ProcurementListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
+    const orders = await this.reads.listPurchaseOrders(query, {
+      locationId: this.scopeLocationId(admin),
+    });
     const enriched = await this.enrichPurchaseOrders(orders);
     return this.paginate(
       enriched.filter((order) =>
@@ -92,12 +117,21 @@ export class ProcurementQueryService {
     );
   }
 
-  getPurchaseOrderById(id: number) {
-    return this.enrichPurchaseOrderById(id);
+  async getPurchaseOrderById(id: number, admin?: AdminJwtPayload) {
+    const order = await this.enrichPurchaseOrderById(id);
+    if (!order) return null;
+    const scope = this.scopeLocationId(admin);
+    if (scope != null && order.locationId !== scope) return null;
+    return order;
   }
 
-  async listPurchaseReceipts(query: ProcurementListQueryDto = {}) {
-    const receipts = await this.reads.listPurchaseReceipts(query);
+  async listPurchaseReceipts(
+    query: ProcurementListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
+    const receipts = await this.reads.listPurchaseReceipts(query, {
+      locationId: this.scopeLocationId(admin),
+    });
     const inventory = await this.inventoryItems.getInventoryItemSummaries(
       receipts.flatMap((receipt) =>
         receipt.lines.map((line) => line.inventoryItemId),
@@ -134,9 +168,13 @@ export class ProcurementQueryService {
     return this.paginate(filtered, query);
   }
 
-  async listReplenishmentDrafts(query: ProcurementListQueryDto = {}) {
+  async listReplenishmentDrafts(
+    query: ProcurementListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
     const rows = await this.reads.listPurchaseOrders(query, {
       draftOnly: true,
+      locationId: this.scopeLocationId(admin),
     });
     const filtered = await this.enrichPurchaseOrders(rows);
     return this.paginate(

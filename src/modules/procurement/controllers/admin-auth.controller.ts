@@ -35,8 +35,11 @@ export class ProcurementAdminAuthController {
   ) {}
 
   @Get("supplier")
-  listSuppliers(@Query() query: ProcurementListQueryDto) {
-    return this.queries.listSuppliers(query);
+  listSuppliers(
+    @Query() query: ProcurementListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.listSuppliers(query, admin);
   }
 
   @Post("suppliers")
@@ -69,7 +72,7 @@ export class ProcurementAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: CreatePurchaseOrderDto,
   ) {
-    return this.createPurchaseOrder.execute(dto, admin.sub);
+    return this.createPurchaseOrder.execute(dto, admin);
   }
 
   @Post("supplier-order")
@@ -92,23 +95,32 @@ export class ProcurementAdminAuthController {
           unitCost: line.unitCost,
         })),
       } as CreatePurchaseOrderDto,
-      admin.sub,
+      admin,
     );
   }
 
   @Get("supplier-order")
-  listPurchaseOrdersAlias(@Query() query: ProcurementListQueryDto) {
-    return this.queries.listPurchaseOrders(query);
+  listPurchaseOrdersAlias(
+    @Query() query: ProcurementListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.listPurchaseOrders(query, admin);
   }
 
   @Get("purchase-orders")
-  listOrders(@Query() query: ProcurementListQueryDto) {
-    return this.queries.listPurchaseOrders(query);
+  listOrders(
+    @Query() query: ProcurementListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.listPurchaseOrders(query, admin);
   }
 
   @Get("purchase-orders/:id")
-  getOrder(@Param("id", ParseIntPipe) id: number) {
-    return this.queries.getPurchaseOrderById(id);
+  getOrder(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.getPurchaseOrderById(id, admin);
   }
 
   @Post("purchase-orders/:id/receipts")
@@ -137,12 +149,18 @@ export class ProcurementAdminAuthController {
   }
 
   @Get("purchase-receipts")
-  listPurchaseReceipts(@Query() query: ProcurementListQueryDto) {
-    return this.queries.listPurchaseReceipts(query);
+  listPurchaseReceipts(
+    @Query() query: ProcurementListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.listPurchaseReceipts(query, admin);
   }
 
   @Get("replenishment-drafts")
-  listReplenishmentDrafts(@Query() query: ProcurementListQueryDto) {
-    return this.queries.listReplenishmentDrafts(query);
+  listReplenishmentDrafts(
+    @Query() query: ProcurementListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.queries.listReplenishmentDrafts(query, admin);
   }
 }

@@ -14,6 +14,11 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
 import { StudentsModule } from "../students/students.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { OrderManagementModule } from "../order-management/order-management.module";
+import { InventoryManagementModule } from "../inventory-management/inventory-management.module";
+import { ProcurementModule } from "../procurement/procurement.module";
+import { FulfillmentModule } from "../fulfillment/fulfillment.module";
+import { RegionTrackingQueryService } from "./application/services/region-tracking-query.service";
+import { RegionTrackingController } from "./controllers/region-tracking.controller";
 
 @Module({
   imports: [
@@ -22,11 +27,15 @@ import { OrderManagementModule } from "../order-management/order-management.modu
     CourseInstructorModule,
     CertificationModule,
     OrderManagementModule,
+    InventoryManagementModule,
+    ProcurementModule,
+    FulfillmentModule,
   ],
   controllers: [
     PlatformAdminPublicController,
     PlatformAdminAdminAuthController,
     PlatformAdminManagementAdminAuthController,
+    RegionTrackingController,
   ],
   providers: [
     AdminRepository,
@@ -34,6 +43,7 @@ import { OrderManagementModule } from "../order-management/order-management.modu
     AdminService,
     AdminReadFacade,
     AdminDashboardQueryService,
+    RegionTrackingQueryService,
   ],
   exports: [AdminRepository, AdminAuthService, AdminService, AdminReadFacade],
 })

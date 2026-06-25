@@ -7,6 +7,7 @@ export class ProcurementBootstrapService implements OnModuleInit {
 
   async onModuleInit() {
     await this.backfillSupplierCodes();
+    await this.bootstrapRepo.ensureHqSupplier();
   }
 
   private async backfillSupplierCodes() {

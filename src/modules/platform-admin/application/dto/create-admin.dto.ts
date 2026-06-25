@@ -23,4 +23,16 @@ export class CreateAdminDto {
   @IsString()
   @IsNotEmpty()
   state: string;
+
+  @IsString()
+  @IsNotEmpty()
+  warehouseName: string;
+
+  @IsOptional()
+  @IsString()
+  warehouseAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  warehouseCity?: string;
 }

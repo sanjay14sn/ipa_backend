@@ -19,6 +19,7 @@ export class AllocatePaidOrderService {
   ) {}
 
   async execute(event: OrderManagementOrderPaidEvent) {
+    const locationId = event.locationId ?? 1;
     const lines = [];
     let hasBackorder = false;
 
@@ -27,13 +28,13 @@ export class AllocatePaidOrderService {
         const current =
           (await this.balances.findByItemAndLocationForUpdate(
             item.inventoryItemId,
-            1,
+            locationId,
             t,
           )) ??
           (await this.balances.createAggregate(
             InventoryBalanceAggregate.create({
               inventoryItemId: item.inventoryItemId,
-              locationId: 1,
+              locationId,
               onHandQty: 0,
               reservedQty: 0,
               onOrderQty: 0,
@@ -64,12 +65,14 @@ export class AllocatePaidOrderService {
           event.franchiseId,
           event.franchiseeId,
           lines,
+          locationId,
         )
       : new InventoryManagementOrderAllocatedEvent(
           event.orderId,
           event.franchiseId,
           event.franchiseeId,
           lines,
+          locationId,
         );
 
     await this.outbox.publish({

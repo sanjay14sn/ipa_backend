@@ -57,6 +57,16 @@ export class PurchaseOrder extends Model<
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
 
+  /**
+   * Destination warehouse for this PO. Defaults to 1 (central / MAIN_WH) so HQ
+   * and historical POs stay central; a regional admin's restock PO targets
+   * their own warehouse so the receipt credits the right location.
+   */
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  @Default(1)
+  declare locationId: number;
+
   @HasMany(() => PurchaseOrderLine, { foreignKey: "purchaseOrderId" })
   declare lines?: NonAttribute<PurchaseOrderLine[]>;
 

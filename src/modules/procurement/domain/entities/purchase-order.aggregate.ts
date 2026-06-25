@@ -22,6 +22,8 @@ export type PurchaseOrderProps = {
   expectedDeliveryAt?: string | null;
   notes?: string | null;
   createdBy?: number | null;
+  /** Destination warehouse (inventory_locations id). Defaults to 1 (central). */
+  locationId: number;
   lines: PurchaseOrderLineProps[];
 };
 

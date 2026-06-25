@@ -12,6 +12,7 @@ export class PurchaseOrderMapper {
       expectedDeliveryAt: model.expectedDeliveryAt,
       notes: model.notes,
       createdBy: model.createdBy,
+      locationId: model.locationId ?? 1,
       lines,
     });
   }

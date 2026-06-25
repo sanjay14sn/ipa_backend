@@ -15,6 +15,8 @@ import { FranchiseKitItemRepository } from "./infrastructure/repositories/franch
 import { FranchiseKitSelectionRepository } from "./infrastructure/repositories/franchise-kit-selection.repository";
 import { InventoryReservationRepository } from "./infrastructure/repositories/inventory-reservation.repository";
 import { StockAdjustmentRepository } from "./infrastructure/repositories/stock-adjustment.repository";
+import { InventoryLocationRepository } from "./infrastructure/repositories/inventory-location.repository";
+import { InventoryWarehouseFacade } from "./application/services/inventory-warehouse.facade";
 import { CreateInventoryItemService } from "./application/services/create-inventory-item.service";
 import { UpdateInventoryItemService } from "./application/services/update-inventory-item.service";
 import { AllocatePaidOrderService } from "./application/services/allocate-paid-order.service";
@@ -48,6 +50,8 @@ import { FranchiseApprovedListener } from "./application/listeners/franchise-app
     FranchiseKitSelectionRepository,
     InventoryReservationRepository,
     StockAdjustmentRepository,
+    InventoryLocationRepository,
+    InventoryWarehouseFacade,
     CreateInventoryItemService,
     UpdateInventoryItemService,
     AllocatePaidOrderService,
@@ -76,6 +80,7 @@ import { FranchiseApprovedListener } from "./application/listeners/franchise-app
     RunStockMonitoringService,
     InventoryQueryService,
     FranchiseKitService,
+    InventoryWarehouseFacade,
   ],
 })
 export class InventoryManagementModule {}

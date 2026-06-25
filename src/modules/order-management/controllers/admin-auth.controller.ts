@@ -108,15 +108,21 @@ export class OrderManagementAdminAuthController {
   }
 
   @Get("dispatch-eligible")
-  listDispatchEligible(@Query("franchiseId") franchiseId: string) {
+  async listDispatchEligible(
+    @Query("franchiseId") franchiseId: string,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    await this.queries.assertAdminCanAccessFranchise(franchiseId, admin);
     return this.queries.listDispatchEligible(franchiseId);
   }
 
   @Patch("dispatch-items/:itemId/attach")
-  attachDispatchItem(
+  async attachDispatchItem(
     @Param("itemId", ParseIntPipe) itemId: number,
     @Body("orderId", ParseIntPipe) orderId: number,
+    @CurrentUser() admin: AdminJwtPayload,
   ) {
+    await this.queries.assertAdminCanAccessOrder(orderId, admin);
     return this.attachItem.execute(itemId, orderId);
   }
 
@@ -148,7 +154,11 @@ export class OrderManagementAdminAuthController {
   }
 
   @Post(":id/refresh-allocation")
-  refreshAllocationForOrder(@Param("id", ParseIntPipe) id: number) {
+  async refreshAllocationForOrder(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    await this.queries.assertAdminCanAccessOrder(id, admin);
     return this.refreshAllocation.execute(id);
   }
 }

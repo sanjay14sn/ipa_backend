@@ -65,6 +65,7 @@ export class PostPurchaseReceiptService {
       order.toProps().supplierId,
       receivedBy,
       dto.lines,
+      order.toProps().locationId ?? 1,
     );
 
     await this.outbox.publish({

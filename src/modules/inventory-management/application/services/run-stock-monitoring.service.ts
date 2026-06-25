@@ -4,6 +4,7 @@ import { InventoryManagementStockBelowReorderPointDetectedEvent } from "@shared/
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { InventoryBalance } from "../../infrastructure/persistence/inventory-balance.model";
 import { InventoryItem } from "../../infrastructure/persistence/inventory-item.model";
+import { InventoryLocation } from "../../infrastructure/persistence/inventory-location.model";
 
 @Injectable()
 export class RunStockMonitoringService {
@@ -11,6 +12,10 @@ export class RunStockMonitoringService {
 
   async execute() {
     const balances = await InventoryBalance.findAll();
+    const locations = await InventoryLocation.findAll();
+    const codeByLocationId = new Map(
+      locations.map((location) => [location.id, location.code]),
+    );
     const triggered = [];
 
     for (const balance of balances) {
@@ -22,7 +27,7 @@ export class RunStockMonitoringService {
       const event = new InventoryManagementStockBelowReorderPointDetectedEvent(
         item.id,
         item.name,
-        "MAIN_WH",
+        codeByLocationId.get(balance.locationId) ?? "MAIN_WH",
         availableQty,
         item.reorderPoint,
       );

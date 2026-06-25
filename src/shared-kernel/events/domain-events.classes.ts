@@ -330,6 +330,8 @@ export class OrderManagementOrderPaidEvent {
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly items: OrderAllocationLine[],
+    /** Warehouse fulfilling this order (regional admin's warehouse, else central 1). */
+    readonly locationId: number,
   ) {}
 }
 
@@ -340,6 +342,8 @@ export class OrderManagementOrderCancelledEvent {
     readonly franchiseeId: number,
     readonly adminId: number | null,
     readonly items: OrderAllocationLine[],
+    /** Warehouse to release stock back into (matches the order's fulfilling warehouse). */
+    readonly locationId: number,
     readonly orderType?: string,
     readonly instructorIds?: number[],
   ) {}
@@ -351,6 +355,7 @@ export class InventoryManagementOrderAllocatedEvent {
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly items: OrderAllocationLine[],
+    readonly locationId: number,
   ) {}
 }
 
@@ -360,6 +365,7 @@ export class InventoryManagementOrderBackorderedEvent {
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly items: OrderAllocationLine[],
+    readonly locationId: number,
   ) {}
 }
 
@@ -369,6 +375,7 @@ export class InventoryManagementStockReleasedEvent {
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly items: OrderAllocationLine[],
+    readonly locationId: number,
   ) {}
 }
 
@@ -387,6 +394,8 @@ export class ProcurementPurchaseReceiptPostedEvent {
     readonly supplierId: number,
     readonly receivedBy: number,
     readonly items: ProcurementReceiptLine[],
+    /** Destination warehouse the PO credits stock into. */
+    readonly locationId: number,
   ) {}
 }
 
@@ -395,6 +404,7 @@ export class InventoryManagementStockReceivedEvent {
     readonly purchaseOrderId: number,
     readonly receiptId: number,
     readonly items: ProcurementReceiptLine[],
+    readonly locationId: number,
   ) {}
 }
 

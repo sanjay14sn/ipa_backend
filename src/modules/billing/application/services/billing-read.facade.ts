@@ -51,10 +51,6 @@ export class BillingReadFacade {
     private readonly franchiseReads: FranchiseNetworkReadFacade,
   ) {}
 
-  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === "super";
-  }
-
   findPaymentById(id: number) {
     return this.payments.findById(id);
   }
@@ -81,12 +77,10 @@ export class BillingReadFacade {
   }
 
   async listAdminPayments(query: BillingPaymentListQueryDto, admin?: AdminJwtPayload) {
-    if (!admin || this.isSuperAdmin(admin)) {
-      return this.payments.findAdminPaymentsPaginated(query);
-    }
-
+    // Scope to the admin's own franchises (the super admin sees only its
+    // fallback region; all regions are tracked on the read-only Regions page).
     const visible =
-      await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
+      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(admin);
     return this.payments.findAdminPaymentsPaginated(
       query,
       visible ?? undefined,
@@ -97,12 +91,8 @@ export class BillingReadFacade {
     query: ListQueryDto,
     admin?: AdminJwtPayload,
   ) {
-    if (!admin || this.isSuperAdmin(admin)) {
-      return this.payments.findFranchisePaymentSummaries(query);
-    }
-
     const visible =
-      await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
+      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(admin);
     return this.payments.findFranchisePaymentSummaries(
       query,
       visible ?? undefined,

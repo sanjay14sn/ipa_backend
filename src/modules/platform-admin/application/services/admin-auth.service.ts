@@ -52,6 +52,7 @@ export class AdminAuthService {
     role: "super" | "staff";
     state: string | null;
     isActive: boolean;
+    warehouseLocationId?: number | null;
   }): AdminJwtPayload {
     if (!admin.isActive) throw new ErrorException("UNAUTHORIZED");
     return {
@@ -59,6 +60,8 @@ export class AdminAuthService {
       role: "admin",
       adminRole: admin.role,
       state: admin.role === "super" ? null : admin.state,
+      warehouseLocationId:
+        admin.role === "super" ? 1 : (admin.warehouseLocationId ?? null),
     };
   }
 
@@ -180,7 +183,11 @@ export class AdminAuthService {
   }
 
   async login(dto: LoginAdminDto, res: Response) {
-    const admin = await this.adminRepo.findOne({ name: dto.name } as any);
+    // Admins can sign in with either their username (name) or their email.
+    const identifier = dto.name.trim();
+    const admin =
+      (await this.adminRepo.findOne({ name: identifier } as any)) ??
+      (await this.adminRepo.findOne({ emailId: identifier } as any));
     // Use constant-time fake bcrypt when user is missing to prevent timing enumeration
     const passwordHash =
       admin?.password ??

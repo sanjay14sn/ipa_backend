@@ -47,6 +47,10 @@ import { INVENTORY_REPLENISHMENT_READ_FACADE } from "./domain/interfaces/i-inven
     ProcurementBootstrapService,
     StockBelowReorderPointDetectedListener,
   ],
-  exports: [CreateReplenishmentDraftService, ProcurementQueryService],
+  exports: [
+    CreateReplenishmentDraftService,
+    ProcurementQueryService,
+    ProcurementReadRepository,
+  ],
 })
 export class ProcurementModule {}
