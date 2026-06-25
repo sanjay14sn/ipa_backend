@@ -22,8 +22,15 @@ export class ProcurementQueryService {
    * visible only on the read-only Regions tracking page. `undefined` (no scope)
    * only for the no-admin/system context.
    */
-  private scopeLocationId(admin?: AdminJwtPayload): number | undefined {
+  private scopeLocationId(
+    admin?: AdminJwtPayload,
+    regionLocationId?: number,
+  ): number | undefined {
     if (!admin) return undefined;
+    // A super admin may view another region's warehouse via regionLocationId.
+    if (admin.adminRole === "super" && regionLocationId != null) {
+      return regionLocationId;
+    }
     return admin.warehouseLocationId ?? 1;
   }
 
@@ -95,9 +102,10 @@ export class ProcurementQueryService {
   async listPurchaseOrders(
     query: ProcurementListQueryDto = {},
     admin?: AdminJwtPayload,
+    regionLocationId?: number,
   ) {
     const orders = await this.reads.listPurchaseOrders(query, {
-      locationId: this.scopeLocationId(admin),
+      locationId: this.scopeLocationId(admin, regionLocationId),
     });
     const enriched = await this.enrichPurchaseOrders(orders);
     return this.paginate(
@@ -128,9 +136,10 @@ export class ProcurementQueryService {
   async listPurchaseReceipts(
     query: ProcurementListQueryDto = {},
     admin?: AdminJwtPayload,
+    regionLocationId?: number,
   ) {
     const receipts = await this.reads.listPurchaseReceipts(query, {
-      locationId: this.scopeLocationId(admin),
+      locationId: this.scopeLocationId(admin, regionLocationId),
     });
     const inventory = await this.inventoryItems.getInventoryItemSummaries(
       receipts.flatMap((receipt) =>
@@ -171,10 +180,11 @@ export class ProcurementQueryService {
   async listReplenishmentDrafts(
     query: ProcurementListQueryDto = {},
     admin?: AdminJwtPayload,
+    regionLocationId?: number,
   ) {
     const rows = await this.reads.listPurchaseOrders(query, {
       draftOnly: true,
-      locationId: this.scopeLocationId(admin),
+      locationId: this.scopeLocationId(admin, regionLocationId),
     });
     const filtered = await this.enrichPurchaseOrders(rows);
     return this.paginate(

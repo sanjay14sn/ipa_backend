@@ -76,11 +76,14 @@ export class BillingReadFacade {
     });
   }
 
-  async listAdminPayments(query: BillingPaymentListQueryDto, admin?: AdminJwtPayload) {
-    // Scope to the admin's own franchises (the super admin sees only its
-    // fallback region; all regions are tracked on the read-only Regions page).
+  async listAdminPayments(
+    query: BillingPaymentListQueryDto,
+    admin?: AdminJwtPayload,
+  ) {
+    // Payments are oversight, not order handling: a super admin sees ALL
+    // regions' payments; a staff admin stays scoped to their own franchises.
     const visible =
-      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(admin);
+      await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
     return this.payments.findAdminPaymentsPaginated(
       query,
       visible ?? undefined,
@@ -92,7 +95,7 @@ export class BillingReadFacade {
     admin?: AdminJwtPayload,
   ) {
     const visible =
-      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(admin);
+      await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
     return this.payments.findFranchisePaymentSummaries(
       query,
       visible ?? undefined,

@@ -46,6 +46,7 @@ export class FulfillmentAdminAuthController {
     @Query("search") search?: string,
     @Query("status") status?: string,
     @Query("franchiseId") franchiseId?: string,
+    @Query("regionAdminId") regionAdminId?: string,
   ) {
     return this.listShipments.execute(
       {
@@ -54,6 +55,7 @@ export class FulfillmentAdminAuthController {
         search,
         status,
         franchiseId,
+        regionAdminId: regionAdminId ? Number(regionAdminId) : undefined,
       },
       admin,
     );

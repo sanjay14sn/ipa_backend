@@ -51,11 +51,18 @@ export class FranchiseNetworkReadFacade {
    */
   async listOperationalFranchiseIdsForAdmin(
     admin?: AdminJwtPayload,
+    regionAdminId?: number,
   ): Promise<string[] | null> {
     if (!admin) return null;
+    // A super admin may VIEW another region via regionAdminId (read-only).
+    // Ignored for staff, who are always scoped to their own assigned franchises.
+    const targetAdminId =
+      admin.adminRole === "super" && regionAdminId != null
+        ? regionAdminId
+        : admin.sub;
     const page = await this.franchises.findAllPaginated(
       { page: 1, limit: 10_000 },
-      { assignedAdminId: admin.sub },
+      { assignedAdminId: targetAdminId },
     );
     return page.rows.map((row) => row.id);
   }

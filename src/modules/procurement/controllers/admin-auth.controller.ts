@@ -103,16 +103,26 @@ export class ProcurementAdminAuthController {
   listPurchaseOrdersAlias(
     @Query() query: ProcurementListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionLocationId") regionLocationId?: string,
   ) {
-    return this.queries.listPurchaseOrders(query, admin);
+    return this.queries.listPurchaseOrders(
+      query,
+      admin,
+      regionLocationId ? Number(regionLocationId) : undefined,
+    );
   }
 
   @Get("purchase-orders")
   listOrders(
     @Query() query: ProcurementListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionLocationId") regionLocationId?: string,
   ) {
-    return this.queries.listPurchaseOrders(query, admin);
+    return this.queries.listPurchaseOrders(
+      query,
+      admin,
+      regionLocationId ? Number(regionLocationId) : undefined,
+    );
   }
 
   @Get("purchase-orders/:id")
@@ -152,15 +162,25 @@ export class ProcurementAdminAuthController {
   listPurchaseReceipts(
     @Query() query: ProcurementListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionLocationId") regionLocationId?: string,
   ) {
-    return this.queries.listPurchaseReceipts(query, admin);
+    return this.queries.listPurchaseReceipts(
+      query,
+      admin,
+      regionLocationId ? Number(regionLocationId) : undefined,
+    );
   }
 
   @Get("replenishment-drafts")
   listReplenishmentDrafts(
     @Query() query: ProcurementListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionLocationId") regionLocationId?: string,
   ) {
-    return this.queries.listReplenishmentDrafts(query, admin);
+    return this.queries.listReplenishmentDrafts(
+      query,
+      admin,
+      regionLocationId ? Number(regionLocationId) : undefined,
+    );
   }
 }

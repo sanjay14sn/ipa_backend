@@ -49,6 +49,7 @@ export class OrderManagementAdminAuthController {
     @Query("status") status?: string,
     @Query("phase") phase?: "orders" | "shipping",
     @Query("franchiseId") franchiseId?: string,
+    @Query("regionAdminId") regionAdminId?: string,
   ) {
     return this.queries.listForAdmin(
       {
@@ -58,6 +59,7 @@ export class OrderManagementAdminAuthController {
         status,
         phase,
         franchiseId,
+        regionAdminId: regionAdminId ? Number(regionAdminId) : undefined,
       },
       admin,
     );
@@ -72,6 +74,7 @@ export class OrderManagementAdminAuthController {
     @Query("status") status?: string,
     @Query("phase") phase?: "orders" | "shipping",
     @Query("franchiseId") franchiseId?: string,
+    @Query("regionAdminId") regionAdminId?: string,
   ) {
     const result = await this.queries.listForAdmin(
       {
@@ -81,6 +84,7 @@ export class OrderManagementAdminAuthController {
         status,
         phase,
         franchiseId,
+        regionAdminId: regionAdminId ? Number(regionAdminId) : undefined,
       },
       admin,
     );
@@ -130,8 +134,13 @@ export class OrderManagementAdminAuthController {
   detail(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionAdminId") regionAdminId?: string,
   ) {
-    return this.queries.findForAdmin(id, admin);
+    return this.queries.findForAdmin(
+      id,
+      admin,
+      regionAdminId ? Number(regionAdminId) : undefined,
+    );
   }
 
   @Post(":id/pay")

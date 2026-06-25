@@ -27,6 +27,7 @@ export class ListShipmentsService {
       search?: string;
       status?: string;
       franchiseId?: string;
+      regionAdminId?: number;
     } = {},
     admin?: AdminJwtPayload,
   ) {
@@ -39,7 +40,10 @@ export class ListShipmentsService {
     // super admin → all). Mirrors order/payment scoping so shipments are never
     // leaked across regions.
     const visibleFranchiseIds =
-      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(admin);
+      await this.franchiseReads.listOperationalFranchiseIdsForAdmin(
+        admin,
+        params.regionAdminId,
+      );
     if (visibleFranchiseIds !== null) {
       const allowed = new Set(visibleFranchiseIds);
       shipmentRows = shipmentRows.filter((s: any) =>

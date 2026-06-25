@@ -45,6 +45,8 @@ type OrderListParams = {
   programId?: number;
   /** Legacy: active agreement scope from the switcher; resolved to programId. */
   agreementId?: number;
+  /** Super-admin region override: scope to this admin's franchises (ignored for staff). */
+  regionAdminId?: number;
 };
 
 export type DispatchEligibleOrderRow = {
@@ -180,13 +182,21 @@ export class OrderQueryService {
 
   private async getVisibleFranchiseIdsForAdmin(
     admin?: AdminJwtPayload,
+    regionAdminId?: number,
   ): Promise<string[] | null> {
     // Owner-scoped for everyone, super admin included: the super admin's region
     // is the unstaffed states that fall back to it. `null` (no scoping) only for
     // the no-admin/system context (e.g., dashboard aggregation, which passes no admin).
     if (!admin) return null;
 
-    const rows = await this.franchises.findByAssignedAdmin(admin.sub);
+    // A super admin may VIEW another region by passing regionAdminId (read-only;
+    // handling stays owner-gated via assertAdminCanAccessOrder). Ignored for staff.
+    const targetAdminId =
+      admin.adminRole === "super" && regionAdminId != null
+        ? regionAdminId
+        : admin.sub;
+
+    const rows = await this.franchises.findByAssignedAdmin(targetAdminId);
     return rows.map((row) => row.id);
   }
 
@@ -206,8 +216,10 @@ export class OrderQueryService {
   }
 
   async listForAdmin(params: OrderListParams = {}, admin?: AdminJwtPayload) {
-    const visibleFranchiseIds =
-      await this.getVisibleFranchiseIdsForAdmin(admin);
+    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(
+      admin,
+      params.regionAdminId,
+    );
     const all = await this.listInternal({
       ...params,
       audience: "admin",
@@ -226,9 +238,15 @@ export class OrderQueryService {
     return row ?? null;
   }
 
-  async findForAdmin(orderId: number, admin?: AdminJwtPayload) {
-    const visibleFranchiseIds =
-      await this.getVisibleFranchiseIdsForAdmin(admin);
+  async findForAdmin(
+    orderId: number,
+    admin?: AdminJwtPayload,
+    regionAdminId?: number,
+  ) {
+    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(
+      admin,
+      regionAdminId,
+    );
     const [row] = await this.listInternal({
       audience: "admin",
       orderId,

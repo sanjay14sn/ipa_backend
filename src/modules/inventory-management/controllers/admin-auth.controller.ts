@@ -46,10 +46,27 @@ export class InventoryManagementAdminAuthController {
     private readonly franchiseKit: FranchiseKitService,
   ) {}
 
+  /** Super admins may view another region's warehouse via regionLocationId; everyone else is scoped to their own warehouse. */
+  private effectiveLocationId(
+    admin: AdminJwtPayload,
+    regionLocationId?: string,
+  ): number {
+    if (admin.adminRole === "super" && regionLocationId) {
+      const n = Number(regionLocationId);
+      if (Number.isFinite(n)) return n;
+    }
+    return admin.warehouseLocationId ?? 1;
+  }
+
   @Get("inventory")
   @UseGuards(AdminJwtGuard)
-  listAll(@CurrentUser() admin: AdminJwtPayload) {
-    return this.queries.listAll(admin.warehouseLocationId ?? 1);
+  listAll(
+    @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionLocationId") regionLocationId?: string,
+  ) {
+    return this.queries.listAll(
+      this.effectiveLocationId(admin, regionLocationId),
+    );
   }
 
   @Get("inventory/paginated")
@@ -66,6 +83,7 @@ export class InventoryManagementAdminAuthController {
     @Query("lowStock") lowStock?: string,
     @Query("sortBy") sortBy?: string,
     @Query("sortOrder") sortOrder?: string,
+    @Query("regionLocationId") regionLocationId?: string,
   ) {
     return this.queries.listPaginated(
       {
@@ -80,7 +98,7 @@ export class InventoryManagementAdminAuthController {
         sortBy,
         sortOrder,
       },
-      admin.warehouseLocationId ?? 1,
+      this.effectiveLocationId(admin, regionLocationId),
     );
   }
 
@@ -331,8 +349,13 @@ export class InventoryManagementAdminAuthController {
 
   @Get("inventory/monitoring")
   @UseGuards(AdminJwtGuard)
-  monitoring(@CurrentUser() admin: AdminJwtPayload) {
-    return this.queries.getMonitoringSummary(admin.warehouseLocationId ?? 1);
+  monitoring(
+    @CurrentUser() admin: AdminJwtPayload,
+    @Query("regionLocationId") regionLocationId?: string,
+  ) {
+    return this.queries.getMonitoringSummary(
+      this.effectiveLocationId(admin, regionLocationId),
+    );
   }
 
   @Post("inventory")

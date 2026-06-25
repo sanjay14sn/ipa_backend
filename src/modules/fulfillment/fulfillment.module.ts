@@ -29,6 +29,5 @@ import { OrderCancelledListener } from "./application/listeners/order-cancelled.
     CancelShipmentService,
     OrderCancelledListener,
   ],
-  exports: [ShipmentRepository],
 })
 export class FulfillmentModule {}
