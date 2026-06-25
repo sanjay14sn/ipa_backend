@@ -351,6 +351,27 @@ export class CIAgreementsService {
     return this.ciAgreements.saveEntity(next);
   }
 
+  /**
+   * Renews (extends) an Expired CI agreement in place — no re-signing.
+   * Sets a new tenure and derives a fresh expiresAt = effectiveDate + tenure,
+   * transitioning the agreement back to Valid. Tracked via metadata.renewals.
+   */
+  async renewCiAgreement(
+    agreementId: number,
+    input: { tenure: number; effectiveDate: string },
+    admin?: AdminJwtPayload,
+  ) {
+    const entity = await this.ciAgreements.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
+    const next = entity.renew({
+      tenure: input.tenure,
+      effectiveDate: new Date(input.effectiveDate),
+      by: admin?.sub ?? null,
+    });
+    return this.ciAgreements.saveEntity(next);
+  }
+
   // ─── Private helpers ─────────────────────────────────────────────────────
 
   private isSuperAdmin(admin?: AdminJwtPayload): boolean {

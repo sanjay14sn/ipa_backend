@@ -355,6 +355,7 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
     const p = entity.toProps();
     await CIAgreementModel.update(
       {
+        tenure: p.tenure,
         ciSigned: p.ciSigned,
         ciSignedAt: p.ciSignedAt,
         franchiseeSigned: p.franchiseeSigned,

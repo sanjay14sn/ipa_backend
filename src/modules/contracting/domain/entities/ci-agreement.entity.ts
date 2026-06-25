@@ -170,6 +170,43 @@ export class CIAgreementEntity {
     return new CIAgreementEntity({ ...this.props, status: AgreementStatus.Expired });
   }
 
+  /**
+   * Admin renews (extends) an Expired CI agreement WITHOUT re-signing.
+   * Transitions Expired → Valid and derives a fresh expiresAt = effectiveDate + tenure.
+   * The original signatures and signing dates are preserved — this extends the same
+   * agreement rather than creating a new one. Each renewal is appended to
+   * metadata.renewals for an audit trail.
+   */
+  renew(input: {
+    tenure: number;
+    effectiveDate: Date;
+    by?: number | null;
+  }): CIAgreementEntity {
+    if (this.props.status !== AgreementStatus.Expired) {
+      throw new AgreementInvalidTransitionError("renew", this.props.status);
+    }
+    const expiresAt = addMonths(input.effectiveDate, input.tenure);
+    const prior = Array.isArray((this.props.metadata as Record<string, unknown> | null)?.renewals)
+      ? ((this.props.metadata as Record<string, unknown>).renewals as unknown[])
+      : [];
+    const entry = {
+      at: new Date().toISOString(),
+      effectiveDate: input.effectiveDate.toISOString(),
+      oldExpiresAt: this.props.expiresAt ? this.props.expiresAt.toISOString() : null,
+      oldTenure: this.props.tenure,
+      newTenure: input.tenure,
+      newExpiresAt: expiresAt.toISOString(),
+      by: input.by ?? null,
+    };
+    return new CIAgreementEntity({
+      ...this.props,
+      tenure: input.tenure,
+      status: AgreementStatus.Valid,
+      expiresAt,
+      metadata: { ...(this.props.metadata ?? {}), renewals: [...prior, entry] },
+    });
+  }
+
   /** Admin permanently voids a CI agreement. Allowed from any non-Void status. */
   voidAgreement(reason?: string | null): CIAgreementEntity {
     if (this.props.status === AgreementStatus.Void) {

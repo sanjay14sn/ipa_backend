@@ -13,6 +13,7 @@ import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { CIAgreementsService } from "../application/services/ci-agreements.service";
+import { RenewCiAgreementDto } from "../application/dto/renew-ci-agreement.dto";
 
 class ReasonDto {
   reason?: string;
@@ -57,5 +58,14 @@ export class ContractingAdminCiAgreementController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ciAgreements.voidCiAgreement(id, body.reason, admin);
+  }
+
+  @Post(":id/renew")
+  renew(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() body: RenewCiAgreementDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciAgreements.renewCiAgreement(id, body, admin);
   }
 }
