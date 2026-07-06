@@ -108,7 +108,7 @@ export class ContractingFranchiseeAuthController {
       );
     }
 
-    const pdf = await this.scheduleB.buildBuffer(agreement);
+    const pdf = await this.scheduleB.resolvePdf(agreement);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",

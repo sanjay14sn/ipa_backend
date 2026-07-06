@@ -43,6 +43,12 @@ export class AgreementMapper {
       materialsDispatchedAt: model.materialsDispatchedAt ?? null,
       franchiseeSignedAt: model.franchiseeSignedAt ?? null,
       dateOfSigning: model.dateOfSigning ?? null,
+      // Read-only here: deliberately NOT mirrored in toPersistence. The
+      // AGREEMENT_SIGNED listener writes this column asynchronously via
+      // AgreementRepository.updateSignedPdfPath; if toPersistence carried it,
+      // any concurrent entity save() (e.g. linkPayment) loaded before the
+      // listener finished would overwrite the path back to null.
+      signedPdfPath: model.signedPdfPath ?? null,
       createdAt: (model as { createdAt?: Date | null }).createdAt ?? null,
       paymentId: model.paymentId ?? null,
       createdBy: model.createdBy ?? null,

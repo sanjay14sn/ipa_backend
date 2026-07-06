@@ -87,6 +87,16 @@ export class AgreementRepository
     return affected > 0;
   }
 
+  /**
+   * Records the path of the PDF persisted at signing time. Dedicated write
+   * (not part of `save()`/`toPersistence`) so the async AGREEMENT_SIGNED
+   * listener cannot race concurrent entity saves — see the note in
+   * `AgreementMapper.toDomain`.
+   */
+  async updateSignedPdfPath(id: number, signedPdfPath: string): Promise<void> {
+    await this.update({ id } as any, { signedPdfPath } as any);
+  }
+
   async findEntityById(id: number): Promise<AgreementEntity | null> {
     const row = await (this.model as typeof Agreement).findByPk(id);
     if (!row) return null;

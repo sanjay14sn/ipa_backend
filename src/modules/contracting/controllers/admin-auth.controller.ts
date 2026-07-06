@@ -76,7 +76,7 @@ export class ContractingAdminAuthController {
     @Res() res: Response,
   ) {
     const agreement = await this.agreements.getAgreementForAdmin(id, admin);
-    const pdf = await this.scheduleB.buildBuffer(agreement);
+    const pdf = await this.scheduleB.resolvePdf(agreement);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
       "Content-Disposition",

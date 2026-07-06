@@ -1,8 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import * as fs from "fs";
 import * as path from "path";
-import puppeteer from "puppeteer";
 import { format, isValid, parseISO } from "date-fns";
+import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
+import {
+  MM,
+  renderPdfToBuffer,
+  toWinAnsi,
+} from "@infra/pdf/pdfmake-renderer";
 import { resolveProjectRoot } from "@infra/paths/project-root";
 import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
 import { OrderLineRecord } from "@order-management/infrastructure/persistence/order-line.model";
@@ -12,17 +17,6 @@ import {
   PaymentRecordStatus,
 } from "@shared/enums/domain.enums";
 import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
-
-function escapeHtml(text: string): string {
-  const map: Record<string, string> = {
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;",
-  };
-  return text.replace(/[&<>"']/g, (m) => map[m]);
-}
 
 function roundMoney(n: number): number {
   return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
@@ -161,7 +155,7 @@ function formatMaybeDate(raw: string): string {
   if (isValid(d)) return format(d, "dd/MM/yyyy");
   const d2 = new Date(s);
   if (isValid(d2)) return format(d2, "dd/MM/yyyy");
-  return escapeHtml(s);
+  return s;
 }
 
 const RAZORPAY_METHOD_LABEL: Record<string, string> = {
@@ -296,14 +290,268 @@ function resolveDcPaymentPanel(
   return { paymentModeLabel: "—", ...emptyCheque };
 }
 
+export type DeliveryChallanData = {
+  franchiseName: string;
+  franchiseAddress: string;
+  franchiseCode: string;
+  materialReqNo: string;
+  materialReqDate: string;
+  personName: string;
+  courierName: string;
+  /** PNG/JPEG data URL for the company logo; null renders a blank slot. */
+  logoDataUrl: string | null;
+  items: Array<{
+    serialNo: number;
+    itemCode: string;
+    itemName: string;
+    orderQty: number;
+  }>;
+  royalty: number;
+  materialCost: number;
+  registrationKitFee: number;
+  others: number;
+  total: number;
+  paymentMode: string;
+  chequeNo: string;
+  chequeDate: string;
+  bankName: string;
+  chequeAmount: string;
+  narration: string;
+};
+
+const TABLE_LAYOUT = {
+  hLineWidth: () => 0.75,
+  vLineWidth: () => 0.75,
+  hLineColor: () => "#000000",
+  vLineColor: () => "#000000",
+  paddingLeft: () => 5,
+  paddingRight: () => 5,
+  paddingTop: () => 4,
+  paddingBottom: () => 4,
+};
+
+const HEADER_FILL = "#e8e8e8";
+
+function metaCell(label: string, value: string): Content {
+  return {
+    text: [{ text: `${label}: `, bold: true }, toWinAnsi(value)],
+    margin: [0, 1, 0, 1],
+  };
+}
+
+export function buildChallanDocDefinition(
+  data: DeliveryChallanData,
+): TDocumentDefinitions {
+  const itemRows = data.items.map((item) => [
+    { text: String(item.serialNo), alignment: "center" as const },
+    toWinAnsi(item.itemCode),
+    toWinAnsi(item.itemName),
+    { text: item.orderQty.toFixed(2), alignment: "center" as const },
+  ]);
+
+  const headerCell = (text: string): Content => ({
+    text,
+    bold: true,
+    fillColor: HEADER_FILL,
+    alignment: "center",
+  });
+
+  const logo: Content = data.logoDataUrl
+    ? { image: data.logoDataUrl, fit: [80, 50], width: 90 }
+    : { text: "", width: 90 };
+
+  const signatureLine = (label: string): Content => ({
+    stack: [
+      {
+        canvas: [
+          { type: "line", x1: 0, y1: 0, x2: 150, y2: 0, lineWidth: 0.75 },
+        ],
+        margin: [0, 28, 0, 3],
+      },
+      { text: label, bold: true },
+    ],
+  });
+
+  return {
+    pageSize: "A4",
+    pageMargins: [10 * MM, 10 * MM, 10 * MM, 10 * MM],
+    defaultStyle: { font: "Helvetica", fontSize: 9.5 },
+    info: { title: "Delivery Challan" },
+    content: [
+      {
+        columns: [
+          logo,
+          {
+            stack: [
+              {
+                text: "INDIAN PROFESSIONALS ACADEMY",
+                fontSize: 14,
+                bold: true,
+              },
+              { text: "Abacus Education Centre", margin: [0, 2, 0, 0] },
+            ],
+            alignment: "center",
+            margin: [0, 6, 0, 0],
+          },
+          { text: "", width: 90 },
+        ],
+        margin: [0, 0, 0, 10],
+      },
+      {
+        text: "DELIVERY CHALLAN",
+        fontSize: 12,
+        bold: true,
+        alignment: "center",
+        decoration: "underline",
+        margin: [0, 0, 0, 10],
+      },
+      {
+        columns: [
+          {
+            width: "*",
+            stack: [
+              { text: "To,", bold: true, margin: [0, 0, 0, 2] },
+              { text: toWinAnsi(data.franchiseName), bold: true },
+              { text: toWinAnsi(data.franchiseAddress), margin: [0, 1, 0, 4] },
+              metaCell("Centre Code", data.franchiseCode),
+              metaCell("Renewal Status", "Yes"),
+            ],
+          },
+          {
+            width: "*",
+            stack: [
+              metaCell("Date", data.materialReqDate),
+              metaCell("Your Ref", data.materialReqNo),
+              metaCell("Issue No", ""),
+              metaCell("Mode of Delivery", "Courier/Travels/Direct"),
+              metaCell("Verified By", data.personName),
+              metaCell("Courier", data.courierName),
+            ],
+          },
+        ],
+        columnGap: 16,
+        margin: [0, 0, 0, 10],
+      },
+      {
+        table: {
+          headerRows: 1,
+          dontBreakRows: true,
+          widths: [30, 110, "*", 45],
+          body: [
+            [
+              headerCell("S.No"),
+              headerCell("Item Code"),
+              headerCell("Item Name"),
+              headerCell("Qty"),
+            ],
+            ...itemRows,
+          ],
+        },
+        layout: TABLE_LAYOUT,
+        margin: [0, 0, 0, 12],
+      },
+      {
+        // Payment breakdown + payment panel move to the next page together.
+        unbreakable: true,
+        stack: [
+          {
+            text: "Payment Details Info",
+            bold: true,
+            margin: [0, 0, 0, 4],
+          },
+          {
+            table: {
+              headerRows: 1,
+              widths: ["*", "*", "*", "*", "*"],
+              body: [
+                [
+                  headerCell("Royalty"),
+                  headerCell("Material Cost"),
+                  headerCell("Registration Kit Fee"),
+                  headerCell("Others"),
+                  headerCell("Total"),
+                ],
+                [
+                  { text: data.royalty.toFixed(2), alignment: "center" },
+                  { text: data.materialCost.toFixed(2), alignment: "center" },
+                  {
+                    text: data.registrationKitFee.toFixed(2),
+                    alignment: "center",
+                  },
+                  { text: data.others.toFixed(2), alignment: "center" },
+                  {
+                    text: data.total.toFixed(2),
+                    alignment: "center",
+                    bold: true,
+                  },
+                ],
+              ],
+            },
+            layout: TABLE_LAYOUT,
+            margin: [0, 0, 0, 12],
+          },
+          {
+            table: {
+              headerRows: 1,
+              widths: ["*", "*", "*", "*", "*"],
+              body: [
+                [
+                  headerCell("Payment Mode"),
+                  headerCell("Cheque No"),
+                  headerCell("Cheque Date"),
+                  headerCell("Bank Name"),
+                  headerCell("Amount"),
+                ],
+                [
+                  {
+                    text: toWinAnsi(data.paymentMode),
+                    alignment: "center",
+                  },
+                  { text: toWinAnsi(data.chequeNo), alignment: "center" },
+                  { text: toWinAnsi(data.chequeDate), alignment: "center" },
+                  { text: toWinAnsi(data.bankName), alignment: "center" },
+                  { text: data.chequeAmount, alignment: "center" },
+                ],
+              ],
+            },
+            layout: TABLE_LAYOUT,
+            margin: [0, 0, 0, 12],
+          },
+          {
+            text: [
+              { text: "Narration: ", bold: true },
+              toWinAnsi(data.narration),
+            ],
+            margin: [0, 0, 0, 8],
+          },
+          {
+            columns: [
+              signatureLine("Verified By"),
+              { text: "", width: "*" },
+              signatureLine("Receiver's Signature & Seal"),
+            ],
+            margin: [0, 20, 0, 0],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** Company logo slot: `uploads/dc-logo.png` when present (added by ops later). */
+function loadLogoDataUrl(root: string): string | null {
+  const logoPath = path.join(root, "uploads", "dc-logo.png");
+  if (!fs.existsSync(logoPath)) return null;
+  const buf = fs.readFileSync(logoPath);
+  return `data:image/png;base64,${buf.toString("base64")}`;
+}
+
 @Injectable()
 export class GenerateDeliveryChallanService {
-  private readonly templatePath: string;
   private readonly outputDir: string;
 
   constructor() {
     const root = resolveProjectRoot();
-    this.templatePath = path.join(root, "uploads", "dc.html");
     this.outputDir = path.join(root, "uploads", "delivery-challans");
     if (!fs.existsSync(this.outputDir)) {
       fs.mkdirSync(this.outputDir, { recursive: true });
@@ -415,7 +663,7 @@ export class GenerateDeliveryChallanService {
     );
     const panel = resolveDcPaymentPanel(order.paymentStatus, latestPayment);
 
-    const html = this.buildHtml({
+    const docDefinition = buildChallanDocDefinition({
       franchiseName: franchise.name,
       franchiseAddress,
       franchiseCode: `IPA/AN/ITM/OIL/${franchise.id}/884`,
@@ -426,6 +674,7 @@ export class GenerateDeliveryChallanService {
       ),
       personName: verifiedBy ?? "Admin",
       courierName: carrier ?? "",
+      logoDataUrl: loadLogoDataUrl(resolveProjectRoot()),
       items,
       royalty: totals.royalty,
       materialCost: totals.materialCost,
@@ -442,102 +691,9 @@ export class GenerateDeliveryChallanService {
 
     const filename = `${orderId}-${Date.now()}.pdf`;
     const filePath = path.join(this.outputDir, filename);
-
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ["--no-sandbox", "--disable-setuid-sandbox"],
-    });
-    try {
-      const page = await browser.newPage();
-      await page.setContent(html, { waitUntil: "load" });
-      await page.pdf({
-        path: filePath,
-        format: "A4",
-        printBackground: true,
-        margin: { top: "10mm", right: "10mm", bottom: "10mm", left: "10mm" },
-      });
-    } finally {
-      await browser.close();
-    }
+    const pdf = await renderPdfToBuffer(docDefinition);
+    fs.writeFileSync(filePath, pdf);
 
     return `delivery-challans/${filename}`;
-  }
-
-  private buildHtml(data: {
-    franchiseName: string;
-    franchiseAddress: string;
-    franchiseCode: string;
-    materialReqNo: string;
-    materialReqDate: string;
-    personName: string;
-    courierName: string;
-    items: Array<{
-      serialNo: number;
-      itemCode: string;
-      itemName: string;
-      orderQty: number;
-    }>;
-    royalty: number;
-    materialCost: number;
-    registrationKitFee: number;
-    others: number;
-    total: number;
-    paymentMode: string;
-    chequeNo: string;
-    chequeDate: string;
-    bankName: string;
-    chequeAmount: string;
-    narration: string;
-  }): string {
-    if (!fs.existsSync(this.templatePath)) {
-      throw new Error(`DC template not found at: ${this.templatePath}`);
-    }
-
-    let html = fs.readFileSync(this.templatePath, "utf-8");
-
-    html = html.replace("{{FRANCHISE_NAME}}", escapeHtml(data.franchiseName));
-    html = html.replace(
-      "{{FRANCHISE_ADDRESS}}",
-      escapeHtml(data.franchiseAddress),
-    );
-    html = html.replace("{{CENTRE_CODE}}", escapeHtml(data.franchiseCode));
-    html = html.replace("{{RENEWAL_STATUS}}", "Yes");
-    html = html.replace("{{ISSUE_NO}}", "");
-    html = html.replace("{{DATE}}", escapeHtml(data.materialReqDate));
-    html = html.replace("{{YOUR_REF}}", escapeHtml(data.materialReqNo));
-    html = html.replace("{{MODE_OF_DELIVERY}}", "Courier/Travels/Direct");
-    html = html.replace("{{PERSON_NAME}}", escapeHtml(data.personName));
-    html = html.replace("{{COURIER_NAME}}", escapeHtml(data.courierName));
-
-    const itemRows = data.items
-      .map(
-        (item) =>
-          `<tr>
-            <td style="text-align: center;">${item.serialNo}</td>
-            <td>${escapeHtml(item.itemCode)}</td>
-            <td>${escapeHtml(item.itemName)}</td>
-            <td style="text-align: center;">${item.orderQty.toFixed(2)}</td>
-          </tr>`,
-      )
-      .join("");
-
-    html = html.replace(
-      /(<th[^>]*>Item Code<\/th>[\s\S]*?<tbody>)[\s\S]*?(<\/tbody>)/,
-      `$1${itemRows}$2`,
-    );
-
-    html = html.replace("{{ROYALTY}}", data.royalty.toFixed(2));
-    html = html.replace("{{MATERIAL_COST}}", data.materialCost.toFixed(2));
-    html = html.replace("{{REG_KIT_FEE}}", data.registrationKitFee.toFixed(2));
-    html = html.replace("{{OTHERS}}", data.others.toFixed(2));
-    html = html.replace("{{TOTAL}}", data.total.toFixed(2));
-    html = html.replace("{{PAYMENT_MODE}}", escapeHtml(data.paymentMode));
-    html = html.replace("{{CHEQUE_NO}}", escapeHtml(data.chequeNo));
-    html = html.replace("{{CHEQUE_DATE}}", escapeHtml(data.chequeDate));
-    html = html.replace("{{BANK_NAME}}", escapeHtml(data.bankName));
-    html = html.replace("{{CHEQUE_AMOUNT}}", data.chequeAmount);
-    html = html.replace("{{NARRATION}}", escapeHtml(data.narration));
-
-    return html;
   }
 }

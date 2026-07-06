@@ -47,6 +47,13 @@ export interface AgreementProps {
   materialsDispatchedAt: Date | null;
   franchiseeSignedAt: Date | null;
   dateOfSigning: Date | null;
+  /**
+   * Repo-relative path (under `uploads/`) of the PDF rendered at signing
+   * time — the canonical signed artifact. Written asynchronously by the
+   * AGREEMENT_SIGNED listener via a dedicated repository method, never
+   * through entity saves.
+   */
+  signedPdfPath?: string | null;
   createdAt?: Date | null;
   paymentId: number | null;
   createdBy: number | null;

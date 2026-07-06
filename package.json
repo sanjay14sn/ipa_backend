@@ -47,7 +47,7 @@
     "multer": "^2.2.0",
     "nestjs-pino": "^4.6.1",
     "pdf-lib": "^1.17.1",
-    "puppeteer": "^24.43.1",
+    "pdfmake": "^0.3.11",
     "razorpay": "^2.9.6",
     "redis": "^5.12.1",
     "reflect-metadata": "^0.2.2",
@@ -78,6 +78,7 @@
     "@types/jsdom": "^28.0.3",
     "@types/multer": "^2.1.0",
     "@types/node": "^25.7.0",
+    "@types/pdfmake": "^0.3.3",
     "@types/supertest": "^7.2.0",
     "eslint": "^9.27.0",
     "globals": "^16.0.0",
@@ -93,7 +94,6 @@
     "@nestjs/core": true,
     "bcrypt@6.0.0": true,
     "fsevents@2.3.3": true,
-    "puppeteer@24.43.1": true,
     "unrs-resolver": true
   }
 }

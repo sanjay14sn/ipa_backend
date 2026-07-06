@@ -189,6 +189,16 @@ export class Agreement extends Model<
   @Attribute(DataTypes.DATE)
   declare franchiseeSignedAt: Date | null;
 
+  /**
+   * Repo-relative path (under `uploads/`) of the Schedule-B PDF rendered once
+   * at signing time — the canonical signed artifact whose SHA-256 is recorded
+   * on the signature audit. NULL until signed (and for agreements signed
+   * before PDFs were persisted). See migration
+   * `20260706120000-agreement-add-signed-pdf-path.sql`.
+   */
+  @Attribute(DataTypes.STRING(512))
+  declare signedPdfPath: string | null;
+
   @Attribute(DataTypes.DATE)
   declare dateOfSigning: Date | null;
 
