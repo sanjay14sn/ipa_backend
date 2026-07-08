@@ -19,6 +19,7 @@ import { AdminCancelOrderBodyDto } from "../application/dto/admin-cancel-order.d
 import { OrderQueryService } from "../application/services/order-query.service";
 import { AttachDispatchItemToOrderService } from "../application/services/attach-dispatch-item-to-order.service";
 import { RefreshOrderAllocationService } from "../application/services/refresh-order-allocation.service";
+import { RefundOrderPaymentService } from "../application/services/refund-order-payment.service";
 
 @Controller("admin/order")
 @UseGuards(AdminJwtGuard)
@@ -30,6 +31,7 @@ export class OrderManagementAdminAuthController {
     private readonly attachItem: AttachDispatchItemToOrderService,
     private readonly refreshAllocation: RefreshOrderAllocationService,
     private readonly createOrder: CreateOrderService,
+    private readonly refundOrderPayment: RefundOrderPaymentService,
   ) {}
 
   @Post("agreement/:agreementId/dispatch-franchise-kit")
@@ -160,6 +162,18 @@ export class OrderManagementAdminAuthController {
     return this.cancelOrder.execute(id, admin.sub, admin, {
       refund: body.refund === true,
     });
+  }
+
+  /**
+   * Standalone refund for orders cancelled without one (F25): valid only on
+   * CANCELLED orders — live orders refund through the cancel flow.
+   */
+  @Post(":id/refund")
+  refund(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.refundOrderPayment.execute(id, admin);
   }
 
   @Post(":id/refresh-allocation")

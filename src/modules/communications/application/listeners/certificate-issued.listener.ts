@@ -14,7 +14,7 @@ export class CertificateIssuedListener {
     private readonly franchisees: FranchiseeRepository,
   ) {}
 
-  @OnEvent(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, { async: true })
+  @OnEvent(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, { async: true, suppressErrors: false })
   async onCertificateIssued(event: CertificateIssuedEvent) {
     const year = new Date().getFullYear();
     const count = event.certificates.length;

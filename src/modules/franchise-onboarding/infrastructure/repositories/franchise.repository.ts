@@ -26,6 +26,34 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
   }
 
+  /**
+   * Name-uniqueness oracle for public applications: only non-Rejected
+   * franchises hold a name (backed by the partial unique index
+   * `franchise_name_active_unique ... WHERE status != 'Rejected'`), so a
+   * rejected applicant's burned name can be re-used on reapplication.
+   */
+  async findByNameExcludingRejected(name: string): Promise<Franchise | null> {
+    return this.findOne({
+      name,
+      status: { [Op.ne]: FranchiseStatus.Rejected },
+    } as any);
+  }
+
+  /**
+   * How many of the franchisee's franchises are NOT Rejected. Zero means every
+   * application of theirs was rejected — the identity is eligible for
+   * reactivation on a fresh public application.
+   */
+  async countNonRejectedForFranchisee(franchiseeId: number): Promise<number> {
+    const count = await (this.model as typeof Franchise).count({
+      where: {
+        franchiseeId,
+        status: { [Op.ne]: FranchiseStatus.Rejected },
+      } as any,
+    } as any);
+    return Number(count);
+  }
+
   async findAllForFranchisee(franchiseeId: number): Promise<Franchise[]> {
     return this.findAll({ where: { franchiseeId } as any } as any);
   }

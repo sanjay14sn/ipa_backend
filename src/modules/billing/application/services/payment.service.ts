@@ -1,4 +1,5 @@
 import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
+import { Transaction } from "@sequelize/core";
 import { TransactionService } from "@infra/database/transaction.service";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { RazorpayGateway } from "../../infrastructure/gateways/razorpay.gateway";
@@ -18,6 +19,7 @@ import {
 } from "../dto/payment-service.inputs";
 import { FranchiseePaymentMapper } from "../../infrastructure/mappers/franchisee-payment.mapper";
 import {
+  BillingPaymentRefundedEvent,
   PaymentAbandonedEvent,
   PaymentVerifiedEvent,
 } from "@shared/events/domain-events.classes";
@@ -96,148 +98,413 @@ export class PaymentService {
     );
   }
 
+  /**
+   * Refund phase 1 — record intent in the CALLER's transaction: lock the row,
+   * flip to `Refunding` and persist the idempotency key, so a crash after the
+   * caller's commit leaves a `Refunding` row the reconciler can re-drive.
+   *
+   * The persisted `acquirerData.refundIdempotencyKey` is reused whenever
+   * present — including `RefundFailed` retries — so a retry can never issue a
+   * second gateway refund for the same payment (F2's double-refund window).
+   * No gateway call happens here; money moves only in `settleRefund`.
+   */
+  async beginRefund(input: {
+    paymentRowId?: number;
+    orderId?: number | null;
+    franchiseeId: number | null;
+    reason: string;
+    requirePayment?: boolean;
+    transaction: Transaction;
+  }): Promise<
+    | { kind: "skip"; paymentId: number | null }
+    | {
+        kind: "proceed";
+        paymentId: number;
+        idempotencyKey: string;
+        razorpayPaymentId: string;
+        amountPaise: number;
+        orderId: number | null;
+      }
+  > {
+    const t = input.transaction;
+    const row =
+      input.paymentRowId != null
+        ? await this.payments.findByIdForUpdate(input.paymentRowId, t)
+        : await this.payments.findCompletedOrderPaymentForUpdate(
+            input.orderId!,
+            input.franchiseeId,
+            t,
+          );
+    if (!row) {
+      if (input.requirePayment) {
+        throw new ErrorException(
+          "INVALID_STATE",
+          "Completed payment record is required before refund",
+        );
+      }
+      return { kind: "skip", paymentId: null };
+    }
+
+    const entity = FranchiseePaymentMapper.toDomain(row);
+
+    if (entity.status === PaymentRecordStatus.Refunded) {
+      return { kind: "skip", paymentId: entity.id };
+    }
+
+    if (!row.razorpayPaymentId) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Captured payment id is required before refund",
+      );
+    }
+
+    const raw = (entity.acquirerData ?? {})["refundIdempotencyKey"];
+    const existing = typeof raw === "string" ? raw.trim() : "";
+    let idempotencyKey: string;
+    if (existing) {
+      idempotencyKey = existing;
+    } else if (entity.status === PaymentRecordStatus.Refunding) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "In-flight refund is missing idempotency key",
+      );
+    } else {
+      idempotencyKey =
+        input.orderId != null
+          ? `refund_order_${input.orderId}_${Date.now()}`
+          : `refund_payment_${row.id}_${Date.now()}`;
+    }
+
+    const refunding = entity.markRefunding(idempotencyKey);
+    if (refunding !== entity) {
+      await this.payments.updateById(row.id, refunding.toRefundingPatch(), {
+        transaction: t,
+      });
+    }
+
+    return {
+      kind: "proceed",
+      paymentId: row.id,
+      idempotencyKey,
+      razorpayPaymentId: row.razorpayPaymentId,
+      amountPaise: Math.round(Number(row.amount ?? 0) * 100),
+      orderId: entity.orderId ?? input.orderId ?? null,
+    };
+  }
+
+  /**
+   * Refund phase 2 — move the money OUTSIDE any caller transaction and record
+   * the gateway outcome:
+   * - `processed`            → `Refunded` + durable BILLING_PAYMENT_REFUNDED
+   * - `pending` / `created`  → STAY `Refunding`, persist
+   *   `acquirerData.refundGatewayId` (the webhook / reconciler finishes it —
+   *   a gateway-pending refund is not a terminal success)
+   * - gateway error          → `RefundFailed` (reconciler re-drives with the
+   *   same idempotency key); the error is returned, not thrown.
+   */
+  async settleRefund(input: {
+    paymentId: number;
+    orderId: number | null;
+    idempotencyKey: string;
+    razorpayPaymentId: string;
+    amountPaise: number;
+    reason: string;
+  }): Promise<{ outcome: "refunded" | "pending" | "failed"; error?: unknown }> {
+    let refundResult: { id: string; status?: string; amount?: number };
+    try {
+      refundResult = await this.gateway.refundPayment(
+        input.razorpayPaymentId,
+        input.amountPaise,
+        {
+          reason: input.reason,
+          ...(input.orderId != null ? { orderId: String(input.orderId) } : {}),
+          paymentId: String(input.paymentId),
+        },
+        { idempotencyKey: input.idempotencyKey },
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(
+        `Razorpay refund failed for payment ${input.paymentId}: ${msg}`,
+      );
+      await this.transactions.run(async (t) => {
+        const row = await this.payments.findByIdForUpdate(input.paymentId, t);
+        if (!row) return;
+        const entity = FranchiseePaymentMapper.toDomain(row);
+        if (entity.status === PaymentRecordStatus.Refunding) {
+          const failed = entity.markRefundFailed(msg);
+          await this.payments.updateById(row.id, failed.toRefundPatch(), {
+            transaction: t,
+          });
+        }
+      });
+      return { outcome: "failed", error: err };
+    }
+
+    const gatewayStatus = (refundResult.status ?? "").toLowerCase();
+    if (gatewayStatus === "pending" || gatewayStatus === "created") {
+      await this.transactions.run(async (t) => {
+        const row = await this.payments.findByIdForUpdate(input.paymentId, t);
+        if (!row) return;
+        const entity = FranchiseePaymentMapper.toDomain(row);
+        const pending = entity.recordRefundPending(refundResult.id);
+        if (pending !== entity) {
+          await this.payments.updateById(row.id, pending.toRefundingPatch(), {
+            transaction: t,
+          });
+        }
+      });
+      this.logger.log(
+        `Refund ${refundResult.id} for payment ${input.paymentId} is '${gatewayStatus}' at the gateway — staying Refunding until webhook/reconciler confirms`,
+      );
+      return { outcome: "pending" };
+    }
+
+    await this.transactions.run(async (t) => {
+      const row = await this.payments.findByIdForUpdate(input.paymentId, t);
+      if (!row) return;
+      const entity = FranchiseePaymentMapper.toDomain(row);
+      if (entity.status === PaymentRecordStatus.Refunded) return;
+      const refunded = entity.markRefunded({
+        id: refundResult.id,
+        status: refundResult.status,
+        amount: refundResult.amount ?? input.amountPaise,
+        reason: input.reason,
+      });
+      await this.payments.updateById(row.id, refunded.toRefundPatch(), {
+        transaction: t,
+      });
+      await this.billingEmitter.emitPaymentRefunded(
+        new BillingPaymentRefundedEvent(
+          row.id,
+          entity.orderId ?? null,
+          refundResult.id,
+          refundResult.amount ?? input.amountPaise,
+        ),
+        { transaction: t },
+      );
+    });
+
+    return { outcome: "refunded" };
+  }
+
   async refundCompletedOrderPaymentForOrder(input: {
     orderId: number;
     franchiseeId: number | null;
     reason: string;
     requirePayment?: boolean;
   }): Promise<{ refunded: boolean; paymentId: number | null }> {
+    const phase1 = await this.transactions.run(async (t) =>
+      this.beginRefund({
+        orderId: input.orderId,
+        franchiseeId: input.franchiseeId,
+        reason: input.reason,
+        requirePayment: input.requirePayment,
+        transaction: t,
+      }),
+    );
+
+    if (phase1.kind === "skip") {
+      return { refunded: false, paymentId: phase1.paymentId };
+    }
+
+    const settle = await this.settleRefund({
+      paymentId: phase1.paymentId,
+      orderId: phase1.orderId,
+      idempotencyKey: phase1.idempotencyKey,
+      razorpayPaymentId: phase1.razorpayPaymentId,
+      amountPaise: phase1.amountPaise,
+      reason: input.reason,
+    });
+    if (settle.outcome === "failed") {
+      // Preserve the historical contract: direct callers see the gateway error.
+      throw settle.error;
+    }
+
+    return {
+      refunded: settle.outcome === "refunded",
+      paymentId: phase1.paymentId,
+    };
+  }
+
+  /**
+   * F1 compensation: refund a Completed ORDER_PAYMENT that never got its
+   * order, keyed by payment row id (orphans are unreachable by orderId).
+   * Verifies the row is still an orphan under lock before recording intent.
+   */
+  async refundOrphanOrderPayment(input: {
+    paymentId: number;
+    reason: string;
+  }): Promise<{ refunded: boolean; paymentId: number | null }> {
     const phase1 = await this.transactions.run(async (t) => {
-      const row = await this.payments.findCompletedOrderPaymentForUpdate(
-        input.orderId,
-        input.franchiseeId,
-        t,
-      );
+      const row = await this.payments.findByIdForUpdate(input.paymentId, t);
       if (!row) {
-        if (input.requirePayment) {
-          throw new ErrorException(
-            "INVALID_STATE",
-            "Completed payment record is required before refund",
-          );
-        }
-        return {
-          kind: "skip" as const,
-          paymentId: null as number | null,
-          row: null,
-          idempotencyKey: null as string | null,
-        };
+        return { kind: "skip" as const, paymentId: null as number | null };
       }
-
       const entity = FranchiseePaymentMapper.toDomain(row);
-
-      if (entity.status === PaymentRecordStatus.Refunded) {
-        return {
-          kind: "skip" as const,
-          paymentId: entity.id,
-          row: null,
-          idempotencyKey: null as string | null,
-        };
-      }
-
-      if (!row.razorpayPaymentId) {
-        throw new ErrorException(
-          "INVALID_STATE",
-          "Captured payment id is required before refund",
+      const redrivable =
+        entity.status === PaymentRecordStatus.Completed ||
+        entity.status === PaymentRecordStatus.Refunding ||
+        entity.status === PaymentRecordStatus.RefundFailed;
+      if (
+        entity.type !== PaymentType.ORDER_PAYMENT ||
+        entity.orderId != null ||
+        !redrivable
+      ) {
+        this.logger.warn(
+          `refundOrphanOrderPayment skipped: payment ${row.id} is ${entity.status} (orderId=${entity.orderId ?? "null"}, type=${entity.type})`,
         );
+        return { kind: "skip" as const, paymentId: row.id as number | null };
       }
-
-      let idempotencyKey: string;
-      if (entity.status === PaymentRecordStatus.Refunding) {
-        const raw = (entity.acquirerData ?? {})["refundIdempotencyKey"];
-        const existing = typeof raw === "string" ? raw.trim() : "";
-        if (!existing) {
-          throw new ErrorException(
-            "INVALID_STATE",
-            "In-flight refund is missing idempotency key",
-          );
-        }
-        idempotencyKey = existing;
-      } else {
-        idempotencyKey = `refund_order_${input.orderId}_${Date.now()}`;
-      }
-
-      const refunding = entity.markRefunding(idempotencyKey);
-      if (refunding !== entity) {
-        await this.payments.updateById(row.id, refunding.toRefundingPatch(), {
-          transaction: t,
-        });
-      }
-
-      return {
-        kind: "proceed" as const,
-        paymentId: row.id,
-        idempotencyKey,
-        row: {
-          id: row.id,
-          razorpayPaymentId: row.razorpayPaymentId,
-          amount: row.amount,
-        },
-      };
+      const annotated = entity.recordOrphanRefundReason(input.reason);
+      await this.payments.updateById(row.id, annotated.toAcquirerDataPatch(), {
+        transaction: t,
+      });
+      return this.beginRefund({
+        paymentRowId: input.paymentId,
+        franchiseeId: null,
+        reason: input.reason,
+        requirePayment: true,
+        transaction: t,
+      });
     });
 
     if (phase1.kind === "skip") {
       return { refunded: false, paymentId: phase1.paymentId };
     }
 
-    const { id: paymentRowId, razorpayPaymentId, amount } = phase1.row;
-    const amountPaise = Math.round(Number(amount ?? 0) * 100);
+    const settle = await this.settleRefund({
+      paymentId: phase1.paymentId,
+      orderId: phase1.orderId,
+      idempotencyKey: phase1.idempotencyKey,
+      razorpayPaymentId: phase1.razorpayPaymentId,
+      amountPaise: phase1.amountPaise,
+      reason: input.reason,
+    });
+    return {
+      refunded: settle.outcome === "refunded",
+      paymentId: phase1.paymentId,
+    };
+  }
 
-    let refundResult: { id: string; status?: string; amount?: number };
-    try {
-      refundResult = await this.gateway.refundPayment(
-        razorpayPaymentId,
-        amountPaise,
-        {
-          reason: input.reason,
-          orderId: String(input.orderId),
-          paymentId: String(paymentRowId),
-        },
-        { idempotencyKey: phase1.idempotencyKey },
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(
-        `Razorpay refund failed for payment ${paymentRowId}: ${msg}`,
-      );
-      await this.transactions.run(async (t) => {
-        const row = await this.payments.findCompletedOrderPaymentForUpdate(
-          input.orderId,
-          input.franchiseeId,
-          t,
-        );
-        if (row) {
-          const entity = FranchiseePaymentMapper.toDomain(row);
-          if (entity.status === PaymentRecordStatus.Refunding) {
-            const failed = entity.markRefundFailed(msg);
-            await this.payments.updateById(row.id, failed.toRefundPatch(), {
-              transaction: t,
-            });
-          }
-        }
-      });
-      throw err;
+  /**
+   * Stuck-refund re-drive (reconciler): `RefundFailed` rows, or `Refunding`
+   * rows that never recorded a gateway refund id, are safe to settle again —
+   * `beginRefund` reuses the persisted idempotency key, so the gateway
+   * deduplicates.
+   */
+  async redriveRefund(
+    paymentId: number,
+  ): Promise<{ refunded: boolean; paymentId: number | null }> {
+    const reason = "reconciler_refund_redrive";
+    const phase1 = await this.transactions.run(async (t) =>
+      this.beginRefund({
+        paymentRowId: paymentId,
+        franchiseeId: null,
+        reason,
+        requirePayment: false,
+        transaction: t,
+      }),
+    );
+    if (phase1.kind === "skip") {
+      return { refunded: false, paymentId: phase1.paymentId };
     }
+    const settle = await this.settleRefund({
+      paymentId: phase1.paymentId,
+      orderId: phase1.orderId,
+      idempotencyKey: phase1.idempotencyKey,
+      razorpayPaymentId: phase1.razorpayPaymentId,
+      amountPaise: phase1.amountPaise,
+      reason,
+    });
+    return {
+      refunded: settle.outcome === "refunded",
+      paymentId: phase1.paymentId,
+    };
+  }
 
-    await this.transactions.run(async (t) => {
-      const row = await this.payments.findCompletedOrderPaymentForUpdate(
-        input.orderId,
-        input.franchiseeId,
+  /**
+   * Gateway-confirmed refund outcome (webhook `refund.processed` /
+   * `refund.failed`, or the reconciler's `fetchRefund` probe). Only a
+   * `Refunding` row transitions; anything else is a no-op — terminal states
+   * never regress on late webhook redelivery.
+   */
+  async applyGatewayRefundOutcome(input: {
+    refundId: string;
+    razorpayPaymentId: string;
+    outcome: "processed" | "failed";
+  }): Promise<{ applied: boolean }> {
+    return this.transactions.run(async (t) => {
+      const row = await this.payments.findOneByRazorpayPaymentIdForUpdate(
+        input.razorpayPaymentId,
         t,
       );
-      if (!row) return;
+      if (!row) {
+        this.logger.warn(
+          `refund ${input.refundId}: no payment row for gateway payment ${input.razorpayPaymentId}`,
+        );
+        return { applied: false };
+      }
       const entity = FranchiseePaymentMapper.toDomain(row);
-      const refunded = entity.markRefunded({
-        id: refundResult.id,
-        status: refundResult.status,
-        amount: refundResult.amount ?? amountPaise,
-        reason: input.reason,
-      });
-      await this.payments.updateById(row.id, refunded.toRefundPatch(), {
+      if (entity.status !== PaymentRecordStatus.Refunding) {
+        this.logger.log(
+          `refund ${input.refundId} outcome '${input.outcome}' ignored: payment ${row.id} is ${entity.status}`,
+        );
+        return { applied: false };
+      }
+
+      if (input.outcome === "processed") {
+        const refunded = entity.markRefunded({
+          id: input.refundId,
+          status: "processed",
+          reason: "gateway_confirmed",
+        });
+        await this.payments.updateById(row.id, refunded.toRefundPatch(), {
+          transaction: t,
+        });
+        await this.billingEmitter.emitPaymentRefunded(
+          new BillingPaymentRefundedEvent(
+            row.id,
+            entity.orderId ?? null,
+            input.refundId,
+            null,
+          ),
+          { transaction: t },
+        );
+        return { applied: true };
+      }
+
+      const failed = entity.markRefundFailed(
+        `Gateway reported refund ${input.refundId} as failed`,
+      );
+      await this.payments.updateById(row.id, failed.toRefundPatch(), {
         transaction: t,
       });
+      this.logger.error(
+        `Razorpay refund ${input.refundId} FAILED for payment ${row.id} (order ${entity.orderId ?? "-"}) — reconciler will re-drive`,
+      );
+      return { applied: true };
     });
+  }
 
-    return { refunded: true, paymentId: paymentRowId };
+  /**
+   * Orphan-recovery bookkeeping (F1 reconciler): count a transient recovery
+   * failure on the payment row. Returns the new attempt count.
+   */
+  async recordOrphanRecoveryAttempt(
+    paymentId: number,
+    error: string,
+  ): Promise<number> {
+    return this.transactions.run(async (t) => {
+      const row = await this.payments.findByIdForUpdate(paymentId, t);
+      if (!row) return 0;
+      const entity = FranchiseePaymentMapper.toDomain(row);
+      const recorded = entity.recordOrphanRecoveryAttempt(error);
+      await this.payments.updateById(row.id, recorded.toAcquirerDataPatch(), {
+        transaction: t,
+      });
+      return recorded.orphanRecoveryAttempts;
+    });
   }
 
   /** Create Razorpay order + pending DB row (amount in main currency e.g. INR). */
@@ -443,11 +710,15 @@ export class PaymentService {
       }
     }
     if (initialRow.status === PaymentRecordStatus.Completed) {
-      if (initialRow.type === PaymentType.CI_TRAINING_FEE) {
-        await this.billingEmitter.emitPaymentVerified(
-          this.buildPaymentVerifiedEvent(initialRow),
-        );
-      }
+      // Already verified: re-emit BOTH events for ALL payment types so a
+      // consumer that missed the original single-attempt emission can catch
+      // up (a lost PAYMENT_VERIFIED otherwise strands order/agreement
+      // activation with no recovery path). Consumers are replay-safe: order
+      // markPaid re-checks status, receivables dedupe on paidAt, and the
+      // agreement link checks paymentId.
+      const event = this.buildPaymentVerifiedEvent(initialRow);
+      await this.billingEmitter.emitPaymentCaptured(event);
+      await this.billingEmitter.emitPaymentVerified(event);
       return { ok: true };
     }
 
@@ -457,6 +728,26 @@ export class PaymentService {
       input.signature,
     );
     if (!ok) throw new ErrorException("UNAUTHORIZED", "Invalid signature");
+
+    await this.applyGatewayCapture({
+      razorpayOrderId: input.razorpayOrderId,
+      razorpayPaymentId: input.razorpayPaymentId,
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Shared completion tail for every capture-truth source (client verify,
+   * Razorpay webhook, stale-Pending reconciler, abandon gateway-confirm):
+   * fetch the authoritative payment from the gateway, require `captured`,
+   * then lock-recheck-complete and emit BOTH durable events. The row lock
+   * makes webhook-vs-verify racing safe; an already-Completed row still
+   * re-emits both events (replay-safe consumers catch up on lost deliveries).
+   */
+  async applyGatewayCapture(input: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+  }): Promise<{ completed: boolean }> {
     const remote = await this.gateway.fetchPayment(input.razorpayPaymentId);
     if (remote.status !== "captured")
       throw new ErrorException("BAD_REQUEST", "Payment not captured");
@@ -482,8 +773,9 @@ export class PaymentService {
       const event = this.buildPaymentVerifiedEvent(fresh);
       await this.billingEmitter.emitPaymentCaptured(event);
       await this.billingEmitter.emitPaymentVerified(event);
+      return { completed: true };
     }
-    return { ok: true };
+    return { completed: false };
   }
 
   /**
@@ -521,6 +813,37 @@ export class PaymentService {
         );
       }
     }
+    // Gateway confirm before trusting the client (F22): a captured payment
+    // must never be flipped to Failed by a racing beforeunload beacon. Null
+    // (mock/dev, no client) is inconclusive — proceed as before for dev UX.
+    if (entity.status === PaymentRecordStatus.Pending) {
+      const gatewayPayments = await this.gateway.fetchPaymentsForOrder(
+        row.razorpayOrderId,
+      );
+      if (gatewayPayments) {
+        const captured = gatewayPayments.find((p) => p.status === "captured");
+        if (captured) {
+          this.logger.warn(
+            `abandon blocked: payment ${entity.id} is captured at the gateway (${captured.id}) — completing instead`,
+          );
+          await this.applyGatewayCapture({
+            razorpayOrderId: row.razorpayOrderId,
+            razorpayPaymentId: captured.id,
+          });
+          return { ok: true, updated: false, captured: true };
+        }
+        const authorized = gatewayPayments.find(
+          (p) => p.status === "authorized",
+        );
+        if (authorized) {
+          this.logger.warn(
+            `abandon deferred: payment ${entity.id} is authorized at the gateway — leaving Pending for capture/reconciler`,
+          );
+          return { ok: true, updated: false };
+        }
+      }
+    }
+
     const note =
       input.note?.trim() ||
       "Client cancelled checkout (payment modal dismissed)";

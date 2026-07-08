@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { AgreementStatus } from "@shared/enums/domain.enums";
@@ -11,17 +12,23 @@ import { ContractingReadFacade } from "../../modules/contracting/application/ser
 
 /**
  * Gates franchisee-facing operational endpoints (orders, students, CI, …)
- * behind the franchise's main agreement status.
+ * behind the franchise's main agreement status. Fail-closed: an unexpected
+ * state denies access rather than silently allowing it.
  *
  * Post-refactor the agreement IS the lifecycle, so portal access is driven
  * by `agreement.status` directly — NOT by receivable-plan standing. The plan
  * still tracks installment progress for the dashboard, but it doesn't lock
  * the portal. Concretely:
  *
- *   - No NEW_FRANCHISE agreement yet     → allow (different flow handles it).
- *   - `Draft` / `Approved`               → restrict (must sign + pay first).
+ *   - No main (NEW_FRANCHISE/RENEWAL) agreement → deny (draft creation is
+ *     transactional with the application, so a legit franchisee always has one).
+ *   - `Draft` / `Approved`               → deny (must sign + pay first).
  *   - `Valid` / `Suspended`              → allow.
- *   - `Void`                             → restrict (terminated).
+ *   - `Void`                             → deny (terminated).
+ *   - `Expired`                          → deny (renew to restore access).
+ *   - any unknown status                 → deny (default-deny).
+ *   - facade unresolvable                → 503 (retried on the next request,
+ *     never cached as a permanent failure).
  *
  * This deliberately replaces the previous plan-standing check, which broke
  * once a second receivable plan (e.g. a program installment plan) could
@@ -30,7 +37,7 @@ import { ContractingReadFacade } from "../../modules/contracting/application/ser
  */
 @Injectable()
 export class FranchiseOperationalAccessGuard implements CanActivate {
-  private contracting: ContractingReadFacade | null | undefined;
+  private contracting: ContractingReadFacade | undefined;
 
   constructor(private readonly moduleRef: ModuleRef) {}
 
@@ -43,7 +50,8 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
         strict: false,
       });
     } catch {
-      this.contracting = null;
+      // Leave `undefined` so the next request retries the resolve — a
+      // transient failure must not be cached for the process lifetime.
     }
     return this.contracting;
   }
@@ -58,14 +66,20 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
     }
 
     const contracting = this.getContractingFacade();
-    // Fail open if the facade can't be resolved — better to let the request
-    // through than to wedge the entire portal on infra hiccups.
-    if (!contracting) return true;
+    if (!contracting) {
+      throw new ServiceUnavailableException(
+        "Operational access check unavailable",
+      );
+    }
 
     const agreement = await contracting.getMainAgreementForFranchise(
       user.franchiseId,
     );
-    if (!agreement) return true;
+    if (!agreement) {
+      throw new ForbiddenException(
+        "No franchise agreement on file. Contact the admin.",
+      );
+    }
 
     const status = agreement.status as AgreementStatus;
     if (status === AgreementStatus.Valid) return true;
@@ -86,6 +100,15 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
       );
     }
 
-    return true;
+    if (status === AgreementStatus.Expired) {
+      throw new ForbiddenException(
+        "This franchise agreement has expired. Renew to restore access.",
+      );
+    }
+
+    // Default-deny: an unrecognized status must never grant access.
+    throw new ForbiddenException(
+      "Franchise agreement is not in an operational state.",
+    );
   }
 }

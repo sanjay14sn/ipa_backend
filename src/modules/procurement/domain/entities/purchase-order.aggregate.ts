@@ -39,6 +39,49 @@ export class PurchaseOrderAggregate {
     return new PurchaseOrderAggregate({ ...this.props, id });
   }
 
+  /** DRAFT → CONFIRMED. The only path that makes a replenishment draft receivable. */
+  confirm() {
+    if (this.props.status !== PurchaseOrderStatus.DRAFT) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Only draft purchase orders can be confirmed",
+      );
+    }
+    return new PurchaseOrderAggregate({
+      ...this.props,
+      status: PurchaseOrderStatus.CONFIRMED,
+      lines: this.props.lines.map((line) => ({ ...line })),
+    });
+  }
+
+  /**
+   * DRAFT | CONFIRMED → CANCELLED. Orders with booked goods cannot be
+   * cancelled — reversal of received stock is a stock adjustment, not a
+   * purchase-order transition.
+   */
+  cancel() {
+    if (this.props.status === PurchaseOrderStatus.CANCELLED) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Purchase order is already cancelled",
+      );
+    }
+    if (
+      this.props.status === PurchaseOrderStatus.PARTIALLY_RECEIVED ||
+      this.props.status === PurchaseOrderStatus.RECEIVED
+    ) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Purchase orders with received goods cannot be cancelled — post a stock adjustment instead",
+      );
+    }
+    return new PurchaseOrderAggregate({
+      ...this.props,
+      status: PurchaseOrderStatus.CANCELLED,
+      lines: this.props.lines.map((line) => ({ ...line })),
+    });
+  }
+
   assertCanAcceptReceipt() {
     if (this.props.status === PurchaseOrderStatus.DRAFT) {
       throw new ErrorException(

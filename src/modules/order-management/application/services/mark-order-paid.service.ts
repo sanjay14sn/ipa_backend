@@ -2,12 +2,12 @@ import { Injectable } from "@nestjs/common";
 import { TransactionService } from "@infra/database/transaction.service";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { DomainEvent } from "@shared/events/domain-events.enum";
-import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderPaymentStatus } from "@shared/enums/domain.enums";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { OrderNotFoundError } from "../../order-management.errors";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { buildOrderPaidEvent } from "../utils/build-order-paid-event";
 import { OrderQueryService } from "./order-query.service";
 
 @Injectable()
@@ -27,33 +27,32 @@ export class MarkOrderPaidService {
       const order = await this.orders.findAggregateByIdForUpdate(orderId, t);
       if (!order) throw new OrderNotFoundError();
       const props = order.toProps();
-      if (
-        props.paymentStatus === OrderPaymentStatus.FREE ||
-        props.paymentStatus === OrderPaymentStatus.PAID
-      ) {
+      if (props.paymentStatus === OrderPaymentStatus.FREE) {
         return { saved: order, event: null };
+      }
+      if (props.paymentStatus === OrderPaymentStatus.PAID) {
+        // Already PAID: don't touch the order, but re-publish ORDER_PAID so a
+        // lost delivery (e.g. an order stuck PENDING_ALLOCATION) has a manual
+        // re-drive path. The allocation consumer's idempotency tombstone makes
+        // a duplicate delivery a no-op.
+        const locationId =
+          await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+            props.franchiseId,
+          );
+        // Persist the resolved allocation location (F29) so delivery
+        // decrements the same warehouse the allocation reserved at.
+        await this.orders.setAllocationLocation(props.id!, locationId, t);
+        return { saved: order, event: buildOrderPaidEvent(order, locationId) };
       }
       const paid = order.markPaid();
       const saved = await this.orders.updateAggregate(paid, { transaction: t });
-      const savedProps = saved!.toProps();
       const locationId =
         await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
-          savedProps.franchiseId,
+          saved!.toProps().franchiseId,
         );
-      const event = new OrderManagementOrderPaidEvent(
-        savedProps.id!,
-        savedProps.franchiseId,
-        savedProps.franchiseeId,
-        savedProps.lines.map((line) => ({
-          orderItemId: line.id!,
-          inventoryItemId: line.inventoryItemId,
-          orderedQty: line.quantity,
-          reservedQty: line.reservedQty,
-          backorderedQty: line.backorderedQty,
-        })),
-        locationId,
-      );
-      return { saved, event };
+      // Persist the resolved allocation location (F29) in the same txn.
+      await this.orders.setAllocationLocation(props.id!, locationId, t);
+      return { saved, event: buildOrderPaidEvent(saved!, locationId) };
     });
 
     if (event) {

@@ -331,15 +331,25 @@ export class CIAgreementRepository extends BaseRepository<CIAgreementModel, numb
   }
 
   /** All Valid/Suspended CI agreements with a non-null expiresAt on or before asOf. */
-  async findExpiryCandidates(asOf: Date): Promise<number[]> {
+  async findExpiryCandidates(asOf: Date): Promise<
+    Array<{
+      id: number;
+      courseInstructorId: number;
+      franchiseId: string;
+    }>
+  > {
     const rows = await CIAgreementModel.findAll({
       where: {
         status: { [Op.in]: [AgreementStatus.Valid, AgreementStatus.Suspended] },
         expiresAt: { [Op.lte]: asOf, [Op.ne]: null },
       } as any,
-      attributes: ['id'],
+      attributes: ['id', 'courseInstructorId', 'franchiseId'],
     } as any);
-    return (rows as CIAgreementModel[]).map((r) => r.id);
+    return (rows as CIAgreementModel[]).map((r) => ({
+      id: r.id,
+      courseInstructorId: r.courseInstructorId,
+      franchiseId: r.franchiseId,
+    }));
   }
 
   /** Bulk-transition CI agreements to Expired by id list. */

@@ -49,6 +49,7 @@ export class OrderMapper {
           ? (record.invoicePreview as Record<string, unknown>)
           : null,
       createdBy: record.createdBy,
+      allocationLocationId: record.allocationLocationId ?? null,
       paidAt: record.paidAt,
       readyToShipAt: record.readyToShipAt,
       backorderedAt: record.backorderedAt,

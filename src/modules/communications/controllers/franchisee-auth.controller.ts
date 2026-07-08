@@ -10,6 +10,7 @@ import {
   Sse,
   UseGuards,
 } from "@nestjs/common";
+import { SkipThrottle } from "@nestjs/throttler";
 import { FranchiseOperationalAccessGuard } from "@infra/auth/franchise-operational-access.guard";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
@@ -28,6 +29,10 @@ export class CommunicationsFranchiseeAuthController {
     private readonly streams: NotificationStreamService,
   ) {}
 
+  // Long-lived SSE connection: EventSource auto-reconnects must never be
+  // rate-limited into a 429 (the FE caps retries and hard-disconnects), and
+  // the stream should not consume the per-IP budget of normal API calls.
+  @SkipThrottle()
   @Sse("stream")
   stream(@CurrentUser() user: FranchiseeJwtPayload, @Req() req: Request) {
     return this.streams.streamForUser(

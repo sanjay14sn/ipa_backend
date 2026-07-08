@@ -59,9 +59,32 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
     );
   }
 
-  async createAggregate(order: OrderAggregate) {
+  /**
+   * Stamp the warehouse the order's stock is allocated at (F29). Called where
+   * the location is resolved (mark-paid / immediate FREE-PAID publish) so
+   * delivery can decrement the same location instead of hardcoded 1.
+   */
+  async setAllocationLocation(
+    orderId: number,
+    locationId: number,
+    t?: Transaction,
+  ): Promise<void> {
+    await this.update(
+      { id: orderId } as any,
+      { allocationLocationId: locationId } as any,
+      t ? { transaction: t } : undefined,
+    );
+  }
+
+  async createAggregate(
+    order: OrderAggregate,
+    options?: { transaction?: Transaction },
+  ) {
     const props = order.toProps();
-    const row = await super.create(OrderMapper.toPersistence(order) as any);
+    const row = await super.create(
+      OrderMapper.toPersistence(order) as any,
+      options as any,
+    );
     if (props.lines.length) {
       await OrderLineRecord.bulkCreate(
         props.lines.map((line) => ({
@@ -80,16 +103,23 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
           backorderedQty: line.backorderedQty,
           fulfilledQty: line.fulfilledQty,
         })) as any,
+        { transaction: options?.transaction } as any,
       );
     }
-    return this.findAggregateById(row.id);
+    return this.findAggregateById(row.id, options);
   }
 
-  async findAggregateById(id: number) {
-    const row = await super.findById(id);
+  async findAggregateById(
+    id: number,
+    options?: { transaction?: Transaction },
+  ) {
+    const row = await super.findById(id, {
+      transaction: options?.transaction,
+    } as any);
     if (!row) return null;
     const lines = (await OrderLineRecord.findAll({
       where: { orderId: id },
+      transaction: options?.transaction,
     } as any)) as OrderLineRecord[];
     return OrderMapper.toDomain(row, lines);
   }
@@ -135,6 +165,8 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
         ),
       );
     }
-    return this.findAggregateById(props.id!);
+    // The re-read must ride the caller's transaction: outside it, the read
+    // would either see stale pre-txn state or block on the row locks.
+    return this.findAggregateById(props.id!, options);
   }
 }

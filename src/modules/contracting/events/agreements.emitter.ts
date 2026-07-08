@@ -44,7 +44,16 @@ export class AgreementsEventEmitter {
   }
 
   emitAgreementDraftReady(event: AgreementDraftReadyEvent) {
-    return this.emitter.emitAsync(DomainEvent.AGREEMENT_DRAFT_READY, event);
+    // The event contract allows a null draft id; fall back to the franchise id
+    // so the outbox row always carries a stable aggregate reference.
+    const aggregateId = event.agreementId ?? event.franchiseId;
+    return this.outbox.publish({
+      eventName: DomainEvent.AGREEMENT_DRAFT_READY,
+      aggregateName: "agreement",
+      aggregateId,
+      payload: event as unknown as Record<string, unknown>,
+      correlationId: String(aggregateId),
+    });
   }
 
   emitCiAgreementIssued(event: CIAgreementIssuedEvent) {

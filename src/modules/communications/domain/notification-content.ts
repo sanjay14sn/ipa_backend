@@ -1,3 +1,4 @@
+import { NotificationRecipientType } from "@shared/enums/domain.enums";
 import { NotificationType } from "./notification-types";
 
 export interface NotificationAction {
@@ -43,11 +44,18 @@ function isNotificationType(t: string): t is NotificationType {
  * Inner dispatcher that accepts only typed enum values.
  * The `default` branch's `never` cast is a compile-time exhaustiveness guard:
  * adding a new NotificationType member without a case here will be a type error.
+ *
+ * `recipientType` makes shared types recipient-aware: ORDER_SHIPPED,
+ * ORDER_BACKORDERED and SHIPMENT_CREATED are franchisee-targeted sends, and a
+ * franchisee clicking an `/admin/...` href lands on the admin login (audit
+ * F10). Omitted recipientType keeps the historical admin hrefs.
  */
 function buildForKnownType(
   type: NotificationType,
   metadata: NotificationMetadata,
+  recipientType?: NotificationRecipientType,
 ): NotificationContent {
+  const forFranchisee = recipientType === NotificationRecipientType.franchisee;
   switch (type) {
     case NotificationType.ORDER_SHIPPED: {
       const orderId = readNumber(metadata, "orderId");
@@ -56,7 +64,9 @@ function buildForKnownType(
         body: orderId
           ? `Order #${orderId} has been shipped.`
           : "An order has been shipped.",
-        action: { label: "View order", href: "/admin/operations?tab=orders" },
+        action: forFranchisee
+          ? { label: "View order", href: "/franchisee/orders" }
+          : { label: "View order", href: "/admin/operations?tab=orders" },
       };
     }
     case NotificationType.ORDER_BACKORDERED: {
@@ -66,7 +76,9 @@ function buildForKnownType(
         body: orderId
           ? `Order #${orderId} is waiting for stock before shipment.`
           : "An order is waiting for stock before shipment.",
-        action: { label: "View order", href: "/admin/operations?tab=orders" },
+        action: forFranchisee
+          ? { label: "View order", href: "/franchisee/orders" }
+          : { label: "View order", href: "/admin/operations?tab=orders" },
       };
     }
     case NotificationType.LOW_STOCK: {
@@ -184,8 +196,43 @@ function buildForKnownType(
       return {
         title: "Shipment created",
         body: "A shipment was created for an order.",
-        action: { label: "View shipping", href: "/admin/shipping" },
+        action: forFranchisee
+          ? { label: "View orders", href: "/franchisee/orders" }
+          : { label: "View shipping", href: "/admin/shipping" },
       };
+    case NotificationType.AGREEMENT_EXPIRED: {
+      const agreementId = readNumber(metadata, "agreementId");
+      const franchiseId = readString(metadata, "franchiseId");
+      return forFranchisee
+        ? {
+            title: "Agreement expired",
+            body: "Your franchise agreement has expired. Renew to restore operational access.",
+            action: { label: "View agreement", href: "/franchisee/agreement" },
+          }
+        : {
+            title: "Agreement expired",
+            body:
+              agreementId && franchiseId
+                ? `Agreement #${agreementId} for franchise ${franchiseId} has expired.`
+                : "A franchise agreement has expired.",
+            action: {
+              label: "View agreements",
+              href: "/admin/franchise?tab=agreements",
+            },
+          };
+    }
+    case NotificationType.CI_AGREEMENT_EXPIRED: {
+      const ciAgreementId = readNumber(metadata, "ciAgreementId");
+      const courseInstructorId = readNumber(metadata, "courseInstructorId");
+      return {
+        title: "CI agreement expired",
+        body:
+          ciAgreementId && courseInstructorId
+            ? `CI agreement #${ciAgreementId} for instructor #${courseInstructorId} has expired.`
+            : "A course instructor agreement has expired.",
+        action: { label: "View CI agreements", href: "/admin/ci-agreements" },
+      };
+    }
     case NotificationType.ORDER_PAID: {
       const orderId = readNumber(metadata, "orderId");
       return {
@@ -194,6 +241,18 @@ function buildForKnownType(
           ? `Order #${orderId} payment was confirmed and your order is being processed.`
           : "Your order payment was confirmed and your order is being processed.",
         action: { label: "View orders", href: "/franchisee/orders" },
+      };
+    }
+    case NotificationType.OUTBOX_EVENT_EXHAUSTED: {
+      const eventName = readString(metadata, "eventName");
+      const aggregateId = readString(metadata, "aggregateId");
+      return {
+        title: "Event delivery failed permanently",
+        body:
+          eventName && aggregateId
+            ? `Event ${eventName} for aggregate ${aggregateId} could not be delivered after repeated retries and needs manual follow-up.`
+            : "A domain event could not be delivered after repeated retries and needs manual follow-up.",
+        action: { label: "Open dashboard", href: "/admin/dashboard" },
       };
     }
     default: {
@@ -208,9 +267,10 @@ function buildForKnownType(
 export function buildNotificationContent(
   type: NotificationType | string,
   metadata: NotificationMetadata = {},
+  recipientType?: NotificationRecipientType,
 ): NotificationContent {
   if (isNotificationType(type)) {
-    return buildForKnownType(type, metadata);
+    return buildForKnownType(type, metadata, recipientType);
   }
   // Generic fallback only for unknown string values (not enum members)
   return {

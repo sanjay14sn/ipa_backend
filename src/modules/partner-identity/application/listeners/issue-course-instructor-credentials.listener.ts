@@ -21,7 +21,7 @@ export class IssueCourseInstructorCredentialsListener {
     return randomBytes(8).toString("hex");
   }
 
-  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true })
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true, suppressErrors: false })
   async handleCourseInstructorApproved(event: CourseInstructorApprovedEvent) {
     const ci = await this.ciRepo.findById(event.instructorId);
     if (ci?.credentialsIssuedAt) return;

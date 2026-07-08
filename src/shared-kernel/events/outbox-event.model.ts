@@ -50,6 +50,14 @@ export class OutboxEvent extends Model<
   @Attribute(DataTypes.TEXT)
   declare failureReason: string | null;
 
+  @Attribute(DataTypes.INTEGER)
+  @NotNull
+  @Default(0)
+  declare attempts: number;
+
+  @Attribute(DataTypes.DATE)
+  declare nextAttemptAt: Date | null;
+
   @Attribute(DataTypes.DATE)
   @Default(DataTypes.NOW)
   declare occurredAt: Date;

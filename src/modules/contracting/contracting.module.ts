@@ -25,7 +25,6 @@ import { AgreementScheduleBPdfService } from "./application/services/agreement-s
 import { ContractingReadFacade } from "./application/services/contracting-read.facade";
 import { IssueCiAgreementListener } from "./application/listeners/issue-ci-agreement.listener";
 import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
-import { FranchiseApplicationSubmittedListener } from "./application/listeners/franchise-application-submitted.listener";
 import { RecordSignedPdfHashListener } from "./application/listeners/record-signed-pdf-hash.listener";
 import { AgreementExpiryService } from "./application/services/agreement-expiry.service";
 import { AgreementExpirySchedulerService } from "./application/services/agreement-expiry-scheduler.service";
@@ -72,7 +71,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     ContractingReadFacade,
     IssueCiAgreementListener,
     FranchiseApprovedListener,
-    FranchiseApplicationSubmittedListener,
     RecordSignedPdfHashListener,
     AgreementExpiryService,
     AgreementExpirySchedulerService,

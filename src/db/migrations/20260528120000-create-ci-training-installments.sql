@@ -7,7 +7,7 @@
 
 CREATE TABLE ci_training_receivables (
   id                  SERIAL PRIMARY KEY,
-  "instructorId"      INTEGER NOT NULL REFERENCES course_instructors(id),
+  "instructorId"      INTEGER NOT NULL REFERENCES course_instructor(id),
   "programId"         INTEGER NOT NULL,
   "receivableOrder"   INTEGER NOT NULL,
   label               VARCHAR NOT NULL DEFAULT '',

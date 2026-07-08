@@ -37,6 +37,7 @@ describe('CIService.listForFranchise — materialsOrdered derivation', () => {
       {} as any, // catalog
       {} as any, // counters
       {} as any, // transactions
+      {} as any, // outbox
     );
     return service;
   }

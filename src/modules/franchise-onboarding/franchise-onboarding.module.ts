@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { ContractingModule } from "../contracting/contracting.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { AdminRepository } from "../platform-admin/infrastructure/repositories/admin.repository";
@@ -15,6 +16,7 @@ import { FranchiseOnboardingAdminAuthController } from "./controllers/admin-auth
 
 @Module({
   imports: [
+    forwardRef(() => ContractingModule),
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => PartnerIdentityModule),
   ],

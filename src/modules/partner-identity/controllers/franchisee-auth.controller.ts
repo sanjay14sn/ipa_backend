@@ -24,6 +24,7 @@ import {
   UploadedSignatureBuffer,
 } from "../application/services/signature-sanitizer.service";
 import { SwitchFranchiseDto } from "../application/dto/switch-franchise.dto";
+import { ChangeFranchiseePasswordDto } from "../application/dto/change-franchisee-password.dto";
 
 @Controller("franchisee/auth")
 @UseGuards(FranchiseeJwtGuard)
@@ -65,6 +66,14 @@ export class PartnerIdentityFranchiseeAuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.auth.switchFranchise(user, dto.franchiseId, res);
+  }
+
+  @Post("change-password")
+  changePassword(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: ChangeFranchiseePasswordDto,
+  ) {
+    return this.auth.changePassword(user, dto);
   }
 
   @Post("me/signature")

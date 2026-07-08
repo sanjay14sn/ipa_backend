@@ -50,7 +50,7 @@ export class CommunicationsEventListener {
     return email ? email : null;
   }
 
-  @OnEvent(DomainEvent.FRANCHISE_APPLICATION_SUBMITTED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISE_APPLICATION_SUBMITTED, { async: true, suppressErrors: false })
   async onApplicationSubmitted(event: FranchiseApplicationSubmittedEvent) {
     const to = event.franchiseeEmail?.trim();
     if (!to) return;
@@ -69,7 +69,7 @@ export class CommunicationsEventListener {
     }
   }
 
-  @OnEvent(DomainEvent.FRANCHISEE_CREDENTIALS_ISSUED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISEE_CREDENTIALS_ISSUED, { async: true, suppressErrors: false })
   async onCredentialsIssued(event: FranchiseeCredentialsIssuedEvent) {
     this.log.log(
       `[FRANCHISEE_CREDENTIALS_ISSUED] event received for franchiseeId ${event.franchiseeId}`,
@@ -105,7 +105,7 @@ export class CommunicationsEventListener {
     }
   }
 
-  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true })
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true, suppressErrors: false })
   async onCourseInstructorCredentialsIssued(
     event: CourseInstructorCredentialsIssuedEvent,
   ) {
@@ -130,7 +130,7 @@ export class CommunicationsEventListener {
     }
   }
 
-  @OnEvent(DomainEvent.FRANCHISE_REJECTED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISE_REJECTED, { async: true, suppressErrors: false })
   async onRejected(event: FranchiseRejectedEvent) {
     const to = event.franchiseeEmail?.trim();
     if (!to) return;
@@ -148,7 +148,7 @@ export class CommunicationsEventListener {
     }
   }
 
-  @OnEvent(DomainEvent.FRANCHISE_ACTIVATED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISE_ACTIVATED, { async: true, suppressErrors: false })
   async onActivated(event: FranchiseActivatedEvent) {
     const to = event.franchiseeEmail?.trim();
     if (!to) return;
@@ -165,7 +165,7 @@ export class CommunicationsEventListener {
     }
   }
 
-  @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_OVERDUE, { async: true })
+  @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_OVERDUE, { async: true, suppressErrors: false })
   async onInstallmentOverdue(event: ReceivablesInstallmentOverdueEvent) {
     const to = await this.franchiseeEmail(event.franchiseeId);
     if (!to) return;

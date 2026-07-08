@@ -8,7 +8,7 @@ import { ApplyOrderBackorderService } from "../services/apply-order-backorder.se
 export class OrderBackorderedListener {
   constructor(private readonly applyBackorder: ApplyOrderBackorderService) {}
 
-  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED, { async: true })
+  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED, { async: true, suppressErrors: false })
   async handle(event: InventoryManagementOrderBackorderedEvent) {
     await this.applyBackorder.execute(event);
   }

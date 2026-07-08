@@ -123,6 +123,45 @@ describe('buildScheduleBDocDefinition', () => {
     expect(text).toContain('_______');
   });
 
+  describe('franchisor facsimile signature (F9)', () => {
+    it('renders an italic Sd/- facsimile in the franchisor block instead of a blank line', () => {
+      const nodes = collectNodes(dd(sampleModel()));
+      const facsimile = nodes.find(
+        (n) => n.text === 'Sd/- IPA Director',
+      );
+      expect(facsimile).toBeDefined();
+      expect(facsimile).toMatchObject({
+        italics: true,
+        fontSize: 14,
+      });
+    });
+
+    it('leaves exactly ONE blank signature line (the unsigned franchisee column), not two', () => {
+      const nodes = collectNodes(dd(sampleModel()));
+      const blanks = nodes.filter(
+        (n) => typeof n.text === 'string' && /^_+$/.test(n.text as string),
+      );
+      expect(blanks).toHaveLength(1);
+    });
+
+    it('no blank signature line remains anywhere once the franchisee has signed', () => {
+      const nodes = collectNodes(
+        dd(sampleModel({ signatureDataUrl: TINY_PNG_DATA_URL })),
+      );
+      const blanks = nodes.filter(
+        (n) => typeof n.text === 'string' && /^_+$/.test(n.text as string),
+      );
+      expect(blanks).toHaveLength(0);
+    });
+
+    it('sanitizes the facsimile through toWinAnsi like the other user-supplied values', () => {
+      const text = collectText(
+        dd(sampleModel({ franchisorSignatory: 'Ms. ₹ Director' })),
+      ).join('\n');
+      expect(text).toContain('Sd/- Ms. Rs. Director');
+    });
+  });
+
   it('sanitizes non-WinAnsi characters in user-supplied values', () => {
     const text = collectText(
       dd(sampleModel({ franchiseeName: 'Jane ₹ Doe ₹न' })),

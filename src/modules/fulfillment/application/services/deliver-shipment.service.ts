@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ErrorException } from "@shared/errors/error-exception";
 import { TransactionService } from "@infra/database/transaction.service";
 import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
 import { InventoryReservationRepository } from "@inventory-management/infrastructure/repositories/inventory-reservation.repository";
@@ -32,6 +33,14 @@ export class DeliverShipmentService {
         transaction: t,
       });
 
+      // Decrement at the warehouse the allocation actually reserved at
+      // (persisted on the order, F29); legacy rows without it fall back to
+      // location 1, the historical default.
+      const order = await this.orders.findAggregateById(orderId, {
+        transaction: t,
+      });
+      const locationId = order?.toProps().allocationLocationId ?? 1;
+
       const lines = await this.orderLines.findByOrderId(orderId, t);
 
       for (const line of lines) {
@@ -46,14 +55,21 @@ export class DeliverShipmentService {
 
           const balance = await this.balances.findByItemAndLocationForUpdate(
             line.inventoryItemId,
-            1,
+            locationId,
             t,
           );
-          if (balance) {
-            await this.balances.updateAggregate(balance.fulfill(qty), {
-              transaction: t,
-            });
+          if (!balance) {
+            // Silently skipping here is how phantom stock accumulated (F29):
+            // shipped goods never left the books. Fail loudly — the txn rolls
+            // the whole delivery back.
+            throw new ErrorException(
+              "INVALID_STATE",
+              `No inventory balance for item ${line.inventoryItemId} at location ${locationId} — cannot record delivery`,
+            );
           }
+          await this.balances.updateAggregate(balance.fulfill(qty), {
+            transaction: t,
+          });
         }
       }
 

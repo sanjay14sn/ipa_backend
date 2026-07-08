@@ -8,7 +8,7 @@ import { ClearStudentMaterialsOnCancelService } from "../services/clear-student-
 export class OrderCancelledStudentMaterialsListener {
   constructor(private readonly service: ClearStudentMaterialsOnCancelService) {}
 
-  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true })
+  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true, suppressErrors: false })
   async handle(event: OrderManagementOrderCancelledEvent): Promise<void> {
     await this.service.execute(event);
   }

@@ -165,12 +165,17 @@ export class AgreementRepository
   }
 
   /**
-   * Returns the latest NEW_FRANCHISE agreement for a franchise, regardless
-   * of status — used by the operational-access guard to determine whether
-   * the franchisee can use the portal. Post-refactor the agreement IS the
-   * lifecycle: `Approved` means "issued, not yet activated"; `Valid` means
+   * Returns the latest NEW_FRANCHISE or RENEWAL agreement for a franchise,
+   * regardless of status — used by the operational-access guard to determine
+   * whether the franchisee can use the portal. Post-refactor the agreement IS
+   * the lifecycle: `Approved` means "issued, not yet activated"; `Valid` means
    * in-force. The receivable plan tracks installment progress but no longer
    * gates portal access.
+   *
+   * RENEWAL must be in the set: once the original NEW_FRANCHISE agreement
+   * expires and a renewal is issued, the newer RENEWAL row (ORDER BY id DESC)
+   * is the one that reflects the franchise's standing — looking only at the
+   * Expired NEW_FRANCHISE row would lock out a validly renewed franchisee.
    */
   async findMainAgreementForFranchise(
     franchiseId: string,
@@ -178,7 +183,7 @@ export class AgreementRepository
     const row = await (this.model as typeof Agreement).findOne({
       where: {
         franchiseId,
-        type: AgreementType.NEW_FRANCHISE,
+        type: { [Op.in]: [AgreementType.NEW_FRANCHISE, AgreementType.RENEWAL] },
       } as any,
       order: [["id", "DESC"]],
     } as any);
@@ -616,30 +621,6 @@ export class AgreementRepository
     return this.rowToProps(row as Agreement);
   }
 
-  /** One bulk insert for draft agreements when registering a new franchise (replaces per-program loop). */
-  async bulkCreateDraftsForPrograms(
-    rows: Array<{
-      franchiseId: string;
-      franchiseeId: number;
-      programId: number;
-      title: string;
-    }>,
-    t: Transaction,
-  ): Promise<void> {
-    if (!rows.length) return;
-    await Agreement.bulkCreate(
-      rows.map((r) => ({
-        type: AgreementType.NEW_FRANCHISE,
-        status: AgreementStatus.Draft,
-        franchiseId: r.franchiseId,
-        franchiseeId: r.franchiseeId,
-        programId: r.programId,
-        title: r.title,
-      })) as any,
-      { transaction: t },
-    );
-  }
-
   /** Returns the first active (non-Void, non-Expired) NEW_FRANCHISE or NEW_PROGRAM agreement
    *  for a given franchise + program combo, or null if none exists.
    *  Used to block duplicate program requests. */
@@ -734,16 +715,44 @@ export class AgreementRepository
     return row ? AgreementMapper.toDomain(row as Agreement) : null;
   }
 
-  /** All Valid/Suspended agreements with a non-null expiresAt on or before asOf. */
-  async findExpiryCandidates(asOf: Date): Promise<number[]> {
+  /**
+   * All Valid/Suspended agreements with a non-null expiresAt on or before
+   * asOf. Carries the party ids so the expiry service can publish one
+   * AGREEMENT_EXPIRED event per row after bulkExpire (audit F31).
+   */
+  async findExpiryCandidates(asOf: Date): Promise<
+    Array<{
+      id: number;
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number | null;
+    }>
+  > {
     const rows = await (this.model as typeof Agreement).findAll({
       where: {
         status: { [Op.in]: [AgreementStatus.Valid, AgreementStatus.Suspended] },
         expiresAt: { [Op.lte]: asOf, [Op.ne]: null },
       } as any,
-      attributes: ['id'],
+      attributes: ['id', 'franchiseId', 'franchiseeId', 'programId'],
     } as any);
-    return (rows as Agreement[]).map((r) => r.id);
+    return (rows as Agreement[]).map((r) => ({
+      id: r.id,
+      franchiseId: r.franchiseId,
+      franchiseeId: r.franchiseeId,
+      programId: r.programId ?? null,
+    }));
+  }
+
+  /** Bulk status lookup keyed by agreement id (franchisee program-request rows). */
+  async findStatusesByIds(
+    ids: number[],
+  ): Promise<Array<{ id: number; status: string }>> {
+    if (!ids.length) return [];
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: { id: { [Op.in]: ids } } as any,
+      attributes: ['id', 'status'],
+    } as any);
+    return (rows as Agreement[]).map((r) => ({ id: r.id, status: r.status }));
   }
 
   /**

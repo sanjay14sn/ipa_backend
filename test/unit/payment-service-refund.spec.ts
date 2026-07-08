@@ -60,22 +60,29 @@ describe('PaymentService.refundCompletedOrderPaymentForOrder', () => {
   };
 
   const findCompletedOrderPaymentForUpdate = jest.fn();
+  // The settle phase re-locks by row id (the row identity is known from
+  // phase 1) rather than re-resolving via the orderId matcher.
+  const findByIdForUpdate = jest.fn();
   const updateById = jest.fn();
   const refundPayment = jest.fn();
 
   const payments = {
     findCompletedOrderPaymentForUpdate,
+    findByIdForUpdate,
     updateById,
   };
 
   const gateway = { refundPayment };
+
+  // A completed refund now publishes BILLING_PAYMENT_REFUNDED via the emitter.
+  const billingEmitter = { emitPaymentRefunded: jest.fn() };
 
   const service = new PaymentService(
     payments as any,
     {} as any,
     {} as any,
     gateway as any,
-    {} as any,
+    billingEmitter as any,
     transactions as any,
   );
 
@@ -87,6 +94,7 @@ describe('PaymentService.refundCompletedOrderPaymentForOrder', () => {
   it('happy path: Refunding → Razorpay → Refunded', async () => {
     const row = makePaymentRow() as FranchiseePayment;
     findCompletedOrderPaymentForUpdate.mockImplementation(async () => row);
+    findByIdForUpdate.mockImplementation(async () => row);
     updateById.mockImplementation((_id, patch: { status?: PaymentRecordStatus; acquirerData?: unknown }) => {
       if (patch.status != null) (row as any).status = patch.status;
       if (patch.acquirerData !== undefined) {
@@ -127,6 +135,7 @@ describe('PaymentService.refundCompletedOrderPaymentForOrder', () => {
   it('Razorpay failure: marks RefundFailed and rethrows', async () => {
     const row = makePaymentRow() as FranchiseePayment;
     findCompletedOrderPaymentForUpdate.mockImplementation(async () => row);
+    findByIdForUpdate.mockImplementation(async () => row);
     updateById.mockImplementation((_id, patch: { status?: PaymentRecordStatus; acquirerData?: unknown }) => {
       if (patch.status != null) (row as any).status = patch.status;
       if (patch.acquirerData !== undefined) {
@@ -173,6 +182,7 @@ describe('PaymentService.refundCompletedOrderPaymentForOrder', () => {
       },
     });
     findCompletedOrderPaymentForUpdate.mockResolvedValue(row);
+    findByIdForUpdate.mockResolvedValue(row);
     refundPayment.mockResolvedValue({ id: 'rf', status: 'processed', amount: 1000 });
 
     const out = await service.refundCompletedOrderPaymentForOrder({

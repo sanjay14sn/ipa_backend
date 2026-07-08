@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { TransactionService } from '@infra/database/transaction.service';
 import { EventPublisher } from '@shared/events/event-publisher';
+import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import {
   CourseInstructorApprovedEvent,
@@ -33,6 +34,7 @@ export class AdminCISetupService {
     private readonly ciTraining: CITrainingService,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly events: EventPublisher,
+    private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
     private readonly counters: CounterRepository,
   ) {}
@@ -187,10 +189,12 @@ export class AdminCISetupService {
       );
     }
     if (pendingApprovedEvent) {
-      await this.events.publish(
-        DomainEvent.COURSE_INSTRUCTOR_APPROVED,
-        pendingApprovedEvent,
-      );
+      await this.outbox.publish({
+        eventName: DomainEvent.COURSE_INSTRUCTOR_APPROVED,
+        aggregateName: 'course-instructor',
+        aggregateId: result.courseInstructorId,
+        payload: pendingApprovedEvent as unknown as Record<string, unknown>,
+      });
     }
 
     // ----- Post-commit receivable setup -----

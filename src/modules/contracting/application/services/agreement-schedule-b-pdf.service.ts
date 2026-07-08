@@ -204,7 +204,16 @@ export function buildScheduleBDocDefinition(
                 margin: [0, 0, 0, 5],
               },
               { text: "Signature:", bold: true, margin: [0, 0, 0, 5] },
-              { text: BLANK_SIGNATURE_LINE, margin: [0, 4, 0, 6] },
+              // Franchisor facsimile signature ("Sd/-" convention): the
+              // franchisor signs by hardcoded business intent — no
+              // counter-signing flow exists — so the sealed/hashed PDF must
+              // not carry a blank line in this block (audit F9).
+              {
+                text: toWinAnsi(`Sd/- ${m.franchisorSignatory}`),
+                italics: true,
+                fontSize: 14,
+                margin: [0, 6, 0, 8],
+              },
               {
                 text: [
                   { text: "Name: ", bold: true },

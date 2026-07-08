@@ -1,5 +1,6 @@
 import { buildNotificationContent } from '../../src/modules/communications/domain/notification-content';
 import { NotificationType } from '../../src/modules/communications/domain/notification-types';
+import { NotificationRecipientType } from '@shared/enums/domain.enums';
 
 const GENERIC_TITLE = 'Notification';
 const GENERIC_BODY = 'There is a new update in your account.';
@@ -26,6 +27,107 @@ describe('notification content catalog', () => {
       const content = buildNotificationContent(NotificationType.LOW_STOCK, {});
       expect(content.title).toBe('Low stock detected');
       expect(content.body).toBe('An inventory item is below its reorder point.');
+    });
+
+    it('builds the outbox-exhausted admin alert with the event name and aggregate id', () => {
+      const content = buildNotificationContent(
+        NotificationType.OUTBOX_EVENT_EXHAUSTED,
+        {
+          outboxEventId: 9,
+          eventName: 'payment.verified',
+          aggregateId: '77',
+          failureReason: 'listener blew up',
+        },
+      );
+
+      expect(content.title).toBe('Event delivery failed permanently');
+      expect(content.body).toContain('payment.verified');
+      expect(content.body).toContain('77');
+      expect(content.action).toEqual({
+        label: 'Open dashboard',
+        href: '/admin/dashboard',
+      });
+    });
+  });
+
+  describe('recipient-aware hrefs (F10) — shared types land in the recipient\'s own portal', () => {
+    const cases: Array<[NotificationType, string]> = [
+      [NotificationType.ORDER_SHIPPED, '/admin/operations?tab=orders'],
+      [NotificationType.ORDER_BACKORDERED, '/admin/operations?tab=orders'],
+      [NotificationType.SHIPMENT_CREATED, '/admin/shipping'],
+    ];
+
+    it.each(cases)(
+      '%s: franchisee recipients get /franchisee/orders',
+      (type) => {
+        const content = buildNotificationContent(
+          type,
+          { orderId: 10 },
+          NotificationRecipientType.franchisee,
+        );
+        expect(content.action?.href).toBe('/franchisee/orders');
+      },
+    );
+
+    it.each(cases)(
+      '%s: admin recipients keep the admin href',
+      (type, adminHref) => {
+        const content = buildNotificationContent(
+          type,
+          { orderId: 10 },
+          NotificationRecipientType.admin,
+        );
+        expect(content.action?.href).toBe(adminHref);
+      },
+    );
+
+    it.each(cases)(
+      '%s: omitted recipientType keeps the historical admin href',
+      (type, adminHref) => {
+        const content = buildNotificationContent(type, { orderId: 10 });
+        expect(content.action?.href).toBe(adminHref);
+      },
+    );
+  });
+
+  describe('agreement expiry templates (F31)', () => {
+    it('AGREEMENT_EXPIRED: franchisee recipients get the renewal CTA into their own portal', () => {
+      const content = buildNotificationContent(
+        NotificationType.AGREEMENT_EXPIRED,
+        { agreementId: 11, franchiseId: 'FR-1' },
+        NotificationRecipientType.franchisee,
+      );
+      expect(content.title).toBe('Agreement expired');
+      expect(content.body).toContain('Renew');
+      expect(content.action).toEqual({
+        label: 'View agreement',
+        href: '/franchisee/agreement',
+      });
+    });
+
+    it('AGREEMENT_EXPIRED: admin recipients get the identifying body and the admin agreements view', () => {
+      const content = buildNotificationContent(
+        NotificationType.AGREEMENT_EXPIRED,
+        { agreementId: 11, franchiseId: 'FR-1' },
+        NotificationRecipientType.admin,
+      );
+      expect(content.body).toContain('#11');
+      expect(content.body).toContain('FR-1');
+      expect(content.action?.href).toBe('/admin/franchise?tab=agreements');
+    });
+
+    it('CI_AGREEMENT_EXPIRED: admin-only template deep-links to the CI agreements page', () => {
+      const content = buildNotificationContent(
+        NotificationType.CI_AGREEMENT_EXPIRED,
+        { ciAgreementId: 21, courseInstructorId: 9 },
+        NotificationRecipientType.admin,
+      );
+      expect(content.title).toBe('CI agreement expired');
+      expect(content.body).toContain('#21');
+      expect(content.action).toEqual({
+        label: 'View CI agreements',
+        href: '/admin/ci-agreements',
+      });
     });
   });
 

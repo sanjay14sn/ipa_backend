@@ -10,6 +10,8 @@ import { CreateSupplierService } from "./application/services/create-supplier.se
 import { CreatePurchaseOrderService } from "./application/services/create-purchase-order.service";
 import { ManageSupplierItemTermsService } from "./application/services/manage-supplier-item-terms.service";
 import { PostPurchaseReceiptService } from "./application/services/post-purchase-receipt.service";
+import { ConfirmPurchaseOrderService } from "./application/services/confirm-purchase-order.service";
+import { CancelPurchaseOrderService } from "./application/services/cancel-purchase-order.service";
 import { CreateReplenishmentDraftService } from "./application/services/create-replenishment-draft.service";
 import { StockBelowReorderPointDetectedListener } from "./application/listeners/stock-below-reorder-point-detected.listener";
 import { ProcurementQueryService } from "./application/services/procurement-query.service";
@@ -42,6 +44,8 @@ import { INVENTORY_REPLENISHMENT_READ_FACADE } from "./domain/interfaces/i-inven
     CreatePurchaseOrderService,
     ManageSupplierItemTermsService,
     PostPurchaseReceiptService,
+    ConfirmPurchaseOrderService,
+    CancelPurchaseOrderService,
     CreateReplenishmentDraftService,
     ProcurementQueryService,
     ProcurementBootstrapService,

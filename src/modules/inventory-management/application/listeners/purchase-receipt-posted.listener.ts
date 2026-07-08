@@ -8,7 +8,7 @@ import { ApplyProcurementReceiptService } from "../services/apply-procurement-re
 export class PurchaseReceiptPostedListener {
   constructor(private readonly applyReceipt: ApplyProcurementReceiptService) {}
 
-  @OnEvent(DomainEvent.PROCUREMENT_PURCHASE_RECEIPT_POSTED, { async: true })
+  @OnEvent(DomainEvent.PROCUREMENT_PURCHASE_RECEIPT_POSTED, { async: true, suppressErrors: false })
   async handle(event: ProcurementPurchaseReceiptPostedEvent) {
     await this.applyReceipt.execute(event);
   }

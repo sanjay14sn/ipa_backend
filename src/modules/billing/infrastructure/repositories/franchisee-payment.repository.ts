@@ -70,6 +70,82 @@ export class FranchiseePaymentRepository extends BaseRepository<
     });
   }
 
+  async findByIdForUpdate(
+    id: number,
+    t: Transaction,
+  ): Promise<FranchiseePayment | null> {
+    return this.findOne({ id } as any, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+    });
+  }
+
+  /**
+   * Row lookup by the captured gateway payment id (set on completion) — used
+   * by the refund webhook/reconciler, which only know Razorpay identifiers.
+   */
+  async findOneByRazorpayPaymentIdForUpdate(
+    razorpayPaymentId: string,
+    t: Transaction,
+  ): Promise<FranchiseePayment | null> {
+    return this.findOne({ razorpayPaymentId } as any, {
+      lock: Transaction.LOCK.UPDATE,
+      transaction: t,
+    });
+  }
+
+  /** Pending rows (all payment types) older than `olderThan` — stale-Pending reconciler sweep (F22). */
+  async findStalePendingPayments(
+    olderThan: Date,
+    limit: number,
+  ): Promise<FranchiseePayment[]> {
+    return this.findAll({
+      where: {
+        status: PaymentRecordStatus.Pending,
+        createdAt: { [Op.lt]: olderThan },
+      } as any,
+      order: [["id", "ASC"]],
+      limit,
+    } as any);
+  }
+
+  /** Refunding/RefundFailed rows that haven't moved since `olderThan` — stuck-refund sweep (F2). */
+  async findStuckRefunds(
+    olderThan: Date,
+    limit: number,
+  ): Promise<FranchiseePayment[]> {
+    return this.findAll({
+      where: {
+        status: {
+          [Op.in]: [
+            PaymentRecordStatus.Refunding,
+            PaymentRecordStatus.RefundFailed,
+          ],
+        },
+        updatedAt: { [Op.lt]: olderThan },
+      } as any,
+      order: [["id", "ASC"]],
+      limit,
+    } as any);
+  }
+
+  /** Completed ORDER_PAYMENTs whose order never got created — orphaned money (F1). */
+  async findOrphanCompletedOrderPayments(
+    olderThan: Date,
+    limit: number,
+  ): Promise<FranchiseePayment[]> {
+    return this.findAll({
+      where: {
+        type: PaymentType.ORDER_PAYMENT,
+        status: PaymentRecordStatus.Completed,
+        orderId: null,
+        updatedAt: { [Op.lt]: olderThan },
+      } as any,
+      order: [["id", "ASC"]],
+      limit,
+    } as any);
+  }
+
   async findCompletedOrderPaymentForUpdate(
     orderId: number,
     franchiseeId: number | null,

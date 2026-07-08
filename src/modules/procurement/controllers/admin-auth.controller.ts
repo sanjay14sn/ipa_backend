@@ -21,6 +21,8 @@ import { CreateSupplierService } from "../application/services/create-supplier.s
 import { CreatePurchaseOrderService } from "../application/services/create-purchase-order.service";
 import { ManageSupplierItemTermsService } from "../application/services/manage-supplier-item-terms.service";
 import { PostPurchaseReceiptService } from "../application/services/post-purchase-receipt.service";
+import { ConfirmPurchaseOrderService } from "../application/services/confirm-purchase-order.service";
+import { CancelPurchaseOrderService } from "../application/services/cancel-purchase-order.service";
 import { ProcurementQueryService } from "../application/services/procurement-query.service";
 
 @Controller("admin/procurement")
@@ -31,6 +33,8 @@ export class ProcurementAdminAuthController {
     private readonly createPurchaseOrder: CreatePurchaseOrderService,
     private readonly manageSupplierItemTerms: ManageSupplierItemTermsService,
     private readonly postPurchaseReceipt: PostPurchaseReceiptService,
+    private readonly confirmPurchaseOrder: ConfirmPurchaseOrderService,
+    private readonly cancelPurchaseOrder: CancelPurchaseOrderService,
     private readonly queries: ProcurementQueryService,
   ) {}
 
@@ -140,6 +144,16 @@ export class ProcurementAdminAuthController {
     @Body() dto: PostPurchaseReceiptDto,
   ) {
     return this.postPurchaseReceipt.execute(id, admin.sub, dto);
+  }
+
+  @Post("purchase-orders/:id/confirm")
+  confirmOrder(@Param("id", ParseIntPipe) id: number) {
+    return this.confirmPurchaseOrder.execute(id);
+  }
+
+  @Post("purchase-orders/:id/cancel")
+  cancelOrder(@Param("id", ParseIntPipe) id: number) {
+    return this.cancelPurchaseOrder.execute(id);
   }
 
   @Post("supplier-order/:id/receive")

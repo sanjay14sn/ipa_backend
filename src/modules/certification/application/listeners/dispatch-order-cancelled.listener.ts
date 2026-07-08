@@ -30,7 +30,7 @@ export class DispatchOrderCancelledListener {
     private readonly events: EventPublisher,
   ) {}
 
-  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true })
+  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true, suppressErrors: false })
   async handle(event: OrderManagementOrderCancelledEvent): Promise<void> {
     // Filter early — this BC only cares about certificate-dispatch orders.
     if (event.orderType !== OrderType.CERTIFICATE_DISPATCH) return;

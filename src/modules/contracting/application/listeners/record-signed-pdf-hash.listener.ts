@@ -37,7 +37,7 @@ export class RecordSignedPdfHashListener {
     private readonly agreementRepo: AgreementRepository,
   ) {}
 
-  @OnEvent(DomainEvent.AGREEMENT_SIGNED, { async: true })
+  @OnEvent(DomainEvent.AGREEMENT_SIGNED, { async: true, suppressErrors: false })
   async handle(event: AgreementSignedEvent) {
     try {
       const agreement = await this.agreements.getAgreementForFranchisee(

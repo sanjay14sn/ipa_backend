@@ -85,6 +85,8 @@ function razorpayConfig() {
   return {
     keyId: required('RAZORPAY_KEY_ID'),
     keySecret: required('RAZORPAY_KEY_SECRET'),
+    /** Webhook signing secret. Optional — the webhook endpoint returns 503 until it is set. */
+    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
   };
 }
 

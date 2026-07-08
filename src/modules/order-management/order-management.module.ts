@@ -45,6 +45,12 @@ import { AttachDispatchItemToOrderService } from "./application/services/attach-
 import { IdCardDispatchListener } from "./application/listeners/id-card-dispatch.listener";
 import { ClearStudentMaterialsOnCancelService } from "./application/services/clear-student-materials-on-cancel.service";
 import { OrderCancelledStudentMaterialsListener } from "./application/listeners/order-cancelled-student-materials.listener";
+import { BillingPaymentCapturedListener } from "./application/listeners/billing-payment-captured.listener";
+import { CompleteOrphanOrderPaymentService } from "./application/services/complete-orphan-order-payment.service";
+import { OrphanOrderPaymentReconcilerService } from "./application/services/orphan-order-payment-reconciler.service";
+import { PaymentRefundedListener } from "./application/listeners/payment-refunded.listener";
+import { MarkOrderRefundedService } from "./application/services/mark-order-refunded.service";
+import { RefundOrderPaymentService } from "./application/services/refund-order-payment.service";
 
 @Module({
   imports: [
@@ -90,6 +96,12 @@ import { OrderCancelledStudentMaterialsListener } from "./application/listeners/
     IdCardDispatchListener,
     ClearStudentMaterialsOnCancelService,
     OrderCancelledStudentMaterialsListener,
+    BillingPaymentCapturedListener,
+    CompleteOrphanOrderPaymentService,
+    OrphanOrderPaymentReconcilerService,
+    PaymentRefundedListener,
+    MarkOrderRefundedService,
+    RefundOrderPaymentService,
   ],
   exports: [
     MarkOrderPaidService,
@@ -102,6 +114,9 @@ import { OrderCancelledStudentMaterialsListener } from "./application/listeners/
     // Re-exported so CertificationModule's CertificateDispatchService can
     // assert target-order shipment state before attaching certs.
     ShipmentReadRepository,
+    // Exported so the fulfillment cancel endpoint can delegate to the
+    // refund-capable order cancel (F25) instead of the refundless shipment path.
+    CancelOrderService,
   ],
 })
 export class OrderManagementModule {}

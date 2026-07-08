@@ -27,7 +27,7 @@ export class FranchisePaymentListener {
    * Sign-then-pay path: agreement already Signed with no paymentId; fee verifies later.
    * Link the payment and activate the franchise if applicable.
    */
-  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true })
+  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true, suppressErrors: false })
   async handleAgreementFeePaymentAfterSign(event: PaymentVerifiedEvent) {
     if (event.agreementId == null || !event.franchiseId) return;
     if (event.receivableItemId != null) return;
@@ -71,7 +71,7 @@ export class FranchisePaymentListener {
     }
   }
 
-  @OnEvent(DomainEvent.RECEIVABLES_INITIAL_PAYABLE_COLLECTED, { async: true })
+  @OnEvent(DomainEvent.RECEIVABLES_INITIAL_PAYABLE_COLLECTED, { async: true, suppressErrors: false })
   async handleReceivableInitialPayableCollected(
     event: ReceivablesInitialPayableCollectedEvent,
   ) {

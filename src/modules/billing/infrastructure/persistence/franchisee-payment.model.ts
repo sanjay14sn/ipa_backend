@@ -148,4 +148,7 @@ export class FranchiseePayment extends Model<
 
   @Attribute(DataTypes.DATE)
   declare paidAt: Date | null;
+
+  declare createdAt: Date;
+  declare updatedAt: Date;
 }

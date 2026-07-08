@@ -4,12 +4,17 @@ import { InventoryBalanceRepository } from "@inventory-management/infrastructure
 import {
   OrderAllocationStatus,
   OrderLifecycleStatus,
+  OrderPaymentStatus,
 } from "@shared/enums/domain.enums";
 import { DomainEvent } from "@shared/events/domain-events.enum";
-import { OrderManagementOrderReadyToShipEvent } from "@shared/events/domain-events.classes";
+import {
+  OrderManagementOrderPaidEvent,
+  OrderManagementOrderReadyToShipEvent,
+} from "@shared/events/domain-events.classes";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderNotFoundError } from "../../order-management.errors";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
+import { buildOrderPaidEvent } from "../utils/build-order-paid-event";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 
 export type RefreshOrderAllocationResult = {
@@ -34,6 +39,7 @@ export class RefreshOrderAllocationService {
 
   async execute(orderId: number): Promise<RefreshOrderAllocationResult> {
     let readyToShip: OrderManagementOrderReadyToShipEvent | null = null;
+    let orderPaidRedrive: OrderManagementOrderPaidEvent | null = null;
     let linesUpdated = 0;
     let totalReservedDelta = 0;
     let allocationStatus: OrderAllocationStatus =
@@ -49,6 +55,24 @@ export class RefreshOrderAllocationService {
 
       if (props.status !== OrderLifecycleStatus.ACTIVE) {
         message = "Order is not active";
+        return;
+      }
+      if (
+        props.allocationStatus === OrderAllocationStatus.PENDING_ALLOCATION &&
+        props.paymentStatus === OrderPaymentStatus.PAID
+      ) {
+        // A PAID order stuck PENDING_ALLOCATION means the ORDER_PAID delivery
+        // was lost — allocation never ran, so there is nothing to reconcile
+        // here. Do NOT touch balances (that would double-count demand);
+        // re-publish ORDER_PAID and let the allocation consumer run its
+        // normal single-transaction path. Its idempotency tombstone makes a
+        // racing duplicate a no-op.
+        const locationId =
+          await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
+            props.franchiseId,
+          );
+        orderPaidRedrive = buildOrderPaidEvent(order, locationId);
+        message = "Re-queued allocation for paid order";
         return;
       }
       if (props.allocationStatus !== OrderAllocationStatus.BACKORDERED) {
@@ -127,6 +151,15 @@ export class RefreshOrderAllocationService {
         message = `Reconciled ${linesUpdated} line(s); order still partially backordered`;
       }
     });
+
+    if (orderPaidRedrive) {
+      await this.outbox.publish({
+        eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+        aggregateName: "order",
+        aggregateId: orderId,
+        payload: orderPaidRedrive as any,
+      });
+    }
 
     if (readyToShip) {
       await this.outbox.publish({

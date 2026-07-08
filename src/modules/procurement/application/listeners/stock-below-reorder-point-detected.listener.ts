@@ -12,7 +12,7 @@ export class StockBelowReorderPointDetectedListener {
 
   @OnEvent(
     DomainEvent.INVENTORY_MANAGEMENT_STOCK_BELOW_REORDER_POINT_DETECTED,
-    { async: true },
+    { async: true, suppressErrors: false },
   )
   async handle(event: InventoryManagementStockBelowReorderPointDetectedEvent) {
     await this.createReplenishmentDraft.execute(event);

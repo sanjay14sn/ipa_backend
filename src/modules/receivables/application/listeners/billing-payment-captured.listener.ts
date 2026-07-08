@@ -8,7 +8,7 @@ import { ReceivablePlanService } from "../services/receivable-plan.service";
 export class ReceivablesBillingPaymentCapturedListener {
   constructor(private readonly plans: ReceivablePlanService) {}
 
-  @OnEvent(DomainEvent.BILLING_PAYMENT_CAPTURED, { async: true })
+  @OnEvent(DomainEvent.BILLING_PAYMENT_CAPTURED, { async: true, suppressErrors: false })
   async handle(event: PaymentVerifiedEvent) {
     await this.plans.handlePaymentCaptured(event);
   }

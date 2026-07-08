@@ -8,7 +8,7 @@ import { ApplyStockReleaseService } from "../services/apply-stock-release.servic
 export class StockReleasedListener {
   constructor(private readonly applyRelease: ApplyStockReleaseService) {}
 
-  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_STOCK_RELEASED, { async: true })
+  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_STOCK_RELEASED, { async: true, suppressErrors: false })
   async handle(event: InventoryManagementStockReleasedEvent) {
     await this.applyRelease.execute(event);
   }

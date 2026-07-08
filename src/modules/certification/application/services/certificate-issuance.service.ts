@@ -173,15 +173,23 @@ export class CertificateIssuanceService {
   async bulkApproveCertificates(
     ids: number[],
     adminId: number,
-  ): Promise<{ succeeded: number[]; failed: number[] }> {
+  ): Promise<{
+    succeeded: number[];
+    failed: Array<{ certificateId: number; error: string }>;
+  }> {
     const succeeded: number[] = [];
-    const failed: number[] = [];
+    const failed: Array<{ certificateId: number; error: string }> = [];
     for (const id of ids) {
       try {
         await this.approveCertificate(id, adminId);
         succeeded.push(id);
-      } catch {
-        failed.push(id);
+      } catch (e) {
+        // Carry the reason (audit F19), mirroring bulkRequestCertificate's
+        // `failed: [{studentId, error}]` shape above.
+        failed.push({
+          certificateId: id,
+          error: e instanceof Error ? e.message : String(e),
+        });
       }
     }
     return { succeeded, failed };

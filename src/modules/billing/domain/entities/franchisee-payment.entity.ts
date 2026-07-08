@@ -214,6 +214,56 @@ export class FranchiseePaymentEntity {
     });
   }
 
+  /**
+   * The gateway accepted the refund but hasn't settled it yet ('pending' /
+   * 'created'): stay `Refunding` and remember the gateway refund id so the
+   * webhook / reconciler can finish the transition later.
+   */
+  recordRefundPending(refundGatewayId: string): FranchiseePaymentEntity {
+    if (this.props.status !== PaymentRecordStatus.Refunding) {
+      return this;
+    }
+    return new FranchiseePaymentEntity({
+      ...this.props,
+      acquirerData: {
+        ...(this.props.acquirerData ?? {}),
+        refundGatewayId,
+        refundPendingAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  /** Recovery-path annotation: why an orphaned order payment is being refunded (F1). */
+  recordOrphanRefundReason(reason: string): FranchiseePaymentEntity {
+    return new FranchiseePaymentEntity({
+      ...this.props,
+      acquirerData: {
+        ...(this.props.acquirerData ?? {}),
+        orphanRefundReason: reason,
+        orphanRefundAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  get orphanRecoveryAttempts(): number {
+    const raw = (this.props.acquirerData ?? {})["orphanRecoveryAttempts"];
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  /** Bookkeeping for the orphan reconciler: transient recovery failures counted on the row. */
+  recordOrphanRecoveryAttempt(error: string): FranchiseePaymentEntity {
+    return new FranchiseePaymentEntity({
+      ...this.props,
+      acquirerData: {
+        ...(this.props.acquirerData ?? {}),
+        orphanRecoveryAttempts: this.orphanRecoveryAttempts + 1,
+        orphanRecoveryLastError: error,
+        orphanRecoveryLastAttemptAt: new Date().toISOString(),
+      },
+    });
+  }
+
   markRefundFailed(error: string): FranchiseePaymentEntity {
     if (this.props.status !== PaymentRecordStatus.Refunding) {
       throw new PaymentAlreadySettledError();
@@ -289,6 +339,13 @@ export class FranchiseePaymentEntity {
   toRefundPatch(): Record<string, unknown> {
     return {
       status: this.props.status,
+      acquirerData: this.props.acquirerData,
+    };
+  }
+
+  /** Patch for pure acquirerData annotations (no status transition). */
+  toAcquirerDataPatch(): Record<string, unknown> {
+    return {
       acquirerData: this.props.acquirerData,
     };
   }

@@ -27,7 +27,6 @@ import { AgreementSignatureAuditService } from "./agreement-signature-audit.serv
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
   AdminSetDraftAgreementTermsInput,
-  BulkCreateDraftAgreementsRow,
   CreateDraftAgreementApplicationInput,
   CreateDraftAgreementInput,
   CreateOrUpdateDraftWithTermsInput,
@@ -102,6 +101,19 @@ export class AgreementsService {
       programId,
     );
     return existing !== null;
+  }
+
+  /**
+   * Bulk agreement-status lookup keyed by agreement id. Used by the
+   * franchisee program-request rows so the UI can tell a live Approved
+   * request apart from one whose agreement has since been Voided/Expired
+   * (audit F7).
+   */
+  async getAgreementStatusesByIds(
+    agreementIds: number[],
+  ): Promise<Map<number, string>> {
+    const rows = await this.agreementRepo.findStatusesByIds(agreementIds);
+    return new Map(rows.map((r) => [r.id, r.status]));
   }
 
   /**
@@ -820,13 +832,6 @@ export class AgreementsService {
     );
   }
 
-  async bulkCreateDraftAgreements(
-    rows: BulkCreateDraftAgreementsRow[],
-    t: Transaction,
-  ): Promise<void> {
-    return this.agreementRepo.bulkCreateDraftsForPrograms(rows, t);
-  }
-
   async createDraftAgreementApplication(
     input: CreateDraftAgreementApplicationInput,
     t: Transaction,
@@ -968,20 +973,6 @@ export class AgreementsService {
       new AgreementIssuedEvent(props.id, props.franchiseId, props.franchiseeId),
     );
     return this.toPlain(props);
-  }
-
-  /**
-   * Post-refactor, `Expired` no longer exists as a status — expiration
-   * collapses into `Void`. This method now voids the agreement with reason
-   * "expired" recorded in metadata for audit. Kept under the same name
-   * so existing schedulers / listeners that call it don't need to change.
-   */
-  async expireAgreement(agreementId: number, adminId: number) {
-    const entity = await this.agreementRepo.findEntityById(agreementId);
-    if (!entity) throw new AgreementNotFoundError();
-    const next = entity.voidAgreement(adminId, "expired");
-    const saved = await this.agreementRepo.save(next);
-    return this.toPlain(saved.toProps());
   }
 
   /** Admin suspends a Valid agreement. */

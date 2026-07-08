@@ -11,7 +11,7 @@
 
 CREATE TABLE IF NOT EXISTS franchise_kit_item (
   id                SERIAL PRIMARY KEY,
-  "programId"       INTEGER NOT NULL REFERENCES programs(id)
+  "programId"       INTEGER NOT NULL REFERENCES program(id)
                     ON DELETE CASCADE ON UPDATE CASCADE,
   "inventoryItemId" INTEGER NOT NULL REFERENCES inventory_items(id)
                     ON DELETE CASCADE ON UPDATE CASCADE,

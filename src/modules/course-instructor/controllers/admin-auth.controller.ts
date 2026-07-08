@@ -69,6 +69,6 @@ export class CourseInstructorAdminAuthController {
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.ci.adminResendCredentialsEmailInDev(id, admin);
+    return this.ci.adminResendCredentialsEmail(id, admin);
   }
 }

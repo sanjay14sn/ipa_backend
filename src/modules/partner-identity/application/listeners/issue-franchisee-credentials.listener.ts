@@ -23,11 +23,16 @@ export class IssueFranchiseeCredentialsListener {
     return randomBytes(8).toString("hex");
   }
 
-  @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true })
+  @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true, suppressErrors: false })
   async handleAgreementDraftReady(event: AgreementDraftReadyEvent) {
+    // Composite key: a reactivated franchisee (F8) applies with a NEW
+    // franchise id, so their fresh application gets a fresh tombstone — the
+    // old `franchiseeId`-only key would have silently starved re-issue. The
+    // `credentialsIssuedAt` guard below still prevents double-credentials for
+    // a second franchise on an already-credentialed account.
     const recorded = await this.idempotency.recordOnce(
       DomainEvent.AGREEMENT_DRAFT_READY,
-      String(event.franchiseeId),
+      `${event.franchiseId}:${event.franchiseeId}`,
     );
     if (!recorded) return;
     const franchisee = await this.franchisees.findById(event.franchiseeId);

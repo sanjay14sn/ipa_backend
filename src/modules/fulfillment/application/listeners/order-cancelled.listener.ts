@@ -13,7 +13,7 @@ export class OrderCancelledListener {
     private readonly cancelShipment: CancelShipmentService,
   ) {}
 
-  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true })
+  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true, suppressErrors: false })
   async handle(event: OrderManagementOrderCancelledEvent) {
     const shipment = await this.shipments.findAggregateByOrderId(event.orderId);
     if (!shipment) return;

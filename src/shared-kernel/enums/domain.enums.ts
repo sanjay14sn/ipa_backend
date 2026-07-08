@@ -33,6 +33,8 @@ export enum OrderPaymentStatus {
   PENDING = 'PENDING',
   PAID = 'PAID',
   FAILED = 'FAILED',
+  /** Payment was returned to the payer after the order was cancelled. */
+  REFUNDED = 'REFUNDED',
 }
 
 export enum OrderLifecycleStatus {
@@ -88,6 +90,7 @@ export enum OutboxEventStatus {
   PENDING = 'PENDING',
   PUBLISHED = 'PUBLISHED',
   FAILED = 'FAILED',
+  EXHAUSTED = 'EXHAUSTED',
 }
 
 export enum PaymentType {

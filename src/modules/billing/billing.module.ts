@@ -7,10 +7,12 @@ import { BillingReadFacade } from "./application/services/billing-read.facade";
 import { BillingAdminAuthController } from "./controllers/admin-auth.controller";
 import { BillingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { BillingCiAuthController } from "./controllers/ci-auth.controller";
+import { BillingWebhookController } from "./controllers/webhook.controller";
 import { FranchiseePaymentRepository } from "./infrastructure/repositories/franchisee-payment.repository";
 import { RazorpayGateway } from "./infrastructure/gateways/razorpay.gateway";
 import { BillingEventEmitter } from "./events/billing.emitter";
 import { PaymentService } from "./application/services/payment.service";
+import { PaymentReconcilerService } from "./application/services/payment-reconciler.service";
 
 @Module({
   imports: [
@@ -22,6 +24,7 @@ import { PaymentService } from "./application/services/payment.service";
     BillingAdminAuthController,
     BillingFranchiseeAuthController,
     BillingCiAuthController,
+    BillingWebhookController,
   ],
   providers: [
     BillingCommandFacade,
@@ -30,6 +33,7 @@ import { PaymentService } from "./application/services/payment.service";
     RazorpayGateway,
     BillingEventEmitter,
     PaymentService,
+    PaymentReconcilerService,
   ],
   exports: [
     BillingCommandFacade,

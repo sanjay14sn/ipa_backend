@@ -16,6 +16,7 @@ import { RedisService } from "@infra/cache/redis.service";
 import { ErrorException } from "@shared/errors/error-exception";
 import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
 import { LoginCourseInstructorDto } from "../dto/login-course-instructor.dto";
+import { ChangeCourseInstructorPasswordDto } from "../dto/change-course-instructor-password.dto";
 
 @Injectable()
 export class CourseInstructorAuthService {
@@ -213,6 +214,25 @@ export class CourseInstructorAuthService {
     );
 
     this.clearCookies(res);
+    return { ok: true };
+  }
+
+  async changePassword(
+    user: CourseInstructorJwtPayload,
+    dto: ChangeCourseInstructorPasswordDto,
+  ) {
+    const ci = await this.ciRepo.findById(user.instructorId);
+    if (!ci)
+      throw new ErrorException("NOT_FOUND", "Course instructor not found");
+    const ok = await bcrypt.compare(dto.currentPassword, ci.password ?? "");
+    if (!ok) {
+      throw new ErrorException("INVALID_CREDENTIALS", "Invalid credentials");
+    }
+    const password = await bcrypt.hash(dto.newPassword, 10);
+    await this.ciRepo.update(
+      { id: ci.id } as any,
+      { password } as any,
+    );
     return { ok: true };
   }
 

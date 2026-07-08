@@ -1,18 +1,16 @@
 import { Injectable } from "@nestjs/common";
-import { EventEmitter2 } from "@nestjs/event-emitter";
+import { Transaction } from "@sequelize/core";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
+  BillingPaymentRefundedEvent,
   PaymentAbandonedEvent,
   PaymentVerifiedEvent,
 } from "@shared/events/domain-events.classes";
 
 @Injectable()
 export class BillingEventEmitter {
-  constructor(
-    private readonly emitter: EventEmitter2,
-    private readonly outbox: OutboxPublisherService,
-  ) {}
+  constructor(private readonly outbox: OutboxPublisherService) {}
 
   emitPaymentCaptured(event: PaymentVerifiedEvent) {
     return this.outbox.publish({
@@ -25,10 +23,41 @@ export class BillingEventEmitter {
   }
 
   emitPaymentVerified(event: PaymentVerifiedEvent) {
-    return this.emitter.emitAsync(DomainEvent.PAYMENT_VERIFIED, event);
+    return this.outbox.publish({
+      eventName: DomainEvent.PAYMENT_VERIFIED,
+      aggregateName: "franchisee-payment",
+      aggregateId: event.paymentId,
+      payload: event as unknown as Record<string, unknown>,
+      correlationId: String(event.paymentId),
+    });
+  }
+
+  /**
+   * Durable refund-completed signal. Accepts the caller's transaction so the
+   * outbox row commits atomically with the `Refunded` status flip (dispatch is
+   * deferred to afterCommit by the publisher).
+   */
+  emitPaymentRefunded(
+    event: BillingPaymentRefundedEvent,
+    options?: { transaction?: Transaction },
+  ) {
+    return this.outbox.publish({
+      eventName: DomainEvent.BILLING_PAYMENT_REFUNDED,
+      aggregateName: "franchisee-payment",
+      aggregateId: event.paymentId,
+      payload: event as unknown as Record<string, unknown>,
+      correlationId: String(event.paymentId),
+      transaction: options?.transaction,
+    });
   }
 
   emitPaymentAbandoned(event: PaymentAbandonedEvent) {
-    return this.emitter.emitAsync(DomainEvent.PAYMENT_ABANDONED, event);
+    return this.outbox.publish({
+      eventName: DomainEvent.PAYMENT_ABANDONED,
+      aggregateName: "franchisee-payment",
+      aggregateId: event.paymentId,
+      payload: event as unknown as Record<string, unknown>,
+      correlationId: String(event.paymentId),
+    });
   }
 }

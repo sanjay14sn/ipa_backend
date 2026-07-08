@@ -12,10 +12,15 @@ import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { IsOptional, IsString } from "class-validator";
 import { CIAgreementsService } from "../application/services/ci-agreements.service";
 import { RenewCiAgreementDto } from "../application/dto/renew-ci-agreement.dto";
 
 class ReasonDto {
+  // Without decorators the global `whitelist: true` ValidationPipe strips the
+  // property, silently losing the typed suspend/void reason (audit F38).
+  @IsOptional()
+  @IsString()
   reason?: string;
 }
 

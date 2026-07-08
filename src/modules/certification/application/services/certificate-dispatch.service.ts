@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { Transaction } from "@sequelize/core";
 import { ErrorException } from "@shared/errors/error-exception";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
@@ -319,10 +320,8 @@ export class CertificateDispatchService {
     franchiseId: string,
     franchiseeId: number,
     programId: number | null,
-    _transaction: unknown,
+    transaction: Transaction,
   ): Promise<number> {
-    // NOTE: OrderRepository.createAggregate doesn't accept a transaction option
-    // in its current signature; the order row is created in its own write.
     const aggregate = OrderAggregate.createDispatch({
       referenceId: `DSP-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       franchiseId,
@@ -341,7 +340,7 @@ export class CertificateDispatchService {
       backorderedAt: null,
       cancelledAt: null,
     });
-    const saved = await this.orders.createAggregate(aggregate);
+    const saved = await this.orders.createAggregate(aggregate, { transaction });
     const id = saved?.toProps().id;
     if (!id) {
       throw new ErrorException("INTERNAL", "Dispatch order create failed");

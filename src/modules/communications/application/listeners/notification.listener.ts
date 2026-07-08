@@ -8,6 +8,8 @@ import {
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementDraftReadyEvent,
+  AgreementExpiredEvent,
+  CiAgreementExpiredEvent,
   CIAgreementIssuedEvent,
   CourseInstructorCredentialsIssuedEvent,
   FranchiseApprovedEvent,
@@ -18,6 +20,7 @@ import {
   OrderCreatedFreeEvent,
   OrderPaidEvent,
   OrderShippedEvent,
+  OutboxEventExhaustedEvent,
   PaymentVerifiedEvent,
   ProcurementReplenishmentDraftCreatedEvent,
   ReceivablesAgreementHoldAppliedEvent,
@@ -45,7 +48,7 @@ export class NotificationEventListener {
     }
   }
 
-  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true, suppressErrors: false })
   async handleFranchiseApproved(event: FranchiseApprovedEvent) {
     await this.safeSend("handleFranchiseApproved", () =>
       this.notifications.sendToAllAdmins({
@@ -56,7 +59,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true })
+  @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true, suppressErrors: false })
   async handleAgreementDraftReady(event: AgreementDraftReadyEvent) {
     await this.safeSend("handleAgreementDraftReady", () =>
       this.notifications.send({
@@ -73,7 +76,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true })
+  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true, suppressErrors: false })
   async handlePaymentVerified(event: PaymentVerifiedEvent) {
     if (event.paymentType === PaymentType.ORDER_PAYMENT) return;
     if (event.receivableItemId != null) return;
@@ -92,7 +95,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_PAID, { async: true })
+  @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_PAID, { async: true, suppressErrors: false })
   async handleReceivablePaid(event: ReceivablesInstallmentPaidEvent) {
     await this.safeSend("handleReceivablePaid", () =>
       this.notifications.send({
@@ -116,6 +119,7 @@ export class NotificationEventListener {
 
   @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED, {
     async: true,
+    suppressErrors: false,
   })
   async handleReceivableReminder(
     event: ReceivablesInstallmentReminderRequestedEvent,
@@ -144,7 +148,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_APPLIED, { async: true })
+  @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_APPLIED, { async: true, suppressErrors: false })
   async handleReceivableHoldApplied(
     event: ReceivablesAgreementHoldAppliedEvent,
   ) {
@@ -165,7 +169,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_CLEARED, { async: true })
+  @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_CLEARED, { async: true, suppressErrors: false })
   async handleReceivableHoldCleared(
     event: ReceivablesAgreementHoldClearedEvent,
   ) {
@@ -185,7 +189,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.ORDER_PAID, { async: true })
+  @OnEvent(DomainEvent.ORDER_PAID, { async: true, suppressErrors: false })
   async handleOrderPaid(event: OrderPaidEvent) {
     await this.safeSend("handleOrderPaid", () =>
       this.notifications.send({
@@ -199,7 +203,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.ORDER_CREATED_FREE, { async: true })
+  @OnEvent(DomainEvent.ORDER_CREATED_FREE, { async: true, suppressErrors: false })
   async handleOrderCreatedFree(event: OrderCreatedFreeEvent) {
     await this.safeSend("handleOrderCreatedFree", () =>
       this.notifications.send({
@@ -212,7 +216,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.ORDER_SHIPPED, { async: true })
+  @OnEvent(DomainEvent.ORDER_SHIPPED, { async: true, suppressErrors: false })
   async handleOrderShipped(event: OrderShippedEvent) {
     await this.safeSend("handleOrderShipped", () =>
       this.notifications.send({
@@ -226,7 +230,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.ORDER_CANCELLED, { async: true })
+  @OnEvent(DomainEvent.ORDER_CANCELLED, { async: true, suppressErrors: false })
   async handleOrderCancelled(event: OrderCancelledEvent) {
     await this.safeSend("handleOrderCancelled", () =>
       this.notifications.send({
@@ -241,6 +245,7 @@ export class NotificationEventListener {
 
   @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED, {
     async: true,
+    suppressErrors: false,
   })
   async handleOrderBackordered(
     event: InventoryManagementOrderBackorderedEvent,
@@ -259,7 +264,7 @@ export class NotificationEventListener {
 
   @OnEvent(
     DomainEvent.INVENTORY_MANAGEMENT_STOCK_BELOW_REORDER_POINT_DETECTED,
-    { async: true },
+    { async: true, suppressErrors: false },
   )
   async handleLowStock(
     event: InventoryManagementStockBelowReorderPointDetectedEvent,
@@ -282,6 +287,7 @@ export class NotificationEventListener {
 
   @OnEvent(DomainEvent.PROCUREMENT_REPLENISHMENT_DRAFT_CREATED, {
     async: true,
+    suppressErrors: false,
   })
   async handleReplenishmentDraft(
     event: ProcurementReplenishmentDraftCreatedEvent,
@@ -299,7 +305,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true })
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true, suppressErrors: false })
   async handleCICredentialsIssued(
     event: CourseInstructorCredentialsIssuedEvent,
   ) {
@@ -316,7 +322,7 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.CI_AGREEMENT_ISSUED, { async: true })
+  @OnEvent(DomainEvent.CI_AGREEMENT_ISSUED, { async: true, suppressErrors: false })
   async handleCIAgreementIssued(event: CIAgreementIssuedEvent) {
     await this.safeSend("handleCIAgreementIssued", () =>
       this.notifications.sendToAllAdmins({
@@ -332,7 +338,67 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.FULFILLMENT_SHIPMENT_CREATED, { async: true })
+  @OnEvent(DomainEvent.AGREEMENT_EXPIRED, { async: true, suppressErrors: false })
+  async handleAgreementExpired(event: AgreementExpiredEvent) {
+    const metadata = {
+      agreementId: event.agreementId,
+      franchiseId: event.franchiseId,
+      ...(event.programId != null ? { programId: event.programId } : {}),
+    };
+    // Title/body/href come from the recipient-aware content catalog.
+    await this.safeSend("handleAgreementExpired", () =>
+      this.notifications.send({
+        recipientId: event.franchiseeId,
+        recipientType: NotificationRecipientType.franchisee,
+        type: NotificationType.AGREEMENT_EXPIRED,
+        metadata,
+      }),
+    );
+    await this.safeSend("handleAgreementExpired:admins", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.AGREEMENT_EXPIRED,
+        metadata,
+      }),
+    );
+  }
+
+  @OnEvent(DomainEvent.CI_AGREEMENT_EXPIRED, { async: true, suppressErrors: false })
+  async handleCiAgreementExpired(event: CiAgreementExpiredEvent) {
+    // Admins only: there is no CI notification recipient type — the CI portal
+    // surfaces expiry from the agreement status itself.
+    await this.safeSend("handleCiAgreementExpired", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.CI_AGREEMENT_EXPIRED,
+        metadata: {
+          ciAgreementId: event.ciAgreementId,
+          courseInstructorId: event.courseInstructorId,
+          franchiseId: event.franchiseId,
+        },
+      }),
+    );
+  }
+
+  @OnEvent(DomainEvent.OUTBOX_EVENT_EXHAUSTED, {
+    async: true,
+    suppressErrors: false,
+  })
+  async handleOutboxEventExhausted(event: OutboxEventExhaustedEvent) {
+    await this.safeSend("handleOutboxEventExhausted", () =>
+      this.notifications.sendToAllAdmins({
+        type: NotificationType.OUTBOX_EVENT_EXHAUSTED,
+        title: "Event delivery failed permanently",
+        body: `Event ${event.eventName} for aggregate ${event.aggregateId} could not be delivered after repeated retries: ${event.failureReason}`,
+        metadata: {
+          outboxEventId: event.outboxEventId,
+          eventName: event.eventName,
+          aggregateId: event.aggregateId,
+          failureReason: event.failureReason,
+        },
+      }),
+    );
+  }
+
+  @OnEvent(DomainEvent.FULFILLMENT_SHIPMENT_CREATED, { async: true, suppressErrors: false })
   async handleShipmentCreated(event: FulfillmentShipmentCreatedEvent) {
     await this.safeSend("handleShipmentCreated", () =>
       this.notifications.send({

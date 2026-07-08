@@ -115,6 +115,15 @@ export class OrderRecord extends Model<
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number;
 
+  /**
+   * Warehouse (inventory_locations id) the order's stock was allocated at,
+   * stamped when the allocation location is resolved (mark-paid / immediate
+   * FREE-PAID publish). Delivery decrements at this location; NULL (legacy
+   * rows) falls back to location 1.
+   */
+  @Attribute(DataTypes.INTEGER)
+  declare allocationLocationId: number | null;
+
   @Attribute(DataTypes.DATE)
   declare paidAt: Date | null;
 

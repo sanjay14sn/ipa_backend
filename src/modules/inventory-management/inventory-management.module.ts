@@ -24,6 +24,7 @@ import { ReleaseCancelledOrderService } from "./application/services/release-can
 import { ApplyProcurementReceiptService } from "./application/services/apply-procurement-receipt.service";
 import { ApplyStockAdjustmentService } from "./application/services/apply-stock-adjustment.service";
 import { RunStockMonitoringService } from "./application/services/run-stock-monitoring.service";
+import { StockMonitoringSchedulerService } from "./application/services/stock-monitoring-scheduler.service";
 import { InventoryQueryService } from "./application/services/inventory-query.service";
 import { FranchiseKitService } from "./application/services/franchise-kit.service";
 import { InventoryBootstrapService } from "./application/services/inventory-bootstrap.service";
@@ -59,6 +60,7 @@ import { FranchiseApprovedListener } from "./application/listeners/franchise-app
     ApplyProcurementReceiptService,
     ApplyStockAdjustmentService,
     RunStockMonitoringService,
+    StockMonitoringSchedulerService,
     InventoryQueryService,
     FranchiseKitService,
     InventoryBootstrapService,

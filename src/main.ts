@@ -1,6 +1,5 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import * as bodyParser from 'body-parser';
 import cookieParser from 'cookie-parser';
 import { ValidationPipe, BadRequestException } from '@nestjs/common';
 import { HttpExceptionFilter } from './infrastructure/filters/http-exception.filter';
@@ -12,9 +11,17 @@ import * as fs from 'fs';
 import { resolveProjectRoot } from './infrastructure/paths/project-root';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
-  app.use(bodyParser.json({ limit: '1mb' }));
-  app.use(bodyParser.urlencoded({ extended: true, limit: '1mb' }));
+  // rawBody:true + Nest-registered parsers: the Razorpay webhook needs the
+  // exact request bytes for signature validation (`req.rawBody`), and Nest's
+  // rawBody verify-hook only works through its own parser registration —
+  // NOT through manually `app.use`d body-parser middleware.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
+  // Behind nginx: trust the first proxy hop so req.ip / secure cookies see the client.
+  app.set('trust proxy', 1);
   // TODO: npm install helmet && app.use(helmet()) here
   app.use(cookieParser());
   const requestContext = new RequestContextMiddleware();

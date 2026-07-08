@@ -22,7 +22,14 @@ export class NotificationService {
 
   async send(dto: SendNotificationDto) {
     const metadata = dto.metadata ?? {};
-    const content = buildNotificationContent(dto.type, metadata);
+    // Recipient-aware content: the action href must land in the recipient's
+    // own portal (audit F10). sendToAllAdmins routes through here with the
+    // admin recipient type, so both audiences are covered.
+    const content = buildNotificationContent(
+      dto.type,
+      metadata,
+      dto.recipientType,
+    );
     const title = dto.title ?? content.title;
     const body = dto.body ?? content.body;
     const metadataWithAction = content.action

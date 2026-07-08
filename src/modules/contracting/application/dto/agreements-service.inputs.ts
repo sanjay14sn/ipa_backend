@@ -52,13 +52,6 @@ export interface LinkPaymentOnVerifiedFeePaymentInput {
   franchiseeId: number;
 }
 
-export interface BulkCreateDraftAgreementsRow {
-  franchiseId: string;
-  franchiseeId: number;
-  programId: number;
-  title: string;
-}
-
 export interface CreateDraftAgreementApplicationInput {
   franchiseId: string;
   franchiseeId: number;

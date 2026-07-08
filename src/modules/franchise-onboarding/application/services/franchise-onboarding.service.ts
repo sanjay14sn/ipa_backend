@@ -1,9 +1,10 @@
-import { Injectable } from "@nestjs/common";
+import { forwardRef, Inject, Injectable } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import * as bcrypt from "bcrypt";
 import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
 import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
 import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
+import { AgreementsService } from "../../../contracting/application/services/agreements.service";
 import { FranchiseStatus } from "@shared/enums/domain.enums";
 import {
   generateFranchiseId,
@@ -12,6 +13,7 @@ import {
 import { ErrorException } from "@shared/errors/error-exception";
 import { TransactionService } from "@infra/database/transaction.service";
 import { EventPublisher } from "@shared/events/event-publisher";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   FranchiseApplicationSubmittedEvent,
@@ -20,6 +22,14 @@ import {
 import { PublicFranchiseApplicationDto } from "../dto/public-franchise-application.dto";
 import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
+
+/**
+ * Single duplicate-outcome message for the public apply endpoint. Field-
+ * specific variants ("name exists" / "email exists" / "phone exists") were an
+ * enumeration oracle (audit F16); every duplicate path returns this string.
+ */
+const GENERIC_DUPLICATE_MESSAGE =
+  "An application with these details already exists";
 
 function toFranchiseePublic(fe: Franchisee) {
   return {
@@ -47,6 +57,9 @@ export class FranchiseOnboardingService {
     private readonly transactionService: TransactionService,
     private readonly events: EventPublisher,
     private readonly adminRepo: AdminRepository,
+    @Inject(forwardRef(() => AgreementsService))
+    private readonly agreements: AgreementsService,
+    private readonly outbox: OutboxPublisherService,
   ) {}
 
   private async resolveAssignedAdminId(state: string): Promise<number | null> {
@@ -74,30 +87,39 @@ export class FranchiseOnboardingService {
       );
     }
     const programId = f.programIds[0];
+    const email = fe.mail.trim().toLowerCase();
+    const phone = fe.phone.trim();
 
-    const nameTaken = await this.franchiseRepo.findOne({
-      name: f.name.trim(),
-    } as any);
-    if (nameTaken) {
-      throw new ErrorException("BAD_REQUEST", "Franchise name already exists");
-    }
-
-    const dupMail = await this.franchiseeRepo.findOneByEmail(
-      fe.mail.trim().toLowerCase(),
+    // One generic message for every duplicate outcome — the previous three
+    // field-specific errors were an enumeration oracle on this public,
+    // unauthenticated endpoint (audit F16).
+    const nameTaken = await this.franchiseRepo.findByNameExcludingRejected(
+      f.name.trim(),
     );
-    if (dupMail) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "An account with this email already exists",
-      );
+    if (nameTaken) {
+      throw new ErrorException("BAD_REQUEST", GENERIC_DUPLICATE_MESSAGE);
     }
 
-    const dupPhone = await this.franchiseeRepo.findOneByPhone(fe.phone.trim());
-    if (dupPhone) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "An account with this phone already exists",
+    const dupMail = await this.franchiseeRepo.findOneByEmail(email);
+    const dupPhone = await this.franchiseeRepo.findOneByPhone(phone);
+
+    // F8 reactivation: a franchisee whose EVERY franchise was Rejected may
+    // reapply — their existing row is refreshed inside the transaction below
+    // instead of erroring out. Any live (non-Rejected) franchise, or an
+    // email/phone pair pointing at two different accounts, stays a duplicate.
+    let reactivateFranchiseeId: number | null = null;
+    if (dupMail || dupPhone) {
+      if (dupMail && dupPhone && dupMail.id !== dupPhone.id) {
+        throw new ErrorException("BAD_REQUEST", GENERIC_DUPLICATE_MESSAGE);
+      }
+      const existing = (dupMail ?? dupPhone)!;
+      const nonRejected = await this.franchiseRepo.countNonRejectedForFranchisee(
+        existing.id,
       );
+      if (nonRejected > 0) {
+        throw new ErrorException("BAD_REQUEST", GENERIC_DUPLICATE_MESSAGE);
+      }
+      reactivateFranchiseeId = existing.id;
     }
 
     const plainPassword = randomBytes(16).toString("hex");
@@ -111,27 +133,47 @@ export class FranchiseOnboardingService {
     const assignedAdminId = await this.resolveAssignedAdminId(f.state);
 
     const result = await this.transactionService.run(async (t) => {
-      const createdFe = await this.franchiseeRepo.create(
-        {
-          name: fe.name.trim(),
-          dob: fe.dob.slice(0, 10),
-          bloodGroup: fe.bloodGroup?.trim() || null,
-          communicationAddress: fe.communicationAddress?.trim() || null,
-          city: fe.city?.trim() || null,
-          state: fe.state?.trim() || null,
-          pincode: fe.pincode?.trim() || null,
-          phone: fe.phone.trim(),
-          email: fe.mail.trim().toLowerCase(),
-          education: fe.education?.trim() || null,
-          occupation: fe.occupation?.trim() || null,
-          reference: fe.reference?.trim() || null,
-          password,
-          refreshToken: null,
-          credentialsIssuedAt: null,
-          mustChangePassword: false,
-        } as any,
-        { transaction: t },
-      );
+      const profile = {
+        name: fe.name.trim(),
+        dob: fe.dob.slice(0, 10),
+        bloodGroup: fe.bloodGroup?.trim() || null,
+        communicationAddress: fe.communicationAddress?.trim() || null,
+        city: fe.city?.trim() || null,
+        state: fe.state?.trim() || null,
+        pincode: fe.pincode?.trim() || null,
+        phone,
+        email,
+        education: fe.education?.trim() || null,
+        occupation: fe.occupation?.trim() || null,
+        reference: fe.reference?.trim() || null,
+        password,
+        refreshToken: null,
+        credentialsIssuedAt: null,
+        mustChangePassword: false,
+      };
+
+      let createdFe: Franchisee;
+      if (reactivateFranchiseeId != null) {
+        // Reactivation: refresh the burned identity in place — new random
+        // hash, no issued credentials, no lingering session — and attach the
+        // new franchise to it. `credentialsIssuedAt: null` re-arms the
+        // issue-credentials listener's re-entry guard.
+        await this.franchiseeRepo.update(
+          { id: reactivateFranchiseeId } as any,
+          profile as any,
+          { transaction: t },
+        );
+        const refreshed = await this.franchiseeRepo.findById(
+          reactivateFranchiseeId,
+          { transaction: t },
+        );
+        if (!refreshed) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+        createdFe = refreshed;
+      } else {
+        createdFe = await this.franchiseeRepo.create(profile as any, {
+          transaction: t,
+        });
+      }
 
       try {
         await this.franchiseRepo.create(
@@ -153,13 +195,26 @@ export class FranchiseOnboardingService {
         );
       } catch (e: any) {
         if (e?.name === "SequelizeUniqueConstraintError") {
-          throw new ErrorException(
-            "BAD_REQUEST",
-            "Franchise name must be unique",
-          );
+          // TOCTOU landing for the partial unique index — same generic
+          // message as the pre-checks (no oracle on the race path either).
+          throw new ErrorException("BAD_REQUEST", GENERIC_DUPLICATE_MESSAGE);
         }
         throw e;
       }
+
+      // Create the Draft NEW_FRANCHISE agreement inside the same transaction,
+      // mirroring the authenticated applyForFranchise path. The approval flow
+      // and the operational-access guard both key off this row, so it must
+      // exist atomically with the franchise — not via an async listener.
+      await this.agreements.createDraftAgreementApplication(
+        {
+          franchiseId,
+          franchiseeId: createdFe.id,
+          programId,
+          title: `Franchise Agreement ${franchiseId}`,
+        },
+        t,
+      );
 
       const franchise = await this.franchiseRepo.findById(franchiseId, {
         transaction: t,
@@ -167,16 +222,18 @@ export class FranchiseOnboardingService {
       return { franchisee: createdFe, franchise };
     });
 
-    await this.events.publish(
-      DomainEvent.FRANCHISE_APPLICATION_SUBMITTED,
-      new FranchiseApplicationSubmittedEvent(
+    await this.outbox.publish({
+      eventName: DomainEvent.FRANCHISE_APPLICATION_SUBMITTED,
+      aggregateName: "franchise",
+      aggregateId: franchiseId,
+      payload: new FranchiseApplicationSubmittedEvent(
         franchiseId,
         result.franchisee.id,
         result.franchisee.name,
         result.franchisee.email,
         f.programIds,
-      ),
-    );
+      ) as unknown as Record<string, unknown>,
+    });
 
     return {
       franchisee: toFranchiseePublic(result.franchisee),

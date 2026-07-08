@@ -12,8 +12,10 @@ import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { OrderQueryService } from "@order-management/application/services/order-query.service";
+import { CancelOrderService } from "@order-management/application/services/cancel-order.service";
 import { VerifyShipmentDto } from "../application/dto/verify-shipment.dto";
 import { ShipShipmentDto } from "../application/dto/ship-shipment.dto";
+import { CancelOrderFulfillmentDto } from "../application/dto/cancel-order-fulfillment.dto";
 import { ListShipmentsService } from "../application/services/list-shipments.service";
 import { VerifyShipmentService } from "../application/services/verify-shipment.service";
 import { ShipShipmentService } from "../application/services/ship-shipment.service";
@@ -36,6 +38,7 @@ export class FulfillmentAdminAuthController {
     private readonly cancelShipment: CancelShipmentService,
     private readonly challans: GenerateDeliveryChallanService,
     private readonly orderQueries: OrderQueryService,
+    private readonly cancelOrder: CancelOrderService,
   ) {}
 
   @Get()
@@ -104,15 +107,25 @@ export class FulfillmentAdminAuthController {
     return this.deliverShipment.execute(shipment.toProps().id!);
   }
 
+  /**
+   * F25: the shipping-table cancel now delegates to the refund-capable order
+   * cancel instead of the refundless shipment path — with `refund` omitted,
+   * CancelOrderService defaults to refunding PAID orders (money-safe). The
+   * shipment itself is cancelled by the ORDER_CANCELLED listener chain
+   * (CancelShipmentService remains that chain's workhorse).
+   */
   @Post("order/:orderId/cancel")
   async cancel(
     @Param("orderId", ParseIntPipe) orderId: number,
     @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto?: CancelOrderFulfillmentDto,
   ) {
     await this.orderQueries.assertAdminCanAccessOrder(orderId, admin);
     const shipment = await this.shipments.findAggregateByOrderId(orderId);
     if (!shipment) throw new ShipmentNotFoundError();
-    return this.cancelShipment.execute(shipment.toProps().id!);
+    return this.cancelOrder.execute(orderId, admin.sub, admin, {
+      refund: dto?.refund,
+    });
   }
 
   /**

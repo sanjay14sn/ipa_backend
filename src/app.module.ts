@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import configuration from './config/configuration';
 import { AppLoggerModule } from './infrastructure/logging/app-logger.module';
 import { DatabaseModule } from './infrastructure/database/database.module';
@@ -33,6 +35,12 @@ import { AdminCISetupModule } from './modules/admin-ci-setup/admin-ci-setup.modu
     AppLoggerModule,
     EventEmitterModule.forRoot({ wildcard: false, global: true }),
     ScheduleModule.forRoot(),
+    // Global per-IP rate limit (keys on the client IP; `trust proxy` is set in
+    // main.ts so the key is the real client behind nginx, not nginx itself).
+    // The public apply route carries a much tighter per-route override.
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 100 }],
+    }),
     DatabaseModule,
     RedisModule,
     AuthInfrastructureModule,
@@ -56,6 +64,7 @@ import { AdminCISetupModule } from './modules/admin-ci-setup/admin-ci-setup.modu
     AdminFranchiseSetupModule,
     AdminCISetupModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}
 

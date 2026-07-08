@@ -13,7 +13,7 @@ export class PaymentVerifiedListener {
     private readonly idempotency: EventIdempotencyRepository,
   ) {}
 
-  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true })
+  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true, suppressErrors: false })
   async handle(event: PaymentVerifiedEvent) {
     if (event.paymentType !== PaymentType.ORDER_PAYMENT) return;
     if (!event.orderId) return;

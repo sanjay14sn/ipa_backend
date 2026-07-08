@@ -1,0 +1,19 @@
+-- Migration: 20260708120400-orders-payment-status-refunded
+-- Documentation-only (no DDL required).
+--
+-- OrderPaymentStatus gains a new value: 'REFUNDED' (audit F2/F25 adjacency —
+-- previously a successfully refunded order displayed PAID forever, and admins
+-- could not tell refunded orders apart).
+--
+-- orders."paymentStatus" is a plain VARCHAR(255) (DataTypes.STRING on the
+-- model; no Postgres ENUM type and no CHECK constraint exists for it), so the
+-- new value needs no schema change. From this release, the
+-- BILLING_PAYMENT_REFUNDED listener writes 'REFUNDED' when a refund for the
+-- order's payment completes at the gateway (PAID -> REFUNDED).
+--
+-- No backfill: rows refunded before this release keep paymentStatus='PAID'
+-- (their franchisee_payments row is the source of truth, status='Refunded');
+-- the standalone admin refund endpoint re-drives such payments idempotently
+-- and stamps the order on completion.
+--
+-- Intentionally contains no executable statements.

@@ -55,6 +55,50 @@ export class BillingReadFacade {
     return this.payments.findById(id);
   }
 
+  /**
+   * Recovery snapshot for the orphan-order-payment listener / reconciler (F1):
+   * everything order-management needs to rebuild the order from the stored
+   * cart, or decide the row is no longer an orphan.
+   */
+  async getOrderPaymentForRecovery(paymentId: number): Promise<{
+    id: number;
+    status: string;
+    orderId: number | null;
+    type: string;
+    franchiseId: string | null;
+    franchiseeId: number | null;
+    amount: number;
+    acquirerData: Record<string, unknown> | null;
+  } | null> {
+    const row = await this.payments.findById(paymentId);
+    if (!row) return null;
+    return {
+      id: row.id,
+      status: String(row.status),
+      orderId: row.orderId ?? null,
+      type: String(row.type),
+      franchiseId: row.franchiseId ?? null,
+      franchiseeId: row.franchiseeId ?? null,
+      amount: Number(row.amount),
+      acquirerData: row.acquirerData ?? null,
+    };
+  }
+
+  /**
+   * Completed ORDER_PAYMENTs with no order, untouched for at least the given
+   * window — the orphan reconciler's sweep source (F1).
+   */
+  async listOrphanCompletedOrderPayments(
+    olderThan: Date,
+    limit: number,
+  ): Promise<Array<{ paymentId: number }>> {
+    const rows = await this.payments.findOrphanCompletedOrderPayments(
+      olderThan,
+      limit,
+    );
+    return rows.map((row) => ({ paymentId: row.id }));
+  }
+
   /** All completed payments linked to an agreement, newest first. */
   async findPaymentsForAgreement(
     agreementId: number,

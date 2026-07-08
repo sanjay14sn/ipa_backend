@@ -39,9 +39,13 @@ export function programReceivableTemplateKey(
 /**
  * Statuses that block a new request for the same (franchise, program) pair:
  *   - Pending  : awaiting admin decision
- *   - Approved : has a non-terminal agreement attached (active or being signed)
- * After the agreement-status refactor the agreement is the source of truth
- * for activation; the request is a one-shot historical record.
+ *   - Approved : blocks ONLY while no agreement is linked yet. Once the
+ *     request carries an `agreementId`, the agreement's live status is the
+ *     source of truth — the adjacent `hasActiveAgreementForProgram` check
+ *     (which excludes Void/Expired) decides, so a voided or expired program
+ *     agreement no longer dead-ends re-requesting (audit F7).
+ * After the agreement-status refactor the request is a one-shot historical
+ * record; activation lives on the agreement.
  */
 const BLOCKING_REQUEST_STATUSES: ProgramRequestStatus[] = [
   ProgramRequestStatus.Pending,
@@ -55,6 +59,12 @@ export interface ProgramRequestRow {
   franchiseeId: number;
   status: string;
   agreementId: number | null;
+  /**
+   * Live status of the linked agreement (null when no agreement or when the
+   * caller did not batch the lookup). Lets the franchisee UI tell an active
+   * Approved request apart from one whose agreement was Voided/Expired.
+   */
+  agreementStatus: string | null;
   requestedAt: Date;
   approvedAt: Date | null;
   activatedAt: Date | null;
@@ -66,7 +76,10 @@ export interface ProgramRequestRow {
   franchisee?: { id: number; name: string; mail?: string; phone?: string };
 }
 
-function toRow(row: any): ProgramRequestRow {
+function toRow(
+  row: any,
+  agreementStatusById?: Map<number, string>,
+): ProgramRequestRow {
   const franchise = row.franchise as any;
   const program = row.program as any;
   const franchisee = row.franchisee as any;
@@ -77,6 +90,10 @@ function toRow(row: any): ProgramRequestRow {
     franchiseeId: row.franchiseeId,
     status: row.status,
     agreementId: row.agreementId ?? null,
+    agreementStatus:
+      row.agreementId != null
+        ? (agreementStatusById?.get(row.agreementId) ?? null)
+        : null,
     requestedAt: row.requestedAt,
     approvedAt: row.approvedAt ?? null,
     activatedAt: row.activatedAt ?? null,
@@ -144,7 +161,15 @@ export class ProgramRequestService {
       dto.programId,
     );
     if (existing && BLOCKING_REQUEST_STATUSES.includes(existing.status)) {
-      throw new ErrorException("PROGRAM_REQUEST_EXISTS");
+      // An Approved request with a linked agreement defers to the agreement's
+      // live status: the hasActiveAgreementForProgram check below (excludes
+      // Void/Expired) is the source of truth for those rows (audit F7).
+      const deferToAgreement =
+        existing.status === ProgramRequestStatus.Approved &&
+        existing.agreementId != null;
+      if (!deferToAgreement) {
+        throw new ErrorException("PROGRAM_REQUEST_EXISTS");
+      }
     }
 
     // Block if a non-void/non-expired agreement already covers this franchise + program
@@ -170,7 +195,18 @@ export class ProgramRequestService {
 
   async listForFranchisee(franchiseeId: number): Promise<ProgramRequestRow[]> {
     const rows = await this.programRequestRepo.findByFranchisee(franchiseeId);
-    return rows.map(toRow);
+    // Batched agreement-status lookup so the UI can distinguish an Approved
+    // request whose agreement is live from one Voided/Expired (audit F7).
+    const agreementIds = [
+      ...new Set(
+        rows
+          .map((row) => row.agreementId)
+          .filter((id): id is number => id != null),
+      ),
+    ];
+    const agreementStatusById =
+      await this.agreementsService.getAgreementStatusesByIds(agreementIds);
+    return rows.map((row) => toRow(row, agreementStatusById));
   }
 
   /**
@@ -189,7 +225,7 @@ export class ProgramRequestService {
           row.status === ProgramRequestStatus.Pending &&
           row.agreementId == null,
       )
-      .map(toRow);
+      .map((row) => toRow(row));
   }
 
   async listForAdmin(
@@ -200,13 +236,15 @@ export class ProgramRequestService {
       await this.assertAdminCanAccessFranchise(params.franchiseId, admin);
     }
     const rows = await this.programRequestRepo.findAllForAdmin(params);
-    if (this.isSuperAdmin(admin)) return rows.map(toRow);
+    if (this.isSuperAdmin(admin)) return rows.map((row) => toRow(row));
     const assignedPage = await this.franchiseRepo.findAllPaginated(
       { page: 1, limit: 10_000 },
       { assignedAdminId: admin.sub },
     );
     const assignedIds = new Set(assignedPage.rows.map((f) => f.id));
-    return rows.filter((r) => assignedIds.has(r.franchiseId)).map(toRow);
+    return rows
+      .filter((r) => assignedIds.has(r.franchiseId))
+      .map((row) => toRow(row));
   }
 
   async listForAdminPaginated(
@@ -232,7 +270,7 @@ export class ProgramRequestService {
     );
 
     return {
-      rows: result.rows.map(toRow),
+      rows: result.rows.map((row) => toRow(row)),
       total: result.total,
       page: result.page,
       limit: result.limit,

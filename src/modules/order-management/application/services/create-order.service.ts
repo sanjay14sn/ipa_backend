@@ -766,7 +766,18 @@ export class CreateOrderService {
       const props = created.toProps();
 
       if (dto.paymentRecordId != null) {
-        await this._applyPaymentRecord(dto.paymentRecordId, franchiseeId, props.id!);
+        try {
+          await this._applyPaymentRecord(dto.paymentRecordId, franchiseeId, props.id!);
+        } catch (e) {
+          if (e instanceof ErrorException && e.code === "CONFLICT") {
+            // Lost the payment claim — discard the never-published order so a
+            // duplicate ACTIVE order can't linger without a linked payment
+            // (mirrors the franchise-kit dispatch claim cleanup).
+            await this.orderLines.destroy({ orderId: props.id! } as any);
+            await this.orders.destroy({ id: props.id! } as any);
+          }
+          throw e;
+        }
       }
       await this._publishOrderPaid(props);
 
@@ -1669,6 +1680,10 @@ export class CreateOrderService {
       await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
         props.franchiseId,
       );
+    // Persist the resolved allocation location (F29) so delivery decrements
+    // the same warehouse the allocation reserves at. Plain write — the
+    // immediate FREE/PAID publish paths run after their creation commits.
+    await this.orders.setAllocationLocation(props.id!, locationId);
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
       aggregateName: "order",
@@ -1694,8 +1709,16 @@ export class CreateOrderService {
     franchiseeId: number,
     orderId: number,
   ) {
+    // status=Completed in the WHERE: a late client retry must never attach an
+    // order to a payment that has since been refunded (or is otherwise not in
+    // a completed state) — the pre-check upstream is not atomic with this claim.
     const [updatedRows] = await this.payments.update(
-      { id: paymentRecordId, orderId: null, franchiseeId } as any,
+      {
+        id: paymentRecordId,
+        orderId: null,
+        franchiseeId,
+        status: PaymentRecordStatus.Completed,
+      } as any,
       { orderId } as any,
     );
     if (updatedRows === 0) {

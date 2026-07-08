@@ -16,6 +16,7 @@ import { parseExpiresToSeconds } from "@infra/auth/jwt-expires.util";
 import { writeAuthCookiePair } from "@infra/auth/auth-cookies.helper";
 import { RedisService } from "@infra/cache/redis.service";
 import { LoginFranchiseeDto } from "../dto/login-franchisee.dto";
+import { ChangeFranchiseePasswordDto } from "../dto/change-franchisee-password.dto";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { FranchiseStatus } from "@shared/enums/domain.enums";
 
@@ -108,11 +109,13 @@ export class FranchiseeAuthService {
       );
     }
 
+    // Legacy stamp only. This must NOT clear `mustChangePassword` — the flag
+    // is set when temp credentials are issued and is cleared exclusively by
+    // an actual password change (changePassword below).
     await this.franchiseeRepo.update(
       { id: franchisee.id } as any,
       {
         credentialsIssuedAt: new Date(),
-        mustChangePassword: false,
       } as any,
     );
   }
@@ -212,7 +215,34 @@ export class FranchiseeAuthService {
       franchiseeId: franchisee.id,
       franchiseId: franchise.id,
       role: "franchisee",
+      // FE gate: force the change-password dialog while the account is still
+      // on an issued temporary password.
+      mustChangePassword: !!franchisee.mustChangePassword,
     };
+  }
+
+  async changePassword(
+    user: FranchiseeJwtPayload,
+    dto: ChangeFranchiseePasswordDto,
+  ) {
+    const franchisee = await this.franchiseeRepo.findById(user.sub);
+    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+    const ok = await bcrypt.compare(
+      dto.currentPassword,
+      franchisee.password ?? "",
+    );
+    if (!ok) {
+      throw new ErrorException("INVALID_CREDENTIALS", "Invalid credentials");
+    }
+    const password = await bcrypt.hash(dto.newPassword, 10);
+    await this.franchiseeRepo.update(
+      { id: franchisee.id } as any,
+      {
+        password,
+        mustChangePassword: false,
+      } as any,
+    );
+    return { ok: true };
   }
 
   async refresh(token: string, res: Response) {

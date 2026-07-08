@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   ArrayMaxSize,
   IsArray,
+  IsDefined,
   IsEmail,
   IsEnum,
   IsInt,
@@ -95,10 +96,14 @@ export class PublicFranchiseApplyDto {
 }
 
 export class PublicFranchiseApplicationDto {
+  // @ValidateNested skips absent properties — @IsDefined makes a missing
+  // object a 400 instead of a service-level TypeError (public endpoint).
+  @IsDefined()
   @ValidateNested()
   @Type(() => PublicFranchiseeApplyDto)
   franchisee: PublicFranchiseeApplyDto;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => PublicFranchiseApplyDto)
   franchise: PublicFranchiseApplyDto;

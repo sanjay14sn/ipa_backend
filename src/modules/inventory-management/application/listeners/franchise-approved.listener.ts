@@ -12,7 +12,7 @@ export class FranchiseApprovedListener {
     private readonly franchiseKit: FranchiseKitService,
   ) {}
 
-  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true, suppressErrors: false })
   async handle(event: FranchiseApprovedEvent) {
     await this.queries
       .seedFranchiseProgramKitItems(event.franchiseId, event.programId)

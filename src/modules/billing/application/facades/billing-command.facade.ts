@@ -34,4 +34,14 @@ export class BillingCommandFacade {
   }) {
     return this.payments.abandonCourseInstructorTrainingPayment(input);
   }
+
+  /** F1: refund a Completed ORDER_PAYMENT that never got its order (keyed by payment id). */
+  refundOrphanOrderPayment(input: { paymentId: number; reason: string }) {
+    return this.payments.refundOrphanOrderPayment(input);
+  }
+
+  /** F1 reconciler bookkeeping: count a transient orphan-recovery failure; returns the new attempt count. */
+  recordOrphanOrderPaymentRecoveryAttempt(paymentId: number, error: string) {
+    return this.payments.recordOrphanRecoveryAttempt(paymentId, error);
+  }
 }

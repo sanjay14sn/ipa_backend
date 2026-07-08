@@ -247,6 +247,9 @@ function resolveDcPaymentPanel(
   if (orderPaymentStatus === OrderPaymentStatus.FAILED) {
     return { paymentModeLabel: "Failed", ...emptyCheque };
   }
+  if (orderPaymentStatus === OrderPaymentStatus.REFUNDED) {
+    return { paymentModeLabel: "Refunded", ...emptyCheque };
+  }
 
   if (orderPaymentStatus === OrderPaymentStatus.PAID) {
     if (!payment) {

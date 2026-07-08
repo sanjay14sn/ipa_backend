@@ -53,6 +53,8 @@ export type OrderProps = {
   /** Unified material invoice snapshot (`previewUnified` payload) for row invoice UI. */
   invoicePreview?: Record<string, unknown> | null;
   createdBy: number;
+  /** Warehouse the stock was allocated at (inventory_locations id); null until resolved / for legacy rows. */
+  allocationLocationId?: number | null;
   paidAt?: Date | null;
   readyToShipAt?: Date | null;
   backorderedAt?: Date | null;
@@ -98,6 +100,27 @@ export class OrderAggregate {
       paidAt: new Date(),
       allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
       fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+    });
+  }
+
+  /**
+   * Refund completed for this order's payment: PAID → REFUNDED. Idempotent on
+   * replay (already REFUNDED returns the same instance); any other payment
+   * status means the refund event contradicts the order's books.
+   */
+  markRefunded() {
+    if (this.props.paymentStatus === OrderPaymentStatus.REFUNDED) {
+      return this;
+    }
+    if (this.props.paymentStatus !== OrderPaymentStatus.PAID) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Only paid orders can be marked refunded",
+      );
+    }
+    return new OrderAggregate({
+      ...this.props,
+      paymentStatus: OrderPaymentStatus.REFUNDED,
     });
   }
 

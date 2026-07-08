@@ -33,6 +33,14 @@ export interface IPaymentGateway {
   fetchPayment(
     paymentId: string,
   ): Promise<CapturedPaymentDetails & { status: string }>;
+  /** Null in mock/dev (client unset) — inconclusive, never terminal. */
+  fetchPaymentsForOrder(
+    razorpayOrderId: string,
+  ): Promise<Array<{ id: string; status: string }> | null>;
+  /** Null in mock/dev (client unset) — inconclusive, never terminal. */
+  fetchRefund(
+    refundId: string,
+  ): Promise<{ id: string; status: string; amount?: number } | null>;
   refundPayment(
     paymentId: string,
     amountPaise: number,
@@ -104,6 +112,49 @@ export class RazorpayGateway implements IPaymentGateway {
       card: p.card ?? undefined,
       acquirer_data: p.acquirer_data ?? undefined,
     };
+  }
+
+  /**
+   * All gateway payment attempts recorded against a Razorpay order.
+   * Returns `null` when the SDK client is not configured (mock/dev):
+   * inconclusive — callers must never treat null as a terminal outcome.
+   */
+  async fetchPaymentsForOrder(
+    razorpayOrderId: string,
+  ): Promise<Array<{ id: string; status: string }> | null> {
+    if (!this.client) return null;
+    try {
+      const res = (await this.client.orders.fetchPayments(
+        razorpayOrderId,
+      )) as any;
+      const items = Array.isArray(res?.items) ? res.items : [];
+      return items.map((p: any) => ({
+        id: String(p.id),
+        status: String(p.status),
+      }));
+    } catch (err) {
+      throw new ErrorException("BAD_REQUEST", razorpayErrorMessage(err));
+    }
+  }
+
+  /**
+   * Current gateway state of a refund. Returns `null` when the SDK client is
+   * not configured (mock/dev) — inconclusive, never terminal.
+   */
+  async fetchRefund(
+    refundId: string,
+  ): Promise<{ id: string; status: string; amount?: number } | null> {
+    if (!this.client) return null;
+    try {
+      const r = (await this.client.refunds.fetch(refundId)) as any;
+      return {
+        id: String(r.id),
+        status: String(r.status),
+        amount: r.amount != null ? Number(r.amount) : undefined,
+      };
+    } catch (err) {
+      throw new ErrorException("BAD_REQUEST", razorpayErrorMessage(err));
+    }
   }
 
   async refundPayment(

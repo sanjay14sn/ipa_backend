@@ -8,7 +8,7 @@ import { ReceivablePlanService } from "../services/receivable-plan.service";
 export class ReceivablesAgreementIssuedListener {
   constructor(private readonly plans: ReceivablePlanService) {}
 
-  @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true })
+  @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true, suppressErrors: false })
   async handle(event: AgreementIssuedEvent) {
     await this.plans.ensurePlanForIssuedAgreement(event.agreementId);
   }

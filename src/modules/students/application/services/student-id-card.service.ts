@@ -4,7 +4,7 @@ import { StudentMapper } from "../../infrastructure/mappers/student.mapper";
 import { StudentNotFoundError } from "../../students.errors";
 import { ErrorException } from "../../../../shared-kernel/errors/error-exception";
 import { ListQueryDto } from "../../../../shared-kernel/pagination/pagination.dto";
-import { EventPublisher } from "../../../../shared-kernel/events/event-publisher";
+import { OutboxPublisherService } from "../../../../shared-kernel/events/outbox-publisher.service";
 import { DomainEvent } from "../../../../shared-kernel/events/domain-events.enum";
 import { IdCardIssuedEvent } from "../../../../shared-kernel/events/domain-events.classes";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
@@ -13,7 +13,7 @@ import { FranchiseRepository } from "../../../franchise-network/infrastructure/r
 export class StudentIdCardService {
   constructor(
     private readonly repo: StudentRepository,
-    private readonly events: EventPublisher,
+    private readonly outbox: OutboxPublisherService,
     private readonly franchises: FranchiseRepository,
   ) {}
 
@@ -55,9 +55,11 @@ export class StudentIdCardService {
       ? (((franchise as any).franchiseeId as number) ?? 0)
       : 0;
 
-    await this.events.publish(
-      DomainEvent.ID_CARD_ISSUED,
-      new IdCardIssuedEvent(
+    await this.outbox.publish({
+      eventName: DomainEvent.ID_CARD_ISSUED,
+      aggregateName: "student-id-card",
+      aggregateId: studentId,
+      payload: new IdCardIssuedEvent(
         studentId,
         (after as any).name,
         (after as any).rollNo,
@@ -66,8 +68,8 @@ export class StudentIdCardService {
         franchiseeId,
         (after as any).programId,
         targetOrderId,
-      ),
-    );
+      ) as unknown as Record<string, unknown>,
+    });
 
     return after;
   }
@@ -75,15 +77,23 @@ export class StudentIdCardService {
   async bulkDispatchIdCards(
     studentIds: number[],
     orderId?: number,
-  ): Promise<{ succeeded: number[]; failed: number[] }> {
+  ): Promise<{
+    succeeded: number[];
+    failed: Array<{ studentId: number; error: string }>;
+  }> {
     const succeeded: number[] = [];
-    const failed: number[] = [];
+    const failed: Array<{ studentId: number; error: string }> = [];
     for (const id of studentIds) {
       try {
         await this.issueIdCard(id, orderId);
         succeeded.push(id);
-      } catch {
-        failed.push(id);
+      } catch (e) {
+        // Carry the reason (audit F19): "student not found" vs "already
+        // issued / never requested" need different admin follow-up.
+        failed.push({
+          studentId: id,
+          error: e instanceof Error ? e.message : String(e),
+        });
       }
     }
     return { succeeded, failed };

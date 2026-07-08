@@ -10,7 +10,7 @@ export class StockReceivedReplenishListener {
     private readonly replenish: ReplenishBackordersAfterStockReceivedService,
   ) {}
 
-  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_STOCK_RECEIVED, { async: true })
+  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_STOCK_RECEIVED, { async: true, suppressErrors: false })
   async handle(event: InventoryManagementStockReceivedEvent) {
     await this.replenish.execute(event);
   }

@@ -8,7 +8,7 @@ import { ReleaseCancelledOrderService } from "../services/release-cancelled-orde
 export class OrderCancelledListener {
   constructor(private readonly release: ReleaseCancelledOrderService) {}
 
-  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true })
+  @OnEvent(DomainEvent.ORDER_MANAGEMENT_ORDER_CANCELLED, { async: true, suppressErrors: false })
   async handle(event: OrderManagementOrderCancelledEvent) {
     await this.release.execute(event);
   }

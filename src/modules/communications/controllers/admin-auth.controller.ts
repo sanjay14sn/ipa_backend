@@ -10,6 +10,7 @@ import {
   Sse,
   UseGuards,
 } from "@nestjs/common";
+import { SkipThrottle } from "@nestjs/throttler";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -27,6 +28,10 @@ export class CommunicationsAdminAuthController {
     private readonly streams: NotificationStreamService,
   ) {}
 
+  // Long-lived SSE connection: EventSource auto-reconnects must never be
+  // rate-limited into a 429 (the FE caps retries and hard-disconnects), and
+  // the stream should not consume the per-IP budget of normal API calls.
+  @SkipThrottle()
   @Sse("stream")
   stream(@CurrentUser() user: AdminJwtPayload, @Req() req: Request) {
     return this.streams.streamForUser(

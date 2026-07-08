@@ -33,9 +33,12 @@ export class Franchise extends Model<
   @PrimaryKey
   declare id: string;
 
+  // Uniqueness is a PARTIAL index (franchise_name_active_unique, WHERE
+  // status != 'Rejected') so rejected applications don't burn the name — see
+  // migration 20260708120500. Model-level @Unique would recreate the global
+  // constraint on sync().
   @Attribute(DataTypes.STRING)
   @NotNull
-  @Unique
   declare name: string;
 
   @Attribute(DataTypes.STRING)

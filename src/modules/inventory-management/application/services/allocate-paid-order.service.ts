@@ -6,6 +6,7 @@ import {
   OrderManagementOrderPaidEvent,
 } from "@shared/events/domain-events.classes";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
 import { TransactionService } from "@infra/database/transaction.service";
 import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
@@ -16,15 +17,33 @@ export class AllocatePaidOrderService {
     private readonly balances: InventoryBalanceRepository,
     private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
+    private readonly idempotency: EventIdempotencyRepository,
   ) {}
 
+  /**
+   * Allocates stock for every line of a paid order in ONE transaction —
+   * all-or-nothing, so a mid-order failure can never leave some balances
+   * mutated and others not. The idempotency tombstone is recorded inside the
+   * same transaction: "recorded" always means "allocated and published", so a
+   * redelivered or re-published ORDER_PAID is a clean no-op (returns null).
+   * The outcome event rides the same transaction (outbox afterCommit
+   * dispatch), so it is never emitted against uncommitted state.
+   */
   async execute(event: OrderManagementOrderPaidEvent) {
     const locationId = event.locationId ?? 1;
-    const lines = [];
-    let hasBackorder = false;
 
-    for (const item of event.items) {
-      const result = await this.transactions.run(async (t) => {
+    return this.transactions.run(async (t) => {
+      const recorded = await this.idempotency.recordOnce(
+        DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
+        String(event.orderId),
+        { transaction: t },
+      );
+      if (!recorded) return null;
+
+      const lines = [];
+      let hasBackorder = false;
+
+      for (const item of event.items) {
         const current =
           (await this.balances.findByItemAndLocationForUpdate(
             item.inventoryItemId,
@@ -43,47 +62,51 @@ export class AllocatePaidOrderService {
             { transaction: t },
           ));
         const orderedQty = Math.max(0, item.orderedQty);
-        if (orderedQty === 0) {
-          return { shelfCommittedQty: 0, shortQty: 0 };
+        let shelfCommittedQty = 0;
+        let shortQty = 0;
+        if (orderedQty > 0) {
+          const result = current.allocateForPaidOrder(orderedQty);
+          await this.balances.updateAggregate(result.balance, {
+            transaction: t,
+          });
+          shelfCommittedQty = result.shelfCommittedQty;
+          shortQty = result.shortQty;
         }
-        const { balance, shelfCommittedQty, shortQty } =
-          current.allocateForPaidOrder(orderedQty);
-        await this.balances.updateAggregate(balance, { transaction: t });
-        return { shelfCommittedQty, shortQty };
-      });
-      if (result.shortQty > 0) hasBackorder = true;
-      lines.push({
-        ...item,
-        reservedQty: result.shelfCommittedQty,
-        backorderedQty: result.shortQty,
-      });
-    }
+        if (shortQty > 0) hasBackorder = true;
+        lines.push({
+          ...item,
+          reservedQty: shelfCommittedQty,
+          backorderedQty: shortQty,
+        });
+      }
 
-    const payload = hasBackorder
-      ? new InventoryManagementOrderBackorderedEvent(
-          event.orderId,
-          event.franchiseId,
-          event.franchiseeId,
-          lines,
-          locationId,
-        )
-      : new InventoryManagementOrderAllocatedEvent(
-          event.orderId,
-          event.franchiseId,
-          event.franchiseeId,
-          lines,
-          locationId,
-        );
+      const payload = hasBackorder
+        ? new InventoryManagementOrderBackorderedEvent(
+            event.orderId,
+            event.franchiseId,
+            event.franchiseeId,
+            lines,
+            locationId,
+          )
+        : new InventoryManagementOrderAllocatedEvent(
+            event.orderId,
+            event.franchiseId,
+            event.franchiseeId,
+            lines,
+            locationId,
+          );
 
-    await this.outbox.publish({
-      eventName: hasBackorder
-        ? DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED
-        : DomainEvent.INVENTORY_MANAGEMENT_ORDER_ALLOCATED,
-      aggregateName: "inventory-balance",
-      aggregateId: event.orderId,
-      payload: payload as any,
+      await this.outbox.publish({
+        eventName: hasBackorder
+          ? DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED
+          : DomainEvent.INVENTORY_MANAGEMENT_ORDER_ALLOCATED,
+        aggregateName: "inventory-balance",
+        aggregateId: event.orderId,
+        payload: payload as any,
+        transaction: t,
+      });
+
+      return payload;
     });
-
-    return payload;
   }
 }

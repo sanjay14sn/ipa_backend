@@ -17,7 +17,7 @@ export class FranchiseApprovedListener {
     private readonly agreementsEmitter: AgreementsEventEmitter,
   ) {}
 
-  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true })
+  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true, suppressErrors: false })
   async handleFranchiseApproved(event: FranchiseApprovedEvent) {
     if (event.draftId == null) return;
     try {

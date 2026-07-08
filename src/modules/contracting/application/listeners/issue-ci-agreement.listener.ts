@@ -2,15 +2,27 @@ import { Injectable } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { CourseInstructorApprovedEvent } from "@shared/events/domain-events.classes";
+import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
 import { CIAgreementsService } from "../services/ci-agreements.service";
 
 @Injectable()
 export class IssueCiAgreementListener {
-  constructor(private readonly ciAgreements: CIAgreementsService) {}
+  constructor(
+    private readonly ciAgreements: CIAgreementsService,
+    private readonly idempotency: EventIdempotencyRepository,
+  ) {}
 
-  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true })
-  handleCourseInstructorApproved(event: CourseInstructorApprovedEvent) {
-    return this.ciAgreements.issueCiAgreement({
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_APPROVED, { async: true, suppressErrors: false })
+  async handleCourseInstructorApproved(event: CourseInstructorApprovedEvent) {
+    const eventType = `${DomainEvent.COURSE_INSTRUCTOR_APPROVED}:issue-ci-agreement`;
+    const aggregateId = String(event.instructorId);
+    // Check-first / record-after: a redelivered approval no-ops here, and a
+    // crash between the work and the record only means one repeat pass —
+    // which issueCiAgreement's own latest-agreement check absorbs. Recording
+    // BEFORE the work would tombstone the event even if issuance failed.
+    if (await this.idempotency.has(eventType, aggregateId)) return;
+
+    await this.ciAgreements.issueCiAgreement({
       instructorId: event.instructorId,
       instructorCode: event.instructorCode,
       franchiseId: event.franchiseId,
@@ -19,5 +31,7 @@ export class IssueCiAgreementListener {
       tenure: event.tenure,
       title: `Course Instructor Agreement ${event.instructorCode}`,
     });
+
+    await this.idempotency.recordOnce(eventType, aggregateId);
   }
 }

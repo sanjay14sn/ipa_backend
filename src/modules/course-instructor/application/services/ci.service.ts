@@ -7,6 +7,7 @@ import { CiStatus } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { EventPublisher } from "@shared/events/event-publisher";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   CourseInstructorApprovedEvent,
@@ -41,6 +42,7 @@ export class CIService {
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly counters: CounterRepository,
     private readonly transactions: TransactionService,
+    private readonly outbox: OutboxPublisherService,
   ) {}
 
   private issueTempPassword(): string {
@@ -185,6 +187,15 @@ export class CIService {
     if (!ci)
       throw new ErrorException("NOT_FOUND", "Course instructor not found");
     await this.assertAdminScope(ci.franchiseId, admin);
+    // Approval issues portal credentials by email; without an address the
+    // mail listener would silently skip and strand the CI (audit F30). The
+    // listener's `if (!to) return;` stays as defense-in-depth.
+    if (!ci.email?.trim()) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "Course instructor has no email address — add one before approving",
+      );
+    }
     const next = CourseInstructorMapper.toDomain(ci).approve(adminId);
     await this.ciRepo.update(
       { id } as any,
@@ -195,9 +206,11 @@ export class CIService {
 
     const franchise = await this.franchiseReads.findById(approved.franchiseId);
     if (franchise?.franchiseeId != null) {
-      await this.events.publish(
-        DomainEvent.COURSE_INSTRUCTOR_APPROVED,
-        new CourseInstructorApprovedEvent(
+      await this.outbox.publish({
+        eventName: DomainEvent.COURSE_INSTRUCTOR_APPROVED,
+        aggregateName: "course-instructor",
+        aggregateId: approved.id,
+        payload: new CourseInstructorApprovedEvent(
           approved.id,
           approved.instructorCode,
           approved.name,
@@ -206,8 +219,8 @@ export class CIService {
           franchise.franchiseeId,
           approved.programId,
           tenure,
-        ),
-      );
+        ) as unknown as Record<string, unknown>,
+      });
     }
 
     return approved;
@@ -223,14 +236,12 @@ export class CIService {
     return this.ciRepo.findById(id);
   }
 
-  async adminResendCredentialsEmailInDev(id: number, admin: AdminJwtPayload) {
-    if (process.env.NODE_ENV === "production") {
-      throw new ErrorException(
-        "FORBIDDEN",
-        "Resend credentials email is allowed only in development",
-      );
-    }
-
+  /**
+   * Manual recovery valve for a lost/failed CI credential email (audit F30):
+   * regenerates the temp password and re-emails it. Available in every
+   * environment — the old NODE_ENV gate left production CIs stranded.
+   */
+  async adminResendCredentialsEmail(id: number, admin: AdminJwtPayload) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
       throw new ErrorException("NOT_FOUND", "Course instructor not found");

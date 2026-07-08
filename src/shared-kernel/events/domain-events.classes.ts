@@ -94,6 +94,25 @@ export class AgreementIssuedEvent {
   ) {}
 }
 
+/** Daily expiry job flipped a franchise/program agreement to Expired. */
+export class AgreementExpiredEvent {
+  constructor(
+    readonly agreementId: number,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly programId: number | null,
+  ) {}
+}
+
+/** Daily expiry job flipped a CI agreement to Expired. */
+export class CiAgreementExpiredEvent {
+  constructor(
+    readonly ciAgreementId: number,
+    readonly courseInstructorId: number,
+    readonly franchiseId: string,
+  ) {}
+}
+
 export class AgreementSignedEvent {
   constructor(
     readonly agreementId: number,
@@ -182,6 +201,21 @@ export class PaymentAbandonedEvent {
     readonly orderId: number | null,
     readonly note: string,
     readonly payerType: PaymentPayerType | null,
+  ) {}
+}
+
+/**
+ * A captured payment was refunded at the gateway (order refund, cancel-with-refund
+ * or orphan-payment compensation). `orderId` is null for orphan refunds where no
+ * order was ever created. `amount` is in paise; null when the gateway response
+ * didn't report it (e.g. webhook-confirmed refunds).
+ */
+export class BillingPaymentRefundedEvent {
+  constructor(
+    readonly paymentId: number,
+    readonly orderId: number | null,
+    readonly refundId: string,
+    readonly amount: number | null,
   ) {}
 }
 
@@ -535,5 +569,15 @@ export class ProgramRequestActivatedEvent {
     readonly franchiseeId: number,
     readonly programId: number,
     readonly agreementId: number,
+  ) {}
+}
+
+/** An outbox row exhausted its delivery retries (relay alert, never persisted). */
+export class OutboxEventExhaustedEvent {
+  constructor(
+    readonly outboxEventId: number,
+    readonly eventName: string,
+    readonly aggregateId: string,
+    readonly failureReason: string,
   ) {}
 }

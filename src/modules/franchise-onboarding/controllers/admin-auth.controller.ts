@@ -15,6 +15,7 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { FranchiseNetworkService } from "../../franchise-network/application/services/franchise-network.service";
 import { FranchiseNetworkReadFacade } from "../../franchise-network/application/services/franchise-network-read.facade";
+import { FranchiseeService } from "../../partner-identity/application/services/franchisee.service";
 import { SetFranchiseTermsDto } from "../../franchise-network/application/dto/set-franchise-terms.dto";
 import { ApproveFranchiseDto } from "../application/dto/approve-franchise.dto";
 import { RejectFranchiseDto } from "../application/dto/reject-franchise.dto";
@@ -27,6 +28,7 @@ export class FranchiseOnboardingAdminAuthController {
     private readonly franchiseNetwork: FranchiseNetworkService,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly onboarding: FranchiseOnboardingService,
+    private readonly franchisees: FranchiseeService,
   ) {}
 
   @Get("applications")
@@ -97,6 +99,19 @@ export class FranchiseOnboardingAdminAuthController {
   @UseGuards(SuperAdminGuard)
   suspend(@Param("id") id: string, @CurrentUser() admin: AdminJwtPayload) {
     return this.franchiseNetwork.suspendFranchise(id, admin.sub, admin);
+  }
+
+  /**
+   * Manual recovery valve: regenerate + re-email the franchise owner's portal
+   * credentials (F5). Class-level AdminJwtGuard; staff-admin franchise
+   * scoping is enforced inside the service.
+   */
+  @Post(":id/resend-credentials")
+  resendCredentials(
+    @Param("id") id: string,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.franchisees.adminResendCredentials(id, admin);
   }
 
   @Patch(":id/assign-admin")
