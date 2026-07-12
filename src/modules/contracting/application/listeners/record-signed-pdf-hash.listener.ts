@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { AgreementSignedEvent } from "@shared/events/domain-events.classes";
+import { AgreementKind } from "@shared/enums/domain.enums";
 import { resolveProjectRoot } from "@infra/paths/project-root";
 import { AgreementScheduleBPdfService } from "../services/agreement-schedule-b-pdf.service";
 import { AgreementsService } from "../services/agreements.service";
@@ -40,6 +41,9 @@ export class RecordSignedPdfHashListener {
   @OnEvent(DomainEvent.AGREEMENT_SIGNED, { async: true, suppressErrors: false })
   async handle(event: AgreementSignedEvent) {
     try {
+      // The artifact of record exists once the required set is complete —
+      // partial CI signatures don't produce a document yet.
+      if (!event.fullySigned) return;
       const agreement = await this.agreements.getAgreementForFranchisee(
         event.agreementId,
         event.franchiseeId,
@@ -67,7 +71,9 @@ export class RecordSignedPdfHashListener {
       );
 
       const audit = await this.auditRepo.findLatestForAgreement(
-        "franchisee_agreement",
+        event.kind === AgreementKind.CI
+          ? "ci_agreement"
+          : "franchisee_agreement",
         event.agreementId,
       );
       if (audit?.id) {
