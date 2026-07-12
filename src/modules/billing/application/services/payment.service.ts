@@ -39,6 +39,7 @@ export class PaymentService {
     private readonly payments: FranchiseePaymentRepository,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
+    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
     private readonly gateway: RazorpayGateway,
     private readonly billingEmitter: BillingEventEmitter,
