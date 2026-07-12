@@ -1,72 +1,29 @@
 import {
   Body,
   Controller,
-  Get,
   Param,
-  Query,
-  Put,
   Post,
   Patch,
   ParseIntPipe,
-  ParseFloatPipe,
   UseGuards,
 } from "@nestjs/common";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
-import { ReceivableTemplateService } from "../application/services/receivable-template.service";
 import { ReceivablePlanService } from "../application/services/receivable-plan.service";
-import { UpsertOnboardingReceivableTemplateDto } from "../application/dto/upsert-onboarding-receivable-template.dto";
 import { WaiveReceivableItemDto } from "../application/dto/waive-receivable-item.dto";
 import { RescheduleReceivableItemDto } from "../application/dto/reschedule-receivable-item.dto";
 import { RecordReceivablePaymentDto } from "../application/dto/record-receivable-payment.dto";
 
+/**
+ * Admin item operations — one surface for every plan kind (franchise EMIs AND
+ * CI training fees). The onboarding-template routes died with the template
+ * table (plans are terms-driven now); the admin summary read had no FE caller.
+ */
 @Controller("admin/receivables")
 @UseGuards(AdminJwtGuard)
 export class ReceivablesAdminAuthController {
-  constructor(
-    private readonly templates: ReceivableTemplateService,
-    private readonly plans: ReceivablePlanService,
-  ) {}
-
-  @Put("onboarding-template/:sourceDraftId")
-  upsert(
-    @Param("sourceDraftId") sourceDraftId: string,
-    @Body() dto: UpsertOnboardingReceivableTemplateDto,
-  ) {
-    return this.templates.upsertOnboardingTemplate({
-      sourceDraftId,
-      franchiseId: sourceDraftId,
-      franchiseeId: dto.franchiseeId,
-      franchiseFeePrincipal: dto.franchiseFeePrincipal,
-      downPaymentAmount: dto.downPaymentAmount,
-      installmentMonths: dto.installmentMonths,
-    });
-  }
-
-  @Get("onboarding-template/:sourceDraftId")
-  getOne(@Param("sourceDraftId") sourceDraftId: string) {
-    return this.templates.getOnboardingTemplate(sourceDraftId);
-  }
-
-  @Get("onboarding-template/:sourceDraftId/readiness")
-  readiness(
-    @Param("sourceDraftId") sourceDraftId: string,
-    @Query("franchiseeId", ParseIntPipe) franchiseeId: number,
-    @Query("franchiseFeePrincipal", ParseFloatPipe)
-    franchiseFeePrincipal: number,
-  ) {
-    return this.templates.getApprovalReadiness({
-      sourceDraftId,
-      franchiseeId,
-      franchiseFeePrincipal,
-    });
-  }
-
-  @Get("agreement/:agreementId/summary")
-  agreementSummary(@Param("agreementId", ParseIntPipe) agreementId: number) {
-    return this.plans.getAgreementPaymentSummaryForAdmin(agreementId);
-  }
+  constructor(private readonly plans: ReceivablePlanService) {}
 
   @Post("item/:itemId/waive")
   waiveItem(

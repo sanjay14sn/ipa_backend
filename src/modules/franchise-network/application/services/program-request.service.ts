@@ -1,10 +1,10 @@
+import { TransactionService } from "@infra/database/transaction.service";
 import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import { ProgramRequestRepository } from "../../infrastructure/repositories/program-request.repository";
 import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
 import { ProgramRequestEntity } from "../../domain/entities/program-request.entity";
 import { programRequestToDomain } from "../../infrastructure/mappers/program-request.mapper";
 import { AgreementsService } from "../../../contracting/application/services/agreements.service";
-import { ReceivableTemplateService } from "../../../receivables/application/services/receivable-template.service";
 import { ProgramRequestStatus } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
 import {
@@ -27,13 +27,6 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
  * derive the same key when looking up the template for a NEW_PROGRAM
  * agreement.
  */
-export function programReceivableTemplateKey(
-  franchiseId: string,
-  programId: number,
-): string {
-  return `program:${franchiseId}:${programId}`;
-}
-
 /**
  * Statuses that block a new request for the same (franchise, program) pair:
  *   - Pending  : awaiting admin decision
@@ -125,7 +118,7 @@ export class ProgramRequestService {
     private readonly franchiseRepo: FranchiseRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreementsService: AgreementsService,
-    private readonly receivableTemplates: ReceivableTemplateService,
+    private readonly transactions: TransactionService,
   ) {}
 
   private isSuperAdmin(admin: AdminJwtPayload): boolean {
@@ -306,78 +299,58 @@ export class ProgramRequestService {
     const programName =
       (row.program as any)?.name ?? `Program #${row.programId}`;
 
-    const franchiseFee = Number(termsDto.payroll.franchiseFee) || 0;
-
-    // Mirror the franchise approval flow: when the admin opts into
-    // installments, set up the receivable template BEFORE the agreement is
-    // created. `AgreementsService.createApprovedForProgramRequest` emits
-    // `AgreementIssued`, which `ReceivablesAgreementIssuedListener` consumes
-    // to materialize the plan. The listener looks up the template by
-    // `sourceDraftId`, so it has to exist by the time the event fires.
-    //
-    // For NEW_FRANCHISE the key is `franchiseId` (one franchise → one
-    // onboarding plan). Program agreements share a franchise, so we scope
-    // the key with `(franchiseId, programId)`.
-    if (termsDto.payroll.installment) {
-      if (
-        termsDto.payroll.installmentMonths == null ||
-        termsDto.payroll.installmentMonths < 1
-      ) {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "installmentMonths is required when installment is true",
-        );
-      }
-      await this.receivableTemplates.upsertOnboardingTemplate({
-        sourceDraftId: programReceivableTemplateKey(
-          row.franchiseId,
-          row.programId,
-        ),
-        franchiseId: row.franchiseId,
-        franchiseeId: row.franchiseeId,
-        franchiseFeePrincipal: franchiseFee,
-        downPaymentAmount: termsDto.payroll.downPaymentAmount ?? null,
-        installmentMonths: termsDto.payroll.installmentMonths,
-      });
-    } else {
-      // Lump-sum approval: nuke any stale template from a prior installment
-      // approval attempt for the same (franchise, program), otherwise the
-      // listener would happily build a plan we no longer want.
-      await this.receivableTemplates.clearOnboardingTemplate(
-        programReceivableTemplateKey(row.franchiseId, row.programId),
+    if (
+      termsDto.payroll.installment &&
+      (termsDto.payroll.installmentMonths == null ||
+        termsDto.payroll.installmentMonths < 1)
+    ) {
+      throw new ErrorException(
+        "BAD_REQUEST",
+        "installmentMonths is required when installment is true",
       );
     }
 
-    // Create the agreement directly as Approved with all terms — no
-    // intermediate Draft step. Emits AgreementIssued for downstream
-    // listeners (receivables, notifications).
-    const agreement =
-      await this.agreementsService.createApprovedForProgramRequest({
-        franchiseId: row.franchiseId,
-        franchiseeId: row.franchiseeId,
-        programId: row.programId,
-        title: `Program Agreement – ${programName}`,
-        tenure: termsDto.payroll.tenure,
-        franchiseFee: termsDto.payroll.franchiseFee,
-        monthlyFee: termsDto.payroll.monthlyFee,
-        materialCost: termsDto.payroll.materialCost,
-        kitCost: termsDto.payroll.kitCost,
-        royalty: termsDto.payroll.royalty,
-        ciShare: termsDto.payroll.ciShare,
-        franchiseShare: termsDto.payroll.franchiseShare,
-        gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
-        gstRoyalty: termsDto.payroll.gstRoyalty,
-        gstMaterialCost: termsDto.payroll.gstMaterialCost,
-        installment: termsDto.payroll.installment,
-        createdBy: adminId,
-      });
+    // One transaction: the agreement (born Approved with full terms — the
+    // installment inputs live in its terms jsonb; the plan derives from them
+    // via the AGREEMENT_ISSUED listener) and the request link/flip commit
+    // atomically. A failure after agreement creation can no longer leave an
+    // Approved agreement dangling from a Pending request (audit D4).
+    await this.transactions.run(async (t) => {
+      const agreement =
+        await this.agreementsService.createApprovedForProgramRequest(
+          {
+            franchiseId: row.franchiseId,
+            franchiseeId: row.franchiseeId,
+            programId: row.programId,
+            title: `Program Agreement – ${programName}`,
+            tenure: termsDto.payroll.tenure,
+            franchiseFee: termsDto.payroll.franchiseFee,
+            monthlyFee: termsDto.payroll.monthlyFee,
+            materialCost: termsDto.payroll.materialCost,
+            kitCost: termsDto.payroll.kitCost,
+            royalty: termsDto.payroll.royalty,
+            ciShare: termsDto.payroll.ciShare,
+            franchiseShare: termsDto.payroll.franchiseShare,
+            gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
+            gstRoyalty: termsDto.payroll.gstRoyalty,
+            gstMaterialCost: termsDto.payroll.gstMaterialCost,
+            installment: termsDto.payroll.installment,
+            installmentMonths: termsDto.payroll.installmentMonths ?? null,
+            downPayment: termsDto.payroll.downPaymentAmount ?? null,
+            createdBy: adminId,
+          },
+          t,
+        );
 
-    // Link the new agreement to the request and flip request → Approved.
-    const entity = ProgramRequestEntity.reconstitute(
-      programRequestToDomain(row),
-    );
-    const approved = entity.approve(agreement.id, adminId);
-    await this.programRequestRepo.save(approved.toProps());
+      // Link the new agreement to the request and flip request → Approved.
+      const entity = ProgramRequestEntity.reconstitute(
+        programRequestToDomain(row),
+      );
+      const approved = entity.approve(agreement.id, adminId);
+      await this.programRequestRepo.save(approved.toProps(), {
+        transaction: t,
+      });
+    });
   }
 
   async rejectProgramRequest(

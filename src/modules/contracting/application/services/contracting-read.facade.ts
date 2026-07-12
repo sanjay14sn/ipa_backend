@@ -83,6 +83,11 @@ export class ContractingReadFacade {
     return this.agreements.getAgreementStatusesByIds(agreementIds);
   }
 
+  /** Bulk full-record lookup keyed by id (party resolution for plans/events). */
+  getAgreementRecordsByIds(agreementIds: number[]) {
+    return this.agreements.getAgreementRecordsByIds(agreementIds);
+  }
+
   // ── program-scope validation ───────────────────────────────────────────────
 
   /** Translate the UI's "active agreement" into a programId filter for list endpoints. */

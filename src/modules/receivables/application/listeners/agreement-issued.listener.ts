@@ -10,6 +10,12 @@ export class ReceivablesAgreementIssuedListener {
 
   @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true, suppressErrors: false })
   async handle(event: AgreementLifecycleEvent) {
-    await this.plans.ensurePlanForIssuedAgreement(event.agreementId);
+    await this.plans.ensurePlanForIssuedAgreement({
+      agreementId: event.agreementId,
+      backfill: event.backfill,
+      supersedesId: event.supersedesId ?? null,
+      unpaidItemsPolicy: event.unpaidItemsPolicy ?? null,
+      cancelReason: event.cancelReason ?? null,
+    });
   }
 }

@@ -854,6 +854,16 @@ export class AgreementRepository
     return row ? this.rowToProps(row as Agreement) : null;
   }
 
+  /** Bulk full-record lookup keyed by agreement id (receivables summaries/events). */
+  async findPropsByIds(ids: number[]): Promise<AgreementProps[]> {
+    if (!ids.length) return [];
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: { id: { [Op.in]: ids } } as any,
+      include: [SIGNATORY_INCLUDE],
+    } as any);
+    return (rows as Agreement[]).map((r) => this.rowToProps(r));
+  }
+
   /** Bulk status lookup keyed by agreement id (program-request rows, students). */
   async findStatusesByIds(
     ids: number[],

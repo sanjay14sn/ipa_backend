@@ -42,8 +42,21 @@ export class FranchiseePaymentRepository extends BaseRepository<
     super(FranchiseePayment, s);
   }
 
-  async create(data: CreateInput): Promise<FranchiseePayment> {
-    return super.create(data as any);
+  async create(
+    data: CreateInput,
+    options?: { transaction?: Transaction },
+  ): Promise<FranchiseePayment> {
+    return super.create(data as any, options as any);
+  }
+
+  /** Pending checkout row already linked to a receivable item (reuse on retry). */
+  async findPendingByReceivableItemId(
+    receivableItemId: number,
+  ): Promise<FranchiseePayment | null> {
+    return this.findOne({
+      receivableItemId,
+      status: PaymentRecordStatus.Pending,
+    } as any);
   }
 
   async updateById(

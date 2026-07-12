@@ -880,70 +880,99 @@ export class PaymentService {
     return { ok: true, updated: true };
   }
 
-  async initiateCourseInstructorTrainingPayment(input: {
+  /**
+   * CI training-fee checkout: receivables asserts ownership + sequential
+   * unlock and supplies the charge facts; the payment row carries a REAL
+   * receivableItemId FK from initiation. An existing pending order for the
+   * same item/amount is reused (idempotent checkout).
+   */
+  async initiateTrainingFeeItemPayment(input: {
     courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
+    receivableItemId: number;
     amount: number;
-    ciTrainingReceivableId: number;
+    agreementId: number;
+    franchiseId: string;
+    ownerFranchiseeId: number | null;
     currency?: string;
   }) {
+    const pending = await this.payments.findPendingByReceivableItemId(
+      input.receivableItemId,
+    );
+    if (
+      pending &&
+      pending.courseInstructorId === input.courseInstructorId &&
+      Math.abs(Number(pending.amount) - input.amount) < 0.01
+    ) {
+      return this.toPaymentOrderResponse(pending);
+    }
     return this.initiatePayment({
       payerType: PaymentPayerType.COURSE_INSTRUCTOR,
-      franchiseeId: input.franchiseeId,
+      franchiseeId: input.ownerFranchiseeId,
       courseInstructorId: input.courseInstructorId,
       franchiseId: input.franchiseId,
       type: PaymentType.CI_TRAINING_FEE,
       amount: input.amount,
       orderId: null,
+      agreementId: input.agreementId,
+      receivableItemId: input.receivableItemId,
       acquirerData: {
-        ciTrainingReceivableId: input.ciTrainingReceivableId,
+        receivableItemId: input.receivableItemId,
+        agreementId: input.agreementId,
       },
       currency: input.currency ?? "INR",
     });
   }
 
-  async getPendingCourseInstructorTrainingPayment(input: {
-    paymentId: number;
-    courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
-    amount: number;
-    ciTrainingReceivableId: number;
-  }) {
-    const row = await this.payments.findById(input.paymentId);
-    if (!row) return null;
-
-    const entity = FranchiseePaymentMapper.toDomain(row);
-    const acquirer = (entity.acquirerData ?? null) as {
-      ciTrainingReceivableId?: unknown;
-    } | null;
-    const linkedReceivableId = Number(acquirer?.ciTrainingReceivableId);
-    const amountMatches = Math.abs(Number(row.amount) - input.amount) < 0.01;
-
-    if (entity.status !== PaymentRecordStatus.Pending) return null;
-    if (entity.payerType !== PaymentPayerType.COURSE_INSTRUCTOR) return null;
-    if (entity.type !== PaymentType.CI_TRAINING_FEE) return null;
-    if (entity.courseInstructorId !== input.courseInstructorId) return null;
-    if (entity.franchiseeId !== input.franchiseeId) return null;
-    if (entity.franchiseId !== input.franchiseId) return null;
-    if (linkedReceivableId !== input.ciTrainingReceivableId) return null;
-    if (!amountMatches) return null;
-
-    return this.toPaymentOrderResponse(row);
-  }
-
-  abandonCourseInstructorTrainingPayment(input: {
-    courseInstructorId: number;
-    paymentId: number;
-    note: string;
-  }) {
-    return this.reportPaymentAbandoned({
-      courseInstructorId: input.courseInstructorId,
-      franchiseeId: null,
-      paymentId: input.paymentId,
-      note: input.note,
-    });
+  /**
+   * Admin manual/backfill payment row — billing owns its table. Used by the
+   * receivables record-payment flow and the admin-setup back-fill (real money
+   * trail instead of fabricated waives).
+   */
+  async recordManualReceivablePayment(
+    input: {
+      receivableItemId: number;
+      agreementId: number;
+      franchiseId: string;
+      franchiseeId: number | null;
+      courseInstructorId: number | null;
+      payerType: "FRANCHISEE" | "COURSE_INSTRUCTOR";
+      type: PaymentType;
+      amount: number;
+      paidAt: Date;
+      method: string;
+      reference: string | null;
+      adminId: number;
+    },
+    opts?: { transaction?: Transaction },
+  ): Promise<number> {
+    const row = await this.payments.create(
+      {
+        franchiseeId: input.franchiseeId,
+        payerType:
+          input.payerType === "COURSE_INSTRUCTOR"
+            ? PaymentPayerType.COURSE_INSTRUCTOR
+            : PaymentPayerType.FRANCHISEE,
+        courseInstructorId: input.courseInstructorId,
+        franchiseId: input.franchiseId,
+        type: input.type,
+        agreementId: input.agreementId,
+        receivableItemId: input.receivableItemId,
+        razorpayOrderId: `admin-manual-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        razorpayPaymentId: null,
+        amount: input.amount,
+        currency: "INR",
+        status: PaymentRecordStatus.Completed,
+        method: input.method,
+        acquirerData: {
+          manualEntry: true,
+          adminId: input.adminId,
+          ...(input.reference ? { reference: input.reference } : {}),
+        },
+        paidAt: input.paidAt,
+      } as any,
+      opts?.transaction ? ({ transaction: opts.transaction } as any) : undefined,
+    );
+    return (row as { id: number }).id;
   }
 
   verifyCourseInstructorPayment(input: {

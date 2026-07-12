@@ -229,6 +229,12 @@ export class AgreementsService {
     return new Map(rows.map((r) => [r.id, r.status]));
   }
 
+  /** Bulk full-record lookup (receivables summaries/events resolve parties through it). */
+  async getAgreementRecordsByIds(agreementIds: number[]) {
+    const rows = await this.agreementRepo.findPropsByIds(agreementIds);
+    return new Map(rows.map((p) => [p.id, this.plainFromProps(p)]));
+  }
+
   async resolveProgramIdForFranchise(
     franchiseId: string,
     agreementId: number,

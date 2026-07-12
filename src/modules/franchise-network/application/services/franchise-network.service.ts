@@ -314,23 +314,15 @@ export class FranchiseNetworkService {
       gstRoyalty: dto.gstRoyalty,
       gstMaterialCost: dto.gstMaterialCost,
       installment: dto.installment,
+      installmentMonths: dto.installmentMonths ?? null,
+      downPayment: dto.downPaymentAmount ?? null,
       tenure: dto.tenure,
       adminId,
     });
 
-    if (dto.installment) {
-      await this.receivableTemplates.upsertOnboardingTemplate({
-        sourceDraftId: franchiseId,
-        franchiseId,
-        franchiseeId: f.franchiseeId,
-        franchiseFeePrincipal: dto.franchiseFee,
-        downPaymentAmount: dto.downPaymentAmount ?? null,
-        installmentMonths: dto.installmentMonths!,
-      });
-    } else {
-      await this.receivableTemplates.clearOnboardingTemplate(franchiseId);
-    }
-
+    // Templates died with the terms-driven plan flow: the installment inputs
+    // above live in the agreement's terms, and the plan derives from them at
+    // issuance.
     return draft;
   }
 
@@ -685,14 +677,6 @@ export class FranchiseNetworkService {
         "INVALID_STATE",
         "Franchise must have a franchisee to approve",
       );
-    }
-
-    if (draftRow.installment === true) {
-      await this.receivables.assertReadyForApproval({
-        sourceDraftId: franchiseId,
-        franchiseeId: f.franchiseeId,
-        franchiseFeePrincipal: Number(draftRow.franchiseFee ?? 0),
-      });
     }
 
     await this.franchiseRepo.update(
