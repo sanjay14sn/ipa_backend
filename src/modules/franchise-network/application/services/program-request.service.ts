@@ -300,9 +300,9 @@ export class ProgramRequestService {
       (row.program as any)?.name ?? `Program #${row.programId}`;
 
     if (
-      termsDto.payroll.installment &&
-      (termsDto.payroll.installmentMonths == null ||
-        termsDto.payroll.installmentMonths < 1)
+      termsDto.terms.installment &&
+      (termsDto.terms.installmentMonths == null ||
+        termsDto.terms.installmentMonths < 1)
     ) {
       throw new ErrorException(
         "BAD_REQUEST",
@@ -323,20 +323,20 @@ export class ProgramRequestService {
             franchiseeId: row.franchiseeId,
             programId: row.programId,
             title: `Program Agreement – ${programName}`,
-            tenure: termsDto.payroll.tenure,
-            franchiseFee: termsDto.payroll.franchiseFee,
-            monthlyFee: termsDto.payroll.monthlyFee,
-            materialCost: termsDto.payroll.materialCost,
-            kitCost: termsDto.payroll.kitCost,
-            royalty: termsDto.payroll.royalty,
-            ciShare: termsDto.payroll.ciShare,
-            franchiseShare: termsDto.payroll.franchiseShare,
-            gstFranchiseFee: termsDto.payroll.gstFranchiseFee,
-            gstRoyalty: termsDto.payroll.gstRoyalty,
-            gstMaterialCost: termsDto.payroll.gstMaterialCost,
-            installment: termsDto.payroll.installment,
-            installmentMonths: termsDto.payroll.installmentMonths ?? null,
-            downPayment: termsDto.payroll.downPaymentAmount ?? null,
+            tenure: termsDto.terms.tenure,
+            franchiseFee: termsDto.terms.franchiseFee,
+            monthlyFee: termsDto.terms.monthlyFee,
+            materialCost: termsDto.terms.materialCost,
+            kitCost: termsDto.terms.kitCost,
+            royalty: termsDto.terms.royalty,
+            ciShare: termsDto.terms.ciShare,
+            franchiseShare: termsDto.terms.franchiseShare,
+            gstFranchiseFee: termsDto.terms.gstFranchiseFee,
+            gstRoyalty: termsDto.terms.gstRoyalty,
+            gstMaterialCost: termsDto.terms.gstMaterialCost,
+            installment: termsDto.terms.installment,
+            installmentMonths: termsDto.terms.installmentMonths ?? null,
+            downPayment: termsDto.terms.downPaymentAmount ?? null,
             createdBy: adminId,
           },
           t,

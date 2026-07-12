@@ -11,6 +11,7 @@ import { EventPublisher } from "@shared/events/event-publisher";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
+  CiTrainingPlanRowInput,
   CourseInstructorApprovedEvent,
   CourseInstructorCredentialsIssuedEvent,
 } from "@shared/events/domain-events.classes";
@@ -270,6 +271,7 @@ export class CIService {
     adminId: number,
     tenure: number,
     admin?: AdminJwtPayload,
+    trainingPlan?: CiTrainingPlanRowInput[] | null,
   ) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
@@ -307,6 +309,7 @@ export class CIService {
           franchise.franchiseeId,
           approved.programId,
           tenure,
+          trainingPlan ?? null,
         ) as unknown as Record<string, unknown>,
       });
     }
