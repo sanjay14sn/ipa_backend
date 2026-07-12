@@ -61,7 +61,7 @@ export class ReceivablesReadFacade {
     return this.plans.getOperationalStandingForFranchise(input);
   }
 
-  // ── CI training-fee surface (ci-training / admin-ci-setup port) ────────────
+  // ── CI training-fee surface (ci-training / admin back-fill port) ───────────
 
   getTrainingPlanForInstructor(courseInstructorId: number) {
     return this.plans.getTrainingPlanForInstructor(courseInstructorId);
@@ -94,6 +94,14 @@ export class ReceivablesReadFacade {
     opts?: Parameters<ReceivablePlanService["createPlanFromTerms"]>[1],
   ) {
     return this.plans.createPlanFromTerms(agreement, opts);
+  }
+
+  /** Admin back-fill port (franchise-setup wizard) — see ReceivablePlanService. */
+  createBackfillPlan(
+    input: Parameters<ReceivablePlanService["createBackfillPlan"]>[0],
+    opts: Parameters<ReceivablePlanService["createBackfillPlan"]>[1],
+  ) {
+    return this.plans.createBackfillPlan(input, opts);
   }
 
   recordManualPayment(input: {

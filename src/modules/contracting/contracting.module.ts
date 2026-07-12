@@ -10,7 +10,6 @@ import { CiAgreementViewService } from "./application/services/ci-agreement-view
 import { AgreementsEventEmitter } from "./events/agreements.emitter";
 import { BillingModule } from "../billing/billing.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
-import { FranchiseOnboardingModule } from "../franchise-onboarding/franchise-onboarding.module";
 import { ReceivablesModule } from "../receivables/receivables.module";
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { ContractingAdminAuthController } from "./controllers/admin-auth.controller";
@@ -34,7 +33,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
   imports: [
     forwardRef(() => BillingModule),
     forwardRef(() => FranchiseNetworkModule),
-    forwardRef(() => FranchiseOnboardingModule),
     /** Lazy require breaks operations ⇄ contracting cycle (undefined `AcademicCatalogModule` / `OperationsModule`). */
     forwardRef(() => require("../operations/operations.module").OperationsModule),
     /** Program agreement templates live in academic-catalog; lazy require avoids static cycles. */

@@ -742,24 +742,6 @@ export class AgreementRepository
     return (rows as Agreement[]).map((r) => this.rowToProps(r));
   }
 
-  async findPendingForFranchisee(
-    franchiseId: string,
-    franchiseeId: number,
-  ): Promise<AgreementProps[]> {
-    const rows = await (this.model as typeof Agreement).findAll({
-      where: {
-        franchiseId,
-        franchiseeId,
-        kind: { [Op.ne]: AgreementKind.CI },
-        status: {
-          [Op.in]: [AgreementStatus.Draft, AgreementStatus.Approved],
-        },
-      } as any,
-      include: [SIGNATORY_INCLUDE],
-      order: [["id", "DESC"]],
-    } as any);
-    return (rows as Agreement[]).map((r) => this.rowToProps(r));
-  }
 
   async findLatestDraftForFranchise(
     franchiseId: string,

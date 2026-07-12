@@ -48,6 +48,12 @@ export class OrderRepository extends BaseRepository<OrderRecord, number> {
     return this.findAll({ where: { id: { [Op.in]: ids } } as any } as any);
   }
 
+  /** Franchisee-dashboard count: all orders of the franchise. */
+  async countForFranchise(franchiseId: string): Promise<number> {
+    const n = await OrderRecord.count({ where: { franchiseId } } as any);
+    return Number(n);
+  }
+
   async markFulfillmentDelivered(
     orderId: number,
     t: Transaction,

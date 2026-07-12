@@ -2,27 +2,62 @@ import { Module, forwardRef } from "@nestjs/common";
 import { FranchiseRepository } from "./infrastructure/repositories/franchise.repository";
 import { ProgramRequestRepository } from "./infrastructure/repositories/program-request.repository";
 import { AdminRepository } from "../platform-admin/infrastructure/repositories/admin.repository";
+import { OrderRepository } from "../order-management/infrastructure/repositories/order.repository";
 import { ProgramReadRepository } from "./infrastructure/repositories/program-read.repository";
 import { FranchiseNetworkService } from "./application/services/franchise-network.service";
 import { FranchiseNetworkReadFacade } from "./application/services/franchise-network-read.facade";
+import { FranchiseApplicationService } from "./application/services/franchise-application.service";
+import { FranchiseeDashboardService } from "./application/services/franchisee-dashboard.service";
+import { AdminSetupService } from "./application/services/admin-setup.service";
 import { ProgramRequestService } from "./application/services/program-request.service";
 import { FranchiseNetworkEventEmitter } from "./events/franchise-network.emitter";
 import { AgreementActivatedListener } from "./application/listeners/agreement-activated.listener";
 import { ContractingModule } from "../contracting/contracting.module";
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { ReceivablesModule } from "../receivables/receivables.module";
-import { FranchiseNetworkFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
+import { FranchiseNetworkPublicController } from "./controllers/public.controller";
+import {
+  FranchiseNetworkFranchiseeAuthController,
+  FranchiseNetworkFranchiseeDashboardController,
+} from "./controllers/franchisee-auth.controller";
+import { FranchiseNetworkAdminAuthController } from "./controllers/admin-auth.controller";
+import {
+  AdminFranchiseSetupController,
+  AdminCISetupController,
+} from "./controllers/admin-setup.controller";
 import { ProgramRequestFranchiseeController } from "./controllers/program-request-franchisee.controller";
 import { ProgramRequestAdminController } from "./controllers/program-request-admin.controller";
 
+/**
+ * The lazy `require()` imports below break CommonJS TDZ cycles (undefined
+ * Nest module imports when both module files statically require each other).
+ */
 @Module({
   imports: [
     forwardRef(() => ContractingModule),
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => ReceivablesModule),
+    forwardRef(() => require("../billing/billing.module").BillingModule),
+    forwardRef(
+      () =>
+        require("../course-instructor/course-instructor.module")
+          .CourseInstructorModule,
+    ),
+    forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
+    forwardRef(
+      () =>
+        require("../academic-catalog/academic-catalog.module")
+          .AcademicCatalogModule,
+    ),
+    forwardRef(() => require("../students/students.module").StudentsModule),
   ],
   controllers: [
+    FranchiseNetworkPublicController,
     FranchiseNetworkFranchiseeAuthController,
+    FranchiseNetworkFranchiseeDashboardController,
+    FranchiseNetworkAdminAuthController,
+    AdminFranchiseSetupController,
+    AdminCISetupController,
     ProgramRequestFranchiseeController,
     ProgramRequestAdminController,
   ],
@@ -30,11 +65,18 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
     FranchiseRepository,
     ProgramRequestRepository,
     AdminRepository,
+    // Order counts for the franchisee dashboard; provided directly (ctor only
+    // needs the global SEQUELIZE token) to avoid an order-management module
+    // cycle — same pattern as AdminRepository above.
+    OrderRepository,
     ProgramReadRepository,
     FranchiseNetworkEventEmitter,
     AgreementActivatedListener,
     FranchiseNetworkService,
     FranchiseNetworkReadFacade,
+    FranchiseApplicationService,
+    FranchiseeDashboardService,
+    AdminSetupService,
     ProgramRequestService,
   ],
   exports: [

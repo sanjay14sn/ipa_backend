@@ -1,10 +1,10 @@
 import { Module } from "@nestjs/common";
 import { CommunicationsEventListener } from "./application/listeners/communications.listener";
-import { NotificationEventListener } from "./application/listeners/notification.listener";
-import { CertificateIssuedListener } from "./application/listeners/certificate-issued.listener";
 import { NotificationStreamService } from "./application/services/notification-stream.service";
+import { NotificationDispatchService } from "./application/services/notification-dispatch.service";
 import { CommunicationsFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { CommunicationsAdminAuthController } from "./controllers/admin-auth.controller";
+import { CommunicationsCiAuthController } from "./controllers/ci-auth.controller";
 import { NotificationRepository } from "./infrastructure/repositories/notification.repository";
 import { NotificationService } from "./application/services/notification.service";
 import { PartnerIdentityModule } from "@partner-identity/partner-identity.module";
@@ -15,11 +15,11 @@ import { PlatformAdminModule } from "../platform-admin/platform-admin.module";
   controllers: [
     CommunicationsFranchiseeAuthController,
     CommunicationsAdminAuthController,
+    CommunicationsCiAuthController,
   ],
   providers: [
     CommunicationsEventListener,
-    NotificationEventListener,
-    CertificateIssuedListener,
+    NotificationDispatchService,
     NotificationRepository,
     NotificationStreamService,
     NotificationService,

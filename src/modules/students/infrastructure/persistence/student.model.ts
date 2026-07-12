@@ -38,6 +38,13 @@ export class Student extends Model<
   @NotNull
   declare programId: number;
 
+  /**
+   * Agreement in force at enrolment. Nullable until the legacy backfill's
+   * orphan count reaches zero in prod (NOT NULL deferred to a later release).
+   */
+  @Attribute(DataTypes.INTEGER)
+  declare enrolledAgreementId: number | null;
+
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare levelId: number;

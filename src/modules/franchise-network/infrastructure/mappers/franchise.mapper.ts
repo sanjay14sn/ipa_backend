@@ -1,8 +1,4 @@
 import { Franchise } from "../persistence/franchise.model";
-import {
-  FranchiseEntity,
-  FranchiseProps,
-} from "../../domain/entities/franchise.entity";
 import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
 
 export interface FranchiseReadDto {
@@ -51,16 +47,6 @@ export interface FranchiseePublicDto {
 }
 
 export class FranchiseMapper {
-  static toDomain(model: Franchise): FranchiseEntity {
-    const props: FranchiseProps = {
-      id: model.id,
-      status: model.status,
-      franchiseeId: model.franchiseeId,
-      approvedBy: model.approvedBy ?? null,
-      approvedAt: model.approvedAt ?? null,
-    };
-    return FranchiseEntity.reconstitute(props);
-  }
 
   static toReadDto(model: Franchise): FranchiseReadDto {
     return {

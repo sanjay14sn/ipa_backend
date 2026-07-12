@@ -1,19 +1,36 @@
 import { Injectable } from "@nestjs/common";
 import { Op } from "@sequelize/core";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
+import { StudentLevelProgressionRepository } from "../../infrastructure/repositories/student-level-progression.repository";
 import {
   IStudentsReadFacade,
+  StudentDashboardCounts,
   StudentView,
 } from "../../domain/interfaces/students-read.facade.interface";
 import { Student } from "../../infrastructure/persistence/student.model";
 
 @Injectable()
 export class StudentsReadFacade implements IStudentsReadFacade {
-  constructor(private readonly repo: StudentRepository) {}
+  constructor(
+    private readonly repo: StudentRepository,
+    private readonly progressions: StudentLevelProgressionRepository,
+  ) {}
 
   async findById(id: number): Promise<StudentView | null> {
     const row = await this.repo.findById(id);
     return row ? this.toView(row) : null;
+  }
+
+  /** Franchisee-dashboard counters (students + certificate activity). */
+  async getDashboardCounts(
+    franchiseId: string,
+  ): Promise<StudentDashboardCounts> {
+    const [studentTotal, certTotal, certPending] = await Promise.all([
+      this.repo.countForFranchise(franchiseId),
+      this.progressions.countCertificatesForFranchise(franchiseId),
+      this.progressions.countPendingCertificatesForFranchise(franchiseId),
+    ]);
+    return { studentTotal, certTotal, certPending };
   }
 
   async findByIdForFranchise(

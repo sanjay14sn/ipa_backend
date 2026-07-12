@@ -650,17 +650,6 @@ export class AgreementsService {
     return rows.map((p) => this.plainFromProps(p));
   }
 
-  async listPendingAgreementsForFranchisee(
-    franchiseId: string,
-    franchiseeId: number,
-  ) {
-    const rows = await this.agreementRepo.findPendingForFranchisee(
-      franchiseId,
-      franchiseeId,
-    );
-    return rows.map((p) => this.plainFromProps(p));
-  }
-
   async findLatestDraftPropsForFranchise(franchiseId: string) {
     const props =
       await this.agreementRepo.findLatestDraftForFranchise(franchiseId);

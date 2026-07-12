@@ -5,6 +5,7 @@ import { CITrainingAssignmentRepository } from "./infrastructure/repositories/ci
 import { CITrainingService } from "./application/services/ci-training.service";
 import { CITrainingReadFacade } from "./application/services/ci-training-read.facade";
 import { CITrainingEventListener } from "./events/ci-training.listener";
+import { CITrainingEventEmitter } from "./events/ci-training.emitter";
 import { CITrainingReceivablesItemSettledListener } from "./events/receivables-item-settled.listener";
 import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
@@ -39,6 +40,7 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
     CITrainingService,
     CITrainingReadFacade,
     CITrainingEventListener,
+    CITrainingEventEmitter,
     CITrainingReceivablesItemSettledListener,
   ],
   exports: [CITrainingService, CITrainingReadFacade, CITrainingRepository],

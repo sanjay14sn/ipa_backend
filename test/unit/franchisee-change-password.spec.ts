@@ -10,7 +10,7 @@ function makeDeps(franchisee: Record<string, unknown> | null) {
     update: jest.fn().mockResolvedValue([1]),
   };
   const franchiseRepo = {
-    findFirstActiveOrApprovedForFranchisee: jest
+    findFirstApprovedForFranchisee: jest
       .fn()
       .mockResolvedValue({ id: 'FR-1', status: 'Approved' }),
   };

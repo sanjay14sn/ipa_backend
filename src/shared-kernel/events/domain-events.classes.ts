@@ -564,3 +564,15 @@ export class OutboxEventExhaustedEvent {
     readonly failureReason: string,
   ) {}
 }
+
+/** A CI training row was assigned to a concrete session (communications notifies the CI). */
+export class CiTrainingSessionAssignedEvent {
+  constructor(
+    readonly instructorId: number,
+    readonly trainingId: number,
+    readonly trainingLevelId: number,
+    readonly sessionId: number,
+    readonly sessionDate: string,
+    readonly region: string,
+  ) {}
+}

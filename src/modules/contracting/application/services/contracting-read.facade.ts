@@ -170,12 +170,6 @@ export class ContractingReadFacade {
     return this.agreements.listAgreementsByFranchiseIds(franchiseIds);
   }
 
-  listPendingAgreementsForFranchisee(franchiseId: string, franchiseeId: number) {
-    return this.agreements.listPendingAgreementsForFranchisee(
-      franchiseId,
-      franchiseeId,
-    );
-  }
 
   findLatestDraftPropsForFranchise(franchiseId: string) {
     return this.agreements.findLatestDraftPropsForFranchise(franchiseId);

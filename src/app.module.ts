@@ -12,7 +12,7 @@ import { MailModule } from './infrastructure/mail/mail.module';
 import { RedisModule } from './infrastructure/cache/redis.module';
 import { SharedKernelModule } from './shared-kernel/shared-kernel.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
-import { FranchiseOnboardingModule } from './modules/franchise-onboarding/franchise-onboarding.module';
+import { FranchiseNetworkModule } from './modules/franchise-network/franchise-network.module';
 import { ContractingModule } from './modules/contracting/contracting.module';
 import { CommunicationsModule } from './modules/communications/communications.module';
 import { BillingModule } from './modules/billing/billing.module';
@@ -26,8 +26,6 @@ import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { ReceivablesModule } from './modules/receivables/receivables.module';
 import { StudentsModule } from './modules/students/students.module';
 import { CertificationModule } from './modules/certification/certification.module';
-import { AdminFranchiseSetupModule } from './modules/admin-franchise-setup/admin-franchise-setup.module';
-import { AdminCISetupModule } from './modules/admin-ci-setup/admin-ci-setup.module';
 
 @Module({
   imports: [
@@ -47,7 +45,7 @@ import { AdminCISetupModule } from './modules/admin-ci-setup/admin-ci-setup.modu
     SharedKernelModule,
     MailModule,
     PlatformAdminModule,
-    FranchiseOnboardingModule,
+    FranchiseNetworkModule,
     ContractingModule,
     CommunicationsModule,
     BillingModule,
@@ -61,8 +59,6 @@ import { AdminCISetupModule } from './modules/admin-ci-setup/admin-ci-setup.modu
     ReceivablesModule,
     StudentsModule,
     CertificationModule,
-    AdminFranchiseSetupModule,
-    AdminCISetupModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

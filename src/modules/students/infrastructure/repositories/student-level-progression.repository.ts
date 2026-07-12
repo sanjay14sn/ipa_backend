@@ -52,6 +52,33 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     return this.findAll({ where: { studentId } as any } as any);
   }
 
+  /**
+   * Franchisee-dashboard count: progressions with ANY certificate activity
+   * (status != NONE) for the franchise's students.
+   */
+  async countCertificatesForFranchise(franchiseId: string): Promise<number> {
+    const n = await StudentLevelProgression.count({
+      include: [
+        { model: Student, where: { franchiseId } as any, required: true },
+      ],
+      where: { certificateStatus: { [Op.ne]: "NONE" } } as any,
+    } as any);
+    return Number(n);
+  }
+
+  /** Franchisee-dashboard count: PENDING certificate requests for the franchise. */
+  async countPendingCertificatesForFranchise(
+    franchiseId: string,
+  ): Promise<number> {
+    const n = await StudentLevelProgression.count({
+      include: [
+        { model: Student, where: { franchiseId } as any, required: true },
+      ],
+      where: { certificateStatus: "PENDING" } as any,
+    } as any);
+    return Number(n);
+  }
+
   /** For order dispatch UI: progression row with level + instructor for marks/CI display */
   async findByIdsWithLevelAndInstructor(
     ids: number[],

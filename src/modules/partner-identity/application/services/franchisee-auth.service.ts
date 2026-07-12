@@ -85,7 +85,7 @@ export class FranchiseeAuthService {
 
   private async pickDefaultFranchise(franchiseeId: number) {
     const pick =
-      await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(
+      await this.franchiseRepo.findFirstApprovedForFranchisee(
         franchiseeId,
       );
     if (!pick)
@@ -99,7 +99,7 @@ export class FranchiseeAuthService {
     if (franchisee.credentialsIssuedAt) return;
 
     const existingActive =
-      await this.franchiseRepo.findFirstActiveOrApprovedForFranchisee(
+      await this.franchiseRepo.findFirstApprovedForFranchisee(
         franchiseeId,
       );
     if (!existingActive) {

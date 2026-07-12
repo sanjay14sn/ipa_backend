@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AgreementScheduleBView } from "../dto/agreement-schedule-b-view.dto";
-import { FranchiseReadFacade } from "../../../franchise-onboarding/application/services/franchise-read.facade";
-import { FranchiseeReadFacade } from "../../../franchise-onboarding/application/services/franchisee-read.facade";
+import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
+import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
 import { OperationsReadFacade } from "../../../operations/application/services/operations-read.facade";
 
 const FRANCHISOR_SIGNATORY_NAME = "Ms. SHAARADA K SRIRAM";
@@ -38,8 +38,8 @@ function formatEffectiveDate(date: string | Date | null | undefined): string {
 @Injectable()
 export class AgreementScheduleBDataService {
   constructor(
-    private readonly franchises: FranchiseReadFacade,
-    private readonly franchisees: FranchiseeReadFacade,
+    private readonly franchises: FranchiseNetworkReadFacade,
+    private readonly franchisees: PartnerIdentityReadFacade,
     private readonly operations: OperationsReadFacade,
   ) {}
 
@@ -92,7 +92,7 @@ export class AgreementScheduleBDataService {
       this.franchises.findById(
         agreement.franchiseId,
       ) as Promise<FranchiseLike | null>,
-      this.franchisees.findById(
+      this.franchisees.getFranchiseeProfile(
         agreement.franchiseeId,
       ) as Promise<FranchiseeLike | null>,
       this.getRoyaltyDurationsMonths(agreement.programId),

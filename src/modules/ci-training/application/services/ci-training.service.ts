@@ -4,6 +4,7 @@ import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
 import { OrderType } from '@shared/enums/domain.enums';
 import {
+  CiTrainingSessionAssignedEvent,
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
 } from '@shared/events/domain-events.classes';
@@ -19,6 +20,7 @@ import { CITrainingRepository } from '../../infrastructure/repositories/ci-train
 import type { CITraining } from '../../infrastructure/persistence/ci-training.model';
 import { CITrainingSessionRepository } from '../../infrastructure/repositories/ci-training-session.repository';
 import { CITrainingAssignmentEntity } from '../../domain/entities/ci-training-assignment.entity';
+import { CITrainingEventEmitter } from '../../events/ci-training.emitter';
 
 type CIModel = {
   id: number;
@@ -49,6 +51,8 @@ export class CITrainingService {
     @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivablesReads: ReceivablesReadFacade,
     private readonly transactions: TransactionService,
+    /** Appended last so positional construction in older specs stays valid. */
+    private readonly ciTrainingEvents: CITrainingEventEmitter,
   ) {}
 
   private day(date: Date = new Date()) {
@@ -227,6 +231,20 @@ export class CITrainingService {
         additionalDetails: status,
       } as any,
     );
+
+    if (status === 'ASSIGNED') {
+      // sessionId/sessionDate are non-null on the ASSIGNED branch.
+      await this.ciTrainingEvents.emitSessionAssigned(
+        new CiTrainingSessionAssignedEvent(
+          training.instructorId,
+          training.id,
+          training.trainingLevelId,
+          sessionId,
+          sessionDate,
+          region,
+        ),
+      );
+    }
   }
 
   private async assignTrainingToSessionOrWaiting(
@@ -366,6 +384,16 @@ export class CITrainingService {
       await this.trainings.update(
         { id: training.id } as any,
         { dateOfTraining: session.sessionDate, additionalDetails: 'ASSIGNED' } as any,
+      );
+      await this.ciTrainingEvents.emitSessionAssigned(
+        new CiTrainingSessionAssignedEvent(
+          training.instructorId,
+          training.id,
+          training.trainingLevelId,
+          session.id,
+          session.sessionDate,
+          session.region,
+        ),
       );
     }
   }

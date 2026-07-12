@@ -81,4 +81,6 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
    * admins hear about permanently undelivered events.
    */
   OUTBOX_EVENT_EXHAUSTED = 'shared-kernel.outbox-event-exhausted',
+  /** A CI training row was matched to a concrete future session (assignment flipped to ASSIGNED). */
+  CI_TRAINING_SESSION_ASSIGNED = 'ci-training.session-assigned',
 }

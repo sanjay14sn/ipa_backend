@@ -6,7 +6,7 @@ import {
   BulkPreviewResponse,
   PreviewRow,
 } from "@modules/bulk-import/application/dto/bulk-preview-response.dto";
-import { AgreementsService } from "@contracting/application/services/agreements.service";
+import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
 import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
@@ -139,8 +139,8 @@ export class StudentBulkImportService {
     private readonly levelRepo: LevelRepository,
     private readonly streamRepo: StreamRepository,
     private readonly streamTransitions: StreamTransitionRepository,
-    @Inject(forwardRef(() => AgreementsService))
-    private readonly agreements: AgreementsService,
+    @Inject(forwardRef(() => ContractingReadFacade))
+    private readonly agreements: ContractingReadFacade,
   ) {}
 
   /**
@@ -238,11 +238,12 @@ export class StudentBulkImportService {
     }
     await Promise.all(
       agreementPairData.map(async ({ franchiseId, programId }) => {
-        const ok = await this.agreements.hasActiveAgreementForProgram(
-          franchiseId,
-          programId,
-        );
-        agreementValidityMap.set(`${franchiseId}|${programId}`, ok);
+        const active =
+          await this.agreements.getCurrentActiveAgreementForProgram(
+            franchiseId,
+            programId,
+          );
+        agreementValidityMap.set(`${franchiseId}|${programId}`, active != null);
       }),
     );
 
@@ -569,10 +570,10 @@ export class StudentBulkImportService {
         }
 
         const hasAgreement =
-          await this.agreements.hasActiveAgreementForProgram(
+          (await this.agreements.getCurrentActiveAgreementForProgram(
             franchise.id,
             program.id,
-          );
+          )) != null;
         if (!hasAgreement) {
           throw new Error(
             `Franchise ${franchise.id} has no active agreement for program ${program.id}`,

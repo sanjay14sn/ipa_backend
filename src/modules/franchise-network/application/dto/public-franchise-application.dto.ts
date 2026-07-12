@@ -1,7 +1,9 @@
 import { Type } from "class-transformer";
 import {
   ArrayMinSize,
+  ArrayMaxSize,
   IsArray,
+  IsDefined,
   IsEmail,
   IsEnum,
   IsInt,
@@ -17,7 +19,6 @@ export class PublicFranchiseeApplyDto {
   @IsNotEmpty()
   name: string;
 
-  /** ISO date string (YYYY-MM-DD) */
   @IsString()
   @IsNotEmpty()
   dob: string;
@@ -29,6 +30,18 @@ export class PublicFranchiseeApplyDto {
   @IsOptional()
   @IsString()
   communicationAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
+  @IsOptional()
+  @IsString()
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  pincode?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -77,15 +90,20 @@ export class PublicFranchiseApplyDto {
 
   @IsArray()
   @ArrayMinSize(1, { message: "Select at least one program" })
+  @ArrayMaxSize(1, { message: "Select exactly one program" })
   @IsInt({ each: true })
   programIds: number[];
 }
 
 export class PublicFranchiseApplicationDto {
+  // @ValidateNested skips absent properties — @IsDefined makes a missing
+  // object a 400 instead of a service-level TypeError (public endpoint).
+  @IsDefined()
   @ValidateNested()
   @Type(() => PublicFranchiseeApplyDto)
   franchisee: PublicFranchiseeApplyDto;
 
+  @IsDefined()
   @ValidateNested()
   @Type(() => PublicFranchiseApplyDto)
   franchise: PublicFranchiseApplyDto;

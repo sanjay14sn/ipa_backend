@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Param,
-  Patch,
   Post,
   Query,
   UseGuards,
@@ -13,21 +12,19 @@ import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
-import { FranchiseNetworkService } from "../../franchise-network/application/services/franchise-network.service";
-import { FranchiseNetworkReadFacade } from "../../franchise-network/application/services/franchise-network-read.facade";
-import { FranchiseeService } from "../../partner-identity/application/services/franchisee.service";
-import { SetFranchiseTermsDto } from "../../franchise-network/application/dto/set-franchise-terms.dto";
+import { FranchiseeService } from "@partner-identity/application/services/franchisee.service";
+import { FranchiseNetworkService } from "../application/services/franchise-network.service";
+import { FranchiseNetworkReadFacade } from "../application/services/franchise-network-read.facade";
+import { SetFranchiseTermsDto } from "../application/dto/set-franchise-terms.dto";
 import { ApproveFranchiseDto } from "../application/dto/approve-franchise.dto";
 import { RejectFranchiseDto } from "../application/dto/reject-franchise.dto";
-import { FranchiseOnboardingService } from "../application/services/franchise-onboarding.service";
 
 @Controller("admin/franchise")
 @UseGuards(AdminJwtGuard)
-export class FranchiseOnboardingAdminAuthController {
+export class FranchiseNetworkAdminAuthController {
   constructor(
     private readonly franchiseNetwork: FranchiseNetworkService,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
-    private readonly onboarding: FranchiseOnboardingService,
     private readonly franchisees: FranchiseeService,
   ) {}
 
@@ -92,13 +89,7 @@ export class FranchiseOnboardingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: RejectFranchiseDto,
   ) {
-    return this.onboarding.rejectFranchise(id, admin.sub, dto.reason, admin);
-  }
-
-  @Post(":id/suspend")
-  @UseGuards(SuperAdminGuard)
-  suspend(@Param("id") id: string, @CurrentUser() admin: AdminJwtPayload) {
-    return this.franchiseNetwork.suspendFranchise(id, admin.sub, admin);
+    return this.franchiseNetwork.rejectFranchise(id, admin.sub, dto.reason, admin);
   }
 
   /**
@@ -112,19 +103,5 @@ export class FranchiseOnboardingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.franchisees.adminResendCredentials(id, admin);
-  }
-
-  @Patch(":id/assign-admin")
-  @UseGuards(SuperAdminGuard)
-  assignAdmin(
-    @Param("id") id: string,
-    @CurrentUser() admin: AdminJwtPayload,
-    @Body("adminId") adminId: number,
-  ) {
-    return this.franchiseNetwork.assignFranchiseToAdmin(
-      id,
-      Number(adminId),
-      admin.sub,
-    );
   }
 }

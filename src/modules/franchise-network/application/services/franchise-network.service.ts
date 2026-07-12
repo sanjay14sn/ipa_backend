@@ -6,10 +6,6 @@ import {
   AgreementKind,
   FranchiseStatus,
 } from "@shared/enums/domain.enums";
-import {
-  generateFranchiseId,
-  normalizeFranchiseGeo,
-} from "@shared/ids/franchise-geo-ids";
 import { AgreementsService } from "../../../contracting/application/services/agreements.service";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { ErrorException } from "@shared/errors/error-exception";
@@ -17,10 +13,10 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
   FranchiseApprovedEvent,
   FranchiseActivatedEvent,
+  FranchiseRejectedEvent,
   ReceivablesInitialPayableCollectedEvent,
 } from "@shared/events/domain-events.classes";
 import { FranchiseNetworkEventEmitter } from "../../events/franchise-network.emitter";
-import { ApplyForFranchiseDto } from "../dto/apply-for-franchise.dto";
 import { SetFranchiseTermsDto } from "../dto/set-franchise-terms.dto";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { TransactionService } from "@infra/database/transaction.service";
@@ -32,7 +28,6 @@ import {
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
-import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 /** Strip sensitive fields and return a plain object for API responses. */
@@ -77,7 +72,6 @@ export class FranchiseNetworkService {
     private readonly domainEvents: EventPublisher,
     @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
-    private readonly adminRepo: AdminRepository,
   ) {}
 
   findById(id: string) {
@@ -102,13 +96,6 @@ export class FranchiseNetworkService {
     if (this.isSuperAdmin(admin)) return;
     if (franchise.assignedAdminId === admin.sub) return;
     throw new ErrorException("FORBIDDEN");
-  }
-
-  private async resolveAssignedAdminId(state: string): Promise<number | null> {
-    const regionalAdmin = await this.adminRepo.findActiveStaffByState(state);
-    if (regionalAdmin) return regionalAdmin.id;
-    const superAdmin = await this.adminRepo.findActiveSuperAdmin();
-    return superAdmin?.id ?? null;
   }
 
   /**
@@ -223,62 +210,6 @@ export class FranchiseNetworkService {
       franchiseId,
       programId,
     );
-  }
-
-  /**
-   * Authenticated franchisee applies for an additional franchise (already has an account).
-   * Creates a pending franchise and one Draft agreement for the requested program.
-   */
-  async applyForFranchise(dto: ApplyForFranchiseDto, franchiseeId: number) {
-    const id = generateFranchiseId(
-      normalizeFranchiseGeo({
-        type: dto.type,
-        state: dto.state,
-        pincode: dto.pincode,
-      }),
-    );
-    const assignedAdminId = await this.resolveAssignedAdminId(dto.state);
-    return this.transactionService.run(async (t) => {
-      try {
-        await this.franchiseRepo.create(
-          {
-            id,
-            name: dto.name,
-            type: dto.type,
-            status: FranchiseStatus.Pending,
-            address: dto.address ?? null,
-            city: dto.city,
-            state: dto.state,
-            pincode: dto.pincode ?? null,
-            franchiseeId,
-            assignedAdminId,
-            assignedAt: assignedAdminId ? new Date() : null,
-            assignedByAdminId: null,
-          } as any,
-          { transaction: t },
-        );
-      } catch (e: any) {
-        if (e?.name === "SequelizeUniqueConstraintError") {
-          throw new ErrorException(
-            "BAD_REQUEST",
-            "Franchise name must be unique",
-          );
-        }
-        throw e;
-      }
-
-      await this.agreements.createDraftAgreementApplication(
-        {
-          franchiseId: id,
-          franchiseeId,
-          programId: dto.programId,
-          title: `Franchise Agreement ${id}`,
-        },
-        t,
-      );
-
-      return this.franchiseRepo.findById(id, { transaction: t });
-    });
   }
 
   async setPayrollTerms(
@@ -454,92 +385,58 @@ export class FranchiseNetworkService {
     return out;
   }
 
+  /**
+   * Reject a pending application. The franchise row is locked for the
+   * transition (entity guard owns the Pending → Rejected rule) and the
+   * FRANCHISE_REJECTED notification rides the outbox inside the same
+   * transaction, so the status flip and the event are atomic.
+   */
   async rejectFranchise(
     franchiseId: string,
     adminId: number,
-    reason?: string,
+    reason: string,
     adminScope?: AdminJwtPayload,
   ) {
-    const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
-    FranchiseEntity.reconstitute({
-      id: f.id,
-      status: f.status,
-      franchiseeId: f.franchiseeId ?? null,
-      approvedBy: null,
-      approvedAt: null,
-    }).assertCanReject();
-    await this.franchiseRepo.update(
-      { id: franchiseId } as any,
-      {
-        status: FranchiseStatus.Rejected,
-        rejectedBy: adminId,
-        rejectedAt: new Date(),
-        rejectionReason: reason?.trim() || null,
-      } as any,
-    );
-    return this.franchiseRepo.findById(franchiseId);
-  }
+    await this.transactionService.run(async (t) => {
+      const f = await this.franchiseRepo.findByIdForUpdate(franchiseId, t);
+      if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
+      if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
+      FranchiseEntity.reconstitute({
+        id: f.id,
+        status: f.status,
+        franchiseeId: f.franchiseeId ?? null,
+        approvedBy: null,
+        approvedAt: null,
+      }).assertCanReject();
 
-  /**
-   * Suspend a franchise (admin). Suspension now lives on the agreement, not the
-   * franchise row: we suspend the franchise's main (NEW_FRANCHISE) agreement,
-   * whose `Valid → Suspended` transition is what drops the franchise out of
-   * operational standing. The franchise row owns no operational status anymore.
-   */
-  async suspendFranchise(
-    franchiseId: string,
-    adminId: number,
-    adminScope?: AdminJwtPayload,
-  ) {
-    const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    if (adminScope) this.assertAdminCanAccessFranchise(f, adminScope);
-    const main =
-      await this.contractingReads.getMainAgreementForFranchise(franchiseId);
-    if (!main) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Franchise has no agreement to suspend",
+      const fe = await this.franchiseeRepo.findById(f.franchiseeId, {
+        transaction: t,
+      });
+      if (!fe) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+
+      await this.franchiseRepo.update(
+        { id: franchiseId } as any,
+        {
+          status: FranchiseStatus.Rejected,
+          rejectedBy: adminId,
+          rejectedAt: new Date(),
+          rejectionReason: reason.trim(),
+        } as any,
+        { transaction: t },
       );
-    }
-    await this.agreements.suspendAgreement(main.id, adminId, null, adminScope);
-    return this.franchiseRepo.findById(franchiseId);
-  }
 
-  async assignFranchiseToAdmin(
-    franchiseId: string,
-    targetAdminId: number,
-    assignedByAdminId: number,
-  ) {
-    const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
+      await this.franchiseEmitter.emitFranchiseRejected(
+        new FranchiseRejectedEvent(
+          franchiseId,
+          fe.id,
+          fe.name,
+          fe.email,
+          reason.trim(),
+        ),
+        t,
+      );
+    });
 
-    const target = await this.adminRepo.findById(targetAdminId);
-    if (!target || !target.isActive) {
-      throw new ErrorException("BAD_REQUEST", "Target admin is not active");
-    }
-
-    if (target.role !== "super") {
-      const adminState = target.state?.trim().toLowerCase();
-      const franchiseState = f.state.trim().toLowerCase();
-      if (!adminState || adminState !== franchiseState) {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "Admin state must match franchise state",
-        );
-      }
-    }
-
-    await this.franchiseRepo.update(
-      { id: franchiseId } as any,
-      {
-        assignedAdminId: targetAdminId,
-        assignedAt: new Date(),
-        assignedByAdminId,
-      } as any,
-    );
     return this.franchiseRepo.findById(franchiseId);
   }
 
@@ -571,48 +468,6 @@ export class FranchiseNetworkService {
       franchisee: franchiseeDto,
       agreements,
     };
-  }
-
-  async getTermsForFranchisee(franchiseId: string, franchiseeId: number) {
-    const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    if (f.franchiseeId !== franchiseeId) {
-      throw new ErrorException("FORBIDDEN");
-    }
-
-    const pendingAgreements =
-      await this.contractingReads.listPendingAgreementsForFranchisee(
-        franchiseId,
-        franchiseeId,
-      );
-
-    if (!pendingAgreements.length) {
-      throw new ErrorException(
-        "NOT_FOUND",
-        "No pending agreements for this franchise",
-      );
-    }
-
-    const programIds = [
-      ...new Set(
-        pendingAgreements
-          .map((a) => a.programId)
-          .filter((id): id is number => id != null),
-      ),
-    ];
-    const programNameById = new Map<number, string>();
-    if (programIds.length > 0) {
-      const programs = await this.programReadRepo.findByIds(programIds);
-      for (const p of programs) programNameById.set(p.id, p.name);
-    }
-
-    return pendingAgreements.map((row) => ({
-      ...(row as unknown as Record<string, unknown>),
-      programName:
-        row.programId != null
-          ? (programNameById.get(row.programId) ?? null)
-          : null,
-    }));
   }
 
   async approveFranchise(

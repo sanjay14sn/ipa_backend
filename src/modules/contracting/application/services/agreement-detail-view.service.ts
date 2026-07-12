@@ -3,8 +3,8 @@ import { AgreementsService } from "@contracting/application/services/agreements.
 import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { BillingReadFacade } from "../../../billing/application/services/billing-read.facade";
-import { FranchiseReadFacade } from "../../../franchise-onboarding/application/services/franchise-read.facade";
-import { FranchiseeReadFacade } from "../../../franchise-onboarding/application/services/franchisee-read.facade";
+import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
+import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
 import { OperationsReadFacade } from "../../../operations/application/services/operations-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.service";
@@ -15,8 +15,8 @@ export class AgreementDetailViewService {
     private readonly agreements: AgreementsService,
     private readonly scheduleB: AgreementScheduleBDataService,
     private readonly billing: BillingReadFacade,
-    private readonly franchises: FranchiseReadFacade,
-    private readonly franchisees: FranchiseeReadFacade,
+    private readonly franchises: FranchiseNetworkReadFacade,
+    private readonly franchisees: PartnerIdentityReadFacade,
     private readonly operations: OperationsReadFacade,
     private readonly receivables: ReceivablesReadFacade,
   ) {}
@@ -136,7 +136,9 @@ export class AgreementDetailViewService {
       operationalStanding,
     ] = await Promise.all([
       this.franchises.findById(agreement.franchiseId),
-      this.franchisees.findById(agreement.franchiseeId),
+      // Sanitized profile DTO (name/contact/address fields) — the raw
+      // franchisee row never leaves partner-identity.
+      this.franchisees.getFranchiseeProfile(agreement.franchiseeId),
       this.buildProgram(agreement.programId),
       // paymentId died with the unification: the activating payment (if any)
       // is the newest completed row already linked to this agreement.

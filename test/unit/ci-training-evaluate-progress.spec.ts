@@ -57,6 +57,7 @@ describe('CITrainingService.evaluateProgressAndAssign (nextLevelId chain walk)',
       {} as any, // franchiseReads
       {} as any, // receivablesReads
       {} as any, // transactions
+      {} as any, // ciTrainingEvents (tested paths short-circuit before assignment)
     );
   });
 

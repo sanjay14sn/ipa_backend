@@ -1,27 +1,24 @@
 import { forwardRef, Inject, Injectable } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import * as bcrypt from "bcrypt";
+import type { Transaction } from "@sequelize/core";
 import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
-import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
-import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
+import { FranchiseeRepository } from "@partner-identity/infrastructure/repositories/franchisee.repository";
+import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
 import { AgreementsService } from "../../../contracting/application/services/agreements.service";
-import { FranchiseStatus } from "@shared/enums/domain.enums";
+import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
 import {
   generateFranchiseId,
   normalizeFranchiseGeo,
 } from "@shared/ids/franchise-geo-ids";
 import { ErrorException } from "@shared/errors/error-exception";
 import { TransactionService } from "@infra/database/transaction.service";
-import { EventPublisher } from "@shared/events/event-publisher";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
-import {
-  FranchiseApplicationSubmittedEvent,
-  FranchiseRejectedEvent,
-} from "@shared/events/domain-events.classes";
+import { FranchiseApplicationSubmittedEvent } from "@shared/events/domain-events.classes";
 import { PublicFranchiseApplicationDto } from "../dto/public-franchise-application.dto";
+import { ApplyForFranchiseDto } from "../dto/apply-for-franchise.dto";
 import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
-import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 /**
  * Single duplicate-outcome message for the public apply endpoint. Field-
@@ -49,13 +46,20 @@ function toFranchiseePublic(fe: Franchisee) {
   };
 }
 
+/**
+ * THE franchise-application use case (franchise-network owns applications).
+ * Two entries into the same flow: {@link submitPublicApplication} (public,
+ * unauthenticated — creates the franchisee identity too) and
+ * {@link applyAuthenticated} (existing franchisee applies for an additional
+ * franchise). Both create a Pending franchise + Draft NEW_FRANCHISE agreement
+ * atomically and emit FRANCHISE_APPLICATION_SUBMITTED.
+ */
 @Injectable()
-export class FranchiseOnboardingService {
+export class FranchiseApplicationService {
   constructor(
     private readonly franchiseRepo: FranchiseRepository,
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly transactionService: TransactionService,
-    private readonly events: EventPublisher,
     private readonly adminRepo: AdminRepository,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
@@ -69,13 +73,83 @@ export class FranchiseOnboardingService {
     return superAdmin?.id ?? null;
   }
 
-  private assertAdminCanAccessFranchise(
-    franchise: { assignedAdminId: number | null },
-    admin?: AdminJwtPayload,
+  /**
+   * Shared tail of both apply paths: insert the Pending franchise row and its
+   * Draft NEW_FRANCHISE agreement inside the caller's transaction. The
+   * approval flow and the operational-access guard both key off the draft
+   * row, so it must exist atomically with the franchise — not via an async
+   * listener. The unique-violation catch is the TOCTOU landing for the
+   * partial unique index on non-Rejected franchise names.
+   */
+  private async createFranchiseWithDraftAgreement(
+    input: {
+      franchiseId: string;
+      name: string;
+      type: FranchiseType;
+      address: string | null;
+      city: string;
+      state: string;
+      pincode: string | null;
+      franchiseeId: number;
+      assignedAdminId: number | null;
+      programId: number;
+      duplicateNameMessage: string;
+    },
+    t: Transaction,
+  ): Promise<void> {
+    try {
+      await this.franchiseRepo.create(
+        {
+          id: input.franchiseId,
+          name: input.name,
+          type: input.type,
+          status: FranchiseStatus.Pending,
+          address: input.address,
+          city: input.city,
+          state: input.state,
+          pincode: input.pincode,
+          franchiseeId: input.franchiseeId,
+          assignedAdminId: input.assignedAdminId,
+          assignedAt: input.assignedAdminId ? new Date() : null,
+          assignedByAdminId: null,
+        } as any,
+        { transaction: t },
+      );
+    } catch (e: any) {
+      if (e?.name === "SequelizeUniqueConstraintError") {
+        throw new ErrorException("BAD_REQUEST", input.duplicateNameMessage);
+      }
+      throw e;
+    }
+
+    await this.agreements.createDraftAgreementApplication(
+      {
+        franchiseId: input.franchiseId,
+        franchiseeId: input.franchiseeId,
+        programId: input.programId,
+        title: `Franchise Agreement ${input.franchiseId}`,
+      },
+      t,
+    );
+  }
+
+  private emitApplicationSubmitted(
+    franchiseId: string,
+    franchisee: { id: number; name: string; email: string },
+    programIds: number[],
   ) {
-    if (!admin || admin.adminRole === "super") return;
-    if (franchise.assignedAdminId === admin.sub) return;
-    throw new ErrorException("FORBIDDEN");
+    return this.outbox.publish({
+      eventName: DomainEvent.FRANCHISE_APPLICATION_SUBMITTED,
+      aggregateName: "franchise",
+      aggregateId: franchiseId,
+      payload: new FranchiseApplicationSubmittedEvent(
+        franchiseId,
+        franchisee.id,
+        franchisee.name,
+        franchisee.email,
+        programIds,
+      ) as unknown as Record<string, unknown>,
+    });
   }
 
   async submitPublicApplication(dto: PublicFranchiseApplicationDto) {
@@ -175,43 +249,20 @@ export class FranchiseOnboardingService {
         });
       }
 
-      try {
-        await this.franchiseRepo.create(
-          {
-            id: franchiseId,
-            name: f.name.trim(),
-            type: f.type,
-            status: FranchiseStatus.Pending,
-            address: f.address?.trim() || null,
-            city: f.city.trim(),
-            state: f.state.trim(),
-            pincode: f.pincode?.trim() || null,
-            franchiseeId: createdFe.id,
-            assignedAdminId,
-            assignedAt: assignedAdminId ? new Date() : null,
-            assignedByAdminId: null,
-          } as any,
-          { transaction: t },
-        );
-      } catch (e: any) {
-        if (e?.name === "SequelizeUniqueConstraintError") {
-          // TOCTOU landing for the partial unique index — same generic
-          // message as the pre-checks (no oracle on the race path either).
-          throw new ErrorException("BAD_REQUEST", GENERIC_DUPLICATE_MESSAGE);
-        }
-        throw e;
-      }
-
-      // Create the Draft NEW_FRANCHISE agreement inside the same transaction,
-      // mirroring the authenticated applyForFranchise path. The approval flow
-      // and the operational-access guard both key off this row, so it must
-      // exist atomically with the franchise — not via an async listener.
-      await this.agreements.createDraftAgreementApplication(
+      await this.createFranchiseWithDraftAgreement(
         {
           franchiseId,
+          name: f.name.trim(),
+          type: f.type,
+          address: f.address?.trim() || null,
+          city: f.city.trim(),
+          state: f.state.trim(),
+          pincode: f.pincode?.trim() || null,
           franchiseeId: createdFe.id,
+          assignedAdminId,
           programId,
-          title: `Franchise Agreement ${franchiseId}`,
+          // Same generic message as the pre-checks (no oracle on the race path).
+          duplicateNameMessage: GENERIC_DUPLICATE_MESSAGE,
         },
         t,
       );
@@ -222,18 +273,11 @@ export class FranchiseOnboardingService {
       return { franchisee: createdFe, franchise };
     });
 
-    await this.outbox.publish({
-      eventName: DomainEvent.FRANCHISE_APPLICATION_SUBMITTED,
-      aggregateName: "franchise",
-      aggregateId: franchiseId,
-      payload: new FranchiseApplicationSubmittedEvent(
-        franchiseId,
-        result.franchisee.id,
-        result.franchisee.name,
-        result.franchisee.email,
-        f.programIds,
-      ) as unknown as Record<string, unknown>,
-    });
+    await this.emitApplicationSubmitted(
+      franchiseId,
+      result.franchisee,
+      f.programIds,
+    );
 
     return {
       franchisee: toFranchiseePublic(result.franchisee),
@@ -241,45 +285,54 @@ export class FranchiseOnboardingService {
     };
   }
 
-  async rejectFranchise(
-    franchiseId: string,
-    adminId: number,
-    reason: string,
-    adminScope?: AdminJwtPayload,
-  ) {
-    const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    this.assertAdminCanAccessFranchise(f, adminScope);
-    if (f.status !== FranchiseStatus.Pending) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Only pending franchises can be rejected",
+  /**
+   * Authenticated franchisee applies for an additional franchise (already has
+   * an account). Creates a pending franchise and one Draft agreement for the
+   * requested program — same behavior/validations as the old
+   * `applyForFranchise`.
+   *
+   * Intentional (flagged) behavior change: this path now ALSO emits
+   * FRANCHISE_APPLICATION_SUBMITTED with the exact payload the public path
+   * emits, so second-franchise applications get the acknowledgement email.
+   * Constraint: both entries of the ONE apply use case must produce the same
+   * submission event.
+   */
+  async applyAuthenticated(franchiseeId: number, dto: ApplyForFranchiseDto) {
+    const franchisee = await this.franchiseeRepo.findById(franchiseeId);
+    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+
+    const id = generateFranchiseId(
+      normalizeFranchiseGeo({
+        type: dto.type,
+        state: dto.state,
+        pincode: dto.pincode,
+      }),
+    );
+    const assignedAdminId = await this.resolveAssignedAdminId(dto.state);
+
+    const franchise = await this.transactionService.run(async (t) => {
+      await this.createFranchiseWithDraftAgreement(
+        {
+          franchiseId: id,
+          name: dto.name,
+          type: dto.type,
+          address: dto.address ?? null,
+          city: dto.city,
+          state: dto.state,
+          pincode: dto.pincode ?? null,
+          franchiseeId,
+          assignedAdminId,
+          programId: dto.programId,
+          duplicateNameMessage: "Franchise name must be unique",
+        },
+        t,
       );
-    }
-    const fe = await this.franchiseeRepo.findById(f.franchiseeId);
-    if (!fe) throw new ErrorException("FRANCHISEE_NOT_FOUND");
 
-    await this.franchiseRepo.update(
-      { id: franchiseId } as any,
-      {
-        status: FranchiseStatus.Rejected,
-        rejectedBy: adminId,
-        rejectedAt: new Date(),
-        rejectionReason: reason.trim(),
-      } as any,
-    );
+      return this.franchiseRepo.findById(id, { transaction: t });
+    });
 
-    await this.events.publish(
-      DomainEvent.FRANCHISE_REJECTED,
-      new FranchiseRejectedEvent(
-        franchiseId,
-        fe.id,
-        fe.name,
-        fe.email,
-        reason.trim(),
-      ),
-    );
+    await this.emitApplicationSubmitted(id, franchisee, [dto.programId]);
 
-    return this.franchiseRepo.findById(franchiseId);
+    return franchise;
   }
 }

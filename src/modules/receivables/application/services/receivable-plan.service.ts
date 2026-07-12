@@ -1,10 +1,12 @@
 import { Injectable, Inject, Logger, forwardRef } from "@nestjs/common";
+import { addMonths } from "date-fns";
 import { TransactionService } from "@infra/database/transaction.service";
 import {
   AgreementKind,
   PaymentType,
   UnpaidItemsPolicy,
 } from "@shared/enums/domain.enums";
+import { ErrorException } from "@shared/errors/error-exception";
 import {
   PaymentCapturedEvent,
   ReceivablesAgreementHoldAppliedEvent,
@@ -20,6 +22,7 @@ import { calendarDayDiffInTimeZone } from "../../domain/value-objects/receivable
 import {
   CarriedItemInput,
   ReceivablePlanAggregate,
+  ReceivablePlanProps,
 } from "../../domain/entities/receivable-plan.aggregate";
 import { ReceivableItemProps } from "../../domain/entities/receivable-item.entity";
 import { ReceivablePlanRepository } from "../../infrastructure/repositories/receivable-plan.repository";
@@ -427,6 +430,169 @@ export class ReceivablePlanService {
       }
     }
     return props;
+  }
+
+  /**
+   * Admin back-fill port (franchise-setup wizard): build the anchored EMI
+   * plan for the UNPAID remainder of a back-signed agreement inside the
+   * caller's transaction, then apply the admin-declared historical payments —
+   * billing owns each FranchiseePayment insert (recordManualReceivablePayment
+   * joins the transaction), receivables settles the matched items and derives
+   * plan standing exactly like the old admin-setup repository did:
+   * all-paid → completed; some-paid → current; none → awaiting-initial-payment.
+   *
+   * Deliberately NO aggregate `applySettlement` and NO settlement events:
+   * back-filled installments must not auto-schedule anchor-derived due dates
+   * (an explicit `firstDueDate` is the only scheduler here) and the caller
+   * activates the agreement itself via `activateBackfilled`.
+   */
+  async createBackfillPlan(
+    input: {
+      agreementId: number;
+      franchiseId: string;
+      franchiseeId: number;
+      /** Only used to keep the wizard's per-program error messages. */
+      programId: number;
+      /** Historical signing date — anchor fallback for explicit schedules. */
+      signedAt: Date;
+      /** Unpaid remainder (franchiseFee - advance payments). */
+      franchiseFeePrincipal: number;
+      downPaymentAmount: number | null;
+      installmentMonths: number;
+      /** Mirror of the agreement's gst.franchiseFee flag for the GST-aware split. */
+      gstInclusive: boolean | null;
+      /**
+       * Explicit due date (yyyy-mm-dd) of the first unpaid installment;
+       * subsequent unpaid installments follow at monthly intervals. When
+       * omitted, due dates stay unscheduled until the first payment lands.
+       */
+      firstDueDate: string | null;
+      /** Historical payments matched to plan items (amounts already grossed). */
+      priorPayments: {
+        amount: number;
+        paidAt: Date;
+        mode: string;
+        reference: string | null;
+        matches: { kind: string; sequenceNumber: number | null };
+      }[];
+      adminId: number;
+    },
+    opts: { transaction: Transaction },
+  ): Promise<{
+    planId: number;
+    anchorPaidAt: Date | null;
+    standing: string;
+    firstPaymentId: number | null;
+  }> {
+    const matchKey = (kind: string, sequenceNumber: number | null) =>
+      kind === "installment" ? `installment:${sequenceNumber ?? ""}` : kind;
+
+    const aggregate = ReceivablePlanAggregate.createAnchoredFromTerms({
+      agreementId: input.agreementId,
+      principal: Number(input.franchiseFeePrincipal),
+      downPaymentAmount: input.downPaymentAmount,
+      installmentMonths: input.installmentMonths,
+      gstInclusive: input.gstInclusive,
+    });
+    const saved = await this.plans.createPlan(aggregate, opts);
+    const props = saved.toProps();
+
+    const items = props.items.map((item) => ({ ...item }));
+    const itemsByMatch = new Map<string, (typeof items)[number]>();
+    for (const item of items) {
+      itemsByMatch.set(matchKey(item.kind, item.sequenceNumber ?? null), item);
+    }
+
+    let anchorPaidAt: Date | null = props.anchorPaidAt;
+    let firstPaymentId: number | null = null;
+    const paidItemIds = new Set<number>();
+
+    for (const pp of input.priorPayments) {
+      const key = matchKey(pp.matches.kind, pp.matches.sequenceNumber ?? null);
+      const item = itemsByMatch.get(key);
+      if (!item) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          `Program ${input.programId}: no receivable item matches ${key}`,
+        );
+      }
+
+      const paymentId = await this.billing.recordManualReceivablePayment(
+        {
+          receivableItemId: item.id,
+          agreementId: input.agreementId,
+          franchiseId: input.franchiseId,
+          franchiseeId: input.franchiseeId,
+          courseInstructorId: null,
+          payerType: "FRANCHISEE",
+          type: PaymentType.FRANCHISE_FEE,
+          amount: pp.amount,
+          paidAt: pp.paidAt,
+          method: pp.mode,
+          reference: pp.reference,
+          adminId: input.adminId,
+        },
+        { transaction: opts.transaction },
+      );
+      if (firstPaymentId === null) firstPaymentId = paymentId;
+
+      item.status = "paid";
+      item.paidAt = pp.paidAt;
+      item.paymentId = paymentId;
+      paidItemIds.add(item.id);
+
+      const isInitial = props.initialPayableItemId === item.id;
+      if (isInitial && !anchorPaidAt) anchorPaidAt = pp.paidAt;
+    }
+
+    // Optional explicit due-date schedule. When the admin provides a
+    // firstDueDate, set every unpaid installment's dueAt to
+    // firstDueDate + i months (i = 0 for the first installment) and
+    // override anchorPaidAt to signedAt so the aggregate's auto-anchor on
+    // first payment doesn't overwrite our explicit dates. Plan standing
+    // stays "awaiting-initial-payment" until the first item is actually
+    // paid (the aggregate's evaluate() gates standing on item status, not
+    // on anchorPaidAt).
+    if (input.firstDueDate) {
+      const firstDue = new Date(input.firstDueDate);
+      let installmentIndex = 0;
+      for (const item of items) {
+        if (item.kind !== "installment") continue;
+        if (paidItemIds.has(item.id)) continue;
+        item.dueAt = addMonths(firstDue, installmentIndex);
+        installmentIndex += 1;
+      }
+      if (!anchorPaidAt) anchorPaidAt = input.signedAt;
+    }
+
+    const totalItems = items.length;
+    const allPaid = paidItemIds.size >= totalItems;
+    let standing: ReceivablePlanProps["standing"];
+    let completedAt: Date | null = null;
+    if (allPaid) {
+      standing = "completed";
+      completedAt = new Date();
+    } else if (paidItemIds.size > 0) {
+      // At least the initial item was paid via priorPayments → plan is current.
+      standing = "current";
+    } else {
+      // No items paid yet (regardless of whether anchorPaidAt was pre-set for
+      // explicit due dates) → franchisee remains restricted until first payment.
+      standing = "awaiting-initial-payment";
+    }
+
+    await this.plans.save(
+      ReceivablePlanAggregate.reconstitute({
+        ...props,
+        items,
+        anchorPaidAt,
+        standing,
+        completedAt,
+      }),
+      opts,
+    );
+
+    return { planId: props.id, anchorPaidAt, standing, firstPaymentId };
   }
 
   // ── agreement lifecycle coupling ───────────────────────────────────────────

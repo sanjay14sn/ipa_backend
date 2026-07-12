@@ -1,4 +1,4 @@
-import { FranchiseOnboardingService } from '@franchise-onboarding/application/services/franchise-onboarding.service';
+import { FranchiseApplicationService } from '@franchise-network/application/services/franchise-application.service';
 
 const GENERIC = 'An application with these details already exists';
 
@@ -25,7 +25,6 @@ function makeDeps() {
   const transactionService = {
     run: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(txn)),
   };
-  const events = { publish: jest.fn().mockResolvedValue(undefined) };
   const adminRepo = {
     findActiveStaffByState: jest.fn().mockResolvedValue(null),
     findActiveSuperAdmin: jest.fn().mockResolvedValue({ id: 1 }),
@@ -39,7 +38,6 @@ function makeDeps() {
     franchiseRepo,
     franchiseeRepo,
     transactionService,
-    events,
     adminRepo,
     agreements,
     outbox,
@@ -47,11 +45,10 @@ function makeDeps() {
 }
 
 function makeService(d: ReturnType<typeof makeDeps>) {
-  return new FranchiseOnboardingService(
+  return new FranchiseApplicationService(
     d.franchiseRepo as any,
     d.franchiseeRepo as any,
     d.transactionService as any,
-    d.events as any,
     d.adminRepo as any,
     d.agreements as any,
     d.outbox as any,
@@ -77,7 +74,7 @@ function makeDto() {
   } as any;
 }
 
-describe('FranchiseOnboardingService reactivation + generic duplicate errors (F8/F16)', () => {
+describe('FranchiseApplicationService reactivation + generic duplicate errors (F8/F16)', () => {
   it('reactivates an all-Rejected identity: refreshes the row in-txn and attaches the new franchise to it', async () => {
     const deps = makeDeps();
     const existing = { id: 77, email: 'jane@example.com', phone: '9999999999' };

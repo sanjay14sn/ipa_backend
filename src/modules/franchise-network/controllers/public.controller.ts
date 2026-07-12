@@ -1,11 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { PublicFranchiseApplicationDto } from "../application/dto/public-franchise-application.dto";
-import { FranchiseOnboardingService } from "../application/services/franchise-onboarding.service";
+import { FranchiseApplicationService } from "../application/services/franchise-application.service";
 
 @Controller("franchisee")
-export class FranchiseOnboardingPublicController {
-  constructor(private readonly onboarding: FranchiseOnboardingService) {}
+export class FranchiseNetworkPublicController {
+  constructor(private readonly applications: FranchiseApplicationService) {}
 
   /**
    * Public, unauthenticated application endpoint. Each accepted submission
@@ -16,6 +16,6 @@ export class FranchiseOnboardingPublicController {
   @Post("apply")
   @HttpCode(HttpStatus.CREATED)
   submitPublicApplication(@Body() dto: PublicFranchiseApplicationDto) {
-    return this.onboarding.submitPublicApplication(dto);
+    return this.applications.submitPublicApplication(dto);
   }
 }

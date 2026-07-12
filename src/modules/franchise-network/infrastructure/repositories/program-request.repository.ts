@@ -28,16 +28,6 @@ const franchiseeInclude = {
   required: false,
 };
 
-/**
- * Statuses considered "open" in the admin queue — only `Pending` rows are
- * awaiting an admin decision. Approved/Rejected are terminal historical states.
- * Approved rows still surface in some admin lists, so include both here.
- */
-const PENDING_STATUSES = [
-  ProgramRequestStatus.Pending,
-  ProgramRequestStatus.Approved,
-];
-
 @Injectable()
 export class ProgramRequestRepository extends BaseRepository<
   ProgramRequest,
@@ -67,16 +57,6 @@ export class ProgramRequestRepository extends BaseRepository<
   async findByFranchisee(franchiseeId: number): Promise<ProgramRequest[]> {
     return this.findAll({
       where: { franchiseeId } as any,
-      include: [franchiseInclude, programInclude, franchiseeInclude],
-      order: [["requestedAt", "DESC"]],
-    } as any);
-  }
-
-  async findPendingForAdmin(): Promise<ProgramRequest[]> {
-    return this.findAll({
-      where: {
-        status: { [Op.in]: PENDING_STATUSES },
-      } as any,
       include: [franchiseInclude, programInclude, franchiseeInclude],
       order: [["requestedAt", "DESC"]],
     } as any);
