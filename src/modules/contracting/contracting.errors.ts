@@ -6,12 +6,6 @@ export class AgreementNotFoundError extends ErrorException {
   }
 }
 
-export class AgreementPaymentAlreadyLinkedError extends ErrorException {
-  constructor() {
-    super("INVALID_STATE", "Agreement already linked to payment");
-  }
-}
-
 export class AgreementInvalidTransitionError extends ErrorException {
   constructor(action: string, status: string) {
     super("INVALID_STATE", `Cannot ${action} agreement in status ${status}`);
@@ -30,8 +24,36 @@ export class FranchiseKitDispatchNotAllowedError extends ErrorException {
   }
 }
 
-export class CannotVoidSignedAgreementError extends ErrorException {
+/**
+ * The DB's one-live-agreement invariant fired (partial unique indexes
+ * uq_agreements_current / uq_agreements_current_ci — Postgres 23505).
+ */
+export class AgreementScopeConflictError extends ErrorException {
   constructor() {
-    super("INVALID_STATE", "Cannot void a signed agreement");
+    super("CONFLICT", "A live agreement already exists for this scope");
+  }
+}
+
+export class AgreementSignatoryOrderError extends ErrorException {
+  constructor(role: string) {
+    super("INVALID_STATE", `Earlier signatories must sign before ${role}`);
+  }
+}
+
+export class AgreementSignatoryAlreadySignedError extends ErrorException {
+  constructor(role: string) {
+    super("INVALID_STATE", `${role} has already signed this agreement`);
+  }
+}
+
+export class AgreementNotRenewableError extends ErrorException {
+  constructor(message: string) {
+    super("INVALID_STATE", message);
+  }
+}
+
+export class InvalidAgreementTermsError extends ErrorException {
+  constructor(message: string) {
+    super("BAD_REQUEST", message);
   }
 }

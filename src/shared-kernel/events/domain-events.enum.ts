@@ -5,9 +5,13 @@ export enum DomainEvent {
   FRANCHISE_REJECTED = 'franchise.rejected',
   FRANCHISEE_CREDENTIALS_ISSUED = 'franchisee.credentials-issued',
   AGREEMENT_ISSUED = 'contracting.agreement-issued',
-  PAYMENT_VERIFIED = 'payment.verified',
   PAYMENT_ABANDONED = 'payment.abandoned',
-  BILLING_PAYMENT_CAPTURED = 'billing.payment-captured',
+  /**
+   * The single capture-truth event (replaces the PAYMENT_VERIFIED /
+   * BILLING_PAYMENT_CAPTURED pair — one fact, one name). Consumers filter
+   * on paymentType/payerType.
+   */
+  PAYMENT_CAPTURED = 'billing.payment-captured',
   /** A captured payment was refunded at the gateway (order cancel or orphan compensation). */
   BILLING_PAYMENT_REFUNDED = 'billing.payment-refunded',
   ORDER_PAID = 'order.paid',
@@ -30,25 +34,31 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   PROCUREMENT_REPLENISHMENT_DRAFT_CREATED = 'procurement.replenishment-draft-created',
   FULFILLMENT_SHIPMENT_CREATED = 'fulfillment.shipment-created',
   FULFILLMENT_SHIPMENT_CANCELLED = 'fulfillment.shipment-cancelled',
+  /** A signatory signed (any kind); payload says whether the set is complete. */
   AGREEMENT_SIGNED = 'agreement.signed',
   /** Emitted after onboarding draft agreement is created (and optionally sent for signature). */
   AGREEMENT_DRAFT_READY = 'agreement.draft-ready',
-  /** Daily expiry job flipped a franchise/program agreement to Expired (one event per row). */
+  /** Agreement entered force (payment landed / CI fully signed / renewal / backfill). */
+  AGREEMENT_ACTIVATED = 'contracting.agreement-activated',
+  /** Admin paused an ACTIVE agreement. */
+  AGREEMENT_SUSPENDED = 'contracting.agreement-suspended',
+  /** Admin resumed a SUSPENDED agreement. */
+  AGREEMENT_REACTIVATED = 'contracting.agreement-reactivated',
+  /** Daily expiry job flipped an agreement (any kind) to EXPIRED (one event per row). */
   AGREEMENT_EXPIRED = 'contracting.agreement-expired',
-  /** Daily expiry job flipped a CI agreement to Expired (one event per row). */
-  CI_AGREEMENT_EXPIRED = 'contracting.ci-agreement-expired',
+  /** A successor replaced this agreement; carries the unpaid-items policy. */
+  AGREEMENT_SUPERSEDED = 'contracting.agreement-superseded',
+  /** Admin voided the agreement; carries the unpaid-items policy. */
+  AGREEMENT_VOIDED = 'contracting.agreement-voided',
   COURSE_INSTRUCTOR_APPROVED = 'course-instructor.approved',
   COURSE_INSTRUCTOR_CREDENTIALS_ISSUED = 'partner-identity.course-instructor-credentials-issued',
-  CI_AGREEMENT_ISSUED = 'contracting.ci-agreement-issued',
-  /** CI + franchisee have signed the `ci_agreements` row; course-instructor BC may react. */
-  CI_AGREEMENT_FULLY_SIGNED = 'contracting.ci-agreement-fully-signed',
   RECEIVABLES_INITIAL_PAYABLE_COLLECTED = 'receivables.initial-payable-collected',
-  RECEIVABLES_INSTALLMENT_PAID = 'receivables.installment-paid',
+  /** An item settled (paid OR waived) — the single settlement fact for every kind. */
+  RECEIVABLES_ITEM_SETTLED = 'receivables.item-settled',
   RECEIVABLES_INSTALLMENT_OVERDUE = 'receivables.installment-overdue',
   RECEIVABLES_AGREEMENT_HOLD_APPLIED = 'receivables.agreement-hold-applied',
   RECEIVABLES_AGREEMENT_HOLD_CLEARED = 'receivables.agreement-hold-cleared',
   RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED = 'receivables.installment-reminder-requested',
-  RECEIVABLES_ITEM_WAIVED = 'receivables.item-waived',
   CERTIFICATION_CERTIFICATE_ISSUED = 'certification.certificate-issued',
   /**
    * Fired when an admin confirms bulk-dispatch of issued certificates and the
@@ -65,7 +75,6 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
    */
   CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED = 'certification.certificate-dispatch-reverted',
   ID_CARD_ISSUED = 'student.id-card-issued',
-  PROGRAM_REQUEST_ACTIVATED = 'franchise-network.program-request-activated',
   /**
    * A durable outbox row hit its retry ceiling and was marked EXHAUSTED.
    * Emitted bare by the relay (never through the outbox it alerts about) so

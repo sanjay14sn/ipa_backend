@@ -1,9 +1,12 @@
 /** Immutable domain event payloads (context listeners subscribe by name). */
 
 import {
-  AgreementType,
+  AgreementKind,
+  AgreementOrigin,
+  AgreementSignatoryRole,
   PaymentPayerType,
   PaymentType,
+  UnpaidItemsPolicy,
 } from '../enums/domain.enums';
 
 /** Line items for inventory adjustments (order-management supplies these on paid/cancelled). */
@@ -86,45 +89,54 @@ export class AgreementDraftReadyEvent {
   ) {}
 }
 
-export class AgreementIssuedEvent {
+/**
+ * Unified lifecycle payload for every agreement kind (FRANCHISE/PROGRAM/CI) —
+ * serves AGREEMENT_ISSUED / ACTIVATED / SUSPENDED / REACTIVATED / EXPIRED /
+ * SUPERSEDED / VOIDED. Field superset: renewal emissions carry supersedesId +
+ * unpaidItemsPolicy; SUPERSEDED carries successorAgreementId; admin-setup
+ * backfill issuance carries backfill=true (receivables skips auto-plan).
+ */
+export class AgreementLifecycleEvent {
   constructor(
     readonly agreementId: number,
-    readonly franchiseId: string,
-    readonly franchiseeId: number,
-  ) {}
-}
-
-/** Daily expiry job flipped a franchise/program agreement to Expired. */
-export class AgreementExpiredEvent {
-  constructor(
-    readonly agreementId: number,
+    readonly kind: AgreementKind,
+    readonly origin: AgreementOrigin,
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly programId: number | null,
-  ) {}
-}
-
-/** Daily expiry job flipped a CI agreement to Expired. */
-export class CiAgreementExpiredEvent {
-  constructor(
-    readonly ciAgreementId: number,
-    readonly courseInstructorId: number,
-    readonly franchiseId: string,
+    readonly courseInstructorId: number | null,
+    readonly supersedesId?: number | null,
+    readonly successorAgreementId?: number | null,
+    readonly unpaidItemsPolicy?: UnpaidItemsPolicy | null,
+    readonly cancelReason?: string | null,
+    readonly reason?: string | null,
+    readonly backfill?: boolean,
   ) {}
 }
 
 export class AgreementSignedEvent {
   constructor(
     readonly agreementId: number,
+    readonly kind: AgreementKind,
     readonly franchiseId: string,
     readonly franchiseeId: number,
-    readonly type: AgreementType,
-    readonly programId: number,
-    readonly paymentId: number | null,
+    readonly programId: number | null,
+    readonly courseInstructorId: number | null,
+    readonly signatoryRole: AgreementSignatoryRole,
+    readonly fullySigned: boolean,
     readonly expiresAt: Date | null,
     readonly tenure: number | null,
   ) {}
 }
+
+/** One training-fee row of a CI agreement's terms.trainingPlan. */
+export type CiTrainingPlanRowInput = {
+  order?: number;
+  label?: string | null;
+  levelFrom: number;
+  levelTo: number;
+  fee: number;
+};
 
 export class CourseInstructorApprovedEvent {
   constructor(
@@ -136,6 +148,8 @@ export class CourseInstructorApprovedEvent {
     readonly franchiseeId: number,
     readonly programId: number,
     readonly tenure: number,
+    /** Training-fee plan captured at approval; snapshotted into terms.trainingPlan at issuance. */
+    readonly trainingPlan?: CiTrainingPlanRowInput[] | null,
   ) {}
 }
 
@@ -149,27 +163,8 @@ export class CourseInstructorCredentialsIssuedEvent {
   ) {}
 }
 
-export class CIAgreementIssuedEvent {
-  constructor(
-    readonly agreementId: number,
-    readonly instructorId: number,
-    readonly instructorCode: string,
-    readonly franchiseId: string,
-    readonly franchiseeId: number,
-    readonly programId: number,
-  ) {}
-}
-
-/** After franchisee signature on a `ci_agreements` record (both parties have signed). */
-export class CIAgreementFullySignedEvent {
-  constructor(
-    readonly ciAgreementId: number,
-    readonly courseInstructorId: number,
-    readonly franchiseeId: number,
-  ) {}
-}
-
-export class PaymentVerifiedEvent {
+/** The single capture-truth payload (webhook / client verify / reconciler). */
+export class PaymentCapturedEvent {
   constructor(
     readonly paymentId: number,
     readonly franchiseeId: number | null,
@@ -177,14 +172,12 @@ export class PaymentVerifiedEvent {
     readonly orderId?: number | null,
     readonly franchiseId?: string | null,
     readonly payrollId?: number | null,
-    readonly ciTrainingIds?: number[] | null,
     /** Set when fee payment was initiated via agreement (acquirerData.agreementId). */
     readonly agreementId?: number | null,
     readonly receivableItemId?: number | null,
     readonly paidAt?: Date | null,
     readonly payerType?: PaymentPayerType | null,
     readonly courseInstructorId?: number | null,
-    readonly ciTrainingReceivableId?: number | null,
   ) {}
 }
 
@@ -226,22 +219,34 @@ export class ReceivablesInitialPayableCollectedEvent {
     readonly franchiseId: string,
     readonly franchiseeId: number,
     readonly receivableItemId: number,
-    readonly paymentId: number,
+    /** null when the initial payable was settled by waiver rather than payment */
+    readonly paymentId: number | null,
     readonly collectedAt: Date,
+    readonly settlement: 'paid' | 'waived' = 'paid',
   ) {}
 }
 
-export class ReceivablesInstallmentPaidEvent {
+/**
+ * An item settled — paid OR waived — for any plan kind. The single settlement
+ * fact: ci-training unlocks levels from it (kind='training-fee'), communications
+ * notifies from it. Replaces the INSTALLMENT_PAID / ITEM_WAIVED pair.
+ */
+export class ReceivablesItemSettledEvent {
   constructor(
     readonly planId: number,
-    readonly agreementId: number,
-    readonly franchiseId: string,
-    readonly franchiseeId: number,
     readonly receivableItemId: number,
-    readonly paymentId: number,
-    readonly kind: 'down-payment' | 'installment',
+    readonly agreementId: number,
+    readonly agreementKind: AgreementKind,
+    readonly franchiseId: string,
+    readonly franchiseeId: number | null,
+    readonly courseInstructorId: number | null,
+    readonly kind: 'down-payment' | 'installment' | 'training-fee' | 'renewal-fee',
+    readonly settlement: 'paid' | 'waived',
+    readonly paymentId: number | null,
     readonly sequenceNumber: number | null,
-    readonly paidAt: Date,
+    readonly sortOrder: number,
+    readonly metadata: Record<string, unknown> | null,
+    readonly settledAt: Date,
   ) {}
 }
 
@@ -293,18 +298,6 @@ export class ReceivablesInstallmentReminderRequestedEvent {
   ) {}
 }
 
-export class ReceivablesItemWaivedEvent {
-  constructor(
-    readonly planId: number,
-    readonly agreementId: number,
-    readonly franchiseId: string,
-    readonly franchiseeId: number,
-    readonly receivableItemId: number,
-    readonly waivedBy: number,
-    readonly reason: string,
-    readonly waivedAt: Date,
-  ) {}
-}
 
 export class OrderPaidEvent {
   constructor(
@@ -559,16 +552,6 @@ export class FulfillmentShipmentCancelledEvent {
     readonly orderId: number,
     readonly franchiseId: string,
     readonly franchiseeId: number,
-  ) {}
-}
-
-export class ProgramRequestActivatedEvent {
-  constructor(
-    readonly programRequestId: number,
-    readonly franchiseId: string,
-    readonly franchiseeId: number,
-    readonly programId: number,
-    readonly agreementId: number,
   ) {}
 }
 
