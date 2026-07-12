@@ -14,7 +14,9 @@ import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
-import { CIAgreementsService } from "../application/services/ci-agreements.service";
+import { AgreementSignatoryRole } from "@shared/enums/domain.enums";
+import { AgreementSigningService } from "../application/services/agreement-signing.service";
+import { CiAgreementViewService } from "../application/services/ci-agreement-view.service";
 import {
   SignatureSanitizerService,
   UploadedSignatureBuffer,
@@ -24,7 +26,8 @@ import {
 @UseGuards(FranchiseeJwtGuard)
 export class ContractingFranchiseeCiAgreementController {
   constructor(
-    private readonly ciAgreements: CIAgreementsService,
+    private readonly ciViews: CiAgreementViewService,
+    private readonly signing: AgreementSigningService,
     private readonly signatureSanitizer: SignatureSanitizerService,
   ) {}
 
@@ -33,7 +36,7 @@ export class ContractingFranchiseeCiAgreementController {
     @CurrentUser() user: FranchiseeJwtPayload,
     @Query() query: ListQueryDto,
   ) {
-    return this.ciAgreements.listForFranchisee(user.sub, query);
+    return this.ciViews.listForFranchisee(user.sub, query);
   }
 
   @Get(":id")
@@ -41,9 +44,10 @@ export class ContractingFranchiseeCiAgreementController {
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
   ) {
-    return this.ciAgreements.getForFranchisee(id, user.sub);
+    return this.ciViews.getForFranchisee(id, user.sub);
   }
 
+  /** Franchisee countersign — completes the CI set, auto-activating the agreement. */
   @Post(":id/sign-franchisee")
   @UseInterceptors(FileInterceptor("signature"))
   signFranchisee(
@@ -56,9 +60,11 @@ export class ContractingFranchiseeCiAgreementController {
       const saved = this.signatureSanitizer.saveSignature(file, `ci-ag-${id}`);
       uploadedPath = saved.relativePath;
     }
-    return this.ciAgreements.signAsFranchisee({
+    return this.signing.submitSignature({
       agreementId: id,
-      franchiseeId: user.sub,
+      role: AgreementSignatoryRole.FRANCHISEE,
+      signerId: user.sub,
+      useExisting: !uploadedPath,
       uploadedPath,
     });
   }

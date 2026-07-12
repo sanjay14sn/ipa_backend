@@ -22,9 +22,11 @@ import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { AgreementSignatoryRole } from "@shared/enums/domain.enums";
 import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
 import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
 import { AgreementsService } from "../application/services/agreements.service";
+import { AgreementSigningService } from "../application/services/agreement-signing.service";
 import { AgreementSwitcherService } from "../application/services/agreement-switcher.service";
 import { ReceivablesReadFacade } from "../../receivables/application/services/receivables-read.facade";
 import {
@@ -37,6 +39,7 @@ import {
 export class ContractingFranchiseeAuthController {
   constructor(
     private readonly agreements: AgreementsService,
+    private readonly signing: AgreementSigningService,
     private readonly detailView: AgreementDetailViewService,
     private readonly switcher: AgreementSwitcherService,
     private readonly signatureSanitizer: SignatureSanitizerService,
@@ -156,9 +159,10 @@ export class ContractingFranchiseeAuthController {
       const saved = this.signatureSanitizer.saveSignature(file, `ag-${id}`);
       uploadedPath = saved.relativePath;
     }
-    return this.agreements.submitSignature({
+    return this.signing.submitSignature({
       agreementId: id,
-      franchiseeId: user.sub,
+      role: AgreementSignatoryRole.FRANCHISEE,
+      signerId: user.sub,
       useExisting,
       uploadedPath,
       signatureMethod: body?.signatureMethod,
@@ -185,8 +189,9 @@ export class ContractingFranchiseeAuthController {
       throw new BadRequestException("signature file is required");
     }
     const saved = this.signatureSanitizer.saveSignature(file, `ag-${id}`);
-    return this.agreements.updateFranchiseeSignatureOnly(
+    return this.signing.patchSignatureFile(
       id,
+      AgreementSignatoryRole.FRANCHISEE,
       user.sub,
       saved.relativePath,
     );
