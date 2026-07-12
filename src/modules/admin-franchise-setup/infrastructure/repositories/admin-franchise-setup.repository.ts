@@ -197,29 +197,6 @@ export class AdminFranchiseSetupRepository {
 
   /* ---------- agreement ---------- */
 
-  async createAgreement(entity: AgreementEntity, opts: TxOpts) {
-    const values = AgreementMapper.toPersistence(entity);
-    return Agreement.create(values as any, { transaction: opts.transaction });
-  }
-
-  async setAgreementPaymentId(
-    agreementId: number,
-    paymentId: number,
-    opts: TxOpts,
-  ) {
-    await Agreement.update({ paymentId } as any, {
-      where: { id: agreementId } as any,
-      transaction: opts.transaction,
-    });
-  }
-
-  async updateAgreementStatusToValid(agreementId: number, opts: TxOpts) {
-    await Agreement.update({ status: AgreementStatus.Valid } as any, {
-      where: { id: agreementId } as any,
-      transaction: opts.transaction,
-    });
-  }
-
   /* ---------- receivable template + plan ---------- */
 
   /**

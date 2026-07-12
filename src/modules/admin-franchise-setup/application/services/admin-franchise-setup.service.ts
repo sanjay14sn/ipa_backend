@@ -8,12 +8,12 @@ import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { FranchiseeCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
 import { ErrorException } from "@shared/errors/error-exception";
-import { AgreementType, PaymentType } from "@shared/enums/domain.enums";
+import { AgreementKind, PaymentType } from "@shared/enums/domain.enums";
 import { uuidv7 } from "uuidv7";
 import { buildFranchiseCode } from "@shared/ids/entity-codes";
 import { resolveStateCode, resolveDistrictCode } from "@shared/ids/state-district-codes";
 import { CounterRepository } from "@shared/ids/counter.repository";
-import { AgreementEntity } from "@contracting/domain/entities/agreement.entity";
+import { AgreementsService } from "@contracting/application/services/agreements.service";
 import { ProgramReadRepository } from "@franchise-network/infrastructure/repositories/program-read.repository";
 import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
 import { AdminFranchiseSetupRepository } from "../../infrastructure/repositories/admin-franchise-setup.repository";
@@ -37,6 +37,7 @@ interface ResolvedFranchisee {
 export class AdminFranchiseSetupService {
   constructor(
     private readonly repo: AdminFranchiseSetupRepository,
+    private readonly agreements: AgreementsService,
     private readonly transactions: TransactionService,
     private readonly events: EventPublisher,
     private readonly programReads: ProgramReadRepository,
@@ -447,9 +448,9 @@ export class AdminFranchiseSetupService {
     } = args;
 
     const installment = program.installmentEnabled;
-    const agreementType = isPrimaryProgram
-      ? AgreementType.NEW_FRANCHISE
-      : AgreementType.NEW_PROGRAM;
+    const agreementKind = isPrimaryProgram
+      ? AgreementKind.FRANCHISE
+      : AgreementKind.PROGRAM;
 
     // Back-fill scenario: admin provides the historical signing date per
     // program. expiresAt is null at creation and derived in markSignedInternal
@@ -460,41 +461,41 @@ export class AdminFranchiseSetupService {
     // happens AFTER we know the payment id (lump-sum) or after the initial
     // receivable item is paid (installment), so we set it explicitly on the
     // entity before INSERT.
-    const approved = AgreementEntity.createApproved({
-      type: agreementType,
-      franchiseId,
-      franchiseeId,
-      programId: program.programId,
-      title: `Agreement for program ${program.programId}`,
-      tenure: program.terms.tenure,
-      expiresAt: null,
-      franchiseFee: program.terms.franchiseFee,
-      monthlyFee: program.terms.monthlyFee,
-      materialCost: program.terms.materialCost,
-      kitCost: program.terms.kitCost,
-      royalty: program.terms.royalty,
-      ciShare: program.terms.ciShare,
-      franchiseShare: program.terms.franchiseShare,
-      gstFranchiseFee: program.terms.gstFranchiseFee,
-      gstRoyalty: program.terms.gstRoyalty,
-      gstMaterialCost: program.terms.gstMaterialCost,
-      installment,
-      materialsDispatched,
-      createdBy: adminId,
-    });
-    const signed = approved.useExistingSignature(
-      franchiseeId,
-      adminId,
-      signedAt,
+    // Contracting owns agreement construction: genuine APPROVED row signed at
+    // the historical date via the real entity transitions (backfill port).
+    const agreementProps = await this.agreements.createBackSignedAgreement(
+      {
+        kind: agreementKind,
+        franchiseId,
+        franchiseeId,
+        programId: program.programId,
+        title: `Agreement for program ${program.programId}`,
+        terms: {
+          version: 1,
+          franchiseFee: program.terms.franchiseFee,
+          monthlyFee: program.terms.monthlyFee,
+          materialCost: program.terms.materialCost,
+          kitCost: program.terms.kitCost,
+          royalty: program.terms.royalty,
+          ciShare: program.terms.ciShare,
+          franchiseShare: program.terms.franchiseShare,
+          installment,
+          installmentMonths: program.emi?.installmentMonths ?? null,
+          downPayment: program.emi?.downPaymentAmount ?? null,
+          gst: {
+            franchiseFee: program.terms.gstFranchiseFee,
+            royalty: program.terms.gstRoyalty,
+            materialCost: program.terms.gstMaterialCost,
+          },
+        },
+        tenure: program.terms.tenure,
+        signedAt,
+        materialsDispatched,
+        createdBy: adminId,
+      },
+      t,
     );
-
-    // Insert as Approved+signed=true; we'll update status to Valid below when
-    // the payment(s) are linked. This keeps the entity transitions legal at
-    // each step.
-    const agreementRow = await this.repo.createAgreement(signed, {
-      transaction: t,
-    });
-    const agreementId = agreementRow.id;
+    const agreementId = agreementProps.id;
 
     // Record any "already received" payments (the new Paid section). These
     // FranchiseePayment rows are linked to the agreement but NOT matched to
@@ -548,12 +549,7 @@ export class AdminFranchiseSetupService {
         if (firstPaymentId === null) firstPaymentId = payment.id;
       }
       if (firstPaymentId !== null) {
-        await this.repo.setAgreementPaymentId(agreementId, firstPaymentId, {
-          transaction: t,
-        });
-        await this.repo.updateAgreementStatusToValid(agreementId, {
-          transaction: t,
-        });
+        await this.agreements.activateBackfilled(agreementId, t, signedAt);
       }
       return { agreementId, planId: null };
     }
@@ -702,13 +698,8 @@ export class AdminFranchiseSetupService {
     const shouldActivate = anchorPaidAt != null || firstPaymentId !== null;
     if (shouldActivate) {
       if (firstPaymentId !== null) {
-        await this.repo.setAgreementPaymentId(agreementId, firstPaymentId, {
-          transaction: t,
-        });
       }
-      await this.repo.updateAgreementStatusToValid(agreementId, {
-        transaction: t,
-      });
+      await this.agreements.activateBackfilled(agreementId, t, signedAt);
     }
 
     return { agreementId, planId: planProps.id };

@@ -18,7 +18,7 @@ import { CourseInstructorMapper } from "../../infrastructure/mappers/course-inst
 import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
-import { CIAgreementsService } from "@contracting/application/services/ci-agreements.service";
+import { CiAgreementViewService } from "@contracting/application/services/ci-agreement-view.service";
 import { CITrainingService } from "@ci-training/application/services/ci-training.service";
 import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
 import { buildCiCode } from "@shared/ids/entity-codes";
@@ -35,7 +35,7 @@ export class CIService {
     private readonly events: EventPublisher,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
-    private readonly ciAgreements: CIAgreementsService,
+    private readonly ciAgreements: CiAgreementViewService,
     @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
     private readonly ciTrainingReads: CITrainingReadFacade,
@@ -65,7 +65,7 @@ export class CIService {
     const ci = await this.getForFranchise(id, franchiseId);
     const [agreement, validNow, training, operationalStatus] =
       await Promise.all([
-        this.contracting.getLatestCiAgreementForInstructor(ci.id),
+        this.contracting.getCurrentCiAgreementForInstructor(ci.id),
         this.contracting.isCourseInstructorCurrentlyValid(ci.id),
         this.ciTrainingReads.getInstructorOnboardingTrainingState(ci.id),
         this.contracting.getCiOperationalStatus(ci.id),

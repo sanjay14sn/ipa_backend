@@ -16,7 +16,8 @@ import { resolveStateCode } from '@shared/ids/state-district-codes';
 import { CounterRepository } from '@shared/ids/counter.repository';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
-import { CIAgreementsService } from '@contracting/application/services/ci-agreements.service';
+import { AgreementsService } from '@contracting/application/services/agreements.service';
+import { AgreementKind } from '@shared/enums/domain.enums';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
@@ -30,7 +31,7 @@ export class AdminCISetupService {
   constructor(
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     private readonly ciRepo: CourseInstructorRepository,
-    private readonly ciAgreements: CIAgreementsService,
+    private readonly agreements: AgreementsService,
     private readonly ciTraining: CITrainingService,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly events: EventPublisher,
@@ -123,24 +124,46 @@ export class AdminCISetupService {
           reference: dto.ci.reference.trim(),
           // Onboarding workflow state; operational standing (valid/expired/void)
           // is derived from the back-signed CI agreement created below.
-          status: CiStatus.Training,
+          status: CiStatus.Approved,
           createdBy: admin.sub,
         } as any,
         { transaction: t },
       );
       const instructorId = (created as any).id as number;
 
-      // 2. Back-sign the CI agreement via entity transitions (creates Approved,
-      //    signs both parties with historical date, derives expiresAt, saves Valid).
-      const agreement = await this.ciAgreements.createBackSignedForExistingCI({
-        instructorId,
-        instructorCode,
-        franchiseId: dto.franchiseId,
-        franchiseeId,
-        programId: dto.programId,
-        tenure: dto.tenure,
-        signedAt: dto.agreementSignedAt,
-      });
+      // 2. Back-sign the CI agreement via entity transitions (creates APPROVED,
+      //    signs both parties at the historical date), then promote to ACTIVE.
+      const agreement = await this.agreements.createBackSignedAgreement(
+        {
+          kind: AgreementKind.CI,
+          franchiseId: dto.franchiseId,
+          franchiseeId,
+          programId: dto.programId,
+          courseInstructorId: instructorId,
+          title: `Course Instructor Agreement ${instructorCode}`,
+          terms: {
+            version: 1,
+            ciShare: null,
+            trainingPlan: (dto.receivables ?? []).map((r, i) => ({
+              order: i + 1,
+              label: r.label?.trim() || `Receivable ${i + 1}`,
+              levelFrom: r.levelFrom,
+              levelTo: r.levelTo,
+              fee: r.fee,
+              trainingLevelIds: [],
+            })),
+          },
+          tenure: dto.tenure,
+          signedAt: new Date(dto.agreementSignedAt),
+          createdBy: admin.sub,
+        },
+        t,
+      );
+      await this.agreements.activateBackfilled(
+        agreement.id,
+        t,
+        new Date(dto.agreementSignedAt),
+      );
 
       // 3. Issue credentials (temp password, bcrypt-hashed, stored directly on CI row)
       const plainPassword = randomBytes(8).toString('hex');

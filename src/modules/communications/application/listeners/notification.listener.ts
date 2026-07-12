@@ -2,15 +2,14 @@ import { Injectable, Logger } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { NotificationService } from "../services/notification.service";
 import {
+  AgreementKind,
   NotificationRecipientType,
   PaymentType,
 } from "@shared/enums/domain.enums";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementDraftReadyEvent,
-  AgreementExpiredEvent,
-  CiAgreementExpiredEvent,
-  CIAgreementIssuedEvent,
+  AgreementLifecycleEvent,
   CourseInstructorCredentialsIssuedEvent,
   FranchiseApprovedEvent,
   FulfillmentShipmentCreatedEvent,
@@ -21,11 +20,11 @@ import {
   OrderPaidEvent,
   OrderShippedEvent,
   OutboxEventExhaustedEvent,
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
   ProcurementReplenishmentDraftCreatedEvent,
   ReceivablesAgreementHoldAppliedEvent,
   ReceivablesAgreementHoldClearedEvent,
-  ReceivablesInstallmentPaidEvent,
+  ReceivablesItemSettledEvent,
   ReceivablesInstallmentReminderRequestedEvent,
 } from "@shared/events/domain-events.classes";
 import { PaymentPayerType } from "@shared/enums/domain.enums";
@@ -76,14 +75,14 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true, suppressErrors: false })
-  async handlePaymentVerified(event: PaymentVerifiedEvent) {
+  @OnEvent(DomainEvent.PAYMENT_CAPTURED, { async: true, suppressErrors: false })
+  async handlePaymentCaptured(event: PaymentCapturedEvent) {
     if (event.paymentType === PaymentType.ORDER_PAYMENT) return;
     if (event.receivableItemId != null) return;
     // CI payments have no franchiseeId — skip franchisee notification
     if (event.payerType === PaymentPayerType.COURSE_INSTRUCTOR) return;
     if (event.franchiseeId == null) return;
-    await this.safeSend("handlePaymentVerified", () =>
+    await this.safeSend("handlePaymentCaptured", () =>
       this.notifications.send({
         recipientId: event.franchiseeId,
         recipientType: NotificationRecipientType.franchisee,
@@ -95,9 +94,13 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_PAID, { async: true, suppressErrors: false })
-  async handleReceivablePaid(event: ReceivablesInstallmentPaidEvent) {
-    await this.safeSend("handleReceivablePaid", () =>
+  @OnEvent(DomainEvent.RECEIVABLES_ITEM_SETTLED, { async: true, suppressErrors: false })
+  async handleReceivableSettled(event: ReceivablesItemSettledEvent) {
+    // Franchisee-side paid toast; waives/CI items get catalog-driven handling
+    // with the communications consolidation.
+    if (event.settlement !== "paid") return;
+    if (event.franchiseeId == null) return;
+    await this.safeSend("handleReceivableSettled", () =>
       this.notifications.send({
         recipientId: event.franchiseeId,
         recipientType: NotificationRecipientType.franchisee,
@@ -322,16 +325,17 @@ export class NotificationEventListener {
     );
   }
 
-  @OnEvent(DomainEvent.CI_AGREEMENT_ISSUED, { async: true, suppressErrors: false })
-  async handleCIAgreementIssued(event: CIAgreementIssuedEvent) {
+  @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true, suppressErrors: false })
+  async handleAgreementIssued(event: AgreementLifecycleEvent) {
+    if (event.kind !== AgreementKind.CI) return; // franchise issuance notifies via DRAFT_READY
     await this.safeSend("handleCIAgreementIssued", () =>
       this.notifications.sendToAllAdmins({
         type: NotificationType.CI_AGREEMENT_ISSUED,
         title: "CI agreement pending signature",
-        body: `Agreement #${event.agreementId} issued to CI ${event.instructorCode} — awaiting CI signature`,
+        body: `Agreement #${event.agreementId} issued to CI #${event.courseInstructorId} — awaiting CI signature`,
         metadata: {
           agreementId: event.agreementId,
-          instructorId: event.instructorId,
+          instructorId: event.courseInstructorId,
           franchiseId: event.franchiseId,
         },
       }),
@@ -339,7 +343,22 @@ export class NotificationEventListener {
   }
 
   @OnEvent(DomainEvent.AGREEMENT_EXPIRED, { async: true, suppressErrors: false })
-  async handleAgreementExpired(event: AgreementExpiredEvent) {
+  async handleAgreementExpired(event: AgreementLifecycleEvent) {
+    if (event.kind === AgreementKind.CI) {
+      // Admins for now; the CI recipient lands with the communications
+      // consolidation (catalog-driven channels).
+      await this.safeSend("handleCiAgreementExpired", () =>
+        this.notifications.sendToAllAdmins({
+          type: NotificationType.CI_AGREEMENT_EXPIRED,
+          metadata: {
+            ciAgreementId: event.agreementId,
+            courseInstructorId: event.courseInstructorId,
+            franchiseId: event.franchiseId,
+          },
+        }),
+      );
+      return;
+    }
     const metadata = {
       agreementId: event.agreementId,
       franchiseId: event.franchiseId,
@@ -358,22 +377,6 @@ export class NotificationEventListener {
       this.notifications.sendToAllAdmins({
         type: NotificationType.AGREEMENT_EXPIRED,
         metadata,
-      }),
-    );
-  }
-
-  @OnEvent(DomainEvent.CI_AGREEMENT_EXPIRED, { async: true, suppressErrors: false })
-  async handleCiAgreementExpired(event: CiAgreementExpiredEvent) {
-    // Admins only: there is no CI notification recipient type — the CI portal
-    // surfaces expiry from the agreement status itself.
-    await this.safeSend("handleCiAgreementExpired", () =>
-      this.notifications.sendToAllAdmins({
-        type: NotificationType.CI_AGREEMENT_EXPIRED,
-        metadata: {
-          ciAgreementId: event.ciAgreementId,
-          courseInstructorId: event.courseInstructorId,
-          franchiseId: event.franchiseId,
-        },
       }),
     );
   }

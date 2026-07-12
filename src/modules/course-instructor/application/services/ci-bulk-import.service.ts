@@ -398,7 +398,7 @@ export class CIBulkImportService {
         reference: data.reference.trim(),
         // Onboarding workflow state; operational standing (valid/expired/void)
         // is derived from the CI agreement, not this column.
-        status: CiStatus.Training,
+        status: CiStatus.Approved,
         password: passwordHash,
         credentialsIssuedAt: new Date(),
         isActive: true,
