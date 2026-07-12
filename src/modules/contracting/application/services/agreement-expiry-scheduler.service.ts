@@ -18,7 +18,7 @@ export class AgreementExpirySchedulerService implements OnApplicationBootstrap {
     try {
       const result = await this.expiry.runDailyExpiry(new Date());
       this.logger.log(
-        `Startup catch-up expiry complete: ${result.agreementsExpired} agreement(s) and ${result.ciAgreementsExpired} CI agreement(s) expired`,
+        `Startup catch-up expiry complete: ${result.agreementsExpired} agreement(s) expired`,
       );
     } catch (error) {
       this.logger.error(
