@@ -83,6 +83,10 @@ export class AgreementSigningService {
         agreementId?: number;
         payrollId?: number;
       } | null;
+      // A payment explicitly tagged for a DIFFERENT agreement must never
+      // activate this one (two APPROVED agreements can legitimately coexist
+      // on one franchise across different program scopes).
+      if (d?.agreementId != null && d.agreementId !== agreementId) continue;
       if (
         row.type === PaymentType.PROGRAM_FEE &&
         d?.payrollId != null &&

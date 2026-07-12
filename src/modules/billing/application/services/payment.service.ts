@@ -714,12 +714,11 @@ export class PaymentService {
       }
     }
     if (initialRow.status === PaymentRecordStatus.Completed) {
-      // Already verified: re-emit BOTH events for ALL payment types so a
-      // consumer that missed the original single-attempt emission can catch
-      // up (a lost PAYMENT_VERIFIED otherwise strands order/agreement
-      // activation with no recovery path). Consumers are replay-safe: order
-      // markPaid re-checks status, receivables dedupe on paidAt, and the
-      // agreement link checks paymentId.
+      // Already verified: re-emit PAYMENT_CAPTURED so a consumer that missed
+      // the original emission can catch up (a lost capture event otherwise
+      // strands order/agreement activation with no recovery path). Consumers
+      // are replay-safe: order markPaid re-checks status, receivables dedupe
+      // via recordOnce, agreement activation is an idempotent no-op.
       const { event, extras } = this.buildPaymentCapturedEvent(initialRow);
       await this.billingEmitter.emitPaymentCaptured(event, extras);
       return { ok: true };

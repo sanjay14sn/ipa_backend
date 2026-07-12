@@ -27,7 +27,7 @@ function makeGuard(agreement: { status: string } | null) {
 }
 
 describe('FranchiseOperationalAccessGuard (fail-closed)', () => {
-  it.each([[AgreementStatus.Valid], [AgreementStatus.Suspended]])(
+  it.each([[AgreementStatus.Active], [AgreementStatus.Suspended]])(
     'allows when the main agreement is %s',
     async (status) => {
       const { guard } = makeGuard({ status });
@@ -81,7 +81,7 @@ describe('FranchiseOperationalAccessGuard (fail-closed)', () => {
     const facade = {
       getMainAgreementForFranchise: jest
         .fn()
-        .mockResolvedValue({ status: AgreementStatus.Valid }),
+        .mockResolvedValue({ status: AgreementStatus.Active }),
     };
     const moduleRef = {
       get: jest

@@ -689,16 +689,12 @@ export class AdminFranchiseSetupService {
       { transaction: t },
     );
 
-    // Promote the agreement to Valid once the initial payable is paid OR
+    // Promote the agreement to ACTIVE once the initial payable is paid OR
     // when advance payments arrived against the agreement (money has been
-    // received even if no specific receivable item was matched yet).
-    // In both cases, set `agreement.paymentId` to the first payment created
-    // (advance OR prior) so the agreement carries a single primary-payment
-    // reference for admin views and audit trails.
+    // received even if no specific receivable item was matched yet). The
+    // payment rows stay linked via franchisee_payments.agreementId.
     const shouldActivate = anchorPaidAt != null || firstPaymentId !== null;
     if (shouldActivate) {
-      if (firstPaymentId !== null) {
-      }
       await this.agreements.activateBackfilled(agreementId, t, signedAt);
     }
 

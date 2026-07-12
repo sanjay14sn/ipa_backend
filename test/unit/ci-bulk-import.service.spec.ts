@@ -187,7 +187,7 @@ describe('CIBulkImportService', () => {
         programId: 7,
         // Operational standing derives from the CI agreement now; bulk import
         // seeds the onboarding workflow state + credentials (isActive).
-        status: CiStatus.Training,
+        status: CiStatus.Approved,
         createdBy: 99,
       });
       expect(events.publish).toHaveBeenCalledWith(
