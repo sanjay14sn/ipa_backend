@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AgreementScheduleBView } from "../dto/agreement-schedule-b-view.dto";
 import { FranchiseReadFacade } from "../../../franchise-onboarding/application/services/franchise-read.facade";
 import { FranchiseeReadFacade } from "../../../franchise-onboarding/application/services/franchisee-read.facade";
@@ -87,7 +87,7 @@ export class AgreementScheduleBDataService {
     };
   }
 
-  async build(agreement: AgreementProps): Promise<AgreementScheduleBView> {
+  async build(agreement: AgreementRecord): Promise<AgreementScheduleBView> {
     const [franchise, franchisee, durations] = await Promise.all([
       this.franchises.findById(
         agreement.franchiseId,

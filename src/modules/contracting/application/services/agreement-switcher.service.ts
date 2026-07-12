@@ -1,5 +1,5 @@
 import { Inject, Injectable, forwardRef } from "@nestjs/common";
-import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
+import { AgreementKind, AgreementStatus } from "@shared/enums/domain.enums";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ErrorException } from "@shared/errors/error-exception";
 import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
@@ -29,7 +29,7 @@ export type AgreementSwitcherItem = {
   programName: string | null;
   programCode: string | null;
   /** Null when the row is request-backed (no agreement → no type yet). */
-  agreementType: AgreementType | null;
+  agreementType: AgreementKind | null;
   /**
    * User-facing status: either "Pending" (program request with no agreement
    * yet) or the agreement's own status (Draft / Approved / Valid / Suspended
@@ -92,7 +92,7 @@ export class AgreementSwitcherService {
 
     const agreementItems: AgreementSwitcherItem[] = agreements
       // CI agreements aren't part of the program-scope switcher.
-      .filter((row) => row.type !== AgreementType.CI_AGREEMENT)
+      .filter((row) => row.kind !== AgreementKind.CI)
       .map((row) => ({
         kind: "agreement" as const,
         agreementId: row.agreementId,
@@ -101,7 +101,7 @@ export class AgreementSwitcherService {
         programId: row.programId,
         programName: row.programName,
         programCode: row.programCode,
-        agreementType: row.type,
+        agreementType: row.kind,
         lifecycleStatus:
           toLifecycleStatus({
             agreementStatus: row.status,

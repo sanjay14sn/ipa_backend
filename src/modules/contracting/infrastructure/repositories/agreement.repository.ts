@@ -866,6 +866,42 @@ export class AgreementRepository
     return (rows as Agreement[]).map((r) => ({ id: r.id, status: r.status }));
   }
 
+  // ── commands with lock semantics ───────────────────────────────────────────
+
+  /**
+   * Race-safe one-time claim of the free franchise kit dispatch: only
+   * succeeds while `franchiseKitOrderId` is still NULL. Returns true when
+   * this caller won the claim. The same conditional write also flips the
+   * readable `materialsDispatched` tag (+ timestamp) so it can never drift
+   * from the dispatch order.
+   */
+  async claimFranchiseKitDispatch(
+    agreementId: number,
+    orderId: number,
+    t?: Transaction,
+  ): Promise<boolean> {
+    const [affected] = await this.update(
+      { id: agreementId, franchiseKitOrderId: null } as any,
+      {
+        franchiseKitOrderId: orderId,
+        materialsDispatched: true,
+        materialsDispatchedAt: new Date(),
+      } as any,
+      t ? ({ transaction: t } as any) : undefined,
+    );
+    return affected > 0;
+  }
+
+  /**
+   * Records the path of the PDF persisted at the fully-signed moment.
+   * Dedicated write (not part of `save()`/`toPersistence`) so the async
+   * AGREEMENT_SIGNED listener cannot race concurrent entity saves — see the
+   * note in `AgreementMapper.toDomain`.
+   */
+  async updateSignedPdfPath(id: number, signedPdfPath: string): Promise<void> {
+    await this.update({ id } as any, { signedPdfPath } as any);
+  }
+
   // ── expiry ─────────────────────────────────────────────────────────────────
 
   /**

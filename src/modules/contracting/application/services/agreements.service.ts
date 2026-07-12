@@ -330,6 +330,36 @@ export class AgreementsService {
     return this.plainFromProps(draft.toProps());
   }
 
+  /** Admin manual draft (FRANCHISE kind only; terms filled via set-terms flow). */
+  async createDraft(
+    input: {
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number;
+      title: string;
+      notes?: string | null;
+      createdBy: number;
+    },
+    adminScope?: AdminJwtPayload,
+  ) {
+    await this.assertAdminCanAccessFranchise(input.franchiseId, adminScope);
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      input.programId,
+      AgreementOrigin.NEW,
+    );
+    const entity = AgreementEntity.createDraft({
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      title: input.title,
+      notes: input.notes ?? null,
+      contentTemplateId,
+      createdBy: input.createdBy,
+    });
+    const saved = await this.agreementRepo.createAgreement(entity);
+    return this.plainFromProps(saved.toProps());
+  }
+
   /** Application flow: Draft FRANCHISE agreement inside the public-apply transaction. */
   async createDraftAgreementApplication(
     input: CreateDraftAgreementApplicationInput,

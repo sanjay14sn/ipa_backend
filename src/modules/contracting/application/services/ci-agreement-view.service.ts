@@ -119,7 +119,7 @@ export class CiAgreementViewService {
       this.franchiseeRepo.findById(props.franchiseeId),
       this.instructorRepo.findById(instructorId),
       this.ciTraining
-        .getReceivablesForInstructor(instructorId)
+        .getReceivablesForCI(instructorId)
         .catch(() => [] as CIAgreementReceivableView[]),
     ]);
 

@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { Resvg } from "@resvg/resvg-js";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
-import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import {
   MM,
   renderPdfToBuffer,
@@ -282,7 +282,7 @@ export class AgreementScheduleBPdfService {
     private readonly franchiseeRepo: FranchiseeRepository,
   ) {}
 
-  async buildBuffer(agreement: AgreementProps): Promise<Uint8Array> {
+  async buildBuffer(agreement: AgreementRecord): Promise<Uint8Array> {
     const franchisee = await this.franchiseeRepo.findById(
       agreement.franchiseeId,
     );
@@ -299,7 +299,7 @@ export class AgreementScheduleBPdfService {
    * signature audit), otherwise a live render — pre-signing previews and
    * agreements signed before PDFs were persisted.
    */
-  async resolvePdf(agreement: AgreementProps): Promise<Uint8Array> {
+  async resolvePdf(agreement: AgreementRecord): Promise<Uint8Array> {
     if (agreement.signedPdfPath) {
       const full = path.join(
         resolveProjectRoot(),

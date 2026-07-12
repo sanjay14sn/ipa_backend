@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
-import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { BillingReadFacade } from "../../../billing/application/services/billing-read.facade";
 import { FranchiseReadFacade } from "../../../franchise-onboarding/application/services/franchise-read.facade";
@@ -50,7 +50,7 @@ export class AgreementDetailViewService {
     return this.attachCompactReceivables(page);
   }
 
-  private async attachCompactReceivables<T extends { rows: AgreementProps[] }>(
+  private async attachCompactReceivables<T extends { rows: AgreementRecord[] }>(
     page: T,
   ) {
     const agreementIds = page.rows.map((row) => row.id);
@@ -122,7 +122,7 @@ export class AgreementDetailViewService {
   }
 
   private async buildView(
-    agreement: AgreementProps,
+    agreement: AgreementRecord,
     viewer: "admin" | "franchisee",
   ) {
     const [
@@ -138,9 +138,11 @@ export class AgreementDetailViewService {
       this.franchises.findById(agreement.franchiseId),
       this.franchisees.findById(agreement.franchiseeId),
       this.buildProgram(agreement.programId),
-      agreement.paymentId != null
-        ? this.billing.findPaymentById(agreement.paymentId)
-        : Promise.resolve(null),
+      // paymentId died with the unification: the activating payment (if any)
+      // is the newest completed row already linked to this agreement.
+      this.billing
+        .findPaymentsForAgreement(agreement.id)
+        .then((rows) => rows?.[0] ?? null),
       this.billing.findPaymentsForAgreement(agreement.id),
       this.scheduleB.build(agreement),
       viewer === "admin"
