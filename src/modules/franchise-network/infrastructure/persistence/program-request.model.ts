@@ -68,16 +68,10 @@ export class ProgramRequest extends Model<
   declare approvedAt: Date | null;
 
   @Attribute(DataTypes.DATE)
-  declare activatedAt: Date | null;
-
-  @Attribute(DataTypes.DATE)
   declare rejectedAt: Date | null;
 
   @Attribute(DataTypes.TEXT)
   declare rejectionReason: string | null;
-
-  @Attribute(DataTypes.DATE)
-  declare cancelledAt: Date | null;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull

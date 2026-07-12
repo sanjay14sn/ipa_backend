@@ -58,10 +58,8 @@ export interface ProgramRequestRow {
   agreementStatus: string | null;
   requestedAt: Date;
   approvedAt: Date | null;
-  activatedAt: Date | null;
   rejectedAt: Date | null;
   rejectionReason: string | null;
-  cancelledAt: Date | null;
   franchise?: { id: string; name: string; city?: string; state?: string };
   program?: { id: number; name: string };
   franchisee?: { id: number; name: string; mail?: string; phone?: string };
@@ -87,10 +85,8 @@ function toRow(
         : null,
     requestedAt: row.requestedAt,
     approvedAt: row.approvedAt ?? null,
-    activatedAt: row.activatedAt ?? null,
     rejectedAt: row.rejectedAt ?? null,
     rejectionReason: row.rejectionReason ?? null,
-    cancelledAt: row.cancelledAt ?? null,
     franchise: franchise
       ? {
           id: franchise.id,
