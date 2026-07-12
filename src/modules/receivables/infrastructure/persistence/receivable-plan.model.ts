@@ -14,13 +14,17 @@ import {
   Unique,
   BelongsTo,
   HasMany,
+  Default,
 } from "@sequelize/core/decorators-legacy";
-import { ReceivableTemplate } from "./receivable-template.model";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 import type { ReceivableItem } from "./receivable-item.model";
 
+/**
+ * The money owed under ONE agreement (UNIQUE agreementId — the only party
+ * linkage; franchise/franchisee resolve through the agreements join,
+ * migration 20260712120600). scheduleMode: anchored = date-driven EMI,
+ * sequential = CI training unlock.
+ */
 @Table({ tableName: "receivable_plans", timestamps: true })
 export class ReceivablePlan extends Model<
   InferAttributes<ReceivablePlan>,
@@ -30,44 +34,6 @@ export class ReceivablePlan extends Model<
   @PrimaryKey
   @AutoIncrement
   declare id: number;
-
-  @BelongsTo(() => ReceivableTemplate, {
-    foreignKey: "templateId",
-    inverse: { as: "plans", type: "hasMany" },
-  })
-  declare template: NonAttribute<ReceivableTemplate | null>;
-
-  @Attribute(DataTypes.INTEGER)
-  declare templateId: number | null;
-
-  @Attribute(DataTypes.STRING)
-  @NotNull
-  declare sourceType: string;
-
-  @Attribute(DataTypes.STRING)
-  @NotNull
-  @Unique("receivable_plans_source_unique")
-  declare sourceId: string;
-
-  @BelongsTo(() => Franchise, {
-    foreignKey: "franchiseId",
-    inverse: { as: "plans", type: "hasMany" },
-  })
-  declare franchise: NonAttribute<Franchise | null>;
-
-  @Attribute(DataTypes.STRING)
-  @NotNull
-  declare franchiseId: string;
-
-  @BelongsTo(() => Franchisee, {
-    foreignKey: "franchiseeId",
-    inverse: { as: "plans", type: "hasMany" },
-  })
-  declare franchisee: NonAttribute<Franchisee | null>;
-
-  @Attribute(DataTypes.INTEGER)
-  @NotNull
-  declare franchiseeId: number;
 
   @BelongsTo(
     () =>
@@ -81,6 +47,11 @@ export class ReceivablePlan extends Model<
   @NotNull
   @Unique
   declare agreementId: number;
+
+  @Attribute(DataTypes.STRING(16))
+  @NotNull
+  @Default("anchored")
+  declare scheduleMode: string;
 
   @Attribute(DataTypes.STRING)
   @NotNull

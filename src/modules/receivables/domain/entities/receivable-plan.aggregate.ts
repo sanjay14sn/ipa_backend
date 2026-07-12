@@ -2,14 +2,18 @@ import {
   addRecurringCycleMonths,
   calendarDayDiffInTimeZone,
   computeFirstRecurringDueDate,
+  RECEIVABLE_CYCLE_DAY,
+  RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
 } from "../value-objects/receivable-cycle-policy.value-object";
 import {
-  RECEIVABLE_SOURCE_TYPE,
+  ReceivableScheduleMode,
   ReceivableStanding,
 } from "../value-objects/receivable-standing.value-object";
 import {
   InvalidReceivablePlanStateError,
   ReceivableItemNotFoundError,
+  ReceivableItemSequenceLockedError,
+  ReceivablePlanFrozenError,
 } from "../../receivables.errors";
 import {
   ReceivableItemEntity,
@@ -19,12 +23,10 @@ import { applyGstToFranchiseFee } from "@billing/application/services/gst.util";
 
 export interface ReceivablePlanProps {
   id: number;
-  templateId: number | null;
-  sourceType: string;
-  sourceId: string;
-  franchiseId: string;
-  franchiseeId: number;
+  /** The only party linkage — everything else resolves through the agreement. */
   agreementId: number;
+  /** anchored = date-driven EMI; sequential = CI training unlock order. */
+  scheduleMode: ReceivableScheduleMode;
   standing: ReceivableStanding;
   initialPayableItemId: number | null;
   cycleDay: number;
@@ -36,6 +38,20 @@ export interface ReceivablePlanProps {
   createdAt?: Date | null;
   updatedAt?: Date | null;
 }
+
+export type SettlementInput =
+  | { itemId: number; type: "paid"; paymentId: number; paidAt: Date }
+  | {
+      itemId: number;
+      type: "waived";
+      waivedBy: number | null;
+      waivedAt: Date;
+      waiveReason: string | null;
+    };
+
+export type CarriedItemInput = ReceivableItemProps & {
+  carriedFromAgreementId: number;
+};
 
 function toPaise(amount: number) {
   return Math.round(Number(amount) * 100);
@@ -54,27 +70,43 @@ function splitAmountIntoParts(amount: number, parts: number) {
   );
 }
 
+const INERT_STANDINGS: readonly ReceivableStanding[] = ["frozen", "closed"];
+
+/**
+ * The receivable plan — the money owed under ONE agreement (unique per
+ * agreement). Two schedule modes share the aggregate: anchored plans run the
+ * EMI due-date machine (cycle day, grace, hold); sequential plans (CI
+ * training fees) unlock strictly by sortOrder with no dates. Settlement is
+ * one transition for pay AND waive; supersession/void resolve leftovers via
+ * carry/cancel; agreement expiry freezes the plan.
+ */
 export class ReceivablePlanAggregate {
   private constructor(private readonly props: ReceivablePlanProps) {}
 
-  static createFromTemplate(input: {
-    templateId: number;
-    sourceId: string;
+  /** Date-driven EMI plan derived from FRANCHISE/PROGRAM agreement terms. */
+  static createAnchoredFromTerms(input: {
     agreementId: number;
-    franchiseId: string;
-    franchiseeId: number;
-    franchiseFeePrincipal: number;
+    principal: number;
     downPaymentAmount: number | null;
     installmentMonths: number;
-    cycleDay: number;
-    shortMonthThresholdDays: number;
+    /** 'renewal-fee' for origin=RENEWAL agreements (labels + reporting). */
+    installmentKind?: "installment" | "renewal-fee";
     /**
-     * Mirror of `Agreement.gstFranchiseFee`. When `false` or `null`, each item
-     * carries an 18% GST surcharge so the Razorpay charge matches `payableAmount`.
-     * `true` → inclusive (no surcharge). See applyGstToFranchiseFee.
+     * Mirror of the agreement's gst.franchiseFee flag. When `false` or `null`,
+     * each item carries an 18% GST surcharge so the Razorpay charge matches
+     * `payableAmount`. `true` → inclusive (no surcharge).
      */
     gstInclusive: boolean | null;
+    cycleDay?: number;
+    shortMonthThresholdDays?: number;
   }) {
+    if (!Number.isInteger(input.installmentMonths) || input.installmentMonths < 1) {
+      throw new InvalidReceivablePlanStateError(
+        "installmentMonths must be >= 1 for an anchored plan",
+      );
+    }
+    const kind = input.installmentKind ?? "installment";
+    const labelPrefix = kind === "renewal-fee" ? "Renewal installment" : "Installment";
     const items: ReceivableItemProps[] = [];
     const downPaymentAmount =
       input.downPaymentAmount != null && Number(input.downPaymentAmount) > 0
@@ -91,11 +123,13 @@ export class ReceivablePlanAggregate {
         | "waivedAt"
         | "waivedBy"
         | "waiveReason"
-      >,
+        | "metadata"
+      > & { amount: number },
     ): ReceivableItemProps => {
-      const breakdown = applyGstToFranchiseFee(base.amount, input.gstInclusive);
+      const { amount, ...rest } = base;
+      const breakdown = applyGstToFranchiseFee(amount, input.gstInclusive);
       return {
-        ...base,
+        ...rest,
         principalAmount: breakdown.base,
         gstAmount: breakdown.gst,
         payableAmount: breakdown.payable,
@@ -103,6 +137,7 @@ export class ReceivablePlanAggregate {
         waivedAt: null,
         waivedBy: null,
         waiveReason: null,
+        metadata: null,
       };
     };
 
@@ -125,7 +160,7 @@ export class ReceivablePlanAggregate {
       );
 
       const amounts = splitAmountIntoParts(
-        Number(input.franchiseFeePrincipal) - Number(downPaymentAmount),
+        Number(input.principal) - Number(downPaymentAmount),
         input.installmentMonths,
       );
       amounts.forEach((amount, index) => {
@@ -133,9 +168,9 @@ export class ReceivablePlanAggregate {
           buildItem({
             id: 0,
             planId: 0,
-            kind: "installment",
+            kind,
             sequenceNumber: index + 1,
-            label: `Installment ${index + 1}`,
+            label: `${labelPrefix} ${index + 1}`,
             amount,
             status: "scheduled",
             dueAt: null,
@@ -148,7 +183,7 @@ export class ReceivablePlanAggregate {
       });
     } else {
       const amounts = splitAmountIntoParts(
-        Number(input.franchiseFeePrincipal),
+        Number(input.principal),
         input.installmentMonths,
       );
       amounts.forEach((amount, index) => {
@@ -157,9 +192,9 @@ export class ReceivablePlanAggregate {
           buildItem({
             id: 0,
             planId: 0,
-            kind: "installment",
+            kind,
             sequenceNumber: index + 1,
-            label: `Installment ${index + 1}`,
+            label: `${labelPrefix} ${index + 1}`,
             amount,
             status: isInitialPayable ? "due" : "scheduled",
             dueAt: null,
@@ -174,19 +209,103 @@ export class ReceivablePlanAggregate {
 
     return new ReceivablePlanAggregate({
       id: 0,
-      templateId: input.templateId,
-      sourceType: RECEIVABLE_SOURCE_TYPE,
-      sourceId: input.sourceId,
-      franchiseId: input.franchiseId,
-      franchiseeId: input.franchiseeId,
       agreementId: input.agreementId,
+      scheduleMode: "anchored",
       standing: "awaiting-initial-payment",
       initialPayableItemId: null,
-      cycleDay: input.cycleDay,
-      shortMonthThresholdDays: input.shortMonthThresholdDays,
+      cycleDay: input.cycleDay ?? RECEIVABLE_CYCLE_DAY,
+      shortMonthThresholdDays:
+        input.shortMonthThresholdDays ?? RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
       anchorPaidAt: null,
       holdReason: null,
       completedAt: null,
+      items,
+    });
+  }
+
+  /**
+   * Sequential CI training-fee plan derived from a CI agreement's
+   * terms.trainingPlan. No dates: the first unsettled item is `due`, the rest
+   * `scheduled`; fee=0 rows are born waived (auto-unlock).
+   */
+  static createSequentialFromTerms(input: {
+    agreementId: number;
+    rows: {
+      order: number;
+      label: string;
+      levelFrom: number;
+      levelTo: number;
+      fee: number;
+      trainingLevelIds?: {
+        id: number;
+        name: string;
+        code: string;
+        displayOrder: number;
+      }[];
+    }[];
+    now?: Date;
+  }) {
+    if (!input.rows.length) {
+      throw new InvalidReceivablePlanStateError(
+        "A sequential plan requires at least one training-fee row",
+      );
+    }
+    const now = input.now ?? new Date();
+    const sorted = [...input.rows].sort((a, b) => a.order - b.order);
+    let firstUnsettledSeen = false;
+    const items: ReceivableItemProps[] = sorted.map((row) => {
+      const fee = Number(row.fee);
+      const zeroFee = !Number.isFinite(fee) || fee <= 0;
+      let status: ReceivableItemProps["status"];
+      if (zeroFee) {
+        status = "waived";
+      } else if (!firstUnsettledSeen) {
+        status = "due";
+        firstUnsettledSeen = true;
+      } else {
+        status = "scheduled";
+      }
+      return {
+        id: 0,
+        planId: 0,
+        kind: "training-fee",
+        sequenceNumber: row.order,
+        label: row.label,
+        principalAmount: zeroFee ? 0 : fee,
+        gstAmount: 0,
+        payableAmount: zeroFee ? 0 : fee,
+        isGstInclusive: true,
+        status,
+        dueAt: null,
+        paidAt: null,
+        paymentId: null,
+        isInitialPayable: false,
+        sortOrder: row.order,
+        waivedAt: zeroFee ? now : null,
+        waivedBy: null,
+        waiveReason: zeroFee ? "auto-waived: zero fee" : null,
+        metadata: {
+          levelFrom: row.levelFrom,
+          levelTo: row.levelTo,
+          ...(row.trainingLevelIds?.length
+            ? { trainingLevelIds: row.trainingLevelIds }
+            : {}),
+        },
+      };
+    });
+
+    const allSettled = items.every((i) => i.status === "waived");
+    return new ReceivablePlanAggregate({
+      id: 0,
+      agreementId: input.agreementId,
+      scheduleMode: "sequential",
+      standing: allSettled ? "completed" : "current",
+      initialPayableItemId: null,
+      cycleDay: RECEIVABLE_CYCLE_DAY,
+      shortMonthThresholdDays: RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
+      anchorPaidAt: null,
+      holdReason: null,
+      completedAt: allSettled ? now : null,
       items,
     });
   }
@@ -203,12 +322,8 @@ export class ReceivablePlanAggregate {
     return this.props.agreementId;
   }
 
-  get franchiseId() {
-    return this.props.franchiseId;
-  }
-
-  get franchiseeId() {
-    return this.props.franchiseeId;
+  get scheduleMode() {
+    return this.props.scheduleMode;
   }
 
   get standing() {
@@ -244,117 +359,234 @@ export class ReceivablePlanAggregate {
     return fallback ? ReceivableItemEntity.reconstitute(fallback) : null;
   }
 
-  applyCapturedPayment(input: {
-    itemId: number;
-    paymentId: number;
-    paidAt: Date;
-  }) {
+  /** Items whose money question is still open (not paid/waived/cancelled). */
+  unsettledItems(): ReceivableItemEntity[] {
+    return this.items
+      .filter((item) => !item.isTerminal)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  private assertMutable() {
+    if (INERT_STANDINGS.includes(this.props.standing)) {
+      throw new ReceivablePlanFrozenError();
+    }
+  }
+
+  /**
+   * THE settlement transition — pay or waive, any kind. Sequential PAY
+   * enforces unlock order (every lower-sortOrder non-cancelled item settled
+   * first); waives stay order-free (admin discretion). Settling the initial
+   * payable of an anchored plan sets the anchor and schedules the recurring
+   * due dates once.
+   */
+  applySettlement(input: SettlementInput) {
+    this.assertMutable();
     const target = this.findItemById(input.itemId);
     if (!target) {
       throw new ReceivableItemNotFoundError();
     }
-
-    const items = this.items.map((item) =>
-      item.id === input.itemId
-        ? item.markPaid(input.paymentId, input.paidAt).toProps()
-        : item.toProps(),
-    );
-
-    let anchorPaidAt = this.props.anchorPaidAt;
-    if (target.isInitialPayable && !anchorPaidAt) {
-      anchorPaidAt = input.paidAt;
-      const firstRecurringDueAt = computeFirstRecurringDueDate(
-        anchorPaidAt,
-        this.props.cycleDay,
-        this.props.shortMonthThresholdDays,
-      );
-      let installmentOffset = 0;
-      for (let index = 0; index < items.length; index += 1) {
-        const item = items[index];
-        if (item.paidAt || item.status === "waived" || item.kind !== "installment") continue;
-        if (item.isInitialPayable) continue;
-        items[index] = ReceivableItemEntity.reconstitute(item)
-          .scheduleDueAt(
-            addRecurringCycleMonths(
-              firstRecurringDueAt,
-              installmentOffset,
-              this.props.cycleDay,
-            ),
-          )
-          .toProps();
-        installmentOffset += 1;
-      }
-    }
-
-    const recomputed = ReceivablePlanAggregate.reconstitute({
-      ...this.props,
-      items,
-      anchorPaidAt,
-    }).evaluate(input.paidAt);
-
-    return recomputed;
-  }
-
-  waiveItem(
-    itemId: number,
-    now: Date,
-    input: { waivedBy: number; waiveReason: string | null },
-  ) {
-    const target = this.findItemById(itemId);
-    if (!target) {
-      throw new ReceivableItemNotFoundError();
-    }
-    if (target.paidAt || target.status === "waived") {
+    if (target.isTerminal) {
       throw new InvalidReceivablePlanStateError(
-        "Only unpaid, non-waived receivable items can be waived",
+        `Receivable item is already ${target.status}`,
       );
     }
-
-    const items = this.items.map((item) =>
-      item.id === itemId
-        ? item.markWaived({ waivedBy: input.waivedBy, waivedAt: now, waiveReason: input.waiveReason }).toProps()
-        : item.toProps(),
-    );
-
-    // If the initial payable is being waived before any anchor exists,
-    // set anchorPaidAt = now and schedule recurring installment due dates
-    // (same logic as applyCapturedPayment lines 254-278).
-    let anchorPaidAt = this.props.anchorPaidAt;
-    if (target.isInitialPayable && !anchorPaidAt) {
-      anchorPaidAt = now;
-      const firstRecurringDueAt = computeFirstRecurringDueDate(
-        anchorPaidAt,
-        this.props.cycleDay,
-        this.props.shortMonthThresholdDays,
+    if (
+      input.type === "paid" &&
+      this.props.scheduleMode === "sequential"
+    ) {
+      const blocked = this.items.some(
+        (item) =>
+          item.sortOrder < target.sortOrder &&
+          item.status !== "cancelled" &&
+          !item.isSettled,
       );
-      let installmentOffset = 0;
-      for (let index = 0; index < items.length; index += 1) {
-        const item = items[index];
-        if (item.paidAt || item.status === "waived" || item.kind !== "installment") continue;
-        if (item.isInitialPayable) continue;
-        items[index] = ReceivableItemEntity.reconstitute(item)
-          .scheduleDueAt(
-            addRecurringCycleMonths(
-              firstRecurringDueAt,
-              installmentOffset,
-              this.props.cycleDay,
-            ),
-          )
-          .toProps();
-        installmentOffset += 1;
+      if (blocked) {
+        throw new ReceivableItemSequenceLockedError();
       }
+    }
+
+    const at = input.type === "paid" ? input.paidAt : input.waivedAt;
+    const items = this.items.map((item) => {
+      if (item.id !== input.itemId) return item.toProps();
+      return input.type === "paid"
+        ? item.markPaid(input.paymentId, input.paidAt).toProps()
+        : item
+            .markWaived({
+              waivedBy: input.waivedBy,
+              waivedAt: input.waivedAt,
+              waiveReason: input.waiveReason,
+            })
+            .toProps();
+    });
+
+    let anchorPaidAt = this.props.anchorPaidAt;
+    if (
+      this.props.scheduleMode === "anchored" &&
+      target.isInitialPayable &&
+      !anchorPaidAt
+    ) {
+      anchorPaidAt = at;
+      this.scheduleAnchoredInstallments(items, anchorPaidAt);
     }
 
     return ReceivablePlanAggregate.reconstitute({
       ...this.props,
       items,
       anchorPaidAt,
+    }).evaluate(at);
+  }
+
+  /** One home for the anchor-derived recurring due-date schedule (in place). */
+  private scheduleAnchoredInstallments(
+    items: ReceivableItemProps[],
+    anchorAt: Date,
+  ): void {
+    const firstRecurringDueAt = computeFirstRecurringDueDate(
+      anchorAt,
+      this.props.cycleDay,
+      this.props.shortMonthThresholdDays,
+    );
+    let installmentOffset = 0;
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
+      if (
+        item.paidAt ||
+        item.status === "waived" ||
+        item.status === "cancelled" ||
+        (item.kind !== "installment" && item.kind !== "renewal-fee")
+      ) {
+        continue;
+      }
+      if (item.isInitialPayable) continue;
+      items[index] = ReceivableItemEntity.reconstitute(item)
+        .scheduleDueAt(
+          addRecurringCycleMonths(
+            firstRecurringDueAt,
+            installmentOffset,
+            this.props.cycleDay,
+          ),
+        )
+        .toProps();
+      installmentOffset += 1;
+    }
+  }
+
+  /**
+   * Carry a superseded predecessor's unsettled items onto this (successor)
+   * plan. Prepends via negative sortOrder (existing rows untouched); anchored
+   * carried items are re-dated from carry time — stale predecessor due dates
+   * would flip the successor on-hold on day one; sequential carries get no
+   * dates (choreography re-evaluates).
+   */
+  prependCarriedItems(carried: CarriedItemInput[], now: Date) {
+    this.assertMutable();
+    if (!carried.length) return this;
+    const minExisting = this.props.items.length
+      ? Math.min(...this.props.items.map((i) => i.sortOrder))
+      : 0;
+    const base = minExisting - carried.length;
+
+    const firstRecurringDueAt = computeFirstRecurringDueDate(
+      now,
+      this.props.cycleDay,
+      this.props.shortMonthThresholdDays,
+    );
+
+    const newItems: ReceivableItemProps[] = carried.map((src, index) => ({
+      ...src,
+      id: 0,
+      planId: this.props.id,
+      status: "scheduled",
+      dueAt:
+        this.props.scheduleMode === "anchored"
+          ? addRecurringCycleMonths(firstRecurringDueAt, index, this.props.cycleDay)
+          : null,
+      paidAt: null,
+      paymentId: null,
+      isInitialPayable: false,
+      sortOrder: base + index,
+      label: src.label.endsWith(" (carried)") ? src.label : `${src.label} (carried)`,
+      metadata: {
+        ...(src.metadata ?? {}),
+        carriedFromItemId: src.id,
+        carriedFromAgreementId: src.carriedFromAgreementId,
+      },
+    }));
+
+    return ReceivablePlanAggregate.reconstitute({
+      ...this.props,
+      items: [...newItems, ...this.props.items],
+    }).evaluate(now);
+  }
+
+  /** Cancel every unsettled item (supersession 'cancel' / void resolution). */
+  cancelUnpaid(now: Date): {
+    plan: ReceivablePlanAggregate;
+    cancelledItems: ReceivableItemEntity[];
+  } {
+    const cancelled: ReceivableItemEntity[] = [];
+    const items = this.items.map((item) => {
+      if (item.isTerminal) return item.toProps();
+      const next = item.markCancelled();
+      cancelled.push(next);
+      return next.toProps();
+    });
+    return {
+      plan: ReceivablePlanAggregate.reconstitute({
+        ...this.props,
+        items,
+        holdReason: null,
+        completedAt: this.props.completedAt ?? now,
+      }),
+      cancelledItems: cancelled,
+    };
+  }
+
+  /** Terminal resolution after supersession/void. Idempotent. */
+  close(now: Date) {
+    if (this.props.standing === "closed") return this;
+    return ReceivablePlanAggregate.reconstitute({
+      ...this.props,
+      standing: "closed",
+      holdReason: null,
+      completedAt: this.props.completedAt ?? now,
+    });
+  }
+
+  /** Agreement expired without resolution: items go inert. Idempotent. */
+  freeze() {
+    if (
+      this.props.standing === "frozen" ||
+      this.props.standing === "closed" ||
+      this.props.standing === "completed"
+    ) {
+      return this;
+    }
+    return ReceivablePlanAggregate.reconstitute({
+      ...this.props,
+      standing: "frozen",
+      holdReason: null,
+    });
+  }
+
+  /** Reactivation path (kept as an aggregate capability; no route exposes it yet). */
+  unfreeze(now: Date) {
+    if (this.props.standing !== "frozen") return this;
+    return ReceivablePlanAggregate.reconstitute({
+      ...this.props,
+      standing: "current",
     }).evaluate(now);
   }
 
   rescheduleItemDueAt(itemId: number, dueAt: Date, now: Date) {
+    this.assertMutable();
     const target = this.findItemById(itemId);
     if (!target) throw new ReceivableItemNotFoundError();
+    if (target.kind === "training-fee") {
+      throw new InvalidReceivablePlanStateError(
+        "Training-fee items are sequential and carry no due dates",
+      );
+    }
     const items = this.items.map((item) =>
       item.id === itemId ? item.rescheduleDueAt(dueAt).toProps() : item.toProps(),
     );
@@ -362,8 +594,46 @@ export class ReceivablePlanAggregate {
   }
 
   evaluate(now: Date) {
+    // Inert plans never re-evaluate — resolution comes from carry/cancel/close.
+    if (INERT_STANDINGS.includes(this.props.standing)) {
+      return this;
+    }
+
+    if (this.props.scheduleMode === "sequential") {
+      return this.evaluateSequential(now);
+    }
+    return this.evaluateAnchored(now);
+  }
+
+  /** Sequential: first unsettled (non-cancelled) item is due; standing never gates. */
+  private evaluateSequential(now: Date) {
+    let dueAssigned = false;
+    const items = this.items
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((item) => {
+        if (item.isTerminal) return item.toProps();
+        if (!dueAssigned) {
+          dueAssigned = true;
+          return item.markDue().toProps();
+        }
+        return item.markScheduled().toProps();
+      });
+
+    const allSettled = items.every((i) =>
+      ["paid", "waived", "cancelled"].includes(i.status),
+    );
+    return ReceivablePlanAggregate.reconstitute({
+      ...this.props,
+      items,
+      standing: allSettled ? "completed" : "current",
+      holdReason: null,
+      completedAt: allSettled ? (this.props.completedAt ?? now) : null,
+    });
+  }
+
+  private evaluateAnchored(now: Date) {
     const items = this.items.map((item) => {
-      if (item.paidAt || item.status === "waived") return item.toProps();
+      if (item.isTerminal) return item.toProps();
       if (item.isInitialPayable && !this.props.anchorPaidAt) {
         return item.markDue().toProps();
       }
@@ -375,7 +645,9 @@ export class ReceivablePlanAggregate {
       return item.markOverdue().toProps();
     });
 
-    const allSettled = items.every((item) => item.paidAt != null || item.status === "waived");
+    const allSettled = items.every((item) =>
+      ["paid", "waived", "cancelled"].includes(item.status),
+    );
     if (allSettled) {
       return new ReceivablePlanAggregate({
         ...this.props,
@@ -387,7 +659,7 @@ export class ReceivablePlanAggregate {
     }
 
     const initial = this.initialPayableItem();
-    if (!initial || (!initial.paidAt && initial.status !== "waived")) {
+    if (initial && !initial.isTerminal) {
       return new ReceivablePlanAggregate({
         ...this.props,
         items,
@@ -399,7 +671,10 @@ export class ReceivablePlanAggregate {
 
     const unpaidInstallments = items
       .filter(
-        (item) => item.kind === "installment" && !item.paidAt && item.status !== "waived" && item.dueAt,
+        (item) =>
+          (item.kind === "installment" || item.kind === "renewal-fee") &&
+          !["paid", "waived", "cancelled"].includes(item.status) &&
+          item.dueAt,
       )
       .sort((left, right) => {
         const leftAt = left.dueAt?.getTime() ?? 0;
@@ -411,9 +686,9 @@ export class ReceivablePlanAggregate {
       return new ReceivablePlanAggregate({
         ...this.props,
         items,
-        standing: "completed",
+        standing: "current",
         holdReason: null,
-        completedAt: this.props.completedAt ?? now,
+        completedAt: null,
       });
     }
 
@@ -453,6 +728,7 @@ export class ReceivablePlanAggregate {
   }
 
   ensureInitialPayableId() {
+    if (this.props.scheduleMode === "sequential") return this; // no initial payable
     if (this.props.initialPayableItemId != null) {
       return this;
     }
@@ -470,7 +746,7 @@ export class ReceivablePlanAggregate {
 
   withPersistedIds(input: {
     id: number;
-    initialPayableItemId: number;
+    initialPayableItemId: number | null;
     items: ReceivableItemProps[];
   }) {
     return new ReceivablePlanAggregate({

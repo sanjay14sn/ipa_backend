@@ -49,15 +49,6 @@ export class ReceivableItem extends Model<
   @NotNull
   declare label: string;
 
-  /**
-   * @deprecated Mirror of `principalAmount` retained for one release while
-   * readers migrate. New code should use `principalAmount` (pre-GST),
-   * `gstAmount`, or `payableAmount` depending on intent.
-   */
-  @Attribute(DataTypes.DECIMAL(10, 2))
-  @NotNull
-  declare amount: number;
-
   @Attribute(DataTypes.DECIMAL(10, 2))
   @NotNull
   declare principalAmount: number;
@@ -106,6 +97,10 @@ export class ReceivableItem extends Model<
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare sortOrder: number;
+
+  /** training-fee level ranges/snapshots + carried-item provenance. */
+  @Attribute(DataTypes.JSONB)
+  declare metadata: Record<string, unknown> | null;
 
   @HasMany(() => ReceivableAction, { foreignKey: "itemId" })
   declare actions: NonAttribute<ReceivableAction[] | null>;
