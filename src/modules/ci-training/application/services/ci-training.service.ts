@@ -7,7 +7,7 @@ import {
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
   PaymentAbandonedEvent,
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
@@ -835,7 +835,11 @@ export class CITrainingService {
     return payment;
   }
 
-  async onPaymentCaptured(event: PaymentVerifiedEvent) {
+  // Transitional payload extra (ciTrainingReceivableId) rides the event until
+  // the receivables absorption replaces this listener with ITEM_SETTLED.
+  async onPaymentCaptured(
+    event: PaymentCapturedEvent & { ciTrainingReceivableId?: number | null },
+  ) {
     if (event.paymentType !== PaymentType.CI_TRAINING_FEE) return;
     if (event.ciTrainingReceivableId == null) return;
 

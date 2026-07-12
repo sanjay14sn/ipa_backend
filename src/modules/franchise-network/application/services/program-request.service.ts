@@ -13,8 +13,6 @@ import {
 } from "@shared/pagination/pagination.dto";
 import { RequestProgramDto } from "../dto/request-program.dto";
 import { ApproveProgramRequestDto } from "../dto/approve-program-request.dto";
-import { ProgramRequestEventEmitter } from "../../events/program-request.emitter";
-import { ProgramRequestActivatedEvent } from "@shared/events/domain-events.classes";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 /**
@@ -128,7 +126,6 @@ export class ProgramRequestService {
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreementsService: AgreementsService,
     private readonly receivableTemplates: ReceivableTemplateService,
-    private readonly emitter: ProgramRequestEventEmitter,
   ) {}
 
   private isSuperAdmin(admin: AdminJwtPayload): boolean {
@@ -416,33 +413,4 @@ export class ProgramRequestService {
     await this.programRequestRepo.save(cancelled.toProps());
   }
 
-  /**
-   * Legacy hook — pre-refactor this transitioned the request to `Active` on
-   * payment verification. After the agreement-status refactor the agreement
-   * itself becomes `Valid` (status), and there's no "Active" state on the
-   * request anymore. The method is kept as a no-op (with the activation
-   * event still firing for downstream listeners) so existing
-   * `FranchisePaymentListener` wiring continues to work.
-   */
-  async markActiveOnPaymentVerified(
-    agreementId: number,
-    _franchiseeId: number,
-  ): Promise<void> {
-    const row = await this.programRequestRepo.findByAgreementId(agreementId);
-    if (!row) return;
-    if (row.status !== ProgramRequestStatus.Approved) return;
-    if (row.agreementId == null) return;
-
-    // Emit the activation event for downstream consumers — request status
-    // does not change (agreement.status === Valid is the new "activated").
-    await this.emitter.emitProgramRequestActivated(
-      new ProgramRequestActivatedEvent(
-        row.id,
-        row.franchiseId,
-        row.franchiseeId,
-        row.programId,
-        row.agreementId,
-      ),
-    );
-  }
 }

@@ -4,7 +4,9 @@ import { TransactionService } from "@infra/database/transaction.service";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { RazorpayGateway } from "../../infrastructure/gateways/razorpay.gateway";
 import {
-  AgreementType,
+  AgreementKind,
+  AgreementOrigin,
+  AgreementStatus,
   PaymentPayerType,
   PaymentRecordStatus,
   PaymentType,
@@ -21,7 +23,7 @@ import { FranchiseePaymentMapper } from "../../infrastructure/mappers/franchisee
 import {
   BillingPaymentRefundedEvent,
   PaymentAbandonedEvent,
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
 } from "@shared/events/domain-events.classes";
 import { BillingEventEmitter } from "../../events/billing.emitter";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
@@ -58,7 +60,7 @@ export class PaymentService {
     };
   }
 
-  private buildPaymentVerifiedEvent(row: FranchiseePayment) {
+  private buildPaymentCapturedEvent(row: FranchiseePayment) {
     const entity = FranchiseePaymentMapper.toDomain(row);
     const type = entity.type;
     const acquirer = entity.acquirerData as {
@@ -81,21 +83,26 @@ export class PaymentService {
     const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
     const receivableItemId =
       entity.receivableItemId ?? acquirer?.receivableItemId ?? null;
-    return new PaymentVerifiedEvent(
+    const event = new PaymentCapturedEvent(
       entity.id,
       entity.franchiseeId ?? null,
       type,
       entity.orderId ?? null,
       entity.franchiseId ?? null,
       payrollId,
-      ciTrainingIds,
       agreementId,
       receivableItemId,
       entity.paidAt,
       entity.payerType,
       entity.courseInstructorId ?? null,
-      ciTrainingReceivableId,
     );
+    // Transitional payload extras for ci-training (removed with its
+    // receivables absorption).
+    const extras: Record<string, unknown> = {
+      ciTrainingIds,
+      ciTrainingReceivableId,
+    };
+    return { event, extras };
   }
 
   /**
@@ -582,8 +589,9 @@ export class PaymentService {
       });
     }
 
-    const canPay = row.paymentId == null || row.paymentId === undefined;
-    if (!canPay) {
+    // Post-unification there is no agreement.paymentId — an agreement that
+    // already entered force has its fee settled.
+    if (row.activatedAt != null || row.status === AgreementStatus.Active) {
       throw new ErrorException(
         "INVALID_STATE",
         "Agreement payment has already been recorded",
@@ -600,21 +608,17 @@ export class PaymentService {
     const breakdown = applyGstToFranchiseFee(fee, row.gstFranchiseFee);
     const total = breakdown.payable;
     let paymentType: PaymentType;
-    switch (row.type as AgreementType) {
-      case AgreementType.NEW_FRANCHISE:
-        paymentType = PaymentType.FRANCHISE_FEE;
-        break;
-      case AgreementType.NEW_PROGRAM:
-        paymentType = PaymentType.PROGRAM_FEE;
-        break;
-      case AgreementType.RENEWAL:
-        paymentType = PaymentType.RENEWAL_FEE;
-        break;
-      default:
-        throw new ErrorException(
-          "INVALID_STATE",
-          "Unsupported agreement type for payment",
-        );
+    if (row.origin === AgreementOrigin.RENEWAL) {
+      paymentType = PaymentType.RENEWAL_FEE;
+    } else if (row.kind === AgreementKind.FRANCHISE) {
+      paymentType = PaymentType.FRANCHISE_FEE;
+    } else if (row.kind === AgreementKind.PROGRAM) {
+      paymentType = PaymentType.PROGRAM_FEE;
+    } else {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Unsupported agreement kind for payment",
+      );
     }
     return this.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
@@ -716,9 +720,8 @@ export class PaymentService {
       // activation with no recovery path). Consumers are replay-safe: order
       // markPaid re-checks status, receivables dedupe on paidAt, and the
       // agreement link checks paymentId.
-      const event = this.buildPaymentVerifiedEvent(initialRow);
-      await this.billingEmitter.emitPaymentCaptured(event);
-      await this.billingEmitter.emitPaymentVerified(event);
+      const { event, extras } = this.buildPaymentCapturedEvent(initialRow);
+      await this.billingEmitter.emitPaymentCaptured(event, extras);
       return { ok: true };
     }
 
@@ -770,9 +773,8 @@ export class PaymentService {
       return this.payments.findById(row.id);
     });
     if (fresh) {
-      const event = this.buildPaymentVerifiedEvent(fresh);
-      await this.billingEmitter.emitPaymentCaptured(event);
-      await this.billingEmitter.emitPaymentVerified(event);
+      const { event, extras } = this.buildPaymentCapturedEvent(fresh);
+      await this.billingEmitter.emitPaymentCaptured(event, extras);
       return { completed: true };
     }
     return { completed: false };

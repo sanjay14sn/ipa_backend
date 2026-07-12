@@ -26,7 +26,7 @@ import { OrderBackorderedListener } from "./application/listeners/order-backorde
 import { StockReleasedListener } from "./application/listeners/stock-released.listener";
 import { StockReceivedReplenishListener } from "./application/listeners/stock-received-replenish.listener";
 import { StockAdjustedReplenishListener } from "./application/listeners/stock-adjusted-replenish.listener";
-import { PaymentVerifiedListener } from "./application/listeners/payment-verified.listener";
+import { PaymentCapturedListener } from "./application/listeners/payment-captured.listener";
 import { ShipmentCancelledListener } from "./application/listeners/shipment-cancelled.listener";
 import { OrderPricingService } from "./application/services/order-pricing.service";
 import { OrderQueryService } from "./application/services/order-query.service";
@@ -45,7 +45,6 @@ import { AttachDispatchItemToOrderService } from "./application/services/attach-
 import { IdCardDispatchListener } from "./application/listeners/id-card-dispatch.listener";
 import { ClearStudentMaterialsOnCancelService } from "./application/services/clear-student-materials-on-cancel.service";
 import { OrderCancelledStudentMaterialsListener } from "./application/listeners/order-cancelled-student-materials.listener";
-import { BillingPaymentCapturedListener } from "./application/listeners/billing-payment-captured.listener";
 import { CompleteOrphanOrderPaymentService } from "./application/services/complete-orphan-order-payment.service";
 import { OrphanOrderPaymentReconcilerService } from "./application/services/orphan-order-payment-reconciler.service";
 import { PaymentRefundedListener } from "./application/listeners/payment-refunded.listener";
@@ -90,13 +89,12 @@ import { RefundOrderPaymentService } from "./application/services/refund-order-p
     StockReleasedListener,
     StockReceivedReplenishListener,
     StockAdjustedReplenishListener,
-    PaymentVerifiedListener,
+    PaymentCapturedListener,
     ApplyShipmentCancellationService,
     ShipmentCancelledListener,
     IdCardDispatchListener,
     ClearStudentMaterialsOnCancelService,
     OrderCancelledStudentMaterialsListener,
-    BillingPaymentCapturedListener,
     CompleteOrphanOrderPaymentService,
     OrphanOrderPaymentReconcilerService,
     PaymentRefundedListener,

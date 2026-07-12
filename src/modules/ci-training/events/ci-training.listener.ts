@@ -5,7 +5,7 @@ import {
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
   PaymentAbandonedEvent,
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
 } from "@shared/events/domain-events.classes";
 import { CITrainingService } from "../application/services/ci-training.service";
 
@@ -13,8 +13,10 @@ import { CITrainingService } from "../application/services/ci-training.service";
 export class CITrainingEventListener {
   constructor(private readonly training: CITrainingService) {}
 
-  @OnEvent(DomainEvent.PAYMENT_VERIFIED, { async: true, suppressErrors: false })
-  handlePaymentVerified(event: PaymentVerifiedEvent) {
+  @OnEvent(DomainEvent.PAYMENT_CAPTURED, { async: true, suppressErrors: false })
+  handlePaymentCaptured(
+    event: PaymentCapturedEvent & { ciTrainingReceivableId?: number | null },
+  ) {
     return this.training.onPaymentCaptured(event);
   }
 

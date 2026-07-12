@@ -1,15 +1,14 @@
 import { Injectable, Inject, forwardRef } from "@nestjs/common";
 import { TransactionService } from "@infra/database/transaction.service";
-import { AgreementType } from "@shared/enums/domain.enums";
+import { AgreementKind } from "@shared/enums/domain.enums";
 import {
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
   ReceivablesAgreementHoldAppliedEvent,
   ReceivablesAgreementHoldClearedEvent,
   ReceivablesInitialPayableCollectedEvent,
   ReceivablesInstallmentOverdueEvent,
-  ReceivablesInstallmentPaidEvent,
+  ReceivablesItemSettledEvent,
   ReceivablesInstallmentReminderRequestedEvent,
-  ReceivablesItemWaivedEvent,
 } from "@shared/events/domain-events.classes";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
 import { calendarDayDiffInTimeZone } from "../../domain/value-objects/receivable-cycle-policy.value-object";
@@ -260,9 +259,8 @@ export class ReceivablePlanService {
     // (one onboarding plan per franchise), NEW_PROGRAM is scoped further to
     // `(franchiseId, programId)` because a single franchise can hold multiple
     // program agreements concurrently.
-    const isFranchiseOnboarding =
-      agreement.type === AgreementType.NEW_FRANCHISE;
-    const isProgramAgreement = agreement.type === AgreementType.NEW_PROGRAM;
+    const isFranchiseOnboarding = agreement.kind === AgreementKind.FRANCHISE;
+    const isProgramAgreement = agreement.kind === AgreementKind.PROGRAM;
     if (
       (!isFranchiseOnboarding && !isProgramAgreement) ||
       agreement.installment !== true ||
@@ -500,7 +498,7 @@ export class ReceivablePlanService {
     };
   }
 
-  async handlePaymentCaptured(event: PaymentVerifiedEvent) {
+  async handlePaymentCaptured(event: PaymentCapturedEvent) {
     if (event.receivableItemId == null) return null;
 
     const {
@@ -544,16 +542,22 @@ export class ReceivablePlanService {
 
     if (!savedPlan || !savedItem) return savedPlan;
 
-    await this.events.emitInstallmentPaid(
-      new ReceivablesInstallmentPaidEvent(
+    await this.events.emitItemSettled(
+      new ReceivablesItemSettledEvent(
         savedPlan.id!,
+        savedItem.id!,
         savedPlan.agreementId,
+        // Pre-absorption every receivables plan is franchise-side money.
+        AgreementKind.FRANCHISE,
         savedPlan.franchiseId,
         savedPlan.franchiseeId,
-        savedItem.id!,
-        event.paymentId,
+        null,
         savedItem.kind,
+        "paid",
+        event.paymentId,
         savedItem.sequenceNumber,
+        savedItem.sortOrder,
+        null,
         savedItem.paidAt ?? paidAt,
       ),
     );
@@ -622,15 +626,21 @@ export class ReceivablePlanService {
       return { savedPlan: saved.toProps(), savedItem: savedItem.toProps() };
     });
 
-    await this.events.emitReceivableItemWaived(
-      new ReceivablesItemWaivedEvent(
+    await this.events.emitItemSettled(
+      new ReceivablesItemSettledEvent(
         savedPlan.id!,
+        savedItem.id!,
         savedPlan.agreementId,
+        AgreementKind.FRANCHISE,
         savedPlan.franchiseId,
         savedPlan.franchiseeId,
-        savedItem.id!,
-        input.adminId,
-        input.reason,
+        null,
+        savedItem.kind,
+        "waived",
+        null,
+        savedItem.sequenceNumber,
+        savedItem.sortOrder,
+        null,
         savedItem.waivedAt ?? new Date(),
       ),
     );
@@ -745,16 +755,21 @@ export class ReceivablePlanService {
       };
     });
 
-    await this.events.emitInstallmentPaid(
-      new ReceivablesInstallmentPaidEvent(
+    await this.events.emitItemSettled(
+      new ReceivablesItemSettledEvent(
         savedPlan.id!,
+        savedItem.id!,
         savedPlan.agreementId,
+        AgreementKind.FRANCHISE,
         savedPlan.franchiseId,
         savedPlan.franchiseeId,
-        savedItem.id!,
-        paymentId,
+        null,
         savedItem.kind,
+        "paid",
+        paymentId,
         savedItem.sequenceNumber,
+        savedItem.sortOrder,
+        null,
         savedItem.paidAt ?? input.paidAt,
       ),
     );

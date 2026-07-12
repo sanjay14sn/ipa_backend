@@ -3,7 +3,7 @@ import { FranchiseRepository } from "../../infrastructure/repositories/franchise
 import { FranchiseEntity } from "../../domain/entities/franchise.entity";
 import {
   AgreementStatus,
-  AgreementType,
+  AgreementKind,
   FranchiseStatus,
 } from "@shared/enums/domain.enums";
 import {
@@ -12,7 +12,6 @@ import {
 } from "@shared/ids/franchise-geo-ids";
 import { AgreementsService } from "../../../contracting/application/services/agreements.service";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
-import type { AgreementProps } from "../../../contracting/domain/entities/agreement.entity";
 import { ErrorException } from "@shared/errors/error-exception";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
@@ -157,8 +156,8 @@ export class FranchiseNetworkService {
         byProgramId.set(pid, row);
         continue;
       }
-      const currentIsValid = current.status === AgreementStatus.Valid;
-      const rowIsValid = row.status === AgreementStatus.Valid;
+      const currentIsValid = current.status === AgreementStatus.Active;
+      const rowIsValid = row.status === AgreementStatus.Active;
       if (!currentIsValid && rowIsValid) {
         byProgramId.set(pid, row);
       }
@@ -221,7 +220,7 @@ export class FranchiseNetworkService {
   async getInvoiceTermsForFranchiseProgram(
     franchiseId: string,
     programId: number,
-  ): Promise<AgreementProps | null> {
+  ) {
     return this.contractingReads.getLatestSignedForFranchiseProgram(
       franchiseId,
       programId,
@@ -420,8 +419,8 @@ export class FranchiseNetworkService {
   private countValidAgreements(agreements: Record<string, unknown>[]): number {
     return agreements.filter(
       (a) =>
-        a.status === AgreementStatus.Valid &&
-        a.type !== AgreementType.CI_AGREEMENT,
+        a.status === AgreementStatus.Active &&
+        a.kind !== AgreementKind.CI,
     ).length;
   }
 
@@ -778,11 +777,11 @@ export class FranchiseNetworkService {
     // agreement that has `signed=true`, since the activation listener may
     // race with the linkPayment transition.
     if (
-      agreement.status !== AgreementStatus.Valid &&
+      agreement.status !== AgreementStatus.Active &&
       !(agreement.status === AgreementStatus.Approved && agreement.signed)
     )
       return;
-    if (agreement.type !== AgreementType.NEW_FRANCHISE) return;
+    if (agreement.kind !== AgreementKind.FRANCHISE) return;
     await this.activateFranchise(event.franchiseId);
   }
 

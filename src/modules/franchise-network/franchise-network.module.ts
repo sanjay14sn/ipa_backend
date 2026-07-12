@@ -7,8 +7,7 @@ import { FranchiseNetworkService } from "./application/services/franchise-networ
 import { FranchiseNetworkReadFacade } from "./application/services/franchise-network-read.facade";
 import { ProgramRequestService } from "./application/services/program-request.service";
 import { FranchiseNetworkEventEmitter } from "./events/franchise-network.emitter";
-import { ProgramRequestEventEmitter } from "./events/program-request.emitter";
-import { FranchisePaymentListener } from "./application/listeners/franchise-payment.listener";
+import { AgreementActivatedListener } from "./application/listeners/agreement-activated.listener";
 import { ContractingModule } from "../contracting/contracting.module";
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { ReceivablesModule } from "../receivables/receivables.module";
@@ -33,8 +32,7 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
     AdminRepository,
     ProgramReadRepository,
     FranchiseNetworkEventEmitter,
-    ProgramRequestEventEmitter,
-    FranchisePaymentListener,
+    AgreementActivatedListener,
     FranchiseNetworkService,
     FranchiseNetworkReadFacade,
     ProgramRequestService,
