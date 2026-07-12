@@ -19,8 +19,6 @@ import type { Franchisee } from "@partner-identity/infrastructure/persistence/fr
 import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
 import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
-import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
-import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
 import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import { Student } from "../../../students/infrastructure/persistence/student.model";
 
@@ -128,12 +126,6 @@ export class Franchise extends Model<
 
   @HasMany(() => ShipmentRecord, { foreignKey: "franchiseId" })
   declare shipments?: NonAttribute<ShipmentRecord[]>;
-
-  @HasMany(() => ReceivableTemplate, { foreignKey: "franchiseId" })
-  declare receivableTemplates?: NonAttribute<ReceivableTemplate[]>;
-
-  @HasMany(() => ReceivablePlan, { foreignKey: "franchiseId" })
-  declare receivablePlans?: NonAttribute<ReceivablePlan[]>;
 
   @HasMany(() => CourseInstructor, { foreignKey: "franchiseId" })
   declare instructors?: NonAttribute<CourseInstructor[]>;

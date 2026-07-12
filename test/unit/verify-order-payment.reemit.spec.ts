@@ -129,15 +129,11 @@ describe('PaymentService.verifyOrderPayment already-Completed re-emit (all types
     ).resolves.toEqual({ ok: true });
 
     expect(deps.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-    const [event, extras] = deps.billingEmitter.emitPaymentCaptured.mock.calls[0];
+    const [event] = deps.billingEmitter.emitPaymentCaptured.mock.calls[0];
     expect(event).toMatchObject({
       paymentId: 9,
       paymentType: PaymentType.CI_TRAINING_FEE,
       courseInstructorId: 77,
     });
-    // acquirerData is null on this row — extras default to empty CI lists
-    expect(extras).toEqual(
-      expect.objectContaining({ ciTrainingIds: [], ciTrainingReceivableId: null }),
-    );
   });
 });

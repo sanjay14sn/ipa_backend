@@ -65,21 +65,11 @@ export class PaymentService {
     const type = entity.type;
     const acquirer = entity.acquirerData as {
       payrollId?: number;
-      ciTrainingIds?: number[];
-      ciTrainingReceivableId?: number;
       agreementId?: number;
       receivableItemId?: number;
     } | null;
     const payrollId =
       type === PaymentType.PROGRAM_FEE ? (acquirer?.payrollId ?? null) : null;
-    const ciTrainingIds =
-      type === PaymentType.CI_TRAINING_FEE
-        ? (acquirer?.ciTrainingIds ?? [])
-        : null;
-    const ciTrainingReceivableId =
-      type === PaymentType.CI_TRAINING_FEE
-        ? (acquirer?.ciTrainingReceivableId ?? null)
-        : null;
     const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
     const receivableItemId =
       entity.receivableItemId ?? acquirer?.receivableItemId ?? null;
@@ -96,13 +86,7 @@ export class PaymentService {
       entity.payerType,
       entity.courseInstructorId ?? null,
     );
-    // Transitional payload extras for ci-training (removed with its
-    // receivables absorption).
-    const extras: Record<string, unknown> = {
-      ciTrainingIds,
-      ciTrainingReceivableId,
-    };
-    return { event, extras };
+    return event;
   }
 
   /**
@@ -719,8 +703,9 @@ export class PaymentService {
       // strands order/agreement activation with no recovery path). Consumers
       // are replay-safe: order markPaid re-checks status, receivables dedupe
       // via recordOnce, agreement activation is an idempotent no-op.
-      const { event, extras } = this.buildPaymentCapturedEvent(initialRow);
-      await this.billingEmitter.emitPaymentCaptured(event, extras);
+      await this.billingEmitter.emitPaymentCaptured(
+        this.buildPaymentCapturedEvent(initialRow),
+      );
       return { ok: true };
     }
 
@@ -772,8 +757,9 @@ export class PaymentService {
       return this.payments.findById(row.id);
     });
     if (fresh) {
-      const { event, extras } = this.buildPaymentCapturedEvent(fresh);
-      await this.billingEmitter.emitPaymentCaptured(event, extras);
+      await this.billingEmitter.emitPaymentCaptured(
+        this.buildPaymentCapturedEvent(fresh),
+      );
       return { completed: true };
     }
     return { completed: false };
@@ -861,7 +847,6 @@ export class PaymentService {
     );
 
     const acquirer = (entity.acquirerData ?? null) as {
-      ciTrainingReceivableId?: number;
       orderId?: number;
     } | null;
     const orderId = entity.orderId ?? acquirer?.orderId ?? null;

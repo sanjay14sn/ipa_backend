@@ -10,7 +10,6 @@ import {
   PrimaryKey,
   AutoIncrement,
   BelongsTo,
-  HasMany,
   NotNull,
   Table,
   Default,

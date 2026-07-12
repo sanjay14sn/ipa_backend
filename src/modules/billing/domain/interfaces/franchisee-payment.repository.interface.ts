@@ -2,7 +2,7 @@ import {
   FranchiseePaymentEntity,
   FranchiseePaymentProps,
 } from "../entities/franchisee-payment.entity";
-import { PaymentRecordStatus, PaymentType } from "@shared/enums/domain.enums";
+import { PaymentType } from "@shared/enums/domain.enums";
 
 export interface IFranchiseePaymentRepository {
   findById(id: number): Promise<FranchiseePaymentEntity | null>;

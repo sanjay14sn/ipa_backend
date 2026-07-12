@@ -31,7 +31,6 @@ import {
 } from "../../infrastructure/mappers/franchise.mapper";
 import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
-import { ReceivableTemplateService } from "../../../receivables/application/services/receivable-template.service";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -76,7 +75,6 @@ export class FranchiseNetworkService {
     private readonly franchiseEmitter: FranchiseNetworkEventEmitter,
     private readonly transactionService: TransactionService,
     private readonly domainEvents: EventPublisher,
-    private readonly receivableTemplates: ReceivableTemplateService,
     @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
     private readonly adminRepo: AdminRepository,

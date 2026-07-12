@@ -7,7 +7,6 @@ import {
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
-import { AgreementNotFoundError } from "../../contracting.errors";
 import {
   AgreementEntity,
   AgreementProps,
@@ -16,7 +15,7 @@ import { CiTerms } from "../../domain/value-objects/agreement-terms";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
-import { CITrainingService } from "@ci-training/application/services/ci-training.service";
+import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { AgreementsService } from "./agreements.service";
 
 /** Derived CI signing phase — computed from signatories + status, served to the FE. */
@@ -92,8 +91,8 @@ export function computeCiPhase(entity: AgreementEntity): CIAgreementPhase {
 /**
  * Read side for CI agreements on the unified table — assembles the FE's
  * CIAgreementDetailView (phase + party booleans synthesized from signatories).
- * Receivable statuses come from ci-training today; Stage 3 re-points the
- * source to the receivables plan (same wire shape).
+ * Receivable statuses come from the receivables plan (same wire shape the
+ * ci-training rows carried).
  */
 @Injectable()
 export class CiAgreementViewService {
@@ -103,8 +102,8 @@ export class CiAgreementViewService {
     private readonly franchiseRepo: FranchiseRepository,
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly instructorRepo: CourseInstructorRepository,
-    @Inject(forwardRef(() => CITrainingService))
-    private readonly ciTraining: CITrainingService,
+    @Inject(forwardRef(() => ReceivablesReadFacade))
+    private readonly receivables: ReceivablesReadFacade,
   ) {}
 
   private async toDetailView(
@@ -118,8 +117,8 @@ export class CiAgreementViewService {
       this.franchiseRepo.findById(props.franchiseId),
       this.franchiseeRepo.findById(props.franchiseeId),
       this.instructorRepo.findById(instructorId),
-      this.ciTraining
-        .getReceivablesForCI(instructorId)
+      this.receivables
+        .getTrainingPlanForInstructor(instructorId)
         .catch(() => [] as CIAgreementReceivableView[]),
     ]);
 

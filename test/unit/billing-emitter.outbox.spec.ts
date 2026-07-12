@@ -49,7 +49,7 @@ describe('BillingEventEmitter — durable publishes (F21)', () => {
     });
   });
 
-  it('emitPaymentCaptured spreads transitional extras into the payload', async () => {
+  it('emitPaymentCaptured publishes the event as the payload', async () => {
     const deps = makeDeps();
     const emitter = makeEmitter(deps);
     const event = new PaymentCapturedEvent(
@@ -66,10 +66,7 @@ describe('BillingEventEmitter — durable publishes (F21)', () => {
       77,
     );
 
-    await emitter.emitPaymentCaptured(event, {
-      ciTrainingIds: [4, 5],
-      ciTrainingReceivableId: 12,
-    });
+    await emitter.emitPaymentCaptured(event);
 
     expect(deps.outbox.publish).toHaveBeenCalledTimes(1);
     const [input] = deps.outbox.publish.mock.calls[0];
@@ -82,8 +79,6 @@ describe('BillingEventEmitter — durable publishes (F21)', () => {
       paymentId: 56,
       paymentType: PaymentType.CI_TRAINING_FEE,
       courseInstructorId: 77,
-      ciTrainingIds: [4, 5],
-      ciTrainingReceivableId: 12,
     });
   });
 

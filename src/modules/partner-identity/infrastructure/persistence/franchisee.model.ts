@@ -21,8 +21,6 @@ import type { Agreement } from "@contracting/infrastructure/persistence/agreemen
 import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
 import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
 import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
-import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
-import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
 @Table({ tableName: "franchisee", timestamps: true })
 export class Franchisee extends Model<
   InferAttributes<Franchisee>,
@@ -119,10 +117,4 @@ export class Franchisee extends Model<
 
   @HasMany(() => FranchiseePayment, { foreignKey: "franchiseeId" })
   declare payments?: NonAttribute<FranchiseePayment[]>;
-
-  @HasMany(() => ReceivableTemplate, { foreignKey: "franchiseeId" })
-  declare receivableTemplates?: NonAttribute<ReceivableTemplate[]>;
-
-  @HasMany(() => ReceivablePlan, { foreignKey: "franchiseeId" })
-  declare receivablePlans?: NonAttribute<ReceivablePlan[]>;
 }

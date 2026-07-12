@@ -44,8 +44,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
           .AcademicCatalogModule,
     ),
     forwardRef(() => ReceivablesModule),
-    /** Lazy require breaks contracting ⇄ ci-training cycle. */
-    forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => CourseInstructorModule),
   ],

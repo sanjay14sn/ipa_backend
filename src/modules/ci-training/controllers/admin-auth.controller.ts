@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -26,8 +25,12 @@ import {
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { ErrorException } from "@shared/errors/error-exception";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
+import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { validateCiTrainingPlan } from "@contracting/domain/validators/ci-training-plan.validator";
+import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { CITrainingService } from "../application/services/ci-training.service";
-import { WaiveCIReceivableDto } from "../application/dto/waive-ci-receivable.dto";
 
 class CreateSessionDto {
   @Type(() => Number)
@@ -152,30 +155,6 @@ class CreateReceivablePlanDto {
   receivables: ReceivableItemDto[];
 }
 
-class EditReceivableDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  levelFrom?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  levelTo?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  fee?: number;
-
-  @IsOptional()
-  @IsString()
-  label?: string;
-}
-
 class SetCompletionThroughDto {
   @Type(() => Number)
   @IsInt()
@@ -186,7 +165,12 @@ class SetCompletionThroughDto {
 @Controller("admin/ci-training")
 @UseGuards(AdminJwtGuard)
 export class CITrainingAdminAuthController {
-  constructor(private readonly training: CITrainingService) {}
+  constructor(
+    private readonly training: CITrainingService,
+    private readonly receivablesReads: ReceivablesReadFacade,
+    private readonly contracting: ContractingReadFacade,
+    private readonly catalog: AcademicCatalogReadFacade,
+  ) {}
 
   @Get("sessions")
   listSessions(
@@ -233,58 +217,49 @@ export class CITrainingAdminAuthController {
   }
 
   @Get("instructors/:id/receivables")
-  listInstructorReceivables(
+  async listInstructorReceivables(
     @Param("id", ParseIntPipe) instructorId: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.training.getReceivablesForInstructor(instructorId, admin);
+    await this.training.assertAdminCanAccessInstructor(instructorId, admin);
+    return this.receivablesReads.getTrainingPlanForInstructor(instructorId);
   }
 
   @Post("instructors/:id/receivables")
-  createReceivablePlan(
+  async createReceivablePlan(
     @Param("id", ParseIntPipe) instructorId: number,
     @Body() dto: CreateReceivablePlanDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.training.createReceivablePlan({
+    const ci = await this.training.assertAdminCanAccessInstructor(
       instructorId,
       admin,
-      receivables: dto.receivables,
+    );
+    const programLevels = await this.catalog.findTrainingLevelsByProgram(
+      ci.programId,
+    );
+    const rows = validateCiTrainingPlan(
+      dto.receivables,
+      programLevels as {
+        id: number;
+        name: string;
+        code: string;
+        displayOrder: number;
+      }[],
+    );
+    const agreement =
+      await this.contracting.getCurrentCiAgreementForInstructor(instructorId);
+    if (!agreement) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Instructor has no CI agreement to attach a training plan to",
+      );
+    }
+    return this.receivablesReads.replaceTrainingPlan({
+      agreementId: agreement.id,
+      rows,
+      adminId: admin.sub,
     });
-  }
-
-  @Patch("receivables/:id")
-  editReceivable(
-    @Param("id", ParseIntPipe) receivableId: number,
-    @Body() dto: EditReceivableDto,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.training.editReceivable({ receivableId, admin, patch: dto });
-  }
-
-  @Delete("receivables/:id")
-  deleteReceivable(
-    @Param("id", ParseIntPipe) receivableId: number,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.training.deleteCIReceivable(receivableId, admin);
-  }
-
-  @Post("receivables/:id/waive")
-  waiveReceivable(
-    @Param("id", ParseIntPipe) receivableId: number,
-    @Body() dto: WaiveCIReceivableDto,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.training.waiveReceivable(receivableId, admin, dto.reason);
-  }
-
-  @Post("receivables/:id/repair-unlock")
-  repairReceivableUnlock(
-    @Param("id", ParseIntPipe) receivableId: number,
-    @CurrentUser() admin: AdminJwtPayload,
-  ) {
-    return this.training.repairReceivableUnlock(receivableId, admin);
   }
 
   @Patch("instructors/:id/completion-state")

@@ -21,6 +21,7 @@ import { AdminCISetupService } from "./application/services/admin-ci-setup.servi
       () =>
         require("../partner-identity/partner-identity.module").PartnerIdentityModule,
     ),
+    forwardRef(() => require("../receivables/receivables.module").ReceivablesModule),
   ],
   controllers: [AdminCISetupController],
   providers: [AdminCISetupService],

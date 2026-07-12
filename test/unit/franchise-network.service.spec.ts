@@ -90,7 +90,6 @@ describe('FranchiseNetworkService admin program joins', () => {
       {} as any,
       {} as any,
       {} as any,
-      {} as any,
       receivables as any,
       {} as any,
     );

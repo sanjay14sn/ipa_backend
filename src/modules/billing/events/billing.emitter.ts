@@ -12,24 +12,13 @@ import {
 export class BillingEventEmitter {
   constructor(private readonly outbox: OutboxPublisherService) {}
 
-  /**
-   * The single capture-truth emission. `extras` carries transitional fields
-   * (ciTrainingReceivableId/ciTrainingIds) that ci-training still reads from
-   * the payload until its receivables absorption lands — they are NOT part of
-   * the event class contract.
-   */
-  emitPaymentCaptured(
-    event: PaymentCapturedEvent,
-    extras: Record<string, unknown> = {},
-  ) {
+  /** The single capture-truth emission. */
+  emitPaymentCaptured(event: PaymentCapturedEvent) {
     return this.outbox.publish({
       eventName: DomainEvent.PAYMENT_CAPTURED,
       aggregateName: "franchisee-payment",
       aggregateId: event.paymentId,
-      payload: {
-        ...(event as unknown as Record<string, unknown>),
-        ...extras,
-      },
+      payload: event as unknown as Record<string, unknown>,
       correlationId: String(event.paymentId),
     });
   }

@@ -1,8 +1,10 @@
 import {
   ReceivableItemKind,
   ReceivableItemStatus,
+  ReceivableScheduleMode,
   ReceivableStanding,
 } from "../../domain/value-objects/receivable-standing.value-object";
+import type { ReceivableItemMetadata } from "../../domain/entities/receivable-item.entity";
 
 export interface ReceivableSummaryItemDto {
   receivableItemId: number;
@@ -28,6 +30,8 @@ export interface ReceivableSummaryItemDto {
   waiveReason: string | null;
   isInitialPayable: boolean;
   sortOrder: number;
+  /** training-fee level ranges/snapshots + carried-item provenance. */
+  metadata: ReceivableItemMetadata | null;
 }
 
 export interface ReceivableSummaryTotalsDto {
@@ -62,8 +66,10 @@ export interface ReceivableInstallmentSummaryDto {
   planId: number;
   agreementId: number;
   franchiseId: string;
-  franchiseeId: number;
+  franchiseeId: number | null;
   standing: ReceivableStanding;
+  /** anchored = date-driven EMI; sequential = CI training unlock. */
+  scheduleMode: ReceivableScheduleMode;
   holdReason: string | null;
   cycleDay: number;
   shortMonthThresholdDays: number;

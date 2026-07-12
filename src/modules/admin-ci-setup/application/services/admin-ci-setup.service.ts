@@ -17,14 +17,24 @@ import { CounterRepository } from '@shared/ids/counter.repository';
 import { AdminJwtPayload } from '@infra/auth/auth.types';
 import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
 import { AgreementsService } from '@contracting/application/services/agreements.service';
+import { CiTerms } from '@contracting/domain/value-objects/agreement-terms';
 import { AgreementKind } from '@shared/enums/domain.enums';
 import { CITrainingService } from '@ci-training/application/services/ci-training.service';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
+import { ReceivablesReadFacade } from '@receivables/application/services/receivables-read.facade';
 import {
   SetupExistingCIDto,
   SetupExistingCIResult,
 } from '../dto/setup-existing-ci.dto';
+
+/** Wire subset of the plan items captured inside the setup transaction. */
+type CreatedPlanItem = {
+  id: number;
+  sortOrder: number;
+  status: string;
+  metadata: Record<string, unknown> | null;
+};
 
 @Injectable()
 export class AdminCISetupService {
@@ -34,6 +44,7 @@ export class AdminCISetupService {
     private readonly agreements: AgreementsService,
     private readonly ciTraining: CITrainingService,
     private readonly catalog: AcademicCatalogReadFacade,
+    private readonly receivablesReads: ReceivablesReadFacade,
     private readonly events: EventPublisher,
     private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
@@ -91,6 +102,7 @@ export class AdminCISetupService {
     // ----- Transaction -----
     let pendingCredentialsEvent: CourseInstructorCredentialsIssuedEvent | null = null;
     let pendingApprovedEvent: CourseInstructorApprovedEvent | null = null;
+    let createdPlanItems: CreatedPlanItem[] = [];
 
     const result = await this.transactions.run(async (t) => {
       // 1. Create the CI directly in Active state
@@ -165,6 +177,40 @@ export class AdminCISetupService {
         new Date(dto.agreementSignedAt),
       );
 
+      // 2b. Build the receivable plan from the agreement's trainingPlan terms
+      //     inside the same transaction (the ISSUED event carries backfill=true,
+      //     so no plan is auto-created by the issuance listener). The agreement
+      //     row is uncommitted, so hand createPlanFromTerms the flat record
+      //     shape inline instead of re-reading it.
+      const ciTerms = agreement.terms as CiTerms;
+      if (ciTerms.trainingPlan?.length) {
+        const plan = await this.receivablesReads.createPlanFromTerms(
+          {
+            id: agreement.id,
+            kind: agreement.kind,
+            origin: agreement.origin,
+            status: agreement.status,
+            franchiseId: agreement.franchiseId,
+            franchiseeId: agreement.franchiseeId,
+            programId: agreement.programId,
+            courseInstructorId: agreement.courseInstructorId,
+            trainingPlan: ciTerms.trainingPlan,
+            installment: null,
+            franchiseFee: null,
+            installmentMonths: null,
+            downPayment: null,
+            gstFranchiseFee: null,
+          } as Parameters<ReceivablesReadFacade['createPlanFromTerms']>[0],
+          { transaction: t },
+        );
+        createdPlanItems = (plan?.items ?? []).map((item) => ({
+          id: item.id,
+          sortOrder: item.sortOrder,
+          status: item.status,
+          metadata: item.metadata ?? null,
+        }));
+      }
+
       // 3. Issue credentials (temp password, bcrypt-hashed, stored directly on CI row)
       const plainPassword = randomBytes(8).toString('hex');
       const passwordHash = await bcrypt.hash(plainPassword, 10);
@@ -220,26 +266,40 @@ export class AdminCISetupService {
       });
     }
 
-    // ----- Post-commit receivable setup -----
-    if (dto.receivables?.length) {
-      const created = await this.ciTraining.createReceivablePlan({
-        instructorId: result.courseInstructorId,
-        admin,
-        receivables: dto.receivables.map((i) => ({
-          levelFrom: i.levelFrom,
-          levelTo: i.levelTo,
-          fee: i.fee,
-          label: i.label,
-        })),
-      });
-
-      // Waive receivables marked as already paid (historical back-fill)
+    // ----- Post-commit receivable settlement (historical back-fill) -----
+    // The plan itself was created inside the transaction; settlements run here
+    // because recordManualPayment opens its own transaction and its
+    // ITEM_SETTLED emission drives the ci-training unlock listener, which
+    // needs the committed CI row. dto.receivables[i] maps to the plan item
+    // with sortOrder === i + 1.
+    if (dto.receivables?.length && createdPlanItems.length) {
       for (let i = 0; i < dto.receivables.length; i++) {
+        const item = createdPlanItems.find((it) => it.sortOrder === i + 1);
+        if (!item) continue;
+        if (item.status === 'waived') {
+          // Zero-fee rows are born waived; their ITEM_SETTLED fired inside the
+          // transaction, before the CI row was visible to the unlock listener.
+          // Unlock directly instead (idempotent).
+          await this.ciTraining.unlockLevelsFromSettlement({
+            courseInstructorId: result.courseInstructorId,
+            receivableItemId: item.id,
+            metadata: item.metadata as {
+              levelFrom?: number;
+              levelTo?: number;
+            } | null,
+          });
+          continue;
+        }
         if (dto.receivables[i].paid) {
-          const row = (created as any[])[i];
-          if (row?.status === 'pending') {
-            await this.ciTraining.waiveReceivable(row.id, admin, 'Auto-waived during CI setup');
-          }
+          // Real money trail: billing payment row + item settlement +
+          // ITEM_SETTLED (unlocks the covered levels via the new listener).
+          await this.receivablesReads.recordManualPayment({
+            itemId: item.id,
+            paidAt: new Date(dto.agreementSignedAt),
+            mode: 'admin-backfill',
+            reference: null,
+            adminId: admin.sub,
+          });
         }
       }
     }

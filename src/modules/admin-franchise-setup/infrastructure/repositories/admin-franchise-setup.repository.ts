@@ -1,16 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Op, Sequelize, Transaction } from "@sequelize/core";
+import { Sequelize, Transaction } from "@sequelize/core";
 import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
 import { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
 import { ReceivableItem } from "@receivables/infrastructure/persistence/receivable-item.model";
-import { ReceivableTemplate } from "@receivables/infrastructure/persistence/receivable-template.model";
-import {
-  ReceivablePlanAggregate,
-  ReceivablePlanProps,
-} from "@receivables/domain/entities/receivable-plan.aggregate";
+import { ReceivablePlanAggregate } from "@receivables/domain/entities/receivable-plan.aggregate";
 import { ReceivablePlanMapper } from "@receivables/infrastructure/mappers/receivable-plan.mapper";
 import { AgreementMapper } from "@contracting/infrastructure/mappers/agreement.mapper";
 import { AgreementEntity } from "@contracting/domain/entities/agreement.entity";
@@ -197,24 +192,22 @@ export class AdminFranchiseSetupRepository {
 
   /* ---------- agreement ---------- */
 
-  /* ---------- receivable template + plan ---------- */
+  /* ---------- receivable plan (backfill) ---------- */
 
   /**
-   * Create the per-program receivable template + plan + items in the same
-   * outer transaction. Mirrors `ReceivablePlanRepository.createPlan`, except
-   * it does NOT start an unmanaged transaction — it uses the one passed in.
+   * Create the per-program receivable plan + items in the OUTER transaction.
+   * Terms-driven (templates died with the terms-driven flow); mirrors
+   * `ReceivablePlanRepository.createPlan` without opening its own transaction.
+   * This whole repository is replaced by service ports in the partner-module
+   * consolidation pass.
    */
-  async createReceivableTemplateAndPlan(
+  async createBackfillPlan(
     input: {
-      sourceDraftId: string;
-      franchiseId: string;
-      franchiseeId: number;
+      agreementId: number;
       franchiseFeePrincipal: number;
       downPaymentAmount: number | null;
       installmentMonths: number;
-      agreementId: number;
-      sourceId: string;
-      /** Mirror of `Agreement.gstFranchiseFee` for the GST-aware plan split. */
+      /** Mirror of the agreement's gst.franchiseFee flag for the GST-aware split. */
       gstInclusive: boolean | null;
     },
     opts: TxOpts,
@@ -224,43 +217,19 @@ export class AdminFranchiseSetupRepository {
   }> {
     const t = opts.transaction;
 
-    const template = await ReceivableTemplate.create(
-      {
-        sourceDraftId: input.sourceDraftId,
-        franchiseId: input.franchiseId,
-        franchiseeId: input.franchiseeId,
-        franchiseFeePrincipal: input.franchiseFeePrincipal,
-        downPaymentAmount: input.downPaymentAmount,
-        installmentMonths: input.installmentMonths,
-        cycleDay: RECEIVABLE_CYCLE_DAY,
-        shortMonthThresholdDays: RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
-      } as any,
-      { transaction: t },
-    );
-
-    const aggregate = ReceivablePlanAggregate.createFromTemplate({
-      templateId: template.id,
-      sourceId: input.sourceId,
+    const aggregate = ReceivablePlanAggregate.createAnchoredFromTerms({
       agreementId: input.agreementId,
-      franchiseId: input.franchiseId,
-      franchiseeId: input.franchiseeId,
-      franchiseFeePrincipal: Number(input.franchiseFeePrincipal),
+      principal: Number(input.franchiseFeePrincipal),
       downPaymentAmount: input.downPaymentAmount,
       installmentMonths: input.installmentMonths,
-      cycleDay: RECEIVABLE_CYCLE_DAY,
-      shortMonthThresholdDays: RECEIVABLE_SHORT_MONTH_THRESHOLD_DAYS,
       gstInclusive: input.gstInclusive,
     });
     const props = aggregate.toProps();
 
     const row = await ReceivablePlan.create(
       {
-        templateId: props.templateId,
-        sourceType: props.sourceType,
-        sourceId: props.sourceId,
-        franchiseId: props.franchiseId,
-        franchiseeId: props.franchiseeId,
         agreementId: props.agreementId,
+        scheduleMode: props.scheduleMode,
         standing: props.standing,
         initialPayableItemId: null,
         cycleDay: props.cycleDay,
@@ -278,7 +247,6 @@ export class AdminFranchiseSetupRepository {
         kind: item.kind,
         sequenceNumber: item.sequenceNumber,
         label: item.label,
-        amount: item.amount,
         principalAmount: item.principalAmount,
         gstAmount: item.gstAmount,
         payableAmount: item.payableAmount,
@@ -289,6 +257,7 @@ export class AdminFranchiseSetupRepository {
         paymentId: item.paymentId,
         isInitialPayable: item.isInitialPayable,
         sortOrder: item.sortOrder,
+        metadata: item.metadata,
       })) as any,
       { transaction: t, returning: true },
     );

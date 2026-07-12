@@ -554,22 +554,19 @@ export class AdminFranchiseSetupService {
       return { agreementId, planId: null };
     }
 
-    // Installment path: create template + plan + items, then apply prior payments.
-    // Receivable plan principal covers ONLY the unpaid remainder — any advance
-    // payments above have already been recorded against the agreement.
+    // Installment path: create the terms-driven plan + items, then apply prior
+    // payments. Receivable plan principal covers ONLY the unpaid remainder —
+    // any advance payments above have already been recorded against the
+    // agreement.
     const emi = program.emi!;
     const remainingPrincipal = Number(program.terms.franchiseFee) - advanceSum;
-    const { plan, itemIds } = await this.repo.createReceivableTemplateAndPlan(
+    const { plan, itemIds } = await this.repo.createBackfillPlan(
       {
-        sourceDraftId: `admin-setup-${franchiseId}-${program.programId}`,
-        franchiseId,
-        franchiseeId,
+        agreementId,
         franchiseFeePrincipal: remainingPrincipal,
         downPaymentAmount:
           emi.downPaymentAmount > 0 ? emi.downPaymentAmount : null,
         installmentMonths: emi.installmentMonths,
-        agreementId,
-        sourceId: `agreement:${agreementId}`,
         gstInclusive: program.terms.gstFranchiseFee ?? null,
       },
       { transaction: t },

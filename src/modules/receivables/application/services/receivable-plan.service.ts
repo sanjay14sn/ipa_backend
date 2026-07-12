@@ -6,7 +6,6 @@ import {
   UnpaidItemsPolicy,
 } from "@shared/enums/domain.enums";
 import {
-  AgreementLifecycleEvent,
   PaymentCapturedEvent,
   ReceivablesAgreementHoldAppliedEvent,
   ReceivablesAgreementHoldClearedEvent,

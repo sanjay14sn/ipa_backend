@@ -20,6 +20,7 @@ import {
   IsInt,
   IsOptional,
 } from "class-validator";
+import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { CITrainingService } from "../application/services/ci-training.service";
 
 function toQueryArray(value: unknown): unknown[] | undefined {
@@ -92,7 +93,10 @@ class EligibleCiQueryDto {
 @Controller("course-instructor")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
 export class CITrainingFranchiseeAuthController {
-  constructor(private readonly training: CITrainingService) {}
+  constructor(
+    private readonly training: CITrainingService,
+    private readonly receivablesReads: ReceivablesReadFacade,
+  ) {}
 
   @Get(":id/active-training-level")
   activeLevel(@Param("id", ParseIntPipe) id: number) {
@@ -106,7 +110,7 @@ export class CITrainingFranchiseeAuthController {
 
   @Get(":id/receivables")
   receivables(@Param("id", ParseIntPipe) id: number) {
-    return this.training.getReceivablesForCI(id);
+    return this.receivablesReads.getTrainingPlanForInstructor(id);
   }
 
   @Get("ci-training/sessions")

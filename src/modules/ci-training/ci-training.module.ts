@@ -1,11 +1,11 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { CITrainingRepository } from "./infrastructure/repositories/ci-training.repository";
-import { CITrainingReceivableRepository } from "./infrastructure/repositories/ci-training-installment.repository";
 import { CITrainingSessionRepository } from "./infrastructure/repositories/ci-training-session.repository";
 import { CITrainingAssignmentRepository } from "./infrastructure/repositories/ci-training-assignment.repository";
 import { CITrainingService } from "./application/services/ci-training.service";
 import { CITrainingReadFacade } from "./application/services/ci-training-read.facade";
 import { CITrainingEventListener } from "./events/ci-training.listener";
+import { CITrainingReceivablesItemSettledListener } from "./events/receivables-item-settled.listener";
 import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { BillingModule } from "../billing/billing.module";
@@ -24,6 +24,8 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
     forwardRef(() => require("../contracting/contracting.module").ContractingModule),
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => BillingModule),
+    /** Lazy require avoids receivables → contracting ⇄ ci-training cycle. */
+    forwardRef(() => require("../receivables/receivables.module").ReceivablesModule),
   ],
   controllers: [
     CITrainingFranchiseeAuthController,
@@ -32,12 +34,12 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
   ],
   providers: [
     CITrainingRepository,
-    CITrainingReceivableRepository,
     CITrainingSessionRepository,
     CITrainingAssignmentRepository,
     CITrainingService,
     CITrainingReadFacade,
     CITrainingEventListener,
+    CITrainingReceivablesItemSettledListener,
   ],
   exports: [CITrainingService, CITrainingReadFacade, CITrainingRepository],
 })

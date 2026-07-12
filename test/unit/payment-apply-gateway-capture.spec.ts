@@ -111,11 +111,8 @@ describe('PaymentService.applyGatewayCapture', () => {
     ).resolves.toEqual({ ok: true });
 
     expect(d.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-    const [event, extras] = d.billingEmitter.emitPaymentCaptured.mock.calls[0];
+    const [event] = d.billingEmitter.emitPaymentCaptured.mock.calls[0];
     expect(event).toMatchObject({ paymentId: 11, franchiseeId: 5 });
-    expect(extras).toEqual(
-      expect.objectContaining({ ciTrainingIds: null, ciTrainingReceivableId: null }),
-    );
     expect(d.gateway.fetchPayment).not.toHaveBeenCalled();
     expect(d.transactions.run).not.toHaveBeenCalled();
   });
