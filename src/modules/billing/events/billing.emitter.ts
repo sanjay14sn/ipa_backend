@@ -5,26 +5,17 @@ import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   BillingPaymentRefundedEvent,
   PaymentAbandonedEvent,
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
 } from "@shared/events/domain-events.classes";
 
 @Injectable()
 export class BillingEventEmitter {
   constructor(private readonly outbox: OutboxPublisherService) {}
 
-  emitPaymentCaptured(event: PaymentVerifiedEvent) {
+  /** The single capture-truth emission. */
+  emitPaymentCaptured(event: PaymentCapturedEvent) {
     return this.outbox.publish({
-      eventName: DomainEvent.BILLING_PAYMENT_CAPTURED,
-      aggregateName: "franchisee-payment",
-      aggregateId: event.paymentId,
-      payload: event as unknown as Record<string, unknown>,
-      correlationId: String(event.paymentId),
-    });
-  }
-
-  emitPaymentVerified(event: PaymentVerifiedEvent) {
-    return this.outbox.publish({
-      eventName: DomainEvent.PAYMENT_VERIFIED,
+      eventName: DomainEvent.PAYMENT_CAPTURED,
       aggregateName: "franchisee-payment",
       aggregateId: event.paymentId,
       payload: event as unknown as Record<string, unknown>,

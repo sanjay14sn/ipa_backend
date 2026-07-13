@@ -123,7 +123,7 @@ If a use case seems to require raw SQL, stop and propose a repository/ORM-based 
 
 # DDD + Event-Driven Architecture
 
-Follow the existing layout under `src/`. A **bounded context** = one folder under `src/contexts/<context-name>/`. **Cross-context business signals** go through **domain events** (`@nestjs/event-emitter`), not ad-hoc coupling in controllers.
+Follow the existing layout under `src/`. A **bounded context** = one folder under `src/modules/<context-name>/`. **Cross-context business signals** go through **domain events** (`@nestjs/event-emitter`), not ad-hoc coupling in controllers.
 
 ## Layer Map
 
@@ -148,9 +148,9 @@ Follow the existing layout under `src/`. A **bounded context** = one folder unde
 
 ## New Feature Checklist
 
-1. Choose or create a context under `src/contexts/<name>/`. If new, add `<name>.module.ts` and import it from `src/app.module.ts`.
+1. Choose or create a context under `src/modules/<name>/`. If new, add `<name>.module.ts` and import it from `src/app.module.ts`.
 2. **Domain** — `domain/entities/`, `domain/interfaces/*repository*.ts`, `domain/validators/`, context-level `*.errors.ts`.
-3. **Persistence** — `infrastructure/persistence/*.model.ts`. Register new models in `src/infrastructure/database/database.module.ts`.
+3. **Persistence** — `infrastructure/persistence/*.model.ts`. Register new models in the context's `infrastructure/persistence/index.ts` model array — `src/infrastructure/database/model-pool.ts` aggregates the per-context arrays.
 4. **Repositories** — Implement domain interfaces in `infrastructure/repositories/`; use `infrastructure/mappers/` for model ↔ entity mapping.
 5. **Application** — `application/services/` for use cases; `application/dto/` for input/output types.
 6. **HTTP** — Thin controllers; wire guards and call one application service per operation.
@@ -163,7 +163,7 @@ Match naming and folder shape of the closest existing context; do not introduce 
 
 # Entity-First Domain Logic
 
-> Applies when working on `src/contexts/**/*.ts` files.
+> Applies when working on `src/modules/**/*.ts` files.
 
 ## Services Access Infra Only Through Repository Methods
 
@@ -227,8 +227,8 @@ Cross-aggregate references use IDs only — never reach inside another aggregate
 | What lives where | Path |
 |------------------|------|
 | Base repository | `src/shared-kernel/repository/base.repository.ts` |
-| Concrete repository | `src/contexts/<ctx>/infrastructure/repositories/<name>.repository.ts` |
-| Service (consumer) | `src/contexts/<ctx>/application/services/<name>.service.ts` |
+| Concrete repository | `src/modules/<ctx>/infrastructure/repositories/<name>.repository.ts` |
+| Service (consumer) | `src/modules/<ctx>/application/services/<name>.service.ts` |
 
 ## Banned in Services
 

@@ -15,10 +15,9 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
-import { RenewFranchiseDto } from "../../franchise-network/application/dto/renew-franchise.dto";
-import { SetFranchiseTermsDto } from "../../franchise-network/application/dto/set-franchise-terms.dto";
 import { CreateAgreementDto } from "../application/dto/create-agreement.dto";
-import { RenewProgramAgreementDto } from "../application/dto/renew-program-agreement.dto";
+import { RenewAgreementDto } from "../application/dto/renew-agreement.dto";
+import { ReasonDto, VoidAgreementDto } from "../application/dto/reason.dto";
 import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
 import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
 import { AgreementsService } from "../application/services/agreements.service";
@@ -92,23 +91,13 @@ export class ContractingAdminAuthController {
   ) {
     return this.agreements.createDraft(
       {
-        ...dto,
+        franchiseId: dto.franchiseId,
+        franchiseeId: dto.franchiseeId,
+        programId: dto.programId,
+        title: dto.title,
+        notes: dto.notes ?? null,
         createdBy: admin.sub,
       },
-      admin,
-    );
-  }
-
-  @Post(":id/set-terms")
-  setTerms(
-    @Param("id", ParseIntPipe) agreementId: number,
-    @CurrentUser() admin: AdminJwtPayload,
-    @Body() dto: SetFranchiseTermsDto,
-  ) {
-    return this.agreements.adminSetTermsOnDraftAgreement(
-      agreementId,
-      admin.sub,
-      dto,
       admin,
     );
   }
@@ -121,47 +110,34 @@ export class ContractingAdminAuthController {
     return this.agreements.sendForSignature(id, admin.sub, admin);
   }
 
-  @Post("franchise/:franchiseId/renew")
-  renewFranchise(
-    @Param("franchiseId") franchiseId: string,
-    @CurrentUser() admin: AdminJwtPayload,
-    @Body() body: RenewFranchiseDto,
-  ) {
-    return this.agreements.createRenewalAgreement(
-      franchiseId,
-      admin.sub,
-      body?.tenure,
-      admin,
-    );
-  }
-
   /**
-   * Issue a program-scoped renewal for an Expired agreement (:id). Admin sets
-   * the renewal terms (distinct fee). Returns the new Approved RENEWAL.
+   * Renew an EXPIRED FRANCHISE or PROGRAM agreement (:id) — one endpoint for
+   * both kinds. Admin supplies fresh terms + the unpaid-items policy; the
+   * franchisee signs + pays the new APPROVED row through the standard flow.
    */
   @Post(":id/renew")
-  renewProgram(
+  renew(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
-    @Body() dto: RenewProgramAgreementDto,
+    @Body() dto: RenewAgreementDto,
   ) {
-    return this.agreements.createProgramRenewalAgreement(id, admin.sub, dto, admin);
+    return this.agreements.renewAgreement(id, admin.sub, dto, admin);
   }
 
   /**
-   * Suspend a Valid agreement. Reversible via `/reactivate`.
+   * Suspend an ACTIVE agreement. Reversible via `/reactivate`.
    * Records the reason in `agreement.metadata.suspendReason` for audit.
    */
   @Post(":id/suspend")
   suspend(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
-    @Body() body: { reason?: string } = {},
+    @Body() body: ReasonDto,
   ) {
     return this.agreements.suspendAgreement(id, admin.sub, body?.reason, admin);
   }
 
-  /** Reactivate a Suspended agreement back to Valid. */
+  /** Reactivate a Suspended agreement back to ACTIVE. */
   @Post(":id/reactivate")
   reactivate(
     @Param("id", ParseIntPipe) id: number,
@@ -172,14 +148,23 @@ export class ContractingAdminAuthController {
 
   /**
    * Permanently void an agreement. Allowed from any non-terminal status.
-   * Records the reason in `agreement.metadata.voidReason` for audit.
+   * Carries the receivables policy for unpaid plan items.
    */
   @Post(":id/void")
   void(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
-    @Body() body: { reason?: string } = {},
+    @Body() body: VoidAgreementDto,
   ) {
-    return this.agreements.voidAgreement(id, admin.sub, body?.reason, admin);
+    return this.agreements.voidAgreement(
+      id,
+      admin.sub,
+      {
+        reason: body?.reason,
+        unpaidItemsPolicy: body?.unpaidItemsPolicy,
+        cancelReason: body?.cancelReason,
+      },
+      admin,
+    );
   }
 }

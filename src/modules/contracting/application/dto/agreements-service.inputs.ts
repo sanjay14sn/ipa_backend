@@ -1,4 +1,4 @@
-import { AgreementType } from "@shared/enums/domain.enums";
+import { AgreementSignatoryRole } from "@shared/enums/domain.enums";
 
 export interface CreateOrUpdateDraftWithTermsInput {
   franchiseId: string;
@@ -15,41 +15,11 @@ export interface CreateOrUpdateDraftWithTermsInput {
   gstRoyalty: boolean;
   gstMaterialCost: boolean;
   installment: boolean;
+  /** Required (>=1) when installment=true — plans derive from terms. */
+  installmentMonths?: number | null;
+  downPayment?: number | null;
   tenure: number;
   adminId: number;
-}
-
-export interface AdminSetDraftAgreementTermsInput {
-  programId: number;
-  franchiseFee: number;
-  monthlyFee: number;
-  royalty: number;
-  materialCost: number;
-  kitCost: number;
-  ciShare: number;
-  franchiseShare: number;
-  gstFranchiseFee: boolean;
-  gstRoyalty: boolean;
-  gstMaterialCost: boolean;
-  installment: boolean;
-  tenure: number;
-}
-
-export interface CreateDraftAgreementInput {
-  type: AgreementType;
-  franchiseId: string;
-  franchiseeId: number;
-  programId: number;
-  title: string;
-  notes?: string;
-  createdBy: number;
-}
-
-export interface LinkPaymentOnVerifiedFeePaymentInput {
-  agreementId: number;
-  paymentId: number;
-  franchiseId: string;
-  franchiseeId: number;
 }
 
 export interface CreateDraftAgreementApplicationInput {
@@ -61,12 +31,14 @@ export interface CreateDraftAgreementApplicationInput {
 
 export interface SubmitAgreementSignatureInput {
   agreementId: number;
-  franchiseeId: number;
+  /** Which party is signing (FRANCHISEE for franchise/program + CI countersign; COURSE_INSTRUCTOR for CI first-sign). */
+  role: AgreementSignatoryRole;
+  /** franchisee.id or course_instructor.id, per role. */
+  signerId: number;
   /**
-   * When true, sign using the franchisee's on-file signature
-   * (`franchisee.franchiseeSignature`) — no `uploadedPath` required.
-   * When false / omitted, the uploaded file at `uploadedPath` is persisted
-   * to the franchisee record AND applied to this agreement.
+   * When true, sign using the party's on-file signature — no `uploadedPath`
+   * required. When false / omitted, the uploaded file at `uploadedPath` is
+   * persisted to the party's record AND applied to this agreement.
    */
   useExisting?: boolean;
   uploadedPath?: string;

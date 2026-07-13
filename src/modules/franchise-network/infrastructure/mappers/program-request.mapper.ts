@@ -13,10 +13,8 @@ export function programRequestToDomain(
     agreementId: row.agreementId ?? null,
     requestedAt: row.requestedAt,
     approvedAt: row.approvedAt ?? null,
-    activatedAt: row.activatedAt ?? null,
     rejectedAt: row.rejectedAt ?? null,
     rejectionReason: row.rejectionReason ?? null,
-    cancelledAt: row.cancelledAt ?? null,
     createdBy: row.createdBy,
     updatedBy: row.updatedBy ?? null,
   };

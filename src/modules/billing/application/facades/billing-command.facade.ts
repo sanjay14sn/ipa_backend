@@ -5,34 +5,27 @@ import { PaymentService } from "../services/payment.service";
 export class BillingCommandFacade {
   constructor(private readonly payments: PaymentService) {}
 
-  initiateCourseInstructorTrainingPayment(input: {
+  /** CI training-fee checkout (receivables supplies the validated charge facts). */
+  initiateTrainingFeeItemPayment(input: {
     courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
+    receivableItemId: number;
     amount: number;
-    ciTrainingReceivableId: number;
+    agreementId: number;
+    franchiseId: string;
+    ownerFranchiseeId: number | null;
     currency?: string;
   }) {
-    return this.payments.initiateCourseInstructorTrainingPayment(input);
+    return this.payments.initiateTrainingFeeItemPayment(input);
   }
 
-  getPendingCourseInstructorTrainingPayment(input: {
-    paymentId: number;
-    courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
-    amount: number;
-    ciTrainingReceivableId: number;
-  }) {
-    return this.payments.getPendingCourseInstructorTrainingPayment(input);
-  }
-
-  abandonCourseInstructorTrainingPayment(input: {
-    courseInstructorId: number;
-    paymentId: number;
-    note: string;
-  }) {
-    return this.payments.abandonCourseInstructorTrainingPayment(input);
+  /** Admin manual/backfill payment row — billing owns the insert. */
+  recordManualReceivablePayment(
+    input: Parameters<
+      typeof this.payments.recordManualReceivablePayment
+    >[0],
+    opts?: Parameters<typeof this.payments.recordManualReceivablePayment>[1],
+  ) {
+    return this.payments.recordManualReceivablePayment(input, opts);
   }
 
   /** F1: refund a Completed ORDER_PAYMENT that never got its order (keyed by payment id). */

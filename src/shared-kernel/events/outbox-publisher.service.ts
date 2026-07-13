@@ -1,3 +1,4 @@
+import { AsyncResource } from 'node:async_hooks';
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Transaction } from '@sequelize/core';
@@ -23,6 +24,17 @@ const MAX_RETRY_DELAY_MS = 3_600_000;
 export class OutboxPublisherService {
   private readonly logger = new Logger(OutboxPublisherService.name);
 
+  /**
+   * Async context captured at construction (module init — no transaction).
+   * Sequelize v7 binds transactions to AsyncLocalStorage, and afterCommit
+   * hooks run inside that context: without escaping it, every query issued
+   * by dispatched listeners (and our own bookkeeping) silently reuses the
+   * already-committed transaction and fails with "commit has been called on
+   * this transaction". Dispatching through this resource restores a clean
+   * context so listener queries run on the pool.
+   */
+  private readonly dispatchContext = new AsyncResource('outbox-dispatch');
+
   constructor(
     private readonly emitter: EventEmitter2,
     private readonly outboxEvents: OutboxEventRepository,
@@ -47,7 +59,9 @@ export class OutboxPublisherService {
       // caller's transaction and dispatched only after it commits. On
       // rollback the hook never fires (and the row was never committed).
       input.transaction.afterCommit(() => {
-        void this.dispatchRow(row, input.payload);
+        this.dispatchContext.runInAsyncScope(() => {
+          void this.dispatchRow(row, input.payload);
+        });
       });
       return row;
     }

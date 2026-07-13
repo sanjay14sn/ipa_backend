@@ -6,9 +6,8 @@ import {
   ReceivablesAgreementHoldClearedEvent,
   ReceivablesInitialPayableCollectedEvent,
   ReceivablesInstallmentOverdueEvent,
-  ReceivablesInstallmentPaidEvent,
   ReceivablesInstallmentReminderRequestedEvent,
-  ReceivablesItemWaivedEvent,
+  ReceivablesItemSettledEvent,
 } from "@shared/events/domain-events.classes";
 
 @Injectable()
@@ -25,13 +24,14 @@ export class ReceivablesEventEmitter {
     });
   }
 
-  emitInstallmentPaid(event: ReceivablesInstallmentPaidEvent) {
+  /** The single settlement fact — paid OR waived, every plan kind. */
+  emitItemSettled(event: ReceivablesItemSettledEvent) {
     return this.outbox.publish({
-      eventName: DomainEvent.RECEIVABLES_INSTALLMENT_PAID,
+      eventName: DomainEvent.RECEIVABLES_ITEM_SETTLED,
       aggregateName: "receivable-plan",
       aggregateId: event.planId,
       payload: event as unknown as Record<string, unknown>,
-      correlationId: `${event.planId}:${event.receivableItemId}`,
+      correlationId: `${event.planId}:${event.receivableItemId}:${event.settlement}`,
     });
   }
 
@@ -77,13 +77,4 @@ export class ReceivablesEventEmitter {
     });
   }
 
-  emitReceivableItemWaived(event: ReceivablesItemWaivedEvent) {
-    return this.outbox.publish({
-      eventName: DomainEvent.RECEIVABLES_ITEM_WAIVED,
-      aggregateName: "receivable-plan",
-      aggregateId: event.planId,
-      payload: event as unknown as Record<string, unknown>,
-      correlationId: `${event.planId}:${event.receivableItemId}:waived`,
-    });
-  }
 }

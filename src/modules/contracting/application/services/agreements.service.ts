@@ -6,109 +6,222 @@ import {
   AgreementProps,
 } from "../../domain/entities/agreement.entity";
 import {
+  AgreementKind,
+  AgreementOrigin,
+  AgreementSignatoryRole,
   AgreementStatus,
-  AgreementType,
-  PaymentType,
+  UnpaidItemsPolicy,
 } from "@shared/enums/domain.enums";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
-import { FranchiseePaymentRepository } from "../../../billing/infrastructure/repositories/franchisee-payment.repository";
-import { FranchiseeSignatureService } from "../../../partner-identity/application/services/franchisee-signature.service";
 import { TransactionService } from "@infra/database/transaction.service";
 import { ErrorException } from "@shared/errors/error-exception";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
-import { AgreementNotFoundError } from "../../contracting.errors";
 import {
-  AgreementIssuedEvent,
-  AgreementSignedEvent,
-  CIAgreementIssuedEvent,
-} from "@shared/events/domain-events.classes";
+  AgreementNotFoundError,
+  AgreementNotRenewableError,
+} from "../../contracting.errors";
+import { AgreementLifecycleEvent } from "@shared/events/domain-events.classes";
 import { AgreementsEventEmitter } from "../../events/agreements.emitter";
-import { AgreementSignatureAuditService } from "./agreement-signature-audit.service";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
-  AdminSetDraftAgreementTermsInput,
   CreateDraftAgreementApplicationInput,
-  CreateDraftAgreementInput,
   CreateOrUpdateDraftWithTermsInput,
-  LinkPaymentOnVerifiedFeePaymentInput,
-  SubmitAgreementSignatureInput,
 } from "../dto/agreements-service.inputs";
-import { RenewProgramAgreementDto } from "../dto/renew-program-agreement.dto";
+import { RenewAgreementDto } from "../dto/renew-agreement.dto";
+import { RenewCiAgreementDto } from "../dto/renew-ci-agreement.dto";
 import { ProgramAgreementTemplateReadFacade } from "@academic-catalog/application/services/program-agreement-template-read.facade";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { AgreementContentResolverService } from "./agreement-content-resolver.service";
 import type {
   AgreementContent,
   AgreementTemplateKind,
 } from "@shared/types/agreement-content";
+import { AgreementMapper } from "../../infrastructure/mappers/agreement.mapper";
+import {
+  CiTerms,
+  FranchiseTerms,
+  isFranchiseTerms,
+} from "../../domain/value-objects/agreement-terms";
+import {
+  CiTrainingPlanInput,
+  validateCiTrainingPlan,
+} from "../../domain/validators/ci-training-plan.validator";
 
+/**
+ * Application service for the unified Agreement aggregate (FRANCHISE, PROGRAM
+ * and CI kinds — one table, one state machine). Signing lives in
+ * AgreementSigningService; activation-on-payment in AgreementPaymentListener.
+ */
 @Injectable()
 export class AgreementsService {
   constructor(
     private readonly agreementRepo: AgreementRepository,
     private readonly franchiseRepo: FranchiseRepository,
-    private readonly franchiseePaymentRepo: FranchiseePaymentRepository,
     private readonly agreementsEmitter: AgreementsEventEmitter,
-    private readonly franchiseeSignature: FranchiseeSignatureService,
     private readonly transactions: TransactionService,
-    private readonly signatureAudit: AgreementSignatureAuditService,
     private readonly agreementTemplates: ProgramAgreementTemplateReadFacade,
+    private readonly catalog: AcademicCatalogReadFacade,
     private readonly contentResolver: AgreementContentResolverService,
   ) {}
 
-  private agreementTemplateKind(type: AgreementType): AgreementTemplateKind {
-    return type === AgreementType.RENEWAL ? "RENEWAL" : "INITIAL";
+  // ── helpers ────────────────────────────────────────────────────────────────
+
+  private agreementTemplateKind(origin: AgreementOrigin): AgreementTemplateKind {
+    return origin === AgreementOrigin.RENEWAL ? "RENEWAL" : "INITIAL";
   }
 
   /** Current template VERSION (program-specific or global default) to LOCK onto a new agreement at creation. */
   private async lockedTemplateIdFor(
     programId: number | null,
-    type: AgreementType,
+    origin: AgreementOrigin,
   ): Promise<number | null> {
     const tpl = await this.agreementTemplates.getCurrentOrDefault(
       programId,
-      this.agreementTemplateKind(type),
+      this.agreementTemplateKind(origin),
     );
     return tpl ? tpl.id : null;
   }
 
   /**
    * Resolve an agreement's legal document ON DEMAND from its locked template
-   * version (falling back to the program's current/default template). The
-   * agreement is associated with an immutable template VERSION row rather than
-   * storing a per-agreement copy. Returns null when no template exists.
+   * version (falling back to the program's current/default template).
    */
   private async resolveAgreementContent(
-    props: AgreementProps,
+    record: ReturnType<typeof AgreementMapper.toPlain>,
   ): Promise<AgreementContent | null> {
-    const kind = this.agreementTemplateKind(props.type);
+    const kind = this.agreementTemplateKind(record.origin);
     const template =
-      (props.contentTemplateId != null
-        ? await this.agreementTemplates.getVersion(props.contentTemplateId)
+      (record.contentTemplateId != null
+        ? await this.agreementTemplates.getVersion(record.contentTemplateId)
         : null) ??
-      (await this.agreementTemplates.getCurrentOrDefault(props.programId, kind));
+      (await this.agreementTemplates.getCurrentOrDefault(
+        record.programId,
+        kind,
+      ));
     if (!template) return null;
-    return this.contentResolver.resolve(template.content, props);
+    return this.contentResolver.resolve(template.content, record);
   }
 
-  /** Returns true when an active (non-Void, non-Expired) NEW_FRANCHISE or NEW_PROGRAM
-   *  agreement already exists for the given franchise + program. */
+  /** The stable flat wire shape (terms spread + derived signing facts). */
+  private plainFromProps(props: AgreementProps) {
+    return AgreementMapper.toPlain(AgreementEntity.reconstitute(props));
+  }
+
+  private lifecycleEvent(
+    props: AgreementProps,
+    extras: Partial<{
+      supersedesId: number | null;
+      successorAgreementId: number | null;
+      unpaidItemsPolicy: UnpaidItemsPolicy | null;
+      cancelReason: string | null;
+      reason: string | null;
+      backfill: boolean;
+    }> = {},
+  ): AgreementLifecycleEvent {
+    return new AgreementLifecycleEvent(
+      props.id,
+      props.kind,
+      props.origin,
+      props.franchiseId,
+      props.franchiseeId,
+      props.programId,
+      props.courseInstructorId,
+      extras.supersedesId ?? props.supersedesId ?? null,
+      extras.successorAgreementId ?? null,
+      extras.unpaidItemsPolicy ?? null,
+      extras.cancelReason ?? null,
+      extras.reason ?? null,
+      extras.backfill,
+    );
+  }
+
+  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
+    return admin?.adminRole === "super";
+  }
+
+  async getVisibleFranchiseIdsForAdmin(
+    admin?: AdminJwtPayload,
+  ): Promise<string[] | null> {
+    if (!admin || this.isSuperAdmin(admin)) return null;
+    const page = await this.franchiseRepo.findAllPaginated(
+      { page: 1, limit: 10_000 },
+      { assignedAdminId: admin.sub },
+    );
+    return page.rows.map((franchise) => franchise.id);
+  }
+
+  private async assertAdminCanAccessFranchise(
+    franchiseId: string,
+    admin?: AdminJwtPayload,
+  ): Promise<void> {
+    if (!admin || this.isSuperAdmin(admin)) return;
+    const franchise = await this.franchiseRepo.findById(franchiseId);
+    if (!franchise || franchise.assignedAdminId !== admin.sub) {
+      throw new ErrorException("FORBIDDEN");
+    }
+  }
+
+  private franchiseTermsFromInput(input: {
+    franchiseFee: number;
+    monthlyFee: number;
+    materialCost: number;
+    kitCost: number;
+    royalty: number;
+    ciShare: number;
+    franchiseShare: number;
+    gstFranchiseFee: boolean;
+    gstRoyalty: boolean;
+    gstMaterialCost: boolean;
+    installment: boolean;
+    installmentMonths?: number | null;
+    downPayment?: number | null;
+  }): FranchiseTerms {
+    return {
+      version: 1,
+      franchiseFee: input.franchiseFee,
+      monthlyFee: input.monthlyFee,
+      materialCost: input.materialCost,
+      kitCost: input.kitCost,
+      royalty: input.royalty,
+      ciShare: input.ciShare,
+      franchiseShare: input.franchiseShare,
+      installment: input.installment,
+      installmentMonths: input.installmentMonths ?? null,
+      downPayment: input.downPayment ?? null,
+      gst: {
+        franchiseFee: input.gstFranchiseFee,
+        royalty: input.gstRoyalty,
+        materialCost: input.gstMaterialCost,
+      },
+    };
+  }
+
+  // ── cross-context reads (via ContractingReadFacade) ───────────────────────
+
+  /** True when an open (live or draft) FRANCHISE/PROGRAM agreement covers the pair. */
   async hasActiveAgreementForProgram(
     franchiseId: string,
     programId: number,
   ): Promise<boolean> {
-    const existing = await this.agreementRepo.findActiveByFranchiseAndProgram(
+    const existing = await this.agreementRepo.findOpenByFranchiseAndProgram(
       franchiseId,
       programId,
     );
     return existing !== null;
   }
 
-  /**
-   * Bulk agreement-status lookup keyed by agreement id. Used by the
-   * franchisee program-request rows so the UI can tell a live Approved
-   * request apart from one whose agreement has since been Voided/Expired
-   * (audit F7).
-   */
+  /** The deterministic current-ACTIVE resolver (students / order pricing). */
+  async getCurrentActiveAgreementForProgram(
+    franchiseId: string,
+    programId: number,
+  ) {
+    const props = await this.agreementRepo.findCurrentActiveForScope(
+      franchiseId,
+      programId,
+    );
+    return props ? this.plainFromProps(props) : null;
+  }
+
   async getAgreementStatusesByIds(
     agreementIds: number[],
   ): Promise<Map<number, string>> {
@@ -116,12 +229,12 @@ export class AgreementsService {
     return new Map(rows.map((r) => [r.id, r.status]));
   }
 
-  /**
-   * Resolve `agreement.programId` for a given (franchiseId, agreementId) pair.
-   * Used by program-scoped list endpoints (students/CIs/orders) to translate the
-   * UI's "active agreement" scope into a programId filter. Throws if the
-   * agreement is missing, belongs to a different franchise, or has no programId.
-   */
+  /** Bulk full-record lookup (receivables summaries/events resolve parties through it). */
+  async getAgreementRecordsByIds(agreementIds: number[]) {
+    const rows = await this.agreementRepo.findPropsByIds(agreementIds);
+    return new Map(rows.map((p) => [p.id, this.plainFromProps(p)]));
+  }
+
   async resolveProgramIdForFranchise(
     franchiseId: string,
     agreementId: number,
@@ -141,20 +254,11 @@ export class AgreementsService {
     return props.programId;
   }
 
-  /**
-   * Confirm the given programId is one this franchise has an active
-   * (NEW_FRANCHISE or NEW_PROGRAM, non-Void) agreement for. Use this when the
-   * client sends `programId` directly (post-Zustand migration) — we still must
-   * verify the franchise actually owns access to it, otherwise any franchisee
-   * could read another franchise's data by guessing programIds.
-   *
-   * Throws FORBIDDEN if no such agreement exists.
-   */
   async assertProgramAccessForFranchise(
     franchiseId: string,
     programId: number,
   ): Promise<void> {
-    const existing = await this.agreementRepo.findActiveByFranchiseAndProgram(
+    const existing = await this.agreementRepo.findOpenByFranchiseAndProgram(
       franchiseId,
       programId,
     );
@@ -163,15 +267,6 @@ export class AgreementsService {
     }
   }
 
-  /**
-   * Single helper for franchise list endpoints in the transition window:
-   * accepts whichever the frontend sent — programId (new) or agreementId
-   * (legacy) — and returns the validated programId.
-   *
-   * - If `programId` is provided, validate franchise access and return it.
-   * - Else if `agreementId` is provided, resolve to programId.
-   * - Else returns null (caller decides whether to reject or list-all).
-   */
   async resolveProgramScopeForFranchise(
     franchiseId: string,
     input: { programId?: number | null; agreementId?: number | null },
@@ -186,203 +281,39 @@ export class AgreementsService {
     return null;
   }
 
-  private isSuperAdmin(admin?: AdminJwtPayload): boolean {
-    return admin?.adminRole === "super";
-  }
+  // ── draft & terms ──────────────────────────────────────────────────────────
 
-  private async getVisibleFranchiseIdsForAdmin(
-    admin?: AdminJwtPayload,
-  ): Promise<string[] | null> {
-    if (!admin || this.isSuperAdmin(admin)) return null;
-
-    const page = await this.franchiseRepo.findAllPaginated(
-      { page: 1, limit: 10_000 },
-      { assignedAdminId: admin.sub },
-    );
-    return page.rows.map((franchise) => franchise.id);
-  }
-
-  private async assertAdminCanAccessFranchise(
-    franchiseId: string,
-    admin?: AdminJwtPayload,
-  ): Promise<void> {
-    if (!admin || this.isSuperAdmin(admin)) return;
-
-    const franchise = await this.franchiseRepo.findById(franchiseId);
-    if (!franchise || franchise.assignedAdminId !== admin.sub) {
-      throw new ErrorException("FORBIDDEN");
-    }
-  }
-
-  private feePaymentTypes(): PaymentType[] {
-    return [
-      PaymentType.FRANCHISE_FEE,
-      PaymentType.PROGRAM_FEE,
-      PaymentType.RENEWAL_FEE,
-    ];
-  }
-
-  private async resolveFeePaymentForAgreementSign(
-    franchiseId: string,
-    agreementId: number,
-    pendingSince: Date,
-  ): Promise<number | null> {
-    const rows =
-      await this.franchiseePaymentRepo.findCompletedFeesForAgreementResolution(
-        franchiseId,
-        this.feePaymentTypes(),
-      );
-
-    // Installment payments are tied to a `receivable_items` row (their own
-    // paymentId column lives on the item). They must NEVER be linked to the
-    // agreement's `paymentId` — doing so would flip the agreement to `Valid`
-    // here, before sign-and-pay is actually complete, blocking the franchisee
-    // from completing the payment step. Lump-sum fee payments have a null
-    // `receivableItemId` on the row AND in the acquirer JSON.
-    const isLumpSumFeeRow = (row: (typeof rows)[number]): boolean => {
-      if (
-        (row as { receivableItemId?: number | null }).receivableItemId != null
-      ) {
-        return false;
-      }
-      const d = row.acquirerData as { receivableItemId?: number } | null;
-      if (d?.receivableItemId != null) return false;
-      return true;
-    };
-
-    for (const row of rows) {
-      if (!isLumpSumFeeRow(row)) continue;
-      const d = row.acquirerData as { agreementId?: number } | null;
-      if (d?.agreementId === agreementId) return row.id;
-    }
-
-    const sinceMs = pendingSince.getTime();
-    for (const row of rows) {
-      if (!isLumpSumFeeRow(row)) continue;
-      const d = row.acquirerData as {
-        agreementId?: number;
-        payrollId?: number;
-      } | null;
-      if (
-        row.type === PaymentType.PROGRAM_FEE &&
-        d?.payrollId != null &&
-        d?.agreementId == null
-      ) {
-        continue;
-      }
-      const t = row.paidAt?.getTime();
-      if (t != null && t >= sinceMs) return row.id;
-    }
-    return null;
-  }
-
-  private toPlain(props: AgreementProps) {
-    return { ...props };
-  }
-
-  /**
-   * Admin sets terms: create or update a Draft agreement with payroll columns (replaces franchise_payroll).
-   */
+  /** Admin sets terms: create or update the Draft FRANCHISE agreement. */
   async createOrUpdateDraftWithTerms(input: CreateOrUpdateDraftWithTermsInput) {
     const tenure = input.tenure > 0 ? input.tenure : 12;
+    const terms = this.franchiseTermsFromInput(input);
     const existing = await this.agreementRepo.findLatestDraftEntityForFranchise(
       input.franchiseId,
       input.programId,
     );
     if (existing) {
       const merged = existing.updateTerms(
-        {
-          programId: input.programId,
-          franchiseFee: input.franchiseFee,
-          monthlyFee: input.monthlyFee,
-          materialCost: input.materialCost,
-          kitCost: input.kitCost,
-          royalty: input.royalty,
-          ciShare: input.ciShare,
-          franchiseShare: input.franchiseShare,
-          gstFranchiseFee: input.gstFranchiseFee,
-          gstRoyalty: input.gstRoyalty,
-          gstMaterialCost: input.gstMaterialCost,
-          installment: input.installment,
-          tenure,
-          expiresAt: null,
-        },
+        { terms, tenure, programId: input.programId },
         input.adminId,
       );
       const saved = await this.agreementRepo.save(merged);
-      return this.toPlain(saved.toProps());
+      return this.plainFromProps(saved.toProps());
     }
 
     const contentTemplateId = await this.lockedTemplateIdFor(
       input.programId,
-      AgreementType.NEW_FRANCHISE,
+      AgreementOrigin.NEW,
     );
-    const entity = AgreementEntity.create({
-      type: AgreementType.NEW_FRANCHISE,
-      contentTemplateId,
+    const draft = AgreementEntity.createDraft({
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       programId: input.programId,
       title: `Franchise agreement ${input.franchiseId}`,
-      notes: null,
-      metadata: null,
-      tenure,
-      expiresAt: null,
-      franchiseFee: input.franchiseFee,
-      monthlyFee: input.monthlyFee,
-      materialCost: input.materialCost,
-      kitCost: input.kitCost,
-      royalty: input.royalty,
-      ciShare: input.ciShare,
-      franchiseShare: input.franchiseShare,
-      gstFranchiseFee: input.gstFranchiseFee,
-      gstRoyalty: input.gstRoyalty,
-      gstMaterialCost: input.gstMaterialCost,
-      installment: input.installment,
+      contentTemplateId,
       createdBy: input.adminId,
-    });
-    const saved = await this.agreementRepo.createWithProgram(entity);
-    return this.toPlain(saved.toProps());
-  }
-
-  /**
-   * Admin: set payroll terms on a specific draft agreement row (by agreement PK).
-   */
-  async adminSetTermsOnDraftAgreement(
-    agreementId: number,
-    adminId: number,
-    dto: AdminSetDraftAgreementTermsInput,
-    adminScope?: AdminJwtPayload,
-  ) {
-    const entity = await this.agreementRepo.findEntityById(agreementId);
-    if (!entity) throw new AgreementNotFoundError();
-    const p = entity.toProps();
-    await this.assertAdminCanAccessFranchise(p.franchiseId, adminScope);
-    if (p.status !== AgreementStatus.Draft) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Terms can only be set on draft agreements",
-      );
-    }
-    const programId = p.programId ?? dto.programId;
-    return this.createOrUpdateDraftWithTerms({
-      franchiseId: p.franchiseId,
-      franchiseeId: p.franchiseeId,
-      programId,
-      franchiseFee: dto.franchiseFee,
-      monthlyFee: dto.monthlyFee,
-      materialCost: dto.materialCost,
-      kitCost: dto.kitCost,
-      royalty: dto.royalty,
-      ciShare: dto.ciShare,
-      franchiseShare: dto.franchiseShare,
-      gstFranchiseFee: dto.gstFranchiseFee,
-      gstRoyalty: dto.gstRoyalty,
-      gstMaterialCost: dto.gstMaterialCost,
-      installment: dto.installment,
-      tenure: dto.tenure,
-      adminId,
-    });
+    }).updateTerms({ terms, tenure, programId: input.programId }, input.adminId);
+    const saved = await this.agreementRepo.createAgreement(draft);
+    return this.plainFromProps(saved.toProps());
   }
 
   async getExistingDraftForApprovedFranchise(
@@ -394,113 +325,58 @@ export class AgreementsService {
       programId,
     );
     if (!draft) return null;
-    const p = draft.toProps();
-    if (p.franchiseFee == null || Number(p.franchiseFee) <= 0) return null;
-    return this.toPlain(p);
+    const terms = draft.toProps().terms;
+    if (
+      !isFranchiseTerms(draft.kind, terms) ||
+      !terms.franchiseFee ||
+      terms.franchiseFee <= 0
+    ) {
+      return null;
+    }
+    return this.plainFromProps(draft.toProps());
   }
 
-  /** @deprecated Use getExistingDraftForApprovedFranchise â€” kept for listener compatibility */
-  async createDraftForFranchise(
-    franchiseId: string,
-    programId: number,
-    _tenureMonths: number,
-  ) {
-    return this.getExistingDraftForApprovedFranchise(franchiseId, programId);
-  }
-
+  /** Admin manual draft (FRANCHISE kind only; terms filled via set-terms flow). */
   async createDraft(
-    input: CreateDraftAgreementInput,
+    input: {
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number;
+      title: string;
+      notes?: string | null;
+      createdBy: number;
+    },
     adminScope?: AdminJwtPayload,
   ) {
     await this.assertAdminCanAccessFranchise(input.franchiseId, adminScope);
-    const entity = AgreementEntity.create({
-      type: input.type,
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      input.programId,
+      AgreementOrigin.NEW,
+    );
+    const entity = AgreementEntity.createDraft({
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
       programId: input.programId,
       title: input.title,
       notes: input.notes ?? null,
-      metadata: null,
-      tenure: null,
-      expiresAt: null,
-      createdBy: input.createdBy,
-    });
-    const saved = await this.agreementRepo.createWithProgram(entity);
-    return this.toPlain(saved.toProps());
-  }
-
-  /**
-   * Create an agreement directly in `Approved` status with all terms filled
-   * in. Used by the program-request approval flow, which now creates the
-   * agreement in the same transaction as the request status change — no
-   * separate Draft step.
-   *
-   * Also fires the AgreementIssued event so receivables / notifications
-   * trigger as if the agreement had just been "sent for signature" under
-   * the old flow.
-   */
-  async createApprovedForProgramRequest(input: {
-    franchiseId: string;
-    franchiseeId: number;
-    programId: number;
-    title: string;
-    tenure: number;
-    franchiseFee: number;
-    monthlyFee: number;
-    materialCost: number;
-    kitCost: number;
-    royalty: number;
-    ciShare: number;
-    franchiseShare: number;
-    gstFranchiseFee: boolean;
-    gstRoyalty: boolean;
-    gstMaterialCost: boolean;
-    installment: boolean;
-    createdBy: number;
-  }): Promise<AgreementProps> {
-    const tenure = input.tenure > 0 ? input.tenure : 12;
-    const contentTemplateId = await this.lockedTemplateIdFor(
-      input.programId,
-      AgreementType.NEW_PROGRAM,
-    );
-    const entity = AgreementEntity.createApproved({
-      type: AgreementType.NEW_PROGRAM,
       contentTemplateId,
-      franchiseId: input.franchiseId,
-      franchiseeId: input.franchiseeId,
-      programId: input.programId,
-      title: input.title,
-      tenure,
-      expiresAt: null,
-      franchiseFee: input.franchiseFee,
-      monthlyFee: input.monthlyFee,
-      materialCost: input.materialCost,
-      kitCost: input.kitCost,
-      royalty: input.royalty,
-      ciShare: input.ciShare,
-      franchiseShare: input.franchiseShare,
-      gstFranchiseFee: input.gstFranchiseFee,
-      gstRoyalty: input.gstRoyalty,
-      gstMaterialCost: input.gstMaterialCost,
-      installment: input.installment,
       createdBy: input.createdBy,
     });
-    const saved = await this.agreementRepo.createWithProgram(entity);
-    const props = saved.toProps();
-    await this.agreementsEmitter.emitAgreementIssued(
-      new AgreementIssuedEvent(props.id, props.franchiseId, props.franchiseeId),
-    );
-    return this.toPlain(props);
+    const saved = await this.agreementRepo.createAgreement(entity);
+    return this.plainFromProps(saved.toProps());
+  }
+
+  /** Application flow: Draft FRANCHISE agreement inside the public-apply transaction. */
+  async createDraftAgreementApplication(
+    input: CreateDraftAgreementApplicationInput,
+    t: Transaction,
+  ): Promise<AgreementProps> {
+    return this.agreementRepo.createDraftNewFranchiseApplication(input, t);
   }
 
   /**
-   * Legacy admin endpoint that used to transition `Draft → PendingSignature`.
-   * Post-refactor, agreements are born `Approved` directly (see
-   * `createApproved` on the entity and the program-request approval flow), so
-   * this method is now a thin compatibility shim: it loads the row, fills in
-   * terms from the existing draft fields, and transitions `Draft → Approved`
-   * by calling `entity.approve`. The AgreementIssued event still fires so
-   * downstream listeners (receivables, notifications) get the same trigger.
+   * DRAFT -> APPROVED (issue for signature). Kept name for the
+   * franchise-approved listener + legacy admin route.
    */
   async sendForSignature(
     agreementId: number,
@@ -511,43 +387,161 @@ export class AgreementsService {
     if (!entity) throw new AgreementNotFoundError();
     const props = entity.toProps();
     await this.assertAdminCanAccessFranchise(props.franchiseId, adminScope);
-    // If already past Draft (admin already approved through new flow), no-op.
     if (props.status !== AgreementStatus.Draft) {
-      return this.toPlain(props);
+      return this.plainFromProps(props); // already issued — no-op
     }
-    if (props.programId == null) {
-      throw new ErrorException("INVALID_STATE", "Draft missing programId");
-    }
-    const next = entity.approve(
-      {
-        programId: props.programId,
-        franchiseFee: props.franchiseFee ?? 0,
-        monthlyFee: props.monthlyFee ?? 0,
-        materialCost: props.materialCost ?? 0,
-        kitCost: props.kitCost ?? 0,
-        royalty: props.royalty ?? 0,
-        ciShare: props.ciShare ?? 0,
-        franchiseShare: props.franchiseShare ?? 0,
-        gstFranchiseFee: props.gstFranchiseFee ?? false,
-        gstRoyalty: props.gstRoyalty ?? false,
-        gstMaterialCost: props.gstMaterialCost ?? false,
-        installment: props.installment ?? false,
-        tenure: props.tenure ?? 12,
-        expiresAt: props.expiresAt,
-      },
-      adminId,
-    );
-    const saved = await this.agreementRepo.save(next);
-    const savedProps = saved.toProps();
-    await this.agreementsEmitter.emitAgreementIssued(
-      new AgreementIssuedEvent(
-        savedProps.id,
-        savedProps.franchiseId,
-        savedProps.franchiseeId,
-      ),
-    );
-    return this.toPlain(savedProps);
+    const approved = entity.approve(adminId);
+    const savedProps = await this.transactions.run(async (t) => {
+      const saved = await this.agreementRepo.save(approved, { transaction: t });
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementIssued(
+        this.lifecycleEvent(sp),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
   }
+
+  /**
+   * Program-request approval: agreement born APPROVED with full terms, in the
+   * caller's transaction (request link + agreement create commit atomically).
+   */
+  async createApprovedForProgramRequest(
+    input: {
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number;
+      title: string;
+      tenure: number;
+      franchiseFee: number;
+      monthlyFee: number;
+      materialCost: number;
+      kitCost: number;
+      royalty: number;
+      ciShare: number;
+      franchiseShare: number;
+      gstFranchiseFee: boolean;
+      gstRoyalty: boolean;
+      gstMaterialCost: boolean;
+      installment: boolean;
+      installmentMonths?: number | null;
+      downPayment?: number | null;
+      createdBy: number;
+    },
+    t?: Transaction,
+  ): Promise<AgreementProps> {
+    const tenure = input.tenure > 0 ? input.tenure : 12;
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      input.programId,
+      AgreementOrigin.NEW,
+    );
+    const entity = AgreementEntity.createApproved({
+      kind: AgreementKind.PROGRAM,
+      contentTemplateId,
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      title: input.title,
+      terms: this.franchiseTermsFromInput(input),
+      tenure,
+      createdBy: input.createdBy,
+    });
+    const saved = await this.agreementRepo.createAgreement(entity, {
+      transaction: t,
+    });
+    const props = saved.toProps();
+    await this.agreementsEmitter.emitAgreementIssued(
+      this.lifecycleEvent(props),
+      t,
+    );
+    return props;
+  }
+
+  // ── CI issuance ────────────────────────────────────────────────────────────
+
+  /**
+   * COURSE_INSTRUCTOR_APPROVED -> kind=CI agreement born APPROVED. Idempotent
+   * (an existing live CI agreement short-circuits). ciShare is copied from the
+   * franchise's current ACTIVE agreement for the program; the training-fee
+   * plan (single-call approval) is validated against the program's training
+   * levels and snapshotted into terms.
+   */
+  async issueCiAgreement(input: {
+    instructorId: number;
+    instructorCode: string;
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    tenure: number;
+    trainingPlan?: CiTrainingPlanInput[] | null;
+    title?: string;
+  }) {
+    const existing = await this.agreementRepo.findCurrentByInstructor(
+      input.instructorId,
+    );
+    if (existing) return this.plainFromProps(existing.toProps());
+
+    const franchiseAgreement =
+      await this.agreementRepo.findCurrentActiveForScope(
+        input.franchiseId,
+        input.programId,
+      );
+    const franchiseTerms =
+      franchiseAgreement &&
+      isFranchiseTerms(franchiseAgreement.kind, franchiseAgreement.terms)
+        ? (franchiseAgreement.terms as FranchiseTerms)
+        : null;
+
+    let trainingPlan: CiTerms["trainingPlan"];
+    if (input.trainingPlan && input.trainingPlan.length) {
+      const programLevels = await this.catalog.findTrainingLevelsByProgram(
+        input.programId,
+      );
+      trainingPlan = validateCiTrainingPlan(
+        input.trainingPlan,
+        programLevels as {
+          id: number;
+          name: string;
+          code: string;
+          displayOrder: number;
+        }[],
+      );
+    }
+
+    const terms: CiTerms = {
+      version: 1,
+      ciShare: franchiseTerms?.ciShare ?? null,
+      ...(trainingPlan ? { trainingPlan } : {}),
+    };
+
+    const entity = AgreementEntity.createApproved({
+      kind: AgreementKind.CI,
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      courseInstructorId: input.instructorId,
+      title:
+        input.title ?? `Course Instructor Agreement ${input.instructorCode}`,
+      terms,
+      tenure: input.tenure,
+    });
+
+    const savedProps = await this.transactions.run(async (t) => {
+      const saved = await this.agreementRepo.createAgreement(entity, {
+        transaction: t,
+      });
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementIssued(
+        this.lifecycleEvent(sp),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
+  }
+
+  // ── lists & reads ──────────────────────────────────────────────────────────
 
   async listForFranchisee(franchiseeId: number, query: ListQueryDto = {}) {
     const franchiseId = query.franchiseId;
@@ -557,7 +551,11 @@ export class AgreementsService {
       franchiseId != null && franchiseId !== "" ? franchiseId : undefined,
     );
     return {
-      rows: page.rows.map((p) => this.toPlain(p)),
+      rows: page.rows.map((p) => ({
+        ...this.plainFromProps(p),
+        franchise: p.franchise,
+        franchisee: p.franchisee,
+      })),
       total: page.total,
       page: page.page,
       limit: page.limit,
@@ -565,14 +563,17 @@ export class AgreementsService {
   }
 
   async listForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
-    const visibleFranchiseIds =
-      await this.getVisibleFranchiseIdsForAdmin(admin);
+    const visibleFranchiseIds = await this.getVisibleFranchiseIdsForAdmin(admin);
     const page = await this.agreementRepo.findPaginatedForAdmin(
       query,
       visibleFranchiseIds ?? undefined,
     );
     return {
-      rows: page.rows.map((p) => this.toPlain(p)),
+      rows: page.rows.map((p) => ({
+        ...this.plainFromProps(p),
+        franchise: p.franchise,
+        franchisee: p.franchisee,
+      })),
       total: page.total,
       page: page.page,
       limit: page.limit,
@@ -582,24 +583,8 @@ export class AgreementsService {
   async getAgreementForAdmin(agreementId: number, admin?: AdminJwtPayload) {
     const entity = await this.agreementRepo.findEntityById(agreementId);
     if (!entity) throw new AgreementNotFoundError();
-    await this.assertAdminCanAccessFranchise(
-      entity.toProps().franchiseId,
-      admin,
-    );
-    return this.toPlain(entity.toProps());
-  }
-
-  async updateFranchiseeSignatureOnly(
-    agreementId: number,
-    franchiseeId: number,
-    uploadedPath: string,
-  ): Promise<void> {
-    const entity = await this.agreementRepo.findEntityByIdForFranchisee(
-      agreementId,
-      franchiseeId,
-    );
-    if (!entity) throw new AgreementNotFoundError();
-    await this.franchiseeSignature.replaceSignature(franchiseeId, uploadedPath);
+    await this.assertAdminCanAccessFranchise(entity.toProps().franchiseId, admin);
+    return this.plainFromProps(entity.toProps());
   }
 
   async getAgreementForFranchisee(agreementId: number, franchiseeId: number) {
@@ -608,184 +593,42 @@ export class AgreementsService {
       franchiseeId,
     );
     if (!entity) throw new AgreementNotFoundError();
-    return this.toPlain(entity.toProps());
+    return this.plainFromProps(entity.toProps());
   }
 
-  async listCiAgreementsForFranchisee(
-    franchiseeId: number,
-    query: ListQueryDto = {},
-  ) {
-    return this.agreementRepo.findCiAgreementsForFranchiseePaginated(
-      franchiseeId,
-      query,
-    );
-  }
-
-  async getLatestCiAgreementForInstructor(instructorId: number) {
-    return this.agreementRepo.findLatestCiAgreementByInstructor(instructorId);
-  }
-
-  async isCourseInstructorCurrentlyValid(
-    instructorId: number,
-    asOf: Date = new Date(),
-  ): Promise<boolean> {
-    const agreement =
-      await this.agreementRepo.findLatestSignedCiAgreementByInstructor(
-        instructorId,
-      );
-    if (!agreement) return false;
-    if (!agreement.expiresAt) return false;
-    return asOf <= agreement.expiresAt;
-  }
-
-  /** @deprecated Dead code — no callers. Kept for compilation; remove in a follow-up. */
-  async issueCiAgreementFromApproval(input: {
-    instructorId: number;
-    instructorCode: string;
-    franchiseId: string;
-    franchiseeId: number;
-    programId: number;
-    title?: string;
-  }) {
-    const existing = await this.agreementRepo.findLatestCiAgreementByInstructor(
-      input.instructorId,
-    );
-    if (existing) return existing;
-    const created = await this.agreementRepo.createCiAgreement({
-      franchiseId: input.franchiseId,
-      franchiseeId: input.franchiseeId,
-      programId: input.programId,
-      instructorId: input.instructorId,
-      title: input.title ?? `Course Instructor Agreement ${input.instructorId}`,
-    });
-    await this.agreementsEmitter.emitCiAgreementIssued(
-      new CIAgreementIssuedEvent(
-        created.id,
-        input.instructorId,
-        input.instructorCode,
-        input.franchiseId,
-        input.franchiseeId,
-        input.programId,
-      ),
-    );
-    return created;
+  async getAgreementById(agreementId: number) {
+    const entity = await this.agreementRepo.findEntityById(agreementId);
+    if (!entity) throw new AgreementNotFoundError();
+    return this.plainFromProps(entity.toProps());
   }
 
   /** Billing: load agreement for payment initiation (franchisee-scoped). */
-  async getAgreementForPayment(
-    agreementId: number,
-    franchiseeId: number,
-  ): Promise<AgreementProps | null> {
+  async getAgreementForPayment(agreementId: number, franchiseeId: number) {
     const entity = await this.agreementRepo.findEntityByIdForFranchisee(
       agreementId,
       franchiseeId,
     );
-    return entity ? entity.toProps() : null;
+    return entity ? this.plainFromProps(entity.toProps()) : null;
   }
 
-  /**
-   * Pay-after-sign: link verified fee payment to an Approved+signed agreement
-   * with no paymentId yet, transitioning it to `Valid`. Idempotent no-op on
-   * mismatch (matches the listener-side guards in the billing flow).
-   */
-  async linkPaymentOnVerifiedFeePayment(
-    input: LinkPaymentOnVerifiedFeePaymentInput,
-  ): Promise<void> {
-    const entity = await this.agreementRepo.findEntityById(input.agreementId);
-    if (!entity) return;
-    const p = entity.toProps();
-    if (
-      p.franchiseId !== input.franchiseId ||
-      p.franchiseeId !== input.franchiseeId
-    )
-      return;
-    // Only an Approved + signed agreement is eligible for payment linkage.
-    if (p.status !== AgreementStatus.Approved) return;
-    if (!p.signed) return;
-    if (p.paymentId != null) return;
-    const next = entity.linkPayment(input.paymentId);
-    await this.agreementRepo.save(next);
+  async getSignedAgreementsDescForFranchise(franchiseId: string) {
+    const rows =
+      await this.agreementRepo.findSignedAgreementsForFranchiseDesc(franchiseId);
+    return rows.map((p) => this.plainFromProps(p));
   }
 
-  /**
-   * Installment-flow counterpart to `linkPaymentOnVerifiedFeePayment`. When
-   * the receivable plan's initial payable is collected, the agreement should
-   * transition `Approved → Valid` even though no single paymentId belongs to
-   * the agreement (each receivable item carries its own). Idempotent on
-   * already-Valid agreements.
-   */
-  async activateAgreementOnInstallmentInitialPayment(input: {
-    agreementId: number;
-    franchiseId: string;
-    franchiseeId: number;
-  }): Promise<void> {
-    const entity = await this.agreementRepo.findEntityById(input.agreementId);
-    if (!entity) return;
-    const p = entity.toProps();
-    if (
-      p.franchiseId !== input.franchiseId ||
-      p.franchiseeId !== input.franchiseeId
-    )
-      return;
-    if (p.status === AgreementStatus.Valid) return;
-    if (p.status !== AgreementStatus.Approved) return;
-    if (!p.signed) return;
-    if (p.installment !== true) return;
-    const next = entity.activateOnInstallmentInitialPayment();
-    await this.agreementRepo.save(next);
+  async getMainAgreementForFranchise(franchiseId: string) {
+    const props =
+      await this.agreementRepo.findMainAgreementForFranchise(franchiseId);
+    return props ? this.plainFromProps(props) : null;
   }
 
-  async getSignedAgreementsDescForFranchise(
-    franchiseId: string,
-  ): Promise<AgreementProps[]> {
-    return this.agreementRepo.findSignedAgreementsForFranchiseDesc(franchiseId);
-  }
-
-  /**
-   * Latest NEW_FRANCHISE agreement (regardless of status). Used by the
-   * operational-access guard — the agreement IS the lifecycle, so its status
-   * tells us whether to gate the portal.
-   */
-  async getMainAgreementForFranchise(
-    franchiseId: string,
-  ): Promise<AgreementProps | null> {
-    return this.agreementRepo.findMainAgreementForFranchise(franchiseId);
-  }
-
-  /**
-   * Count of the franchise's in-force (`Valid`) agreements, excluding CI
-   * agreements. This is the derived operational signal that replaces the old
-   * `franchise.status === Active` flag — surfaced to the UI as
-   * "N valid agreement(s)".
-   */
   async countValidAgreementsForFranchise(franchiseId: string): Promise<number> {
-    return this.agreementRepo.countValidForFranchise(franchiseId);
+    return this.agreementRepo.countActiveForFranchise(franchiseId);
   }
 
-  /** Entity load for the franchise-kit dispatch guard (admin-guarded route in order-management). */
-  async getAgreementEntityById(
-    agreementId: number,
-  ): Promise<AgreementEntity | null> {
-    return this.agreementRepo.findEntityById(agreementId);
-  }
-
-  /**
-   * Race-safe one-time claim of the free franchise kit dispatch — succeeds
-   * only while `franchiseKitOrderId` is still NULL.
-   */
-  async claimFranchiseKitDispatch(
-    agreementId: number,
-    orderId: number,
-  ): Promise<boolean> {
-    return this.agreementRepo.claimFranchiseKitDispatch(agreementId, orderId);
-  }
-
-  /**
-   * Count of operational franchises (≥1 Valid, non-CI agreement) — for admin
-   * dashboards. `franchiseIds` undefined → all; empty → none; else scoped.
-   */
   async countOperationalFranchises(franchiseIds?: string[]): Promise<number> {
-    return this.agreementRepo.countDistinctFranchisesWithValidAgreement(
+    return this.agreementRepo.countDistinctFranchisesWithActiveAgreement(
       franchiseIds,
     );
   }
@@ -793,378 +636,487 @@ export class AgreementsService {
   async getLatestSignedForFranchiseProgram(
     franchiseId: string,
     programId: number,
-  ): Promise<AgreementProps | null> {
-    return this.agreementRepo.findLatestSignedForFranchiseProgram(
+  ) {
+    const props = await this.agreementRepo.findCurrentActiveForScope(
       franchiseId,
       programId,
     );
+    return props ? this.plainFromProps(props) : null;
   }
 
-  async listAgreementsByFranchiseIds(
-    franchiseIds: string[],
-  ): Promise<AgreementProps[]> {
-    return this.agreementRepo.findAllByFranchiseIdsForAdmin(franchiseIds);
+  async listAgreementsByFranchiseIds(franchiseIds: string[]) {
+    const rows =
+      await this.agreementRepo.findAllByFranchiseIdsForAdmin(franchiseIds);
+    return rows.map((p) => this.plainFromProps(p));
   }
 
-  async listPendingAgreementsForFranchisee(
-    franchiseId: string,
-    franchiseeId: number,
-  ): Promise<AgreementProps[]> {
-    return this.agreementRepo.findPendingForFranchisee(
-      franchiseId,
-      franchiseeId,
-    );
-  }
-
-  async findLatestDraftPropsForFranchise(
-    franchiseId: string,
-  ): Promise<AgreementProps | null> {
-    return this.agreementRepo.findLatestDraftForFranchise(franchiseId);
+  async findLatestDraftPropsForFranchise(franchiseId: string) {
+    const props =
+      await this.agreementRepo.findLatestDraftForFranchise(franchiseId);
+    return props ? this.plainFromProps(props) : null;
   }
 
   async findLatestDraftPropsForFranchiseProgram(
     franchiseId: string,
     programId: number,
-  ): Promise<AgreementProps | null> {
-    return this.agreementRepo.findLatestDraftForFranchiseProgram(
+  ) {
+    const props = await this.agreementRepo.findLatestDraftForFranchiseProgram(
       franchiseId,
       programId,
     );
+    return props ? this.plainFromProps(props) : null;
   }
 
-  async createDraftAgreementApplication(
-    input: CreateDraftAgreementApplicationInput,
-    t: Transaction,
-  ): Promise<AgreementProps> {
-    return this.agreementRepo.createDraftNewFranchiseApplication(input, t);
+  /** Entity load for the franchise-kit dispatch guard. */
+  async getAgreementEntityById(
+    agreementId: number,
+  ): Promise<AgreementEntity | null> {
+    return this.agreementRepo.findEntityById(agreementId);
   }
 
-  async createRenewalAgreement(
-    franchiseId: string,
-    adminId: number,
-    tenureOverride?: number,
-    adminScope?: AdminJwtPayload,
-  ) {
-    await this.assertAdminCanAccessFranchise(franchiseId, adminScope);
-    const f = await this.franchiseRepo.findById(franchiseId);
-    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
-    // "Operational" is derived from agreements now — a franchise is renewable
-    // only if it has an in-force (Valid) franchise agreement to renew from.
-    const latest =
-      await this.agreementRepo.findLatestSignedAgreementForFranchise(
-        franchiseId,
+  async claimFranchiseKitDispatch(
+    agreementId: number,
+    orderId: number,
+  ): Promise<boolean> {
+    return this.agreementRepo.claimFranchiseKitDispatch(agreementId, orderId);
+  }
+
+  // ── CI standing reads ──────────────────────────────────────────────────────
+
+  async getCurrentCiAgreementForInstructor(instructorId: number) {
+    const props = await this.agreementRepo.findLatestByInstructor(instructorId);
+    return props ? this.plainFromProps(props) : null;
+  }
+
+  async isCourseInstructorCurrentlyValid(
+    instructorId: number,
+    asOf: Date = new Date(),
+  ): Promise<boolean> {
+    const latest = await this.agreementRepo.findLatestByInstructor(instructorId);
+    if (!latest) return false;
+    if (latest.status !== AgreementStatus.Active) return false;
+    if (!latest.expiresAt) return false;
+    return asOf <= latest.expiresAt;
+  }
+
+  // ── activation (invoked by AgreementPaymentListener) ───────────────────────
+
+  /**
+   * Lump-sum fee payment captured -> APPROVED+signed agreement activates.
+   * Idempotent no-op on mismatch or already-ACTIVE.
+   */
+  async activateOnFeePayment(input: {
+    agreementId: number;
+    franchiseId?: string | null;
+    franchiseeId?: number | null;
+  }): Promise<void> {
+    await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(
+        input.agreementId,
+        { transaction: t },
       );
-    if (!latest) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "No active franchise agreement to renew from",
+      if (!entity) return;
+      const p = entity.toProps();
+      if (input.franchiseId != null && p.franchiseId !== input.franchiseId)
+        return;
+      if (input.franchiseeId != null && p.franchiseeId !== input.franchiseeId)
+        return;
+      if (p.status !== AgreementStatus.Approved) return; // already active / not eligible
+      if (!entity.fullySigned) return;
+      if (p.kind === AgreementKind.CI) return;
+      const saved = await this.agreementRepo.save(entity.activate(), {
+        transaction: t,
+      });
+      await this.agreementsEmitter.emitAgreementActivated(
+        this.lifecycleEvent(saved.toProps()),
+        t,
       );
-    }
-    const prev = latest.toProps();
-    if (prev.programId == null) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Signed agreement is missing programId",
-      );
-    }
-    const tenure =
-      tenureOverride && tenureOverride > 0
-        ? tenureOverride
-        : (prev.tenure ?? 12);
-    const entity = AgreementEntity.create({
-      type: AgreementType.RENEWAL,
-      franchiseId,
-      franchiseeId: f.franchiseeId,
-      programId: prev.programId,
-      title: `Franchise renewal ${franchiseId}`,
-      notes: null,
-      metadata: null,
-      tenure,
-      expiresAt: null,
-      franchiseFee: prev.franchiseFee,
-      monthlyFee: prev.monthlyFee,
-      materialCost: prev.materialCost,
-      kitCost: prev.kitCost,
-      royalty: prev.royalty,
-      ciShare: prev.ciShare,
-      franchiseShare: prev.franchiseShare,
-      gstFranchiseFee: prev.gstFranchiseFee,
-      gstRoyalty: prev.gstRoyalty,
-      gstMaterialCost: prev.gstMaterialCost,
-      installment: prev.installment,
-      createdBy: adminId,
     });
-    const saved = await this.agreementRepo.createWithProgram(entity);
-    const sent = await this.sendForSignature(saved.toProps().id, adminId);
-    return sent;
   }
 
   /**
-   * Issue a program-scoped renewal for an Expired agreement. Creates a RENEWAL
-   * agreement directly in `Approved` (terms supplied by admin — the renewal fee
-   * may differ from the original), links it to the expired one via metadata,
-   * and emits AgreementIssued so receivables/notifications trigger. The
-   * franchisee then signs + pays it through the standard flow.
+   * Installment flow: the receivable plan's initial payable settled ->
+   * APPROVED+signed installment agreement activates. Idempotent.
    */
-  async createProgramRenewalAgreement(
-    expiredAgreementId: number,
-    adminId: number,
-    dto: RenewProgramAgreementDto,
-    adminScope?: AdminJwtPayload,
-  ): Promise<AgreementProps> {
-    const expired = await this.agreementRepo.findEntityById(expiredAgreementId);
-    if (!expired) throw new AgreementNotFoundError();
-    const prev = expired.toProps();
-    await this.assertAdminCanAccessFranchise(prev.franchiseId, adminScope);
-    if (prev.status !== AgreementStatus.Expired) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Only expired agreements can be renewed",
+  async activateOnInitialPayableCollected(input: {
+    agreementId: number;
+    franchiseId?: string | null;
+    franchiseeId?: number | null;
+  }): Promise<void> {
+    await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(
+        input.agreementId,
+        { transaction: t },
       );
-    }
-    if (prev.programId == null) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Expired agreement is missing programId",
+      if (!entity) return;
+      const p = entity.toProps();
+      if (input.franchiseId != null && p.franchiseId !== input.franchiseId)
+        return;
+      if (input.franchiseeId != null && p.franchiseeId !== input.franchiseeId)
+        return;
+      if (p.status !== AgreementStatus.Approved) return;
+      if (!entity.fullySigned) return;
+      if (p.kind === AgreementKind.CI) return;
+      const terms = p.terms;
+      if (!isFranchiseTerms(p.kind, terms) || terms.installment !== true) return;
+      const saved = await this.agreementRepo.save(entity.activate(), {
+        transaction: t,
+      });
+      await this.agreementsEmitter.emitAgreementActivated(
+        this.lifecycleEvent(saved.toProps()),
+        t,
       );
-    }
-    const existingRenewalId =
-      await this.agreementRepo.findActiveRenewalIdForProgram(
-        prev.franchiseId,
-        prev.programId,
-      );
-    if (existingRenewalId != null) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "An active renewal already exists for this program",
-      );
-    }
-    const tenure = dto.tenure;
-    const contentTemplateId = await this.lockedTemplateIdFor(
-      prev.programId,
-      AgreementType.RENEWAL,
-    );
-    const entity = AgreementEntity.createApproved({
-      type: AgreementType.RENEWAL,
-      contentTemplateId,
-      franchiseId: prev.franchiseId,
-      franchiseeId: prev.franchiseeId,
-      programId: prev.programId,
-      title: `Program renewal — ${prev.title ?? `#${prev.programId}`}`,
-      metadata: { renewalOfAgreementId: expiredAgreementId },
-      tenure,
-      expiresAt: null,
-      franchiseFee: dto.franchiseFee,
-      monthlyFee: dto.monthlyFee,
-      materialCost: dto.materialCost,
-      kitCost: dto.kitCost,
-      royalty: dto.royalty,
-      ciShare: dto.ciShare,
-      franchiseShare: dto.franchiseShare,
-      gstFranchiseFee: dto.gstFranchiseFee,
-      gstRoyalty: dto.gstRoyalty,
-      gstMaterialCost: dto.gstMaterialCost,
-      installment: dto.installment,
-      createdBy: adminId,
     });
-    const saved = await this.agreementRepo.createWithProgram(entity);
-    const props = saved.toProps();
-    await this.agreementsEmitter.emitAgreementIssued(
-      new AgreementIssuedEvent(props.id, props.franchiseId, props.franchiseeId),
-    );
-    return this.toPlain(props);
   }
 
-  /** Admin suspends a Valid agreement. */
+  // ── renewal ────────────────────────────────────────────────────────────────
+
+  /**
+   * FRANCHISE/PROGRAM renewal: new APPROVED row superseding an EXPIRED
+   * predecessor. The unpaid-items policy rides the ISSUED event — receivables
+   * resolves the predecessor's frozen plan from it (no SUPERSEDED event fires
+   * in this path; expire() already ran).
+   */
+  async renewAgreement(
+    agreementId: number,
+    adminId: number,
+    dto: RenewAgreementDto,
+    adminScope?: AdminJwtPayload,
+  ) {
+    const savedProps = await this.transactions.run(async (t) => {
+      const predecessor = await this.agreementRepo.findByIdForUpdate(
+        agreementId,
+        { transaction: t },
+      );
+      if (!predecessor) throw new AgreementNotFoundError();
+      const prev = predecessor.toProps();
+      await this.assertAdminCanAccessFranchise(prev.franchiseId, adminScope);
+      if (prev.kind === AgreementKind.CI) {
+        throw new AgreementNotRenewableError(
+          "Use the CI renewal endpoint for CI agreements",
+        );
+      }
+      const contentTemplateId = await this.lockedTemplateIdFor(
+        prev.programId,
+        AgreementOrigin.RENEWAL,
+      );
+      const renewal = AgreementEntity.renewFrom(predecessor, {
+        terms: this.franchiseTermsFromInput(dto),
+        tenure: dto.tenure,
+        unpaidItemsPolicy: dto.unpaidItemsPolicy,
+        cancelReason: dto.cancelReason ?? null,
+        title: `${prev.kind === AgreementKind.FRANCHISE ? "Franchise" : "Program"} renewal — ${prev.title}`,
+        contentTemplateId,
+        createdBy: adminId,
+      });
+      const saved = await this.agreementRepo.createAgreement(renewal, {
+        transaction: t,
+      });
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementIssued(
+        this.lifecycleEvent(sp, {
+          unpaidItemsPolicy: dto.unpaidItemsPolicy,
+          cancelReason: dto.cancelReason ?? null,
+        }),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
+  }
+
+  /**
+   * CI renewal (no re-sign, product decision): supersede a live predecessor
+   * FIRST (partial-unique ordering), then insert the ACTIVE renewal row with
+   * inherited signatories.
+   */
+  async renewCiAgreement(
+    agreementId: number,
+    dto: RenewCiAgreementDto,
+    adminId: number,
+    adminScope?: AdminJwtPayload,
+  ) {
+    const savedProps = await this.transactions.run(async (t) => {
+      const predecessor = await this.agreementRepo.findByIdForUpdate(
+        agreementId,
+        { transaction: t },
+      );
+      if (!predecessor) throw new AgreementNotFoundError();
+      const prev = predecessor.toProps();
+      await this.assertAdminCanAccessFranchise(prev.franchiseId, adminScope);
+      if (prev.kind !== AgreementKind.CI) {
+        throw new AgreementNotRenewableError(
+          "Only CI agreements can be renewed through this endpoint",
+        );
+      }
+
+      const renewal = AgreementEntity.renewFrom(predecessor, {
+        tenure: dto.tenure,
+        effectiveDate: new Date(dto.effectiveDate),
+        unpaidItemsPolicy: dto.unpaidItemsPolicy ?? "carry",
+        createdBy: adminId,
+      });
+
+      const wasLive =
+        prev.status === AgreementStatus.Active ||
+        prev.status === AgreementStatus.Suspended;
+      if (wasLive) {
+        await this.agreementRepo.save(predecessor.supersede(), {
+          transaction: t,
+        });
+      }
+
+      const saved = await this.agreementRepo.createAgreement(renewal, {
+        transaction: t,
+      });
+      const sp = saved.toProps();
+
+      if (wasLive) {
+        await this.agreementsEmitter.emitAgreementSuperseded(
+          this.lifecycleEvent(prev, {
+            successorAgreementId: sp.id,
+            unpaidItemsPolicy: dto.unpaidItemsPolicy ?? "carry",
+          }),
+          t,
+        );
+      }
+      await this.agreementsEmitter.emitAgreementIssued(
+        this.lifecycleEvent(sp, {
+          unpaidItemsPolicy: dto.unpaidItemsPolicy ?? "carry",
+        }),
+        t,
+      );
+      await this.agreementsEmitter.emitAgreementActivated(
+        this.lifecycleEvent(sp),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
+  }
+
+  // ── suspend / reactivate / void (kind-agnostic) ────────────────────────────
+
   async suspendAgreement(
     agreementId: number,
     adminId: number,
     reason?: string | null,
     adminScope?: AdminJwtPayload,
   ) {
-    const entity = await this.agreementRepo.findEntityById(agreementId);
-    if (!entity) throw new AgreementNotFoundError();
-    await this.assertAdminCanAccessFranchise(
-      entity.toProps().franchiseId,
-      adminScope,
-    );
-    const next = entity.suspend(adminId, reason ?? null);
-    const saved = await this.agreementRepo.save(next);
-    return this.toPlain(saved.toProps());
+    const savedProps = await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(agreementId, {
+        transaction: t,
+      });
+      if (!entity) throw new AgreementNotFoundError();
+      await this.assertAdminCanAccessFranchise(
+        entity.toProps().franchiseId,
+        adminScope,
+      );
+      const saved = await this.agreementRepo.save(
+        entity.suspend(adminId, reason ?? null),
+        { transaction: t },
+      );
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementSuspended(
+        this.lifecycleEvent(sp, { reason: reason ?? null }),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
   }
 
-  /** Admin reactivates a Suspended agreement back to Valid. */
   async reactivateAgreement(
     agreementId: number,
     adminId: number,
     adminScope?: AdminJwtPayload,
   ) {
-    const entity = await this.agreementRepo.findEntityById(agreementId);
-    if (!entity) throw new AgreementNotFoundError();
-    await this.assertAdminCanAccessFranchise(
-      entity.toProps().franchiseId,
-      adminScope,
-    );
-    const next = entity.reactivate(adminId);
-    const saved = await this.agreementRepo.save(next);
-    return this.toPlain(saved.toProps());
+    const savedProps = await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(agreementId, {
+        transaction: t,
+      });
+      if (!entity) throw new AgreementNotFoundError();
+      await this.assertAdminCanAccessFranchise(
+        entity.toProps().franchiseId,
+        adminScope,
+      );
+      const saved = await this.agreementRepo.save(entity.reactivate(adminId), {
+        transaction: t,
+      });
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementReactivated(
+        this.lifecycleEvent(sp),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
   }
 
-  /** Admin voids an agreement (permanent). */
   async voidAgreement(
     agreementId: number,
     adminId: number,
-    reason?: string | null,
+    input: {
+      reason?: string | null;
+      unpaidItemsPolicy?: UnpaidItemsPolicy | null;
+      cancelReason?: string | null;
+    } = {},
     adminScope?: AdminJwtPayload,
   ) {
-    const entity = await this.agreementRepo.findEntityById(agreementId);
-    if (!entity) throw new AgreementNotFoundError();
-    await this.assertAdminCanAccessFranchise(
-      entity.toProps().franchiseId,
-      adminScope,
-    );
-    const next = entity.voidAgreement(adminId, reason ?? null);
-    const saved = await this.agreementRepo.save(next);
-    return this.toPlain(saved.toProps());
-  }
-
-  /**
-   * Franchisee signs an Approved agreement.
-   *
-   * Behavior:
-   *   - If `input.useExisting === true`, the agreement is signed using the
-   *     signature already on file at `franchisee.franchiseeSignature` — no
-   *     upload required. The franchisee must have a non-null signature on
-   *     their profile.
-   *   - Otherwise, the uploaded signature is persisted to the franchisee
-   *     record (becoming their on-file signature for future agreements) and
-   *     this agreement is signed in the same step.
-   *
-   * In both cases the agreement transitions from `signed=false` to
-   * `signed=true` while remaining in `Approved`. Status only flips to
-   * `Valid` once payment is linked (`linkPaymentOnVerifiedFeePayment`).
-   *
-   * If a verified fee payment for this agreement is already on file when
-   * signing happens (rare but possible due to webhook ordering), the
-   * payment is linked here in the same transaction and the agreement goes
-   * straight to `Valid`.
-   */
-  async submitSignature(input: SubmitAgreementSignatureInput) {
-    const entity = await this.agreementRepo.findEntityById(input.agreementId);
-    if (!entity) throw new AgreementNotFoundError();
-    const props = entity.toProps();
-
-    if (props.status !== AgreementStatus.Approved) {
-      throw new ErrorException(
-        "INVALID_STATE",
-        "Agreement cannot be signed in its current status",
-      );
-    }
-    if (props.signed) {
-      throw new ErrorException("INVALID_STATE", "Agreement is already signed");
-    }
-
-    // Use-existing vs upload path:
-    //   - useExisting=true: caller asserts an on-file signature; we resolve
-    //     it (throws if none) without writing.
-    //   - upload path: persist the new signature to the franchisee record.
-    const useExisting = input.useExisting === true;
-    const signaturePath = useExisting
-      ? await this.franchiseeSignature.resolveOrCaptureSignature(
-          input.franchiseeId,
-          undefined,
-        )
-      : await this.franchiseeSignature.resolveOrCaptureSignature(
-          input.franchiseeId,
-          input.uploadedPath,
-        );
-
-    let nextEntity = useExisting
-      ? entity.useExistingSignature(input.franchiseeId, input.franchiseeId)
-      : entity.uploadAndSign(input.franchiseeId, input.franchiseeId);
-
-    // If payment already landed (webhook came in before signing), link it now
-    // and let the entity transition Approved → Valid in the same transaction.
-    const pendingSince = props.pendingSince ?? new Date(0);
-    const paymentId = await this.resolveFeePaymentForAgreementSign(
-      props.franchiseId,
-      input.agreementId,
-      pendingSince,
-    );
-    if (paymentId != null) {
-      nextEntity = nextEntity.linkPayment(paymentId);
-    }
-
-    const p = await this.transactions.run(async (t) => {
-      const saved = await this.agreementRepo.save(nextEntity, {
+    const savedProps = await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(agreementId, {
         transaction: t,
       });
-      const propsAfterSave = saved.toProps();
-      if (propsAfterSave.programId == null) {
-        throw new ErrorException(
-          "INVALID_STATE",
-          "Agreement missing programId after sign",
-        );
-      }
-      await this.signatureAudit.record(
-        {
-          agreementKind: "franchisee_agreement",
-          agreementId: propsAfterSave.id,
-          signerKind: "franchisee",
-          signerId: input.franchiseeId,
-          signaturePath,
-          signatureMethod: useExisting ? null : (input.signatureMethod ?? null),
-          consentVersion: input.consentVersion ?? null,
-          ipAddress: input.ipAddress ?? null,
-          userAgent: input.userAgent ?? null,
-          documentSnapshotBefore: JSON.stringify({
-            id: propsAfterSave.id,
-            type: propsAfterSave.type,
-            franchiseId: propsAfterSave.franchiseId,
-            programId: propsAfterSave.programId,
-            tenure: propsAfterSave.tenure,
-            franchiseFee: propsAfterSave.franchiseFee,
-            monthlyFee: propsAfterSave.monthlyFee,
-          }),
-        },
+      if (!entity) throw new AgreementNotFoundError();
+      await this.assertAdminCanAccessFranchise(
+        entity.toProps().franchiseId,
+        adminScope,
+      );
+      const saved = await this.agreementRepo.save(
+        entity.voidAgreement(
+          adminId,
+          input.reason ?? null,
+          input.unpaidItemsPolicy ?? null,
+        ),
         { transaction: t },
       );
-      await this.agreementsEmitter.emitAgreementSigned(
-        new AgreementSignedEvent(
-          propsAfterSave.id,
-          propsAfterSave.franchiseId,
-          propsAfterSave.franchiseeId,
-          propsAfterSave.type,
-          propsAfterSave.programId,
-          propsAfterSave.paymentId,
-          propsAfterSave.expiresAt,
-          propsAfterSave.tenure,
-        ),
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementVoided(
+        this.lifecycleEvent(sp, {
+          reason: input.reason ?? null,
+          unpaidItemsPolicy: input.unpaidItemsPolicy ?? "cancel",
+          cancelReason: input.cancelReason ?? input.reason ?? null,
+        }),
         t,
       );
-      return propsAfterSave;
+      return sp;
     });
-    return this.toPlain(p);
+    return this.plainFromProps(savedProps);
   }
 
-  /** Resolve the agreement's legal document for a franchisee (ownership-scoped read). */
+  // ── admin-setup back-fill ports ────────────────────────────────────────────
+
+  /**
+   * Back-fill an already-operating partner: genuine APPROVED row signed via
+   * the real entity transitions at the historical date. Emits ISSUED with
+   * backfill=true (receivables skips auto-plan creation; the setup service
+   * builds the plan + historical payments explicitly).
+   */
+  async createBackSignedAgreement(
+    input: {
+      kind: AgreementKind;
+      franchiseId: string;
+      franchiseeId: number;
+      programId: number | null;
+      courseInstructorId?: number | null;
+      title: string;
+      terms: FranchiseTerms | CiTerms;
+      tenure: number;
+      signedAt: Date;
+      materialsDispatched?: boolean;
+      createdBy?: number | null;
+    },
+    t: Transaction,
+  ): Promise<AgreementProps> {
+    const contentTemplateId = await this.lockedTemplateIdFor(
+      input.programId,
+      AgreementOrigin.NEW,
+    );
+    let entity = AgreementEntity.createApproved({
+      kind: input.kind,
+      franchiseId: input.franchiseId,
+      franchiseeId: input.franchiseeId,
+      programId: input.programId,
+      courseInstructorId: input.courseInstructorId ?? null,
+      title: input.title,
+      contentTemplateId,
+      terms: input.terms,
+      tenure: input.tenure,
+      createdBy: input.createdBy ?? null,
+    });
+    // Replay the real signing transitions at the historical date.
+    for (const signatory of entity
+      .toProps()
+      .signatories.filter((s) => s.isRequired)
+      .sort((a, b) => a.signOrder - b.signOrder)) {
+      const sp = signatory.toProps();
+      entity = entity.sign(sp.role, sp.signerId ?? input.franchiseeId, {
+        signedAt: input.signedAt,
+      }).entity;
+    }
+    if (input.materialsDispatched) {
+      const props = entity.toProps();
+      entity = AgreementEntity.reconstitute({
+        ...props,
+        materialsDispatched: true,
+        materialsDispatchedAt: input.signedAt,
+      });
+    }
+    const saved = await this.agreementRepo.createAgreement(entity, {
+      transaction: t,
+    });
+    const sp = saved.toProps();
+    await this.agreementsEmitter.emitAgreementIssued(
+      this.lifecycleEvent(sp, { backfill: true }),
+      t,
+    );
+    return sp;
+  }
+
+  /** Promote a back-signed agreement to ACTIVE (setup flows only). */
+  async activateBackfilled(
+    agreementId: number,
+    t: Transaction,
+    activatedAt?: Date,
+  ): Promise<AgreementProps> {
+    const entity = await this.agreementRepo.findByIdForUpdate(agreementId, {
+      transaction: t,
+    });
+    if (!entity) throw new AgreementNotFoundError();
+    if (entity.status === AgreementStatus.Active) return entity.toProps();
+    const saved = await this.agreementRepo.save(
+      entity.activate(activatedAt ?? new Date()),
+      { transaction: t },
+    );
+    const sp = saved.toProps();
+    await this.agreementsEmitter.emitAgreementActivated(
+      this.lifecycleEvent(sp, { backfill: true }),
+      t,
+    );
+    return sp;
+  }
+
+  // ── content resolution ─────────────────────────────────────────────────────
+
   async getResolvedAgreementContentForFranchisee(
     agreementId: number,
     franchiseeId: number,
   ): Promise<AgreementContent | null> {
-    const props = await this.getAgreementForFranchisee(
+    const record = await this.getAgreementForFranchisee(
       agreementId,
       franchiseeId,
     );
-    return this.resolveAgreementContent(props);
+    return this.resolveAgreementContent(record);
   }
 
-  /** Resolve the agreement's legal document for an admin. */
   async getResolvedAgreementContentForAdmin(
     agreementId: number,
     admin?: AdminJwtPayload,
   ): Promise<AgreementContent | null> {
-    const props = await this.getAgreementForAdmin(agreementId, admin);
-    return this.resolveAgreementContent(props);
+    const record = await this.getAgreementForAdmin(agreementId, admin);
+    return this.resolveAgreementContent(record);
+  }
+
+  /** Resolve content for the instructor's own CI agreement. */
+  async getResolvedAgreementContentForInstructor(
+    agreementId: number,
+    instructorId: number,
+  ): Promise<AgreementContent | null> {
+    const entity = await this.agreementRepo.findEntityByIdForInstructor(
+      agreementId,
+      instructorId,
+    );
+    if (!entity) throw new AgreementNotFoundError();
+    return this.resolveAgreementContent(this.plainFromProps(entity.toProps()));
   }
 }

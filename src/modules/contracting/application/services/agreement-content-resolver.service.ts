@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AgreementContent } from "@shared/types/agreement-content";
 import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.service";
 
@@ -70,7 +70,7 @@ export class AgreementContentResolverService {
 
   async resolve(
     template: AgreementContent,
-    agreement: AgreementProps,
+    agreement: AgreementRecord,
   ): Promise<AgreementContent> {
     const tokens = await this.buildTokens(agreement);
     return {
@@ -95,7 +95,7 @@ export class AgreementContentResolverService {
 
   /** Build the flat {token} -> resolved string dictionary for an agreement. */
   private async buildTokens(
-    agreement: AgreementProps,
+    agreement: AgreementRecord,
   ): Promise<Record<string, string>> {
     const v = await this.scheduleB.build(agreement);
 

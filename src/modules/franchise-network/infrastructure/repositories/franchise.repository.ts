@@ -51,6 +51,42 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     } as any);
   }
 
+  /** Any-status name lookup (admin back-fill wizard pre-check). */
+  async findByName(
+    name: string,
+    options?: { transaction?: Transaction },
+  ): Promise<Franchise | null> {
+    return this.findOne({ name } as any, options as any);
+  }
+
+  /**
+   * Name-uniqueness oracle for public applications: only non-Rejected
+   * franchises hold a name (backed by the partial unique index
+   * `franchise_name_active_unique ... WHERE status != 'Rejected'`), so a
+   * rejected applicant's burned name can be re-used on reapplication.
+   */
+  async findByNameExcludingRejected(name: string): Promise<Franchise | null> {
+    return this.findOne({
+      name,
+      status: { [Op.ne]: FranchiseStatus.Rejected },
+    } as any);
+  }
+
+  /**
+   * How many of the franchisee's franchises are NOT Rejected. Zero means every
+   * application of theirs was rejected — the identity is eligible for
+   * reactivation on a fresh public application.
+   */
+  async countNonRejectedForFranchisee(franchiseeId: number): Promise<number> {
+    const count = await (this.model as typeof Franchise).count({
+      where: {
+        franchiseeId,
+        status: { [Op.ne]: FranchiseStatus.Rejected },
+      } as any,
+    } as any);
+    return Number(count);
+  }
+
   async findByAssignedAdmin(adminId: number): Promise<Franchise[]> {
     return this.findAll({
       where: { assignedAdminId: adminId } as any,
@@ -76,7 +112,7 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
    * franchisee's approved franchise; the portal then derives whether it is
    * operational from its valid-agreement count.
    */
-  async findFirstActiveOrApprovedForFranchisee(
+  async findFirstApprovedForFranchisee(
     franchiseeId: number,
   ): Promise<Franchise | null> {
     const rows = await this.findAllForFranchisee(franchiseeId);
@@ -88,19 +124,6 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     franchiseeId: number,
   ): Promise<Franchise | null> {
     return this.findOne({ id: franchiseId, franchiseeId } as any);
-  }
-
-  async findOtherActiveOrApprovedForFranchisee(
-    franchiseeId: number,
-    excludeFranchiseId: string,
-  ): Promise<Franchise[]> {
-    return this.findAll({
-      where: {
-        franchiseeId,
-        id: { [Op.ne]: excludeFranchiseId },
-        status: FranchiseStatus.Approved,
-      } as any,
-    } as any);
   }
 
   async findByIdsAsSummary(ids: string[]): Promise<FranchiseSummary[]> {

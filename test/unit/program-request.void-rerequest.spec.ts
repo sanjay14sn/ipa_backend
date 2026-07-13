@@ -17,13 +17,11 @@ function makeDeps() {
     getAgreementStatusesByIds: jest.fn().mockResolvedValue(new Map()),
   };
   const receivableTemplates = {} as any;
-  const emitter = {} as any;
   return {
     programRequestRepo,
     franchiseRepo,
     agreementsService,
     receivableTemplates,
-    emitter,
   };
 }
 
@@ -33,7 +31,6 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.franchiseRepo as any,
     d.agreementsService as any,
     d.receivableTemplates as any,
-    d.emitter as any,
   );
 }
 
@@ -55,7 +52,7 @@ describe('ProgramRequestService.requestProgram — void/expired agreements are r
     expect(deps.programRequestRepo.save).toHaveBeenCalledTimes(1);
   });
 
-  it('still BLOCKS when the linked agreement is live (Draft/Approved/Valid all count as active)', async () => {
+  it('still BLOCKS when the linked agreement is live (DRAFT/APPROVED/ACTIVE all count as active)', async () => {
     const deps = makeDeps();
     deps.programRequestRepo.findByFranchiseAndProgram.mockResolvedValue({
       status: ProgramRequestStatus.Approved,
@@ -124,8 +121,8 @@ describe('ProgramRequestService.listForFranchisee — agreementStatus enrichment
     ]);
     deps.agreementsService.getAgreementStatusesByIds.mockResolvedValue(
       new Map([
-        [900, 'Void'],
-        [901, 'Valid'],
+        [900, 'VOID'],
+        [901, 'ACTIVE'],
       ]),
     );
     const service = makeService(deps);
@@ -138,6 +135,6 @@ describe('ProgramRequestService.listForFranchisee — agreementStatus enrichment
     expect(
       deps.agreementsService.getAgreementStatusesByIds,
     ).toHaveBeenCalledWith([900, 901]);
-    expect(rows.map((r) => r.agreementStatus)).toEqual(['Void', 'Valid', null]);
+    expect(rows.map((r) => r.agreementStatus)).toEqual(['VOID', 'ACTIVE', null]);
   });
 });

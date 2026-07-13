@@ -1,5 +1,6 @@
 import { Injectable, Inject, forwardRef } from "@nestjs/common";
 import { Op } from "@sequelize/core";
+import type { Transaction } from "@sequelize/core";
 import * as bcrypt from "bcrypt";
 import { randomBytes } from "crypto";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -10,6 +11,7 @@ import { EventPublisher } from "@shared/events/event-publisher";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
+  CiTrainingPlanRowInput,
   CourseInstructorApprovedEvent,
   CourseInstructorCredentialsIssuedEvent,
 } from "@shared/events/domain-events.classes";
@@ -18,7 +20,7 @@ import { CourseInstructorMapper } from "../../infrastructure/mappers/course-inst
 import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
-import { CIAgreementsService } from "@contracting/application/services/ci-agreements.service";
+import { CiAgreementViewService } from "@contracting/application/services/ci-agreement-view.service";
 import { CITrainingService } from "@ci-training/application/services/ci-training.service";
 import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
 import { buildCiCode } from "@shared/ids/entity-codes";
@@ -35,7 +37,7 @@ export class CIService {
     private readonly events: EventPublisher,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
-    private readonly ciAgreements: CIAgreementsService,
+    private readonly ciAgreements: CiAgreementViewService,
     @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
     private readonly ciTrainingReads: CITrainingReadFacade,
@@ -53,6 +55,93 @@ export class CIService {
     return this.ciRepo.findById(id);
   }
 
+  /**
+   * Admin back-fill provisioning port: create an EXISTING (already-operating)
+   * course instructor directly in the Approved review state inside the
+   * caller's transaction, with portal credentials issued on the spot.
+   * Course-instructor owns the insert (roll allocation + instructor code) and
+   * the credentials columns; the plaintext temp password is returned so the
+   * ORCHESTRATOR can emit the credentials email post-commit (plaintext must
+   * never persist in an outbox row). Operational standing (valid/expired/
+   * void) stays derived from the back-signed CI agreement the caller creates.
+   */
+  async createApprovedExisting(
+    input: {
+      franchiseId: string;
+      programId: number;
+      programCode: string;
+      stateCode: string;
+      name: string;
+      dob: string;
+      phone: string;
+      email: string;
+      address: string;
+      city: string;
+      bloodGroup: string;
+      education: string;
+      occupation: string;
+      reference: string;
+      createdBy: number;
+    },
+    opts: { transaction: Transaction },
+  ): Promise<{ id: number; instructorCode: string; plainPassword: string }> {
+    const t = opts.transaction;
+
+    const rollSeq = await this.counters.allocate(
+      "ci:program-state",
+      `${input.programCode}/${input.stateCode}`,
+      t,
+    );
+    const instructorCode = buildCiCode({
+      programCode: input.programCode,
+      stateCode: input.stateCode,
+      rollNo: rollSeq,
+    });
+
+    const created = await this.ciRepo.create(
+      {
+        instructorCode,
+        franchiseId: input.franchiseId,
+        programId: input.programId,
+        programCode: input.programCode,
+        stateCode: input.stateCode,
+        rollSeq,
+        name: input.name,
+        dob: input.dob,
+        phone: input.phone,
+        email: input.email,
+        address: input.address,
+        city: input.city,
+        bloodGroup: input.bloodGroup,
+        education: input.education,
+        occupation: input.occupation,
+        reference: input.reference,
+        // Onboarding workflow state only; operational standing is derived
+        // from the back-signed CI agreement created by the caller.
+        status: CiStatus.Approved,
+        createdBy: input.createdBy,
+      } as any,
+      { transaction: t },
+    );
+    const instructorId = (created as any).id as number;
+
+    // Issue credentials (temp password, bcrypt-hashed, stored on the CI row).
+    const plainPassword = this.issueTempPassword();
+    const password = await bcrypt.hash(plainPassword, 10);
+    await this.ciRepo.update(
+      { id: instructorId } as any,
+      {
+        password,
+        credentialsIssuedAt: new Date(),
+        isActive: true,
+        updatedBy: input.createdBy,
+      } as any,
+      { transaction: t },
+    );
+
+    return { id: instructorId, instructorCode, plainPassword };
+  }
+
   async getForFranchise(id: number, franchiseId: string) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
@@ -65,7 +154,7 @@ export class CIService {
     const ci = await this.getForFranchise(id, franchiseId);
     const [agreement, validNow, training, operationalStatus] =
       await Promise.all([
-        this.contracting.getLatestCiAgreementForInstructor(ci.id),
+        this.contracting.getCurrentCiAgreementForInstructor(ci.id),
         this.contracting.isCourseInstructorCurrentlyValid(ci.id),
         this.ciTrainingReads.getInstructorOnboardingTrainingState(ci.id),
         this.contracting.getCiOperationalStatus(ci.id),
@@ -182,6 +271,7 @@ export class CIService {
     adminId: number,
     tenure: number,
     admin?: AdminJwtPayload,
+    trainingPlan?: CiTrainingPlanRowInput[] | null,
   ) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
@@ -219,6 +309,7 @@ export class CIService {
           franchise.franchiseeId,
           approved.programId,
           tenure,
+          trainingPlan ?? null,
         ) as unknown as Record<string, unknown>,
       });
     }

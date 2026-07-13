@@ -2,27 +2,24 @@ import {
   AgreementEntity,
   AgreementProps,
 } from '@contracting/domain/entities/agreement.entity';
-import { AgreementStatus, AgreementType } from '@shared/enums/domain.enums';
+import { AgreementSignatoryEntity } from '@contracting/domain/entities/agreement-signatory.entity';
+import { FranchiseTerms } from '@contracting/domain/value-objects/agreement-terms';
+import {
+  AgreementKind,
+  AgreementOrigin,
+  AgreementSignatoryRole,
+  AgreementStatus,
+} from '@shared/enums/domain.enums';
 import {
   AgreementInvalidTransitionError,
   FranchiseKitDispatchNotAllowedError,
 } from '@contracting/contracting.errors';
 
-function baseProps(overrides: Partial<AgreementProps> = {}): AgreementProps {
+const SIGNED_AT = new Date('2026-01-15T00:00:00.000Z');
+
+function franchiseTerms(): FranchiseTerms {
   return {
-    id: 1,
-    type: AgreementType.NEW_FRANCHISE,
-    status: AgreementStatus.Valid,
-    signed: true,
-    franchiseId: 'AP_DL_001',
-    franchiseeId: 10,
-    courseInstructorId: null,
-    programId: 5,
-    title: 'Test agreement',
-    notes: null,
-    metadata: null,
-    tenure: 12,
-    expiresAt: null,
+    version: 1,
     franchiseFee: 100000,
     monthlyFee: 0,
     materialCost: 0,
@@ -30,16 +27,49 @@ function baseProps(overrides: Partial<AgreementProps> = {}): AgreementProps {
     royalty: 0,
     ciShare: 0,
     franchiseShare: 0,
-    gstFranchiseFee: null,
-    gstRoyalty: null,
-    gstMaterialCost: null,
-    installment: null,
+    installment: false,
+    gst: { franchiseFee: false, royalty: false, materialCost: false },
+  };
+}
+
+function signedSignatories() {
+  return [
+    AgreementSignatoryEntity.create({
+      role: AgreementSignatoryRole.FRANCHISOR,
+      signerId: null,
+      signOrder: 0,
+      signedAt: SIGNED_AT,
+    }),
+    AgreementSignatoryEntity.create({
+      role: AgreementSignatoryRole.FRANCHISEE,
+      signerId: 10,
+      signOrder: 1,
+    }).applySignature({ signedAt: SIGNED_AT }),
+  ];
+}
+
+function baseProps(overrides: Partial<AgreementProps> = {}): AgreementProps {
+  return {
+    id: 1,
+    kind: AgreementKind.FRANCHISE,
+    origin: AgreementOrigin.NEW,
+    status: AgreementStatus.Active,
+    franchiseId: 'AP_DL_001',
+    franchiseeId: 10,
+    programId: 5,
+    courseInstructorId: null,
+    supersedesId: null,
+    title: 'Test agreement',
+    notes: null,
+    metadata: null,
+    terms: franchiseTerms(),
+    tenure: 12,
+    activatedAt: SIGNED_AT,
+    expiresAt: new Date('2027-01-15T00:00:00.000Z'),
+    signatories: signedSignatories(),
     franchiseKitOrderId: null,
     materialsDispatched: false,
     materialsDispatchedAt: null,
-    franchiseeSignedAt: new Date(),
-    dateOfSigning: new Date(),
-    paymentId: 7,
     createdBy: null,
     updatedBy: null,
     ...overrides,
@@ -47,21 +77,21 @@ function baseProps(overrides: Partial<AgreementProps> = {}): AgreementProps {
 }
 
 describe('AgreementEntity.assertCanDispatchFranchiseKit', () => {
-  it('passes for a Valid NEW_FRANCHISE agreement with no prior dispatch', () => {
+  it('passes for an ACTIVE FRANCHISE agreement with no prior dispatch', () => {
     const entity = AgreementEntity.reconstitute(baseProps());
     expect(() => entity.assertCanDispatchFranchiseKit()).not.toThrow();
   });
 
-  it('rejects non-NEW_FRANCHISE agreements', () => {
+  it('rejects non-FRANCHISE kinds', () => {
     const entity = AgreementEntity.reconstitute(
-      baseProps({ type: AgreementType.NEW_PROGRAM }),
+      baseProps({ kind: AgreementKind.PROGRAM }),
     );
     expect(() => entity.assertCanDispatchFranchiseKit()).toThrow(
       FranchiseKitDispatchNotAllowedError,
     );
   });
 
-  it('rejects agreements that are not Valid', () => {
+  it('rejects agreements that are not ACTIVE', () => {
     const entity = AgreementEntity.reconstitute(
       baseProps({ status: AgreementStatus.Approved }),
     );
@@ -90,39 +120,19 @@ describe('AgreementEntity.assertCanDispatchFranchiseKit', () => {
 });
 
 describe('AgreementEntity.createApproved materialsDispatched', () => {
-  const terms = {
-    type: AgreementType.NEW_FRANCHISE,
-    franchiseId: 'AP_DL_001',
-    franchiseeId: 10,
-    programId: 5,
-    title: 'Test agreement',
-    tenure: 12,
-    expiresAt: null,
-    franchiseFee: 100000,
-    monthlyFee: 0,
-    materialCost: 0,
-    kitCost: 0,
-    royalty: 0,
-    ciShare: 0,
-    franchiseShare: 0,
-    gstFranchiseFee: false,
-    gstRoyalty: false,
-    gstMaterialCost: false,
-    installment: false,
-    createdBy: 1,
-  };
-
   it('defaults materialsDispatched to false (new franchise — admin dispatches first)', () => {
-    const props = AgreementEntity.createApproved({ ...terms }).toProps();
+    const props = AgreementEntity.createApproved({
+      kind: AgreementKind.FRANCHISE,
+      franchiseId: 'AP_DL_001',
+      franchiseeId: 10,
+      programId: 5,
+      title: 'Test agreement',
+      terms: franchiseTerms(),
+      tenure: 12,
+      createdBy: 1,
+    }).toProps();
     expect(props.materialsDispatched).toBe(false);
     expect(props.materialsDispatchedAt).toBeNull();
-  });
-
-  it('carries materialsDispatched=true when set (admin onboarding an existing franchise)', () => {
-    const props = AgreementEntity.createApproved({
-      ...terms,
-      materialsDispatched: true,
-    }).toProps();
-    expect(props.materialsDispatched).toBe(true);
+    expect(props.franchiseKitOrderId).toBeNull();
   });
 });

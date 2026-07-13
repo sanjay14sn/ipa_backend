@@ -10,7 +10,7 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 
-export class ProgramPayrollDto {
+export class ProgramTermsDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
@@ -49,10 +49,10 @@ export class ProgramPayrollDto {
   @IsBoolean()
   installment: boolean;
 
-  // Required when installment === true — mirrors set-franchise-terms.dto so the
-  // approval payload carries everything ReceivableTemplateService needs to
-  // materialize the onboarding installment plan.
-  @ValidateIf((dto: ProgramPayrollDto) => dto.installment === true)
+  // Required when installment === true — mirrors set-franchise-terms.dto so
+  // the approval payload carries everything the terms-driven receivable plan
+  // needs (installmentMonths/downPayment land in the agreement's terms).
+  @ValidateIf((dto: ProgramTermsDto) => dto.installment === true)
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -81,8 +81,8 @@ export class ProgramPayrollDto {
 
 export class ApproveProgramRequestDto {
   @ValidateNested()
-  @Type(() => ProgramPayrollDto)
-  payroll: ProgramPayrollDto;
+  @Type(() => ProgramTermsDto)
+  terms: ProgramTermsDto;
 
   @IsOptional()
   @IsString()

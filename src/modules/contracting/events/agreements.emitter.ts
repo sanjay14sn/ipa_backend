@@ -1,31 +1,91 @@
 import { Injectable } from "@nestjs/common";
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Transaction } from "@sequelize/core";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
-  AgreementIssuedEvent,
   AgreementDraftReadyEvent,
+  AgreementLifecycleEvent,
   AgreementSignedEvent,
-  CIAgreementIssuedEvent,
-  CIAgreementFullySignedEvent,
 } from "@shared/events/domain-events.classes";
 
+/**
+ * Every contracting event is a durable outbox publish (after-commit dispatch
+ * when a transaction is passed) — agreements are business contracts other
+ * contexts depend on. One lifecycle payload shape for every kind.
+ */
 @Injectable()
 export class AgreementsEventEmitter {
-  constructor(
-    private readonly emitter: EventEmitter2,
-    private readonly outbox: OutboxPublisherService,
-  ) {}
+  constructor(private readonly outbox: OutboxPublisherService) {}
 
-  emitAgreementIssued(event: AgreementIssuedEvent) {
+  private publishLifecycle(
+    eventName: DomainEvent,
+    event: AgreementLifecycleEvent,
+    transaction?: Transaction,
+  ) {
     return this.outbox.publish({
-      eventName: DomainEvent.AGREEMENT_ISSUED,
+      eventName,
       aggregateName: "agreement",
       aggregateId: event.agreementId,
       payload: event as unknown as Record<string, unknown>,
       correlationId: String(event.agreementId),
+      transaction,
     });
+  }
+
+  emitAgreementIssued(event: AgreementLifecycleEvent, transaction?: Transaction) {
+    return this.publishLifecycle(DomainEvent.AGREEMENT_ISSUED, event, transaction);
+  }
+
+  emitAgreementActivated(
+    event: AgreementLifecycleEvent,
+    transaction?: Transaction,
+  ) {
+    return this.publishLifecycle(
+      DomainEvent.AGREEMENT_ACTIVATED,
+      event,
+      transaction,
+    );
+  }
+
+  emitAgreementSuspended(
+    event: AgreementLifecycleEvent,
+    transaction?: Transaction,
+  ) {
+    return this.publishLifecycle(
+      DomainEvent.AGREEMENT_SUSPENDED,
+      event,
+      transaction,
+    );
+  }
+
+  emitAgreementReactivated(
+    event: AgreementLifecycleEvent,
+    transaction?: Transaction,
+  ) {
+    return this.publishLifecycle(
+      DomainEvent.AGREEMENT_REACTIVATED,
+      event,
+      transaction,
+    );
+  }
+
+  emitAgreementExpired(event: AgreementLifecycleEvent, transaction?: Transaction) {
+    return this.publishLifecycle(DomainEvent.AGREEMENT_EXPIRED, event, transaction);
+  }
+
+  emitAgreementSuperseded(
+    event: AgreementLifecycleEvent,
+    transaction?: Transaction,
+  ) {
+    return this.publishLifecycle(
+      DomainEvent.AGREEMENT_SUPERSEDED,
+      event,
+      transaction,
+    );
+  }
+
+  emitAgreementVoided(event: AgreementLifecycleEvent, transaction?: Transaction) {
+    return this.publishLifecycle(DomainEvent.AGREEMENT_VOIDED, event, transaction);
   }
 
   /**
@@ -54,16 +114,5 @@ export class AgreementsEventEmitter {
       payload: event as unknown as Record<string, unknown>,
       correlationId: String(aggregateId),
     });
-  }
-
-  emitCiAgreementIssued(event: CIAgreementIssuedEvent) {
-    return this.emitter.emitAsync(DomainEvent.CI_AGREEMENT_ISSUED, event);
-  }
-
-  /**
-   * Schedules async listeners; callers that must not block on downstream BC work should not await.
-   */
-  emitCiAgreementFullySigned(event: CIAgreementFullySignedEvent) {
-    return this.emitter.emitAsync(DomainEvent.CI_AGREEMENT_FULLY_SIGNED, event);
   }
 }

@@ -1,78 +1,85 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DomainEvent } from '@shared/events/domain-events.enum';
-import {
-  AgreementExpiredEvent,
-  CiAgreementExpiredEvent,
-} from '@shared/events/domain-events.classes';
-import { OutboxPublisherService } from '@shared/events/outbox-publisher.service';
+import { AgreementLifecycleEvent } from '@shared/events/domain-events.classes';
+import { TransactionService } from '@infra/database/transaction.service';
 import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
-import { CIAgreementRepository } from '../../infrastructure/repositories/ci-agreement.repository';
+import { AgreementsEventEmitter } from '../../events/agreements.emitter';
 
 export interface AgreementExpiryResult {
   agreementsExpired: number;
-  ciAgreementsExpired: number;
   runAt: Date;
 }
 
+const BATCH_SIZE = 200;
+
+/**
+ * Entity-driven daily expiry for every agreement kind. Candidates are live
+ * rows whose derived window lapsed (expiresAt is only set at the fully-signed
+ * moment, so APPROVED candidates are by construction signed-but-unpaid).
+ * Each row flips in its own transaction — lock → re-check via entity.expire()
+ * → save → durable AGREEMENT_EXPIRED in the same transaction — so a flip can
+ * never commit without its event or vice versa. Row failures log + skip.
+ * Bootstrap re-runs are naturally idempotent (EXPIRED rows never re-match).
+ */
 @Injectable()
 export class AgreementExpiryService {
   private readonly logger = new Logger(AgreementExpiryService.name);
 
   constructor(
     private readonly agreementRepo: AgreementRepository,
-    private readonly ciAgreementRepo: CIAgreementRepository,
-    private readonly outbox: OutboxPublisherService,
+    private readonly emitter: AgreementsEventEmitter,
+    private readonly transactions: TransactionService,
   ) {}
 
   async runDailyExpiry(asOf = new Date()): Promise<AgreementExpiryResult> {
-    const [agreements, ciAgreements] = await Promise.all([
-      this.agreementRepo.findExpiryCandidates(asOf),
-      this.ciAgreementRepo.findExpiryCandidates(asOf),
-    ]);
+    let expired = 0;
+    let afterId: number | undefined;
 
-    await Promise.all([
-      this.agreementRepo.bulkExpire(agreements.map((a) => a.id)),
-      this.ciAgreementRepo.bulkExpire(ciAgreements.map((a) => a.id)),
-    ]);
+    for (;;) {
+      const ids = await this.agreementRepo.findExpiryCandidateIds(
+        asOf,
+        BATCH_SIZE,
+        afterId,
+      );
+      if (!ids.length) break;
+      afterId = ids[ids.length - 1];
 
-    // Expiry was previously silent for everyone (audit F31): publish one
-    // durable event per expired row so notifications reach the franchisee and
-    // admins. Bootstrap re-runs are naturally idempotent — already-Expired
-    // rows are never candidates, so no re-publish can occur.
-    for (const a of agreements) {
-      await this.outbox.publish({
-        eventName: DomainEvent.AGREEMENT_EXPIRED,
-        aggregateName: 'agreement',
-        aggregateId: a.id,
-        payload: new AgreementExpiredEvent(
-          a.id,
-          a.franchiseId,
-          a.franchiseeId,
-          a.programId,
-        ) as unknown as Record<string, unknown>,
-      });
+      for (const id of ids) {
+        try {
+          const flipped = await this.transactions.run(async (t) => {
+            const entity = await this.agreementRepo.findByIdForUpdate(id, {
+              transaction: t,
+            });
+            if (!entity) return false;
+            const p = entity.toProps();
+            if (!p.expiresAt || p.expiresAt > asOf) return false; // re-check under lock
+            const saved = await this.agreementRepo.save(entity.expire(), {
+              transaction: t,
+            });
+            const sp = saved.toProps();
+            await this.emitter.emitAgreementExpired(
+              new AgreementLifecycleEvent(
+                sp.id,
+                sp.kind,
+                sp.origin,
+                sp.franchiseId,
+                sp.franchiseeId,
+                sp.programId,
+                sp.courseInstructorId,
+              ),
+              t,
+            );
+            return true;
+          });
+          if (flipped) expired += 1;
+        } catch (e) {
+          this.logger.error(
+            `Failed to expire agreement ${id}: ${(e as Error).message}`,
+          );
+        }
+      }
     }
-    for (const a of ciAgreements) {
-      await this.outbox.publish({
-        eventName: DomainEvent.CI_AGREEMENT_EXPIRED,
-        aggregateName: 'ci-agreement',
-        aggregateId: a.id,
-        payload: new CiAgreementExpiredEvent(
-          a.id,
-          a.courseInstructorId,
-          a.franchiseId,
-        ) as unknown as Record<string, unknown>,
-      });
-    }
 
-    this.logger.log(
-      `Expired ${agreements.length} agreement(s) and ${ciAgreements.length} CI agreement(s)`,
-    );
-
-    return {
-      agreementsExpired: agreements.length,
-      ciAgreementsExpired: ciAgreements.length,
-      runAt: asOf,
-    };
+    this.logger.log(`Expired ${expired} agreement(s)`);
+    return { agreementsExpired: expired, runAt: asOf };
   }
 }

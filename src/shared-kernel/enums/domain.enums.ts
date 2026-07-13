@@ -142,50 +142,64 @@ export enum CiStatus {
   Pending = 'Pending',
   Approved = 'Approved',
   Rejected = 'Rejected',
-  Payment = 'Payment',
-  Training = 'Training',
 }
 
 /**
  * Derived CI operational standing — NOT stored on `course_instructor`.
- * Computed from the latest `ci_agreement` ("latest wins"):
- * `Valid`→valid, `Expired`→expired, `Void`/`Suspended`/none→void.
+ * Computed from the instructor's current CI agreement (unified `agreements`
+ * table, kind=CI): `ACTIVE`+unexpired→valid, `EXPIRED`→expired,
+ * `VOID`/`SUSPENDED`/none→void.
  */
 export type CiOperationalStatus = 'valid' | 'expired' | 'void';
 
 /**
- * Agreement lifecycle (post-refactor). The agreement is the SOLE determiner
- * of program scope state.
+ * Agreement lifecycle (unified table — franchise, program AND CI agreements).
+ * One live agreement per (franchise, program) scope and one live CI agreement
+ * per instructor are ENFORCED BY THE DATABASE (partial unique indexes
+ * `uq_agreements_current` / `uq_agreements_current_ci`,
+ * migration 20260712120200).
  *
- * - `Draft`     reserved (not used in the standard request-approval flow;
- *               kept for admin work-in-progress drafts)
- * - `Approved`  admin filled all mandatory terms and approved; awaiting
- *               franchisee signature + payment
- * - `Valid`     signed=true AND payment linked (the agreement is in force)
- * - `Suspended` admin paused a Valid agreement (can be reactivated)
- * - `Void`      permanently cancelled (also the terminal state for a
- *               rejected initial request)
- *
- * Legacy values that previously existed (`PendingSignature`, `Signed`,
- * `Expired`) are intentionally NOT present here — the migration
- * `20260522120100-agreement-status-refactor.sql` remaps any existing rows
- * to the new values before this enum is consulted at runtime.
+ * - `DRAFT`      admin/application work-in-progress; terms editable
+ * - `APPROVED`   terms locked and issued; awaiting signature(s) (+ initial
+ *                payment for FRANCHISE/PROGRAM kinds)
+ * - `ACTIVE`     in force (fully signed; FRANCHISE/PROGRAM also paid)
+ * - `SUSPENDED`  admin paused an ACTIVE agreement (reversible)
+ * - `EXPIRED`    tenure window lapsed without renewal
+ * - `VOID`       permanently cancelled
+ * - `SUPERSEDED` replaced by a successor row (`supersedesId` chain)
  */
 export enum AgreementStatus {
-  Draft = 'Draft',
-  Approved = 'Approved',
-  Valid = 'Valid',
-  Suspended = 'Suspended',
-  Void = 'Void',
-  Expired = 'Expired',
+  Draft = 'DRAFT',
+  Approved = 'APPROVED',
+  Active = 'ACTIVE',
+  Suspended = 'SUSPENDED',
+  Expired = 'EXPIRED',
+  Void = 'VOID',
+  Superseded = 'SUPERSEDED',
 }
 
-export enum AgreementType {
-  NEW_FRANCHISE = 'NEW_FRANCHISE',
-  NEW_PROGRAM = 'NEW_PROGRAM',
-  RENEWAL = 'RENEWAL',
-  CI_AGREEMENT = 'CI_AGREEMENT',
+/** What the agreement covers. CI agreements live on the same table. */
+export enum AgreementKind {
+  FRANCHISE = 'FRANCHISE',
+  PROGRAM = 'PROGRAM',
+  CI = 'CI',
 }
+
+/** How the agreement came to be. Renewals supersede their predecessor. */
+export enum AgreementOrigin {
+  NEW = 'NEW',
+  RENEWAL = 'RENEWAL',
+}
+
+/** Parties on an agreement (agreement_signatories.role). */
+export enum AgreementSignatoryRole {
+  FRANCHISEE = 'FRANCHISEE',
+  COURSE_INSTRUCTOR = 'COURSE_INSTRUCTOR',
+  FRANCHISOR = 'FRANCHISOR',
+}
+
+/** Admin's per-case choice for unpaid receivable items at renew/void time. */
+export type UnpaidItemsPolicy = 'carry' | 'cancel';
 
 export enum PaymentPayerType {
   FRANCHISEE = 'FRANCHISEE',
@@ -195,6 +209,7 @@ export enum PaymentPayerType {
 export enum NotificationRecipientType {
   admin = 'admin',
   franchisee = 'franchisee',
+  courseInstructor = 'course-instructor',
 }
 
 /**

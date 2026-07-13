@@ -53,7 +53,7 @@ export class CourseInstructorAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: ApproveCiApplicationDto,
   ) {
-    return this.ci.adminApprove(id, admin.sub, dto.tenure, admin);
+    return this.ci.adminApprove(id, admin.sub, dto.tenure, admin, dto.trainingPlan);
   }
 
   @Patch(":id/reject")

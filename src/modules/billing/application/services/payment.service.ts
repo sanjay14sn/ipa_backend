@@ -4,7 +4,9 @@ import { TransactionService } from "@infra/database/transaction.service";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { RazorpayGateway } from "../../infrastructure/gateways/razorpay.gateway";
 import {
-  AgreementType,
+  AgreementKind,
+  AgreementOrigin,
+  AgreementStatus,
   PaymentPayerType,
   PaymentRecordStatus,
   PaymentType,
@@ -21,7 +23,7 @@ import { FranchiseePaymentMapper } from "../../infrastructure/mappers/franchisee
 import {
   BillingPaymentRefundedEvent,
   PaymentAbandonedEvent,
-  PaymentVerifiedEvent,
+  PaymentCapturedEvent,
 } from "@shared/events/domain-events.classes";
 import { BillingEventEmitter } from "../../events/billing.emitter";
 import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
@@ -37,6 +39,7 @@ export class PaymentService {
     private readonly payments: FranchiseePaymentRepository,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
+    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
     private readonly gateway: RazorpayGateway,
     private readonly billingEmitter: BillingEventEmitter,
@@ -58,44 +61,33 @@ export class PaymentService {
     };
   }
 
-  private buildPaymentVerifiedEvent(row: FranchiseePayment) {
+  private buildPaymentCapturedEvent(row: FranchiseePayment) {
     const entity = FranchiseePaymentMapper.toDomain(row);
     const type = entity.type;
     const acquirer = entity.acquirerData as {
       payrollId?: number;
-      ciTrainingIds?: number[];
-      ciTrainingReceivableId?: number;
       agreementId?: number;
       receivableItemId?: number;
     } | null;
     const payrollId =
       type === PaymentType.PROGRAM_FEE ? (acquirer?.payrollId ?? null) : null;
-    const ciTrainingIds =
-      type === PaymentType.CI_TRAINING_FEE
-        ? (acquirer?.ciTrainingIds ?? [])
-        : null;
-    const ciTrainingReceivableId =
-      type === PaymentType.CI_TRAINING_FEE
-        ? (acquirer?.ciTrainingReceivableId ?? null)
-        : null;
     const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
     const receivableItemId =
       entity.receivableItemId ?? acquirer?.receivableItemId ?? null;
-    return new PaymentVerifiedEvent(
+    const event = new PaymentCapturedEvent(
       entity.id,
       entity.franchiseeId ?? null,
       type,
       entity.orderId ?? null,
       entity.franchiseId ?? null,
       payrollId,
-      ciTrainingIds,
       agreementId,
       receivableItemId,
       entity.paidAt,
       entity.payerType,
       entity.courseInstructorId ?? null,
-      ciTrainingReceivableId,
     );
+    return event;
   }
 
   /**
@@ -582,8 +574,9 @@ export class PaymentService {
       });
     }
 
-    const canPay = row.paymentId == null || row.paymentId === undefined;
-    if (!canPay) {
+    // Post-unification there is no agreement.paymentId — an agreement that
+    // already entered force has its fee settled.
+    if (row.activatedAt != null || row.status === AgreementStatus.Active) {
       throw new ErrorException(
         "INVALID_STATE",
         "Agreement payment has already been recorded",
@@ -600,21 +593,17 @@ export class PaymentService {
     const breakdown = applyGstToFranchiseFee(fee, row.gstFranchiseFee);
     const total = breakdown.payable;
     let paymentType: PaymentType;
-    switch (row.type as AgreementType) {
-      case AgreementType.NEW_FRANCHISE:
-        paymentType = PaymentType.FRANCHISE_FEE;
-        break;
-      case AgreementType.NEW_PROGRAM:
-        paymentType = PaymentType.PROGRAM_FEE;
-        break;
-      case AgreementType.RENEWAL:
-        paymentType = PaymentType.RENEWAL_FEE;
-        break;
-      default:
-        throw new ErrorException(
-          "INVALID_STATE",
-          "Unsupported agreement type for payment",
-        );
+    if (row.origin === AgreementOrigin.RENEWAL) {
+      paymentType = PaymentType.RENEWAL_FEE;
+    } else if (row.kind === AgreementKind.FRANCHISE) {
+      paymentType = PaymentType.FRANCHISE_FEE;
+    } else if (row.kind === AgreementKind.PROGRAM) {
+      paymentType = PaymentType.PROGRAM_FEE;
+    } else {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "Unsupported agreement kind for payment",
+      );
     }
     return this.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
@@ -710,15 +699,14 @@ export class PaymentService {
       }
     }
     if (initialRow.status === PaymentRecordStatus.Completed) {
-      // Already verified: re-emit BOTH events for ALL payment types so a
-      // consumer that missed the original single-attempt emission can catch
-      // up (a lost PAYMENT_VERIFIED otherwise strands order/agreement
-      // activation with no recovery path). Consumers are replay-safe: order
-      // markPaid re-checks status, receivables dedupe on paidAt, and the
-      // agreement link checks paymentId.
-      const event = this.buildPaymentVerifiedEvent(initialRow);
-      await this.billingEmitter.emitPaymentCaptured(event);
-      await this.billingEmitter.emitPaymentVerified(event);
+      // Already verified: re-emit PAYMENT_CAPTURED so a consumer that missed
+      // the original emission can catch up (a lost capture event otherwise
+      // strands order/agreement activation with no recovery path). Consumers
+      // are replay-safe: order markPaid re-checks status, receivables dedupe
+      // via recordOnce, agreement activation is an idempotent no-op.
+      await this.billingEmitter.emitPaymentCaptured(
+        this.buildPaymentCapturedEvent(initialRow),
+      );
       return { ok: true };
     }
 
@@ -770,9 +758,9 @@ export class PaymentService {
       return this.payments.findById(row.id);
     });
     if (fresh) {
-      const event = this.buildPaymentVerifiedEvent(fresh);
-      await this.billingEmitter.emitPaymentCaptured(event);
-      await this.billingEmitter.emitPaymentVerified(event);
+      await this.billingEmitter.emitPaymentCaptured(
+        this.buildPaymentCapturedEvent(fresh),
+      );
       return { completed: true };
     }
     return { completed: false };
@@ -860,7 +848,6 @@ export class PaymentService {
     );
 
     const acquirer = (entity.acquirerData ?? null) as {
-      ciTrainingReceivableId?: number;
       orderId?: number;
     } | null;
     const orderId = entity.orderId ?? acquirer?.orderId ?? null;
@@ -879,70 +866,99 @@ export class PaymentService {
     return { ok: true, updated: true };
   }
 
-  async initiateCourseInstructorTrainingPayment(input: {
+  /**
+   * CI training-fee checkout: receivables asserts ownership + sequential
+   * unlock and supplies the charge facts; the payment row carries a REAL
+   * receivableItemId FK from initiation. An existing pending order for the
+   * same item/amount is reused (idempotent checkout).
+   */
+  async initiateTrainingFeeItemPayment(input: {
     courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
+    receivableItemId: number;
     amount: number;
-    ciTrainingReceivableId: number;
+    agreementId: number;
+    franchiseId: string;
+    ownerFranchiseeId: number | null;
     currency?: string;
   }) {
+    const pending = await this.payments.findPendingByReceivableItemId(
+      input.receivableItemId,
+    );
+    if (
+      pending &&
+      pending.courseInstructorId === input.courseInstructorId &&
+      Math.abs(Number(pending.amount) - input.amount) < 0.01
+    ) {
+      return this.toPaymentOrderResponse(pending);
+    }
     return this.initiatePayment({
       payerType: PaymentPayerType.COURSE_INSTRUCTOR,
-      franchiseeId: input.franchiseeId,
+      franchiseeId: input.ownerFranchiseeId,
       courseInstructorId: input.courseInstructorId,
       franchiseId: input.franchiseId,
       type: PaymentType.CI_TRAINING_FEE,
       amount: input.amount,
       orderId: null,
+      agreementId: input.agreementId,
+      receivableItemId: input.receivableItemId,
       acquirerData: {
-        ciTrainingReceivableId: input.ciTrainingReceivableId,
+        receivableItemId: input.receivableItemId,
+        agreementId: input.agreementId,
       },
       currency: input.currency ?? "INR",
     });
   }
 
-  async getPendingCourseInstructorTrainingPayment(input: {
-    paymentId: number;
-    courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
-    amount: number;
-    ciTrainingReceivableId: number;
-  }) {
-    const row = await this.payments.findById(input.paymentId);
-    if (!row) return null;
-
-    const entity = FranchiseePaymentMapper.toDomain(row);
-    const acquirer = (entity.acquirerData ?? null) as {
-      ciTrainingReceivableId?: unknown;
-    } | null;
-    const linkedReceivableId = Number(acquirer?.ciTrainingReceivableId);
-    const amountMatches = Math.abs(Number(row.amount) - input.amount) < 0.01;
-
-    if (entity.status !== PaymentRecordStatus.Pending) return null;
-    if (entity.payerType !== PaymentPayerType.COURSE_INSTRUCTOR) return null;
-    if (entity.type !== PaymentType.CI_TRAINING_FEE) return null;
-    if (entity.courseInstructorId !== input.courseInstructorId) return null;
-    if (entity.franchiseeId !== input.franchiseeId) return null;
-    if (entity.franchiseId !== input.franchiseId) return null;
-    if (linkedReceivableId !== input.ciTrainingReceivableId) return null;
-    if (!amountMatches) return null;
-
-    return this.toPaymentOrderResponse(row);
-  }
-
-  abandonCourseInstructorTrainingPayment(input: {
-    courseInstructorId: number;
-    paymentId: number;
-    note: string;
-  }) {
-    return this.reportPaymentAbandoned({
-      courseInstructorId: input.courseInstructorId,
-      franchiseeId: null,
-      paymentId: input.paymentId,
-      note: input.note,
-    });
+  /**
+   * Admin manual/backfill payment row — billing owns its table. Used by the
+   * receivables record-payment flow and the admin-setup back-fill (real money
+   * trail instead of fabricated waives).
+   */
+  async recordManualReceivablePayment(
+    input: {
+      receivableItemId: number;
+      agreementId: number;
+      franchiseId: string;
+      franchiseeId: number | null;
+      courseInstructorId: number | null;
+      payerType: "FRANCHISEE" | "COURSE_INSTRUCTOR";
+      type: PaymentType;
+      amount: number;
+      paidAt: Date;
+      method: string;
+      reference: string | null;
+      adminId: number;
+    },
+    opts?: { transaction?: Transaction },
+  ): Promise<number> {
+    const row = await this.payments.create(
+      {
+        franchiseeId: input.franchiseeId,
+        payerType:
+          input.payerType === "COURSE_INSTRUCTOR"
+            ? PaymentPayerType.COURSE_INSTRUCTOR
+            : PaymentPayerType.FRANCHISEE,
+        courseInstructorId: input.courseInstructorId,
+        franchiseId: input.franchiseId,
+        type: input.type,
+        agreementId: input.agreementId,
+        receivableItemId: input.receivableItemId,
+        razorpayOrderId: `admin-manual-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        razorpayPaymentId: null,
+        amount: input.amount,
+        currency: "INR",
+        status: PaymentRecordStatus.Completed,
+        method: input.method,
+        acquirerData: {
+          manualEntry: true,
+          adminId: input.adminId,
+          ...(input.reference ? { reference: input.reference } : {}),
+        },
+        paidAt: input.paidAt,
+      } as any,
+      opts?.transaction ? ({ transaction: opts.transaction } as any) : undefined,
+    );
+    return (row as { id: number }).id;
   }
 
   verifyCourseInstructorPayment(input: {

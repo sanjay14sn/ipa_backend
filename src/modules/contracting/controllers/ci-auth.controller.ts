@@ -15,8 +15,10 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
+import { AgreementSignatoryRole } from "@shared/enums/domain.enums";
 import { SignAgreementDto } from "../application/dto/sign-agreement.dto";
-import { CIAgreementsService } from "../application/services/ci-agreements.service";
+import { AgreementSigningService } from "../application/services/agreement-signing.service";
+import { CiAgreementViewService } from "../application/services/ci-agreement-view.service";
 import {
   SignatureSanitizerService,
   UploadedSignatureBuffer,
@@ -26,13 +28,14 @@ import {
 @UseGuards(CourseInstructorJwtGuard)
 export class ContractingCiAuthController {
   constructor(
-    private readonly ciAgreements: CIAgreementsService,
+    private readonly ciViews: CiAgreementViewService,
+    private readonly signing: AgreementSigningService,
     private readonly signatureSanitizer: SignatureSanitizerService,
   ) {}
 
   @Get()
   me(@CurrentUser() user: CourseInstructorJwtPayload) {
-    return this.ciAgreements.getForInstructor(user.instructorId);
+    return this.ciViews.getForInstructor(user.instructorId);
   }
 
   @Post(":id/sign")
@@ -52,12 +55,15 @@ export class ContractingCiAuthController {
     }
 
     if (!uploadedPath && !useExisting) {
-      throw new BadRequestException("signature file or useExisting=true is required");
+      throw new BadRequestException(
+        "signature file or useExisting=true is required",
+      );
     }
 
-    return this.ciAgreements.signAsInstructor({
+    return this.signing.submitSignature({
       agreementId: id,
-      instructorId: user.instructorId,
+      role: AgreementSignatoryRole.COURSE_INSTRUCTOR,
+      signerId: user.instructorId,
       useExisting,
       uploadedPath,
     });
@@ -78,8 +84,9 @@ export class ContractingCiAuthController {
       throw new BadRequestException("signature file is required");
     }
     const saved = this.signatureSanitizer.saveSignature(file, `ci-ag-${id}`);
-    return this.ciAgreements.patchCISignature(
+    return this.signing.patchSignatureFile(
       id,
+      AgreementSignatoryRole.COURSE_INSTRUCTOR,
       user.instructorId,
       saved.relativePath,
     );

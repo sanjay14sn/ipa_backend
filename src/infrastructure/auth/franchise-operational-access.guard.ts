@@ -82,7 +82,7 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
     }
 
     const status = agreement.status as AgreementStatus;
-    if (status === AgreementStatus.Valid) return true;
+    if (status === AgreementStatus.Active) return true;
     if (status === AgreementStatus.Suspended) return true;
 
     if (

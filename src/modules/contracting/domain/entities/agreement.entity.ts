@@ -1,110 +1,119 @@
 import { addMonths } from "date-fns";
-import { AgreementStatus, AgreementType } from "@shared/enums/domain.enums";
+import {
+  AgreementKind,
+  AgreementOrigin,
+  AgreementSignatoryRole,
+  AgreementStatus,
+  UnpaidItemsPolicy,
+} from "@shared/enums/domain.enums";
 import {
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
-  AgreementPaymentAlreadyLinkedError,
+  AgreementNotRenewableError,
+  AgreementSignatoryOrderError,
   FranchiseKitDispatchNotAllowedError,
+  InvalidAgreementTermsError,
 } from "../../contracting.errors";
+import {
+  AgreementTerms,
+  CiTerms,
+  FranchiseTerms,
+  isCiTerms,
+  isFranchiseTerms,
+} from "../value-objects/agreement-terms";
+import {
+  AgreementSignatoryEntity,
+  SignatureCaptureMeta,
+} from "./agreement-signatory.entity";
 
 export interface AgreementProps {
   id: number;
-  type: AgreementType;
+  /** FRANCHISE | PROGRAM | CI — one table, one state machine. */
+  kind: AgreementKind;
+  /** NEW | RENEWAL. Renewals chain to their predecessor via supersedesId. */
+  origin: AgreementOrigin;
   status: AgreementStatus;
-  /**
-   * True once the franchisee has applied a signature. Independent of
-   * `status` — see the model column documentation. Defaults to false on a
-   * freshly created agreement.
-   */
-  signed: boolean;
   franchiseId: string;
   franchiseeId: number;
-  courseInstructorId: number | null;
+  /** Required for PROGRAM/CI kinds (DB CHECK); FRANCHISE rows may carry one. */
   programId: number | null;
+  /** Present exactly when kind=CI (DB CHECK). */
+  courseInstructorId: number | null;
+  /** Predecessor agreement this row replaces (renewal / dedupe chain). */
+  supersedesId: number | null;
   title: string;
   notes: string | null;
   metadata: Record<string, unknown> | null;
-  /** Locked at creation: the program template VERSION row this agreement's document renders from. */
+  /** Locked at creation: the template VERSION row this agreement's document renders from. */
   contentTemplateId?: number | null;
+  /** Commercial terms snapshot (jsonb), typed per kind. */
+  terms: AgreementTerms;
   tenure: number | null;
+  /** Set when the agreement entered force. */
+  activatedAt: Date | null;
+  /** Derived at the fully-signed moment: signedAt + tenure months. */
   expiresAt: Date | null;
-  franchiseFee: number | null;
-  monthlyFee: number | null;
-  materialCost: number | null;
-  kitCost: number | null;
-  royalty: number | null;
-  ciShare: number | null;
-  franchiseShare: number | null;
-  gstFranchiseFee: boolean | null;
-  gstRoyalty: boolean | null;
-  gstMaterialCost: boolean | null;
-  installment: boolean | null;
+  /** All parties, facsimiles included. Child entities of this aggregate. */
+  signatories: AgreementSignatoryEntity[];
   /** Order id of the one-time free franchise kit dispatch; null = not yet dispatched. */
   franchiseKitOrderId: number | null;
-  /** Readable "franchise kit dispatched" tag (mirrors students'/CIs' `materialsOrdered`); false until the admin's first dispatch. */
   materialsDispatched: boolean;
-  /** When the kit was dispatched through the system; null otherwise. */
   materialsDispatchedAt: Date | null;
-  franchiseeSignedAt: Date | null;
-  dateOfSigning: Date | null;
   /**
    * Repo-relative path (under `uploads/`) of the PDF rendered at signing
-   * time — the canonical signed artifact. Written asynchronously by the
-   * AGREEMENT_SIGNED listener via a dedicated repository method, never
-   * through entity saves.
+   * time. Written asynchronously by the AGREEMENT_SIGNED listener via a
+   * dedicated repository method, never through entity saves.
    */
   signedPdfPath?: string | null;
+  referenceCode?: string | null;
   createdAt?: Date | null;
-  paymentId: number | null;
   createdBy: number | null;
   updatedBy: number | null;
   /** Row `updatedAt` when loaded from DB — used for fee resolution after approval. */
   pendingSince?: Date | null;
 }
 
-export type AgreementTermsUpdateInput = {
-  programId: number;
-  franchiseFee: number;
-  monthlyFee: number;
-  materialCost: number;
-  kitCost: number;
-  royalty: number;
-  ciShare: number;
-  franchiseShare: number;
-  gstFranchiseFee: boolean;
-  gstRoyalty: boolean;
-  gstMaterialCost: boolean;
-  installment: boolean;
-  tenure: number;
-  expiresAt: Date | null;
+export type SignResult = {
+  entity: AgreementEntity;
+  /** True when this signature completed the required set. */
+  fullySigned: boolean;
 };
 
 /**
- * Domain entity for a franchise / program / renewal / CI agreement.
+ * The Agreement aggregate root — franchise, program AND CI agreements.
  *
- * State machine (post-refactor):
+ * State machine (one for every kind):
  *
- *     Draft ──(approve)──> Approved ──(sign)──> Approved/signed=true
- *                                                    │
- *                                                    └─(linkPayment)──> Valid
- *                                                                       ⇅ (suspend/reactivate)
- *                                                                     Suspended
+ *     DRAFT ──(approve)──> APPROVED ──(sign×N)──> APPROVED/fullySigned
+ *                                                       │
+ *                     FRANCHISE/PROGRAM: payment lands  │  CI: nothing more
+ *                                                       ▼
+ *                                                    ACTIVE ⇅ SUSPENDED
+ *                                                       │
+ *                                    (expire)──> EXPIRED │ (supersede)──> SUPERSEDED
  *
- *   Draft | Approved | Valid | Suspended  ──(voidAgreement)──>  Void
+ *     any non-terminal ──(voidAgreement)──> VOID   (EXPIRED is voidable too —
+ *     it resolves a frozen receivable plan; SUPERSEDED/VOID are terminal)
  *
- * Notes:
- * - The standard program-request flow creates the agreement directly as
- *   `Approved` (skipping `Draft`); see `createApproved`.
- * - `Draft` remains valid for admin work-in-progress or manual creation paths.
- * - `signed` is an independent boolean — a Draft cannot be signed; an
- *   Approved agreement can be signed before payment lands.
+ * Signing is signatory-row based: `sign(role)` enforces ascending sign_order
+ * (CI first, then franchisee), and the required set completing derives
+ * `expiresAt`. The one-live-agreement invariant is DB-enforced (partial
+ * unique indexes); the repository translates 23505 into
+ * AgreementScopeConflictError.
  */
 export class AgreementEntity {
   private constructor(private readonly props: AgreementProps) {
-    if (props.type === AgreementType.NEW_PROGRAM && props.programId == null) {
-      throw new AgreementInvalidTransitionError(
-        "NEW_PROGRAM agreement missing programId",
-        props.status,
+    if (
+      (props.kind === AgreementKind.PROGRAM || props.kind === AgreementKind.CI) &&
+      props.programId == null
+    ) {
+      throw new InvalidAgreementTermsError(
+        `${props.kind} agreement requires a programId`,
+      );
+    }
+    if ((props.kind === AgreementKind.CI) !== (props.courseInstructorId != null)) {
+      throw new InvalidAgreementTermsError(
+        "courseInstructorId is required exactly when kind is CI",
       );
     }
   }
@@ -114,340 +123,542 @@ export class AgreementEntity {
   }
 
   /**
-   * Draft agreement (admin work-in-progress, not yet approved).
-   * Most production paths use `createApproved` directly; this is reserved
-   * for legacy flows and manual admin drafting.
+   * Draft FRANCHISE agreement (public application / admin work-in-progress).
+   * Signatory rows exist from birth: FRANCHISOR facsimile pre-signed +
+   * FRANCHISEE unsigned. Terms start as a zero-valued placeholder and are
+   * filled by `updateTerms` before approval.
    */
-  static create(input: {
-    type: AgreementType;
+  static createDraft(input: {
     franchiseId: string;
     franchiseeId: number;
-    programId: number;
+    programId: number | null;
     title: string;
     notes?: string | null;
     metadata?: Record<string, unknown> | null;
     contentTemplateId?: number | null;
-    tenure?: number | null;
-    expiresAt?: Date | null;
-    franchiseFee?: number | null;
-    monthlyFee?: number | null;
-    materialCost?: number | null;
-    kitCost?: number | null;
-    royalty?: number | null;
-    ciShare?: number | null;
-    franchiseShare?: number | null;
-    gstFranchiseFee?: boolean | null;
-    gstRoyalty?: boolean | null;
-    gstMaterialCost?: boolean | null;
-    installment?: boolean | null;
-    createdBy: number | null;
+    createdBy?: number | null;
   }): AgreementEntity {
+    const now = new Date();
     return new AgreementEntity({
       id: 0,
-      type: input.type,
+      kind: AgreementKind.FRANCHISE,
+      origin: AgreementOrigin.NEW,
       status: AgreementStatus.Draft,
-      signed: false,
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
-      courseInstructorId: null,
       programId: input.programId,
+      courseInstructorId: null,
+      supersedesId: null,
       title: input.title,
       notes: input.notes ?? null,
       metadata: input.metadata ?? null,
       contentTemplateId: input.contentTemplateId ?? null,
-      tenure: input.tenure ?? null,
-      expiresAt: input.expiresAt ?? null,
-      franchiseFee: input.franchiseFee ?? null,
-      monthlyFee: input.monthlyFee ?? null,
-      materialCost: input.materialCost ?? null,
-      kitCost: input.kitCost ?? null,
-      royalty: input.royalty ?? null,
-      ciShare: input.ciShare ?? null,
-      franchiseShare: input.franchiseShare ?? null,
-      gstFranchiseFee: input.gstFranchiseFee ?? null,
-      gstRoyalty: input.gstRoyalty ?? null,
-      gstMaterialCost: input.gstMaterialCost ?? null,
-      installment: input.installment ?? null,
+      terms: {
+        version: 1,
+        franchiseFee: 0,
+        monthlyFee: 0,
+        materialCost: 0,
+        kitCost: 0,
+        royalty: 0,
+        ciShare: 0,
+        franchiseShare: 0,
+        installment: false,
+        gst: { franchiseFee: false, royalty: false, materialCost: false },
+      },
+      tenure: null,
+      activatedAt: null,
+      expiresAt: null,
+      signatories: [
+        AgreementSignatoryEntity.create({
+          role: AgreementSignatoryRole.FRANCHISOR,
+          signerId: null,
+          signOrder: 0,
+          signedAt: now,
+        }),
+        AgreementSignatoryEntity.create({
+          role: AgreementSignatoryRole.FRANCHISEE,
+          signerId: input.franchiseeId,
+          signOrder: 1,
+        }),
+      ],
       franchiseKitOrderId: null,
       materialsDispatched: false,
       materialsDispatchedAt: null,
-      franchiseeSignedAt: null,
-      dateOfSigning: null,
-      paymentId: null,
-      createdBy: input.createdBy,
+      createdBy: input.createdBy ?? null,
       updatedBy: null,
-      pendingSince: null,
     });
   }
 
   /**
-   * Direct creation as `Approved` — the standard program-request approval
-   * flow. Admin fills all mandatory terms in one transaction and the
-   * agreement is born ready for franchisee signing.
+   * Approved agreement (terms locked, issued for signature). The standard
+   * program-request approval and CI issuance paths create rows directly here.
    */
   static createApproved(input: {
-    type: AgreementType;
+    kind: AgreementKind;
+    origin?: AgreementOrigin;
     franchiseId: string;
     franchiseeId: number;
-    programId: number;
+    programId: number | null;
+    courseInstructorId?: number | null;
+    supersedesId?: number | null;
     title: string;
     notes?: string | null;
     metadata?: Record<string, unknown> | null;
     contentTemplateId?: number | null;
+    terms: AgreementTerms;
     tenure: number;
-    expiresAt: Date | null;
-    franchiseFee: number;
-    monthlyFee: number;
-    materialCost: number;
-    kitCost: number;
-    royalty: number;
-    ciShare: number;
-    franchiseShare: number;
-    gstFranchiseFee: boolean;
-    gstRoyalty: boolean;
-    gstMaterialCost: boolean;
-    installment: boolean;
-    /** Mark the franchise kit as already dispatched (admin onboarding of an existing franchise). Defaults false. */
-    materialsDispatched?: boolean;
-    createdBy: number | null;
+    createdBy?: number | null;
   }): AgreementEntity {
+    AgreementEntity.assertTermsMatchKind(input.kind, input.terms);
+    const now = new Date();
+    const signatories =
+      input.kind === AgreementKind.CI
+        ? [
+            AgreementSignatoryEntity.create({
+              role: AgreementSignatoryRole.COURSE_INSTRUCTOR,
+              signerId: input.courseInstructorId ?? null,
+              signOrder: 1,
+            }),
+            AgreementSignatoryEntity.create({
+              role: AgreementSignatoryRole.FRANCHISEE,
+              signerId: input.franchiseeId,
+              signOrder: 2,
+            }),
+          ]
+        : [
+            AgreementSignatoryEntity.create({
+              role: AgreementSignatoryRole.FRANCHISOR,
+              signerId: null,
+              signOrder: 0,
+              signedAt: now,
+            }),
+            AgreementSignatoryEntity.create({
+              role: AgreementSignatoryRole.FRANCHISEE,
+              signerId: input.franchiseeId,
+              signOrder: 1,
+            }),
+          ];
+
     return new AgreementEntity({
       id: 0,
-      type: input.type,
+      kind: input.kind,
+      origin: input.origin ?? AgreementOrigin.NEW,
       status: AgreementStatus.Approved,
-      signed: false,
       franchiseId: input.franchiseId,
       franchiseeId: input.franchiseeId,
-      courseInstructorId: null,
       programId: input.programId,
+      courseInstructorId: input.courseInstructorId ?? null,
+      supersedesId: input.supersedesId ?? null,
       title: input.title,
       notes: input.notes ?? null,
       metadata: input.metadata ?? null,
       contentTemplateId: input.contentTemplateId ?? null,
+      terms: input.terms,
       tenure: input.tenure,
-      expiresAt: input.expiresAt,
-      franchiseFee: input.franchiseFee,
-      monthlyFee: input.monthlyFee,
-      materialCost: input.materialCost,
-      kitCost: input.kitCost,
-      royalty: input.royalty,
-      ciShare: input.ciShare,
-      franchiseShare: input.franchiseShare,
-      gstFranchiseFee: input.gstFranchiseFee,
-      gstRoyalty: input.gstRoyalty,
-      gstMaterialCost: input.gstMaterialCost,
-      installment: input.installment,
+      activatedAt: null,
+      expiresAt: null,
+      signatories,
       franchiseKitOrderId: null,
-      materialsDispatched: input.materialsDispatched ?? false,
+      materialsDispatched: false,
       materialsDispatchedAt: null,
-      franchiseeSignedAt: null,
-      dateOfSigning: null,
-      paymentId: null,
-      createdBy: input.createdBy,
+      createdBy: input.createdBy ?? null,
       updatedBy: null,
-      pendingSince: null,
     });
   }
 
   /**
-   * Admin updates payroll / terms on a Draft agreement (legacy path —
-   * production flow uses `createApproved` directly).
+   * Renewal factory — always a NEW row chained via supersedesId.
+   *
+   * FRANCHISE/PROGRAM: predecessor must be EXPIRED (early renewal of a live
+   * agreement = void it first); returns APPROVED awaiting fresh signature +
+   * payment. The unpaid-items policy rides metadata and the ISSUED event
+   * (receivables resolves the predecessor's frozen plan from it).
+   *
+   * CI (product decision — no re-sign): predecessor may be EXPIRED, ACTIVE or
+   * SUSPENDED; signed signatory rows are carried forward marked
+   * inheritedFromAgreementId and the row returns ACTIVE immediately. The
+   * caller must supersede a live predecessor in the same transaction BEFORE
+   * persisting this row (partial unique index ordering).
    */
+  static renewFrom(
+    predecessor: AgreementEntity,
+    input: {
+      terms?: AgreementTerms;
+      tenure: number;
+      effectiveDate?: Date;
+      unpaidItemsPolicy: UnpaidItemsPolicy;
+      cancelReason?: string | null;
+      title?: string;
+      contentTemplateId?: number | null;
+      createdBy?: number | null;
+    },
+  ): AgreementEntity {
+    const p = predecessor.props;
+    const renewalMeta = {
+      renewal: {
+        ofAgreementId: p.id,
+        unpaidItemsPolicy: input.unpaidItemsPolicy,
+        ...(input.cancelReason ? { cancelReason: input.cancelReason } : {}),
+      },
+    };
+
+    if (p.kind === AgreementKind.CI) {
+      if (
+        ![
+          AgreementStatus.Expired,
+          AgreementStatus.Active,
+          AgreementStatus.Suspended,
+        ].includes(p.status)
+      ) {
+        throw new AgreementNotRenewableError(
+          `Cannot renew a CI agreement in status ${p.status}`,
+        );
+      }
+      const effective = input.effectiveDate ?? new Date();
+      return new AgreementEntity({
+        ...p,
+        id: 0,
+        origin: AgreementOrigin.RENEWAL,
+        status: AgreementStatus.Active,
+        supersedesId: p.id,
+        metadata: { ...(p.metadata ?? {}), ...renewalMeta },
+        terms: input.terms ?? p.terms,
+        tenure: input.tenure,
+        activatedAt: effective,
+        expiresAt: addMonths(effective, input.tenure),
+        signatories: p.signatories.map((s) =>
+          AgreementSignatoryEntity.inheritFrom(s, p.id),
+        ),
+        franchiseKitOrderId: null,
+        materialsDispatched: false,
+        materialsDispatchedAt: null,
+        signedPdfPath: null,
+        referenceCode: null,
+        createdAt: null,
+        createdBy: input.createdBy ?? null,
+        updatedBy: null,
+        pendingSince: null,
+      });
+    }
+
+    if (p.status !== AgreementStatus.Expired) {
+      throw new AgreementNotRenewableError(
+        `Cannot renew a ${p.kind} agreement in status ${p.status} — void it first for early renewal`,
+      );
+    }
+    if (!input.terms) {
+      throw new InvalidAgreementTermsError("Renewal requires full terms");
+    }
+    AgreementEntity.assertTermsMatchKind(p.kind, input.terms);
+
+    return AgreementEntity.createApproved({
+      kind: p.kind,
+      origin: AgreementOrigin.RENEWAL,
+      franchiseId: p.franchiseId,
+      franchiseeId: p.franchiseeId,
+      programId: p.programId,
+      supersedesId: p.id,
+      title: input.title ?? p.title,
+      metadata: renewalMeta,
+      contentTemplateId: input.contentTemplateId ?? p.contentTemplateId ?? null,
+      terms: input.terms,
+      tenure: input.tenure,
+      createdBy: input.createdBy ?? null,
+    });
+  }
+
+  private static assertTermsMatchKind(
+    kind: AgreementKind,
+    terms: AgreementTerms,
+  ): void {
+    if (kind === AgreementKind.CI) {
+      if (!isCiTerms(kind, terms)) {
+        throw new InvalidAgreementTermsError("CI agreement requires CI terms");
+      }
+      return;
+    }
+    if (!isFranchiseTerms(kind, terms)) {
+      throw new InvalidAgreementTermsError(`${kind} agreement requires franchise terms`);
+    }
+    const t = terms as FranchiseTerms;
+    if (t.installment && (!t.installmentMonths || t.installmentMonths < 1)) {
+      throw new InvalidAgreementTermsError(
+        "installmentMonths (>= 1) is required when installment is enabled",
+      );
+    }
+  }
+
+  // ── derived getters ────────────────────────────────────────────────────────
+
+  get id(): number {
+    return this.props.id;
+  }
+
+  get kind(): AgreementKind {
+    return this.props.kind;
+  }
+
+  get status(): AgreementStatus {
+    return this.props.status;
+  }
+
+  private get requiredSignatories(): AgreementSignatoryEntity[] {
+    return this.props.signatories.filter((s) => s.isRequired);
+  }
+
+  /** All required (sign_order > 0) signatories have signed. */
+  get fullySigned(): boolean {
+    const required = this.requiredSignatories;
+    return required.length > 0 && required.every((s) => s.isSigned);
+  }
+
+  get franchiseeSignedAt(): Date | null {
+    return (
+      this.props.signatories.find(
+        (s) => s.role === AgreementSignatoryRole.FRANCHISEE,
+      )?.signedAt ?? null
+    );
+  }
+
+  /** The fully-signed moment: latest required signature. */
+  get dateOfSigning(): Date | null {
+    if (!this.fullySigned) return null;
+    return this.requiredSignatories.reduce<Date | null>(
+      (max, s) => (s.signedAt && (!max || s.signedAt > max) ? s.signedAt : max),
+      null,
+    );
+  }
+
+  get franchiseTerms(): FranchiseTerms {
+    if (this.props.kind === AgreementKind.CI) {
+      throw new InvalidAgreementTermsError(
+        "CI agreements do not carry franchise terms",
+      );
+    }
+    return this.props.terms as FranchiseTerms;
+  }
+
+  get ciTerms(): CiTerms {
+    if (this.props.kind !== AgreementKind.CI) {
+      throw new InvalidAgreementTermsError(
+        `${this.props.kind} agreements do not carry CI terms`,
+      );
+    }
+    return this.props.terms as CiTerms;
+  }
+
+  // ── transitions ────────────────────────────────────────────────────────────
+
+  /** Replace the terms of a DRAFT agreement. */
   updateTerms(
-    terms: AgreementTermsUpdateInput,
+    input: { terms: AgreementTerms; tenure: number; programId?: number | null },
     updatedBy: number,
   ): AgreementEntity {
     if (this.props.status !== AgreementStatus.Draft) {
-      throw new AgreementInvalidTransitionError(
-        "updateTerms",
-        this.props.status,
-      );
+      throw new AgreementInvalidTransitionError("set terms on", this.props.status);
     }
+    AgreementEntity.assertTermsMatchKind(this.props.kind, input.terms);
     return new AgreementEntity({
       ...this.props,
-      programId: terms.programId,
-      franchiseFee: terms.franchiseFee,
-      monthlyFee: terms.monthlyFee,
-      materialCost: terms.materialCost,
-      kitCost: terms.kitCost,
-      royalty: terms.royalty,
-      ciShare: terms.ciShare,
-      franchiseShare: terms.franchiseShare,
-      gstFranchiseFee: terms.gstFranchiseFee,
-      gstRoyalty: terms.gstRoyalty,
-      gstMaterialCost: terms.gstMaterialCost,
-      installment: terms.installment,
-      tenure: terms.tenure,
-      expiresAt: terms.expiresAt,
+      terms: input.terms,
+      tenure: input.tenure,
+      programId: input.programId ?? this.props.programId,
       updatedBy,
     });
   }
 
-  /**
-   * Admin promotes a Draft agreement to Approved by filling all terms.
-   * Used by legacy paths that already created a Draft row.
-   */
-  approve(
-    terms: AgreementTermsUpdateInput,
-    updatedBy: number,
-  ): AgreementEntity {
+  /** DRAFT -> APPROVED (issue for signature). Terms must be complete. */
+  approve(updatedBy: number): AgreementEntity {
     if (this.props.status !== AgreementStatus.Draft) {
       throw new AgreementInvalidTransitionError("approve", this.props.status);
+    }
+    if (this.props.kind !== AgreementKind.CI) {
+      const t = this.props.terms as FranchiseTerms;
+      if (!t.franchiseFee || t.franchiseFee <= 0) {
+        throw new InvalidAgreementTermsError(
+          "Agreement terms must be set (franchiseFee > 0) before approval",
+        );
+      }
+    }
+    if (!this.props.tenure || this.props.tenure < 1) {
+      throw new InvalidAgreementTermsError("Agreement tenure must be set before approval");
     }
     return new AgreementEntity({
       ...this.props,
       status: AgreementStatus.Approved,
-      programId: terms.programId,
-      franchiseFee: terms.franchiseFee,
-      monthlyFee: terms.monthlyFee,
-      materialCost: terms.materialCost,
-      kitCost: terms.kitCost,
-      royalty: terms.royalty,
-      ciShare: terms.ciShare,
-      franchiseShare: terms.franchiseShare,
-      gstFranchiseFee: terms.gstFranchiseFee,
-      gstRoyalty: terms.gstRoyalty,
-      gstMaterialCost: terms.gstMaterialCost,
-      installment: terms.installment,
-      tenure: terms.tenure,
-      expiresAt: terms.expiresAt,
       updatedBy,
     });
   }
 
   /**
-   * Franchisee signs using the signature already on file at
-   * `franchisee.franchiseeSignature`. Caller must verify the signature
-   * exists before invoking. `signedAt` lets admin back-fill flows record
-   * the historical signing date; defaults to now for live signing.
+   * A party signs. Enforces: status APPROVED, the row exists and is unsigned,
+   * the signer matches, and every lower sign_order required row has signed
+   * (CI-first ordering). Completing the required set derives expiresAt.
    */
-  useExistingSignature(
-    franchiseeId: number,
-    updatedBy: number,
-    signedAt?: Date,
-  ): AgreementEntity {
-    return this.markSignedInternal(franchiseeId, updatedBy, signedAt);
-  }
-
-  /**
-   * Franchisee uploads a new signature and signs in the same step. Caller is
-   * responsible for persisting the uploaded signature to
-   * `franchisee.franchiseeSignature` before/around this call.
-   */
-  uploadAndSign(
-    franchiseeId: number,
-    updatedBy: number,
-    signedAt?: Date,
-  ): AgreementEntity {
-    return this.markSignedInternal(franchiseeId, updatedBy, signedAt);
-  }
-
-  private markSignedInternal(
-    franchiseeId: number,
-    updatedBy: number,
-    signedAtOverride?: Date,
-  ): AgreementEntity {
+  sign(
+    role: AgreementSignatoryRole,
+    signerId: number,
+    meta: SignatureCaptureMeta = {},
+  ): SignResult {
     if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError("sign", this.props.status);
     }
-    if (this.props.signed) {
+    const target = this.props.signatories.find((s) => s.role === role);
+    if (!target || !target.isRequired) {
+      throw new AgreementForbiddenError();
+    }
+    if (target.signerId !== null && target.signerId !== signerId) {
+      throw new AgreementForbiddenError();
+    }
+    const unsignedEarlier = this.requiredSignatories.some(
+      (s) => s.signOrder < target.signOrder && !s.isSigned,
+    );
+    if (unsignedEarlier) {
+      throw new AgreementSignatoryOrderError(role);
+    }
+
+    const signedAt = meta.signedAt ?? new Date();
+    const signatories = this.props.signatories.map((s) =>
+      s.role === role ? s.applySignature({ ...meta, signedAt }) : s,
+    );
+    const next = new AgreementEntity({ ...this.props, signatories });
+    const completed = next.fullySigned;
+    if (!completed) {
+      return { entity: next, fullySigned: false };
+    }
+    const expiresAt =
+      this.props.tenure != null ? addMonths(signedAt, this.props.tenure) : null;
+    return {
+      entity: new AgreementEntity({ ...next.props, expiresAt }),
+      fullySigned: true,
+    };
+  }
+
+  /**
+   * APPROVED + fullySigned -> ACTIVE. The money precondition for
+   * FRANCHISE/PROGRAM kinds is the triggering event (payment captured /
+   * initial payable collected), not re-checked here; CI activates on the
+   * final signature alone.
+   */
+  activate(at: Date = new Date()): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Approved) {
+      throw new AgreementInvalidTransitionError("activate", this.props.status);
+    }
+    if (!this.fullySigned) {
       throw new AgreementInvalidTransitionError(
-        "sign (already signed)",
+        "activate an unsigned",
         this.props.status,
       );
     }
-    if (this.props.franchiseeId !== franchiseeId) {
-      throw new AgreementForbiddenError();
-    }
-    const signedAt = signedAtOverride ?? new Date();
-    const expiresAt = this.props.tenure != null ? addMonths(signedAt, this.props.tenure) : null;
     return new AgreementEntity({
       ...this.props,
-      signed: true,
-      franchiseeSignedAt: signedAt,
-      dateOfSigning: signedAt,
-      expiresAt,
+      status: AgreementStatus.Active,
+      activatedAt: at,
+    });
+  }
+
+  /** ACTIVE|SUSPENDED -> SUPERSEDED (a successor replaced this row). */
+  supersede(successorAgreementId?: number | null): AgreementEntity {
+    if (
+      this.props.status !== AgreementStatus.Active &&
+      this.props.status !== AgreementStatus.Suspended
+    ) {
+      throw new AgreementInvalidTransitionError("supersede", this.props.status);
+    }
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Superseded,
+      metadata: {
+        ...(this.props.metadata ?? {}),
+        ...(successorAgreementId ? { supersededBy: successorAgreementId } : {}),
+      },
+    });
+  }
+
+  /** Admin temporarily suspends an ACTIVE agreement. */
+  suspend(updatedBy: number, reason?: string | null): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Active) {
+      throw new AgreementInvalidTransitionError("suspend", this.props.status);
+    }
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Suspended,
+      metadata: {
+        ...(this.props.metadata ?? {}),
+        ...(reason ? { suspendReason: reason } : {}),
+      },
+      updatedBy,
+    });
+  }
+
+  /** Admin resumes a SUSPENDED agreement. */
+  reactivate(updatedBy: number): AgreementEntity {
+    if (this.props.status !== AgreementStatus.Suspended) {
+      throw new AgreementInvalidTransitionError("reactivate", this.props.status);
+    }
+    const metadata = { ...(this.props.metadata ?? {}) };
+    delete metadata.suspendReason;
+    return new AgreementEntity({
+      ...this.props,
+      status: AgreementStatus.Active,
+      metadata,
       updatedBy,
     });
   }
 
   /**
-   * Pay-after-sign path. Links the verified fee payment and transitions
-   * `Approved → Valid`. Requires `signed=true`.
+   * Tenure window lapsed. ACTIVE and SUSPENDED expire; APPROVED expires only
+   * when fully signed (the signed-but-unpaid window derives expiresAt at the
+   * signing moment — an unsigned APPROVED row has no window to lapse).
    */
-  linkPayment(paymentId: number): AgreementEntity {
-    if (this.props.status !== AgreementStatus.Approved) {
-      throw new AgreementInvalidTransitionError(
-        "linkPayment",
-        this.props.status,
-      );
+  expire(): AgreementEntity {
+    const s = this.props.status;
+    const expirable =
+      s === AgreementStatus.Active ||
+      s === AgreementStatus.Suspended ||
+      (s === AgreementStatus.Approved && this.fullySigned);
+    if (!expirable) {
+      throw new AgreementInvalidTransitionError("expire", s);
     }
-    if (!this.props.signed) {
-      throw new AgreementInvalidTransitionError(
-        "linkPayment before signing",
-        this.props.status,
-      );
-    }
-    if (this.props.paymentId != null) {
-      throw new AgreementPaymentAlreadyLinkedError();
-    }
-    return new AgreementEntity({
-      ...this.props,
-      status: AgreementStatus.Valid,
-      paymentId,
-    });
+    return new AgreementEntity({ ...this.props, status: AgreementStatus.Expired });
   }
 
   /**
-   * Installment activation path. Lump-sum agreements are activated via
-   * `linkPayment(paymentId)` — a single Razorpay charge maps 1:1 to the
-   * agreement. Installment agreements don't have a single agreement-level
-   * paymentId (each receivable item carries its own paymentId), so once the
-   * initial payable is collected the agreement transitions
-   * `Approved → Valid` without setting `paymentId`. Requires `signed=true`.
+   * Permanent cancellation from any non-terminal state. EXPIRED is voidable
+   * (it resolves a frozen receivable plan); SUPERSEDED/VOID are terminal.
    */
-  activateOnInstallmentInitialPayment(): AgreementEntity {
-    if (this.props.status !== AgreementStatus.Approved) {
-      throw new AgreementInvalidTransitionError(
-        "activateOnInstallmentInitialPayment",
-        this.props.status,
-      );
-    }
-    if (!this.props.signed) {
-      throw new AgreementInvalidTransitionError(
-        "activateOnInstallmentInitialPayment before signing",
-        this.props.status,
-      );
-    }
-    if (this.props.installment !== true) {
-      throw new AgreementInvalidTransitionError(
-        "activateOnInstallmentInitialPayment on non-installment",
-        this.props.status,
-      );
+  voidAgreement(
+    updatedBy: number,
+    reason?: string | null,
+    unpaidItemsPolicy?: UnpaidItemsPolicy | null,
+  ): AgreementEntity {
+    if (
+      this.props.status === AgreementStatus.Void ||
+      this.props.status === AgreementStatus.Superseded
+    ) {
+      throw new AgreementInvalidTransitionError("void", this.props.status);
     }
     return new AgreementEntity({
       ...this.props,
-      status: AgreementStatus.Valid,
+      status: AgreementStatus.Void,
+      metadata: {
+        ...(this.props.metadata ?? {}),
+        ...(reason ? { voidReason: reason } : {}),
+        ...(unpaidItemsPolicy ? { voidUnpaidItemsPolicy: unpaidItemsPolicy } : {}),
+      },
+      updatedBy,
     });
   }
 
-  /**
-   * Guards the one-time free franchise kit dispatch: only a Valid
-   * NEW_FRANCHISE agreement that has not already had its kit dispatched
-   * qualifies. "Already dispatched" means either an actual dispatch order was
-   * claimed (`franchiseKitOrderId`) OR the kit is flagged `materialsDispatched`
-   * — the latter covers admin-onboarded existing franchises that were marked
-   * dispatched at setup without generating a kit order. The actual claim is a
-   * conditional repository update (`WHERE franchiseKitOrderId IS NULL`) to stay
-   * race-safe.
-   */
+  // ── guards used by other flows ─────────────────────────────────────────────
+
   assertCanDispatchFranchiseKit(): void {
-    if (this.props.type !== AgreementType.NEW_FRANCHISE) {
+    if (this.props.kind !== AgreementKind.FRANCHISE) {
       throw new FranchiseKitDispatchNotAllowedError(
-        "Franchise kit can only be dispatched for a NEW_FRANCHISE agreement",
+        "Franchise kit can only be dispatched for a FRANCHISE agreement",
       );
     }
-    if (this.props.status !== AgreementStatus.Valid) {
+    if (this.props.status !== AgreementStatus.Active) {
       throw new AgreementInvalidTransitionError(
         "dispatchFranchiseKit",
         this.props.status,
@@ -465,89 +676,21 @@ export class AgreementEntity {
     }
   }
 
-  /** Admin temporarily suspends a Valid agreement. */
-  suspend(updatedBy: number, reason?: string | null): AgreementEntity {
-    if (this.props.status !== AgreementStatus.Valid) {
-      throw new AgreementInvalidTransitionError("suspend", this.props.status);
-    }
-    const metadata = reason
-      ? { ...(this.props.metadata ?? {}), suspendReason: reason }
-      : this.props.metadata;
-    return new AgreementEntity({
-      ...this.props,
-      status: AgreementStatus.Suspended,
-      metadata,
-      updatedBy,
-    });
-  }
-
-  /** Admin reactivates a Suspended agreement back to Valid. */
-  reactivate(updatedBy: number): AgreementEntity {
-    if (this.props.status !== AgreementStatus.Suspended) {
-      throw new AgreementInvalidTransitionError(
-        "reactivate",
-        this.props.status,
-      );
-    }
-    const metadata = { ...(this.props.metadata ?? {}) };
-    delete (metadata as Record<string, unknown>).suspendReason;
-    return new AgreementEntity({
-      ...this.props,
-      status: AgreementStatus.Valid,
-      metadata: Object.keys(metadata).length === 0 ? null : metadata,
-      updatedBy,
-    });
-  }
-
-  /**
-   * System-driven expiry when expiresAt has passed. Allowed from Valid or Suspended.
-   * Called by the daily scheduler — not an admin action.
-   */
-  expire(): AgreementEntity {
-    if (
-      this.props.status !== AgreementStatus.Valid &&
-      this.props.status !== AgreementStatus.Suspended
-    ) {
-      throw new AgreementInvalidTransitionError('expire', this.props.status);
-    }
-    return new AgreementEntity({ ...this.props, status: AgreementStatus.Expired });
-  }
-
-  /**
-   * Admin voids an agreement (permanent). Allowed from any non-terminal
-   * status. Captures the void reason in metadata for audit.
-   */
-  voidAgreement(updatedBy?: number, reason?: string | null): AgreementEntity {
-    if (this.props.status === AgreementStatus.Void) {
-      throw new AgreementInvalidTransitionError(
-        "void (already void)",
-        this.props.status,
-      );
-    }
-    const metadata = reason
-      ? { ...(this.props.metadata ?? {}), voidReason: reason }
-      : this.props.metadata;
-    return new AgreementEntity({
-      ...this.props,
-      status: AgreementStatus.Void,
-      metadata,
-      updatedBy: updatedBy ?? this.props.updatedBy,
-    });
-  }
-
-  /**
-   * Guard used by billing before initiating a fee payment — payment is only
-   * allowed once the franchisee has signed and the agreement is still in
-   * `Approved` (waiting for payment to transition to Valid).
-   */
+  /** Billing guard: lump-sum fee payment needs APPROVED + fully signed (never CI). */
   assertSignedForPayment(): void {
+    if (this.props.kind === AgreementKind.CI) {
+      throw new AgreementInvalidTransitionError(
+        "initiate fee payment for a CI",
+        this.props.status,
+      );
+    }
     if (this.props.status !== AgreementStatus.Approved) {
       throw new AgreementInvalidTransitionError(
         "initiate payment for",
         this.props.status,
       );
     }
-    if (!this.props.signed) {
+    if (!this.fullySigned) {
       throw new AgreementInvalidTransitionError(
         "initiate payment before signing",
         this.props.status,
@@ -556,16 +699,20 @@ export class AgreementEntity {
   }
 
   /**
-   * Guard used by billing before initiating a receivable-item (down payment
-   * or monthly installment) payment. The first installment is collected
-   * while the agreement is still `Approved`; once paid, the agreement
-   * transitions to `Valid` via {@link activateOnInstallmentInitialPayment}
-   * and subsequent installments must be collectable in that state — so both
-   * `Approved` and `Valid` are accepted here. Non-installment agreements
-   * must go through {@link assertSignedForPayment} instead.
+   * Billing guard for receivable-item (down payment / installment) payments.
+   * The first installment is collected while still APPROVED; later ones after
+   * activation — so both APPROVED and ACTIVE pass. CI training-fee items are
+   * guarded by receivables (`getPayableTrainingFeeItem`), not here.
    */
   assertSignedForReceivableItemPayment(): void {
-    if (this.props.installment !== true) {
+    if (this.props.kind === AgreementKind.CI) {
+      throw new AgreementInvalidTransitionError(
+        "initiate installment payment for a CI",
+        this.props.status,
+      );
+    }
+    const t = this.props.terms as FranchiseTerms;
+    if (t.installment !== true) {
       throw new AgreementInvalidTransitionError(
         "initiate installment payment on non-installment",
         this.props.status,
@@ -573,14 +720,14 @@ export class AgreementEntity {
     }
     if (
       this.props.status !== AgreementStatus.Approved &&
-      this.props.status !== AgreementStatus.Valid
+      this.props.status !== AgreementStatus.Active
     ) {
       throw new AgreementInvalidTransitionError(
         "initiate installment payment for",
         this.props.status,
       );
     }
-    if (!this.props.signed) {
+    if (!this.fullySigned) {
       throw new AgreementInvalidTransitionError(
         "initiate installment payment before signing",
         this.props.status,
@@ -589,6 +736,6 @@ export class AgreementEntity {
   }
 
   toProps(): AgreementProps {
-    return { ...this.props };
+    return { ...this.props, signatories: [...this.props.signatories] };
   }
 }

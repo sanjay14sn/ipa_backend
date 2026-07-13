@@ -14,7 +14,7 @@ import { StudentLevelProgressionService } from "./student-level-progression.serv
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
-import { AgreementsService } from "@contracting/application/services/agreements.service";
+import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
 import { buildStudentCode } from "@shared/ids/entity-codes";
 import { CounterRepository } from "@shared/ids/counter.repository";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
@@ -28,8 +28,8 @@ export class StudentEnrollmentService {
     private readonly franchises: FranchiseRepository,
     private readonly levels: LevelRepository,
     private readonly streamTransitions: StreamTransitionRepository,
-    @Inject(forwardRef(() => AgreementsService))
-    private readonly agreements: AgreementsService,
+    @Inject(forwardRef(() => ContractingReadFacade))
+    private readonly agreements: ContractingReadFacade,
     @Inject(forwardRef(() => AcademicCatalogReadFacade))
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly counters: CounterRepository,
@@ -49,8 +49,31 @@ export class StudentEnrollmentService {
     return this.repo.listByFranchise(franchiseId, query, programId);
   }
 
-  listForAdmin(query: ListQueryDto = {}) {
-    return this.repo.listForAdmin(query);
+  /** Admin list rows carry the enrolment agreement id + its current status. */
+  async listForAdmin(query: ListQueryDto = {}) {
+    const page = await this.repo.listForAdmin(query);
+    const agreementIds = Array.from(
+      new Set(
+        page.rows
+          .map((r) => r.enrolledAgreementId)
+          .filter((id): id is number => id != null),
+      ),
+    );
+    const statuses = agreementIds.length
+      ? await this.agreements.getAgreementStatusesByIds(agreementIds)
+      : new Map<number, string>();
+    return {
+      ...page,
+      rows: page.rows.map((r) => ({
+        ...(typeof (r as any).get === "function"
+          ? (r as any).get({ plain: true })
+          : r),
+        agreementStatus:
+          r.enrolledAgreementId != null
+            ? (statuses.get(r.enrolledAgreementId) ?? null)
+            : null,
+      })),
+    };
   }
 
   findById(id: number) {
@@ -130,6 +153,20 @@ export class StudentEnrollmentService {
       throw new ErrorException("NOT_FOUND", "Franchise not found");
     }
 
+    // Students enrol UNDER an agreement: the current ACTIVE agreement for
+    // (franchise, program) is resolved here and stamped on the row. No
+    // active agreement -> enrolment is rejected outright.
+    const agreement = await this.agreements.getCurrentActiveAgreementForProgram(
+      franchiseId,
+      dto.programId,
+    );
+    if (!agreement) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        `Franchise ${franchiseId} has no active agreement for program ${dto.programId} — enrolment requires a current active agreement`,
+      );
+    }
+
     const isExisting = dto.existing === true;
 
     if (isExisting) {
@@ -206,6 +243,7 @@ export class StudentEnrollmentService {
         {
           franchiseId,
           programId: dto.programId,
+          enrolledAgreementId: agreement.id,
           levelId: dto.levelId,
           name: dto.name,
           rollNo,

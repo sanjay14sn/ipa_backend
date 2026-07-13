@@ -11,8 +11,16 @@ export interface StudentView {
   status: StudentStatus;
 }
 
+/** Franchisee-dashboard counters owned by the students context. */
+export interface StudentDashboardCounts {
+  studentTotal: number;
+  certTotal: number;
+  certPending: number;
+}
+
 export interface IStudentsReadFacade {
   findById(id: number): Promise<StudentView | null>;
+  getDashboardCounts(franchiseId: string): Promise<StudentDashboardCounts>;
   findByIdForFranchise(
     id: number,
     franchiseId: string,

@@ -6,39 +6,24 @@ import {
 /**
  * User-facing switcher lifecycle status.
  *
- * After the agreement-status refactor the agreement IS the lifecycle, so this
- * is mostly a pass-through over `AgreementStatus`. The one extra value —
- * `Pending` — represents a Pending program request that hasn't yet resulted
- * in an agreement (admin hasn't approved/rejected). Once the admin acts, the
- * row becomes agreement-backed and uses the agreement's status.
+ * The agreement IS the lifecycle, so this is a pass-through over
+ * `AgreementStatus`. The one extra value — `Pending` — represents a Pending
+ * program request that hasn't yet resulted in an agreement (admin hasn't
+ * approved/rejected). NOTE: "Pending" is a program-request status, not an
+ * agreement status — it is deliberately NOT recased.
  */
-export type SwitcherLifecycleStatus =
-  | "Pending"
-  | AgreementStatus.Draft
-  | AgreementStatus.Approved
-  | AgreementStatus.Valid
-  | AgreementStatus.Suspended
-  | AgreementStatus.Void
-  | AgreementStatus.Expired;
+export type SwitcherLifecycleStatus = "Pending" | AgreementStatus;
 
 export type LifecycleInputs = {
   agreementStatus?: AgreementStatus | null;
-  /** True when `agreement.paymentId` is non-null. Post-refactor this is
-   *  redundant with `status === Valid` but kept for compatibility. */
+  /** True when the agreement ever entered force (activatedAt non-null). */
   paymentLinked?: boolean;
   programRequestStatus?: ProgramRequestStatus | null;
 };
 
 /**
- * Returns the user-facing lifecycle status for a switcher row.
- *
- * Resolution order:
- *   1. If an agreement status is supplied, use it directly (the agreement is
- *      the source of truth).
- *   2. Otherwise, derive from the program-request status. A Pending request
- *      maps to "Pending"; Approved/Rejected requests should always have an
- *      agreement attached, so they fall back to null and the caller should
- *      use the agreement's status instead.
+ * Returns the user-facing lifecycle status for a switcher row: the agreement
+ * status when one exists; "Pending" for a request-only row.
  */
 export function toLifecycleStatus(
   inputs: LifecycleInputs,
@@ -46,7 +31,6 @@ export function toLifecycleStatus(
   const { agreementStatus, programRequestStatus } = inputs;
 
   if (agreementStatus != null) {
-    // AgreementStatus values are already the lifecycle values; pass through.
     return agreementStatus;
   }
 

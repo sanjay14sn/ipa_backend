@@ -1,21 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { ReceivablePlanService } from "./receivable-plan.service";
-import { ReceivableTemplateService } from "./receivable-template.service";
 
 @Injectable()
 export class ReceivablesReadFacade {
-  constructor(
-    private readonly templates: ReceivableTemplateService,
-    private readonly plans: ReceivablePlanService,
-  ) {}
-
-  getApprovalReadiness(input: {
-    sourceDraftId: string;
-    franchiseeId: number;
-    franchiseFeePrincipal: number;
-  }) {
-    return this.templates.getApprovalReadiness(input);
-  }
+  constructor(private readonly plans: ReceivablePlanService) {}
 
   getAgreementPaymentSummary(agreementId: number, franchiseeId: number) {
     return this.plans.getAgreementPaymentSummary(agreementId, franchiseeId);
@@ -73,11 +61,56 @@ export class ReceivablesReadFacade {
     return this.plans.getOperationalStandingForFranchise(input);
   }
 
-  assertReadyForApproval(input: {
-    sourceDraftId: string;
-    franchiseeId: number;
-    franchiseFeePrincipal: number;
+  // ── CI training-fee surface (ci-training / admin back-fill port) ───────────
+
+  getTrainingPlanForInstructor(courseInstructorId: number) {
+    return this.plans.getTrainingPlanForInstructor(courseInstructorId);
+  }
+
+  getPayableTrainingFeeItem(input: {
+    receivableItemId: number;
+    courseInstructorId: number;
   }) {
-    return this.templates.assertReadyForApproval(input);
+    return this.plans.getPayableTrainingFeeItem(input);
+  }
+
+  replaceTrainingPlan(
+    input: Parameters<ReceivablePlanService["replaceTrainingPlan"]>[0],
+  ) {
+    return this.plans.replaceTrainingPlan(input);
+  }
+
+  bulkWaiveTrainingFeesThroughLevel(input: {
+    courseInstructorId: number;
+    throughLevel: number;
+    adminId: number;
+    reason: string;
+  }) {
+    return this.plans.bulkWaiveTrainingFeesThroughLevel(input);
+  }
+
+  createPlanFromTerms(
+    agreement: Parameters<ReceivablePlanService["createPlanFromTerms"]>[0],
+    opts?: Parameters<ReceivablePlanService["createPlanFromTerms"]>[1],
+  ) {
+    return this.plans.createPlanFromTerms(agreement, opts);
+  }
+
+  /** Admin back-fill port (franchise-setup wizard) — see ReceivablePlanService. */
+  createBackfillPlan(
+    input: Parameters<ReceivablePlanService["createBackfillPlan"]>[0],
+    opts: Parameters<ReceivablePlanService["createBackfillPlan"]>[1],
+  ) {
+    return this.plans.createBackfillPlan(input, opts);
+  }
+
+  recordManualPayment(input: {
+    itemId: number;
+    paidAt: Date;
+    mode: string;
+    reference: string | null;
+    adminId: number;
+  }) {
+    return this.plans.recordManualPayment(input);
   }
 }

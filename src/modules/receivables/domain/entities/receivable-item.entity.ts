@@ -2,7 +2,26 @@ import { InvalidReceivablePlanStateError } from "../../receivables.errors";
 import {
   ReceivableItemKind,
   ReceivableItemStatus,
+  SETTLED_ITEM_STATUSES,
+  TERMINAL_ITEM_STATUSES,
 } from "../value-objects/receivable-standing.value-object";
+
+export interface ReceivableItemMetadata {
+  /** training-fee items: the covered CI level range (display orders). */
+  levelFrom?: number;
+  levelTo?: number;
+  /** Snapshot of the covered training levels at plan creation. */
+  trainingLevelIds?: {
+    id: number;
+    name: string;
+    code: string;
+    displayOrder: number;
+  }[];
+  /** Carried items: provenance from the superseded predecessor plan. */
+  carriedFromItemId?: number;
+  carriedFromAgreementId?: number;
+  [key: string]: unknown;
+}
 
 export interface ReceivableItemProps {
   id: number;
@@ -10,18 +29,13 @@ export interface ReceivableItemProps {
   kind: ReceivableItemKind;
   sequenceNumber: number | null;
   label: string;
-  /**
-   * @deprecated Mirror of `principalAmount` retained for one release while
-   * readers migrate. Equal to `principalAmount`.
-   */
-  amount: number;
-  /** Pre-GST principal of this EMI / down payment. */
+  /** Pre-GST principal of this item. */
   principalAmount: number;
   /** GST surcharge added when the parent agreement is GST-exclusive (else 0). */
   gstAmount: number;
-  /** Actual amount the franchisee will be charged via Razorpay. */
+  /** Actual amount charged via Razorpay. */
   payableAmount: number;
-  /** TRUE when the parent agreement's franchise fee already includes GST. */
+  /** TRUE when the parent agreement's fee already includes GST. */
   isGstInclusive: boolean;
   status: ReceivableItemStatus;
   dueAt: Date | null;
@@ -32,6 +46,7 @@ export interface ReceivableItemProps {
   waivedAt: Date | null;
   waivedBy: number | null;
   waiveReason: string | null;
+  metadata: ReceivableItemMetadata | null;
 }
 
 export class ReceivableItemEntity {
@@ -69,9 +84,32 @@ export class ReceivableItemEntity {
     return this.props.sequenceNumber;
   }
 
+  get sortOrder() {
+    return this.props.sortOrder;
+  }
+
+  get metadata() {
+    return this.props.metadata;
+  }
+
+  /** paid or waived — the money question is answered. */
+  get isSettled() {
+    return SETTLED_ITEM_STATUSES.includes(this.props.status);
+  }
+
+  /** paid, waived or cancelled — nothing further can happen. */
+  get isTerminal() {
+    return TERMINAL_ITEM_STATUSES.includes(this.props.status);
+  }
+
   markPaid(paymentId: number, paidAt: Date) {
     if (this.props.paidAt) {
       return this;
+    }
+    if (this.isTerminal) {
+      throw new InvalidReceivablePlanStateError(
+        `Cannot pay a ${this.props.status} receivable item`,
+      );
     }
     return new ReceivableItemEntity({
       ...this.props,
@@ -82,7 +120,7 @@ export class ReceivableItemEntity {
   }
 
   markDue() {
-    if (this.props.paidAt) return this;
+    if (this.isTerminal) return this;
     if (this.props.status === "due") return this;
     return new ReceivableItemEntity({
       ...this.props,
@@ -91,7 +129,7 @@ export class ReceivableItemEntity {
   }
 
   markOverdue() {
-    if (this.props.paidAt) return this;
+    if (this.isTerminal) return this;
     if (this.props.status === "overdue") return this;
     return new ReceivableItemEntity({
       ...this.props,
@@ -100,7 +138,7 @@ export class ReceivableItemEntity {
   }
 
   markScheduled() {
-    if (this.props.paidAt) return this;
+    if (this.isTerminal) return this;
     if (this.props.status === "scheduled") return this;
     return new ReceivableItemEntity({
       ...this.props,
@@ -108,14 +146,31 @@ export class ReceivableItemEntity {
     });
   }
 
-  markWaived(input: { waivedBy: number; waivedAt: Date; waiveReason: string | null }) {
-    if (this.props.paidAt || this.props.status === "waived") return this;
+  markWaived(input: {
+    waivedBy: number | null;
+    waivedAt: Date;
+    waiveReason: string | null;
+  }) {
+    if (this.isTerminal) return this;
     return new ReceivableItemEntity({
       ...this.props,
       status: "waived",
       waivedBy: input.waivedBy,
       waivedAt: input.waivedAt,
       waiveReason: input.waiveReason,
+    });
+  }
+
+  /** Supersession/void resolution: the item's life ends without settlement. */
+  markCancelled() {
+    if (this.isTerminal) {
+      throw new InvalidReceivablePlanStateError(
+        `Cannot cancel a ${this.props.status} receivable item`,
+      );
+    }
+    return new ReceivableItemEntity({
+      ...this.props,
+      status: "cancelled",
     });
   }
 
@@ -132,14 +187,9 @@ export class ReceivableItemEntity {
   }
 
   rescheduleDueAt(dueAt: Date) {
-    if (this.props.paidAt || this.props.status === "paid") {
+    if (this.isTerminal) {
       throw new InvalidReceivablePlanStateError(
-        "Cannot reschedule a paid receivable item",
-      );
-    }
-    if (this.props.status === "waived") {
-      throw new InvalidReceivablePlanStateError(
-        "Cannot reschedule a waived receivable item",
+        `Cannot reschedule a ${this.props.status} receivable item`,
       );
     }
     return new ReceivableItemEntity({ ...this.props, dueAt });

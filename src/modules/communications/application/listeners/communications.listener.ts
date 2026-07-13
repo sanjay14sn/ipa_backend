@@ -1,194 +1,359 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
-import { ConfigService } from "@nestjs/config";
-import { MailService } from "@infra/mail/mail.service";
-import { FranchiseeRepository } from "@partner-identity/infrastructure/repositories/franchisee.repository";
+import {
+  AgreementKind,
+  PaymentPayerType,
+  PaymentType,
+} from "@shared/enums/domain.enums";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
+  AgreementDraftReadyEvent,
+  AgreementLifecycleEvent,
+  AgreementSignedEvent,
+  CertificateIssuedEvent,
+  CiTrainingSessionAssignedEvent,
   CourseInstructorCredentialsIssuedEvent,
   FranchiseActivatedEvent,
   FranchiseApplicationSubmittedEvent,
+  FranchiseApprovedEvent,
   FranchiseeCredentialsIssuedEvent,
   FranchiseRejectedEvent,
+  FulfillmentShipmentCreatedEvent,
+  InventoryManagementOrderBackorderedEvent,
+  InventoryManagementStockBelowReorderPointDetectedEvent,
+  OrderCancelledEvent,
+  OrderCreatedFreeEvent,
+  OrderPaidEvent,
+  OrderShippedEvent,
+  OutboxEventExhaustedEvent,
+  PaymentCapturedEvent,
+  ProcurementReplenishmentDraftCreatedEvent,
+  ReceivablesAgreementHoldAppliedEvent,
+  ReceivablesAgreementHoldClearedEvent,
   ReceivablesInstallmentOverdueEvent,
+  ReceivablesInstallmentReminderRequestedEvent,
+  ReceivablesItemSettledEvent,
 } from "@shared/events/domain-events.classes";
+import { NotificationType } from "../../domain/notification-types";
+import { NotificationDispatchService } from "../services/notification-dispatch.service";
 
 /**
- * Mailing for franchise lifecycle events. In-app notifications remain on
- * {@link NotificationEventListener} until fully consolidated.
+ * THE communications listener: every domain-event subscription of this
+ * context lives here. Handlers only guard/route (event → notification type)
+ * and delegate to {@link NotificationDispatchService}; channels, recipients
+ * and content come from the domain notification catalog.
  */
 @Injectable()
 export class CommunicationsEventListener {
   private readonly log = new Logger(CommunicationsEventListener.name);
 
-  constructor(
-    private readonly mail: MailService,
-    private readonly config: ConfigService,
-    private readonly franchisees: FranchiseeRepository,
-  ) {}
+  constructor(private readonly dispatcher: NotificationDispatchService) {}
 
-  private loginUrl(): string {
-    return (
-      this.config.get<string>("franchiseeLoginUrl") ??
-      "http://localhost:3000/login"
-    );
-  }
-
-  private ciLoginUrl(): string {
-    return (
-      this.config.get<string>("courseInstructorLoginUrl") ??
-      "http://localhost:3000/ci/login"
-    );
-  }
-
-  private async franchiseeEmail(franchiseeId: number): Promise<string | null> {
-    const franchisee = await this.franchisees.findById(franchiseeId);
-    const raw = franchisee?.get({ plain: true }) as
-      | { email?: string | null }
-      | undefined;
-    const email = raw?.email?.trim();
-    return email ? email : null;
-  }
-
-  @OnEvent(DomainEvent.FRANCHISE_APPLICATION_SUBMITTED, { async: true, suppressErrors: false })
-  async onApplicationSubmitted(event: FranchiseApplicationSubmittedEvent) {
-    const to = event.franchiseeEmail?.trim();
-    if (!to) return;
-    const year = new Date().getFullYear();
-    const subject = "Your Ideal Play Abacus franchise application";
-    const html = `
-<p>Dear ${event.franchiseeName},</p>
-<p>Thank you for applying. Your franchise application has been received.</p>
-<p>Our team will review your application and contact you about the next step.</p>
-<p>&copy; ${year} Ideal Play Abacus</p>
-    `.trim();
+  private async safeDispatch(
+    label: string,
+    type: NotificationType,
+    payload: unknown,
+  ): Promise<void> {
     try {
-      await this.mail.sendMail(to, subject, html);
-    } catch (e) {
-      this.log.warn(`application acknowledgement email failed: ${e}`);
+      await this.dispatcher.dispatch(type, payload);
+    } catch (err) {
+      this.log.error(label, err);
     }
   }
 
+  // ── Franchise lifecycle ────────────────────────────────────────────────
+
+  @OnEvent(DomainEvent.FRANCHISE_APPLICATION_SUBMITTED, { async: true, suppressErrors: false })
+  async onApplicationSubmitted(event: FranchiseApplicationSubmittedEvent) {
+    await this.safeDispatch(
+      "onApplicationSubmitted",
+      NotificationType.FRANCHISE_APPLICATION_SUBMITTED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.FRANCHISE_APPROVED, { async: true, suppressErrors: false })
+  async onFranchiseApproved(event: FranchiseApprovedEvent) {
+    await this.safeDispatch(
+      "onFranchiseApproved",
+      NotificationType.FRANCHISE_APPROVED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.FRANCHISE_REJECTED, { async: true, suppressErrors: false })
+  async onFranchiseRejected(event: FranchiseRejectedEvent) {
+    await this.safeDispatch(
+      "onFranchiseRejected",
+      NotificationType.FRANCHISE_REJECTED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.FRANCHISE_ACTIVATED, { async: true, suppressErrors: false })
+  async onFranchiseActivated(event: FranchiseActivatedEvent) {
+    await this.safeDispatch(
+      "onFranchiseActivated",
+      NotificationType.FRANCHISE_ACTIVATED,
+      event,
+    );
+  }
+
   @OnEvent(DomainEvent.FRANCHISEE_CREDENTIALS_ISSUED, { async: true, suppressErrors: false })
-  async onCredentialsIssued(event: FranchiseeCredentialsIssuedEvent) {
+  async onFranchiseeCredentialsIssued(event: FranchiseeCredentialsIssuedEvent) {
     this.log.log(
       `[FRANCHISEE_CREDENTIALS_ISSUED] event received for franchiseeId ${event.franchiseeId}`,
     );
-    const to = event.franchiseeEmail?.trim();
-    if (!to) {
+    if (!event.franchiseeEmail?.trim()) {
       this.log.warn(
         "[FRANCHISEE_CREDENTIALS_ISSUED] skipped: no email on event",
       );
       return;
     }
-    const year = new Date().getFullYear();
-    const subject = "Your Ideal Play Abacus franchise portal credentials";
-    const html = `
-<p>Dear ${event.franchiseeName},</p>
-<p>Your agreement is ready and your franchisee portal access has been enabled.</p>
-<p><strong>Email:</strong> ${to}<br/>
-<strong>Temporary password:</strong> ${event.plainPassword}</p>
-<p><a href="${this.loginUrl()}">Log in to the franchisee portal</a></p>
-<p>Please review and sign your agreement first. Payment will be available after signing.</p>
-<p>Please change your password after first login.</p>
-<p>&copy; ${year} Ideal Play Abacus</p>
-    `.trim();
-    try {
-      await this.mail.sendMail(to, subject, html);
-      this.log.log(
-        `[FRANCHISEE_CREDENTIALS_ISSUED] credential email sent for franchiseeId ${event.franchiseeId}`,
-      );
-    } catch (e) {
-      this.log.error(
-        `[FRANCHISEE_CREDENTIALS_ISSUED] credential email failed: ${e}`,
-      );
-    }
+    await this.safeDispatch(
+      "onFranchiseeCredentialsIssued",
+      NotificationType.FRANCHISEE_CREDENTIALS_ISSUED,
+      event,
+    );
   }
 
   @OnEvent(DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED, { async: true, suppressErrors: false })
   async onCourseInstructorCredentialsIssued(
     event: CourseInstructorCredentialsIssuedEvent,
   ) {
-    const to = event.email?.trim();
-    if (!to) return;
-    const year = new Date().getFullYear();
-    const subject = "Your Ideal Play Abacus CI portal credentials";
-    const html = `
-<p>Dear Course Instructor,</p>
-<p>Your CI portal access has been enabled.</p>
-<p><strong>Instructor code:</strong> ${event.instructorCode}<br/>
-<strong>Email:</strong> ${to}<br/>
-<strong>Temporary password:</strong> ${event.plainPassword}</p>
-<p><a href="${this.ciLoginUrl()}">Log in to the CI portal</a></p>
-<p>Please change your password after first login.</p>
-<p>&copy; ${year} Ideal Play Abacus</p>
-    `.trim();
-    try {
-      await this.mail.sendMail(to, subject, html);
-    } catch (e) {
-      this.log.warn(`course instructor credential email failed: ${e}`);
-    }
+    // One dispatch, two channels: in-app row for admins + credential email to the CI.
+    await this.safeDispatch(
+      "onCourseInstructorCredentialsIssued",
+      NotificationType.CI_CREDENTIALS_ISSUED,
+      event,
+    );
   }
 
-  @OnEvent(DomainEvent.FRANCHISE_REJECTED, { async: true, suppressErrors: false })
-  async onRejected(event: FranchiseRejectedEvent) {
-    const to = event.franchiseeEmail?.trim();
-    if (!to) return;
-    const subject = "Franchise application update";
-    const html = `
-<p>Dear ${event.franchiseeName},</p>
-<p>Your franchise application was not approved at this time.</p>
-<p><strong>Reason:</strong> ${event.rejectionReason}</p>
-<p>If you have questions, please contact support.</p>
-    `.trim();
-    try {
-      await this.mail.sendMail(to, subject, html);
-    } catch (e) {
-      this.log.warn(`rejection email failed: ${e}`);
-    }
+  // ── Agreement lifecycle (kind-aware) ───────────────────────────────────
+
+  @OnEvent(DomainEvent.AGREEMENT_DRAFT_READY, { async: true, suppressErrors: false })
+  async onAgreementDraftReady(event: AgreementDraftReadyEvent) {
+    await this.safeDispatch(
+      "onAgreementDraftReady",
+      NotificationType.AGREEMENT_PENDING_SIGNATURE,
+      event,
+    );
   }
 
-  @OnEvent(DomainEvent.FRANCHISE_ACTIVATED, { async: true, suppressErrors: false })
-  async onActivated(event: FranchiseActivatedEvent) {
-    const to = event.franchiseeEmail?.trim();
-    if (!to) return;
-    const subject = "Welcome - your franchise is active";
-    const html = `
-<p>Dear ${event.franchiseeName},</p>
-<p>Congratulations! Your franchise <strong>${event.franchiseName}</strong> is now active.</p>
-<p><a href="${this.loginUrl()}">Open the franchisee portal</a></p>
-    `.trim();
-    try {
-      await this.mail.sendMail(to, subject, html);
-    } catch (e) {
-      this.log.warn(`welcome email failed: ${e}`);
+  @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true, suppressErrors: false })
+  async onAgreementIssued(event: AgreementLifecycleEvent) {
+    if (event.kind !== AgreementKind.CI) return; // franchise issuance notifies via DRAFT_READY
+    await this.safeDispatch(
+      "onAgreementIssued",
+      NotificationType.CI_AGREEMENT_ISSUED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.AGREEMENT_SIGNED, { async: true, suppressErrors: false })
+  async onAgreementSigned(event: AgreementSignedEvent) {
+    // Per-signatory signings stay silent; the completed set is the fact admins care about.
+    if (!event.fullySigned) return;
+    await this.safeDispatch(
+      "onAgreementSigned",
+      NotificationType.AGREEMENT_FULLY_SIGNED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.AGREEMENT_EXPIRED, { async: true, suppressErrors: false })
+  async onAgreementExpired(event: AgreementLifecycleEvent) {
+    if (event.kind === AgreementKind.CI) {
+      await this.safeDispatch(
+        "onCiAgreementExpired",
+        NotificationType.CI_AGREEMENT_EXPIRED,
+        event,
+      );
+      return;
     }
+    await this.safeDispatch(
+      "onAgreementExpired",
+      NotificationType.AGREEMENT_EXPIRED,
+      event,
+    );
+  }
+
+  // ── Payments & receivables ─────────────────────────────────────────────
+
+  @OnEvent(DomainEvent.PAYMENT_CAPTURED, { async: true, suppressErrors: false })
+  async onPaymentCaptured(event: PaymentCapturedEvent) {
+    if (event.paymentType === PaymentType.ORDER_PAYMENT) return;
+    if (event.receivableItemId != null) return;
+    // CI payments have no franchiseeId — skip franchisee notification
+    if (event.payerType === PaymentPayerType.COURSE_INSTRUCTOR) return;
+    if (event.franchiseeId == null) return;
+    await this.safeDispatch(
+      "onPaymentCaptured",
+      NotificationType.PAYMENT_RECEIVED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.RECEIVABLES_ITEM_SETTLED, { async: true, suppressErrors: false })
+  async onReceivableSettled(event: ReceivablesItemSettledEvent) {
+    // Franchisee-side paid toast only; waives and CI training-fee items stay silent.
+    if (event.settlement !== "paid") return;
+    if (event.franchiseeId == null) return;
+    await this.safeDispatch(
+      "onReceivableSettled",
+      NotificationType.RECEIVABLE_ITEM_PAID,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED, {
+    async: true,
+    suppressErrors: false,
+  })
+  async onReceivableReminder(
+    event: ReceivablesInstallmentReminderRequestedEvent,
+  ) {
+    await this.safeDispatch(
+      "onReceivableReminder",
+      NotificationType.RECEIVABLE_REMINDER,
+      event,
+    );
   }
 
   @OnEvent(DomainEvent.RECEIVABLES_INSTALLMENT_OVERDUE, { async: true, suppressErrors: false })
   async onInstallmentOverdue(event: ReceivablesInstallmentOverdueEvent) {
-    const to = await this.franchiseeEmail(event.franchiseeId);
-    if (!to) return;
+    await this.safeDispatch(
+      "onInstallmentOverdue",
+      NotificationType.INSTALLMENT_OVERDUE,
+      event,
+    );
+  }
 
-    const subject = "Installment overdue";
-    const dueDate = event.dueAt.toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      timeZone: "Asia/Kolkata",
-    });
-    const html = `
-<p>Your ${event.label} for franchise ${event.franchiseId} is overdue.</p>
-<p><strong>Due date:</strong> ${dueDate}<br/>
-<strong>Days past due:</strong> ${event.daysPastDue}</p>
-<p>Please complete the payment to avoid agreement hold.</p>
-<p><a href="${this.loginUrl()}">Open the franchisee portal</a></p>
-    `.trim();
+  @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_APPLIED, { async: true, suppressErrors: false })
+  async onReceivableHoldApplied(event: ReceivablesAgreementHoldAppliedEvent) {
+    await this.safeDispatch(
+      "onReceivableHoldApplied",
+      NotificationType.AGREEMENT_HOLD_APPLIED,
+      event,
+    );
+  }
 
-    try {
-      await this.mail.sendMail(to, subject, html);
-    } catch (e) {
-      this.log.warn(`installment overdue email failed: ${e}`);
-    }
+  @OnEvent(DomainEvent.RECEIVABLES_AGREEMENT_HOLD_CLEARED, { async: true, suppressErrors: false })
+  async onReceivableHoldCleared(event: ReceivablesAgreementHoldClearedEvent) {
+    await this.safeDispatch(
+      "onReceivableHoldCleared",
+      NotificationType.AGREEMENT_HOLD_CLEARED,
+      event,
+    );
+  }
+
+  // ── Orders, inventory & fulfillment ────────────────────────────────────
+
+  @OnEvent(DomainEvent.ORDER_PAID, { async: true, suppressErrors: false })
+  async onOrderPaid(event: OrderPaidEvent) {
+    await this.safeDispatch("onOrderPaid", NotificationType.ORDER_PAID, event);
+  }
+
+  @OnEvent(DomainEvent.ORDER_CREATED_FREE, { async: true, suppressErrors: false })
+  async onOrderCreatedFree(event: OrderCreatedFreeEvent) {
+    await this.safeDispatch(
+      "onOrderCreatedFree",
+      NotificationType.ORDER_CREATED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.ORDER_SHIPPED, { async: true, suppressErrors: false })
+  async onOrderShipped(event: OrderShippedEvent) {
+    await this.safeDispatch(
+      "onOrderShipped",
+      NotificationType.ORDER_SHIPPED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.ORDER_CANCELLED, { async: true, suppressErrors: false })
+  async onOrderCancelled(event: OrderCancelledEvent) {
+    await this.safeDispatch(
+      "onOrderCancelled",
+      NotificationType.ORDER_CANCELLED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.INVENTORY_MANAGEMENT_ORDER_BACKORDERED, {
+    async: true,
+    suppressErrors: false,
+  })
+  async onOrderBackordered(event: InventoryManagementOrderBackorderedEvent) {
+    await this.safeDispatch(
+      "onOrderBackordered",
+      NotificationType.ORDER_BACKORDERED,
+      event,
+    );
+  }
+
+  @OnEvent(
+    DomainEvent.INVENTORY_MANAGEMENT_STOCK_BELOW_REORDER_POINT_DETECTED,
+    { async: true, suppressErrors: false },
+  )
+  async onLowStock(
+    event: InventoryManagementStockBelowReorderPointDetectedEvent,
+  ) {
+    await this.safeDispatch("onLowStock", NotificationType.LOW_STOCK, event);
+  }
+
+  @OnEvent(DomainEvent.PROCUREMENT_REPLENISHMENT_DRAFT_CREATED, {
+    async: true,
+    suppressErrors: false,
+  })
+  async onReplenishmentDraft(
+    event: ProcurementReplenishmentDraftCreatedEvent,
+  ) {
+    await this.safeDispatch(
+      "onReplenishmentDraft",
+      NotificationType.REPLENISHMENT_DRAFT_CREATED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.FULFILLMENT_SHIPMENT_CREATED, { async: true, suppressErrors: false })
+  async onShipmentCreated(event: FulfillmentShipmentCreatedEvent) {
+    await this.safeDispatch(
+      "onShipmentCreated",
+      NotificationType.SHIPMENT_CREATED,
+      event,
+    );
+  }
+
+  // ── Certification & training ───────────────────────────────────────────
+
+  @OnEvent(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, { async: true, suppressErrors: false })
+  async onCertificateIssued(event: CertificateIssuedEvent) {
+    await this.safeDispatch(
+      "onCertificateIssued",
+      NotificationType.CERTIFICATE_ISSUED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.CI_TRAINING_SESSION_ASSIGNED, { async: true, suppressErrors: false })
+  async onTrainingSessionAssigned(event: CiTrainingSessionAssignedEvent) {
+    await this.safeDispatch(
+      "onTrainingSessionAssigned",
+      NotificationType.TRAINING_SESSION_ASSIGNED,
+      event,
+    );
+  }
+
+  // ── Platform health ────────────────────────────────────────────────────
+
+  @OnEvent(DomainEvent.OUTBOX_EVENT_EXHAUSTED, { async: true, suppressErrors: false })
+  async onOutboxEventExhausted(event: OutboxEventExhaustedEvent) {
+    await this.safeDispatch(
+      "onOutboxEventExhausted",
+      NotificationType.OUTBOX_EVENT_EXHAUSTED,
+      event,
+    );
   }
 }

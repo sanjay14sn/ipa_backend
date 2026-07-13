@@ -2,38 +2,26 @@ import {
   ReceivablePlanAggregate,
   ReceivablePlanProps,
 } from "../../domain/entities/receivable-plan.aggregate";
-import { ReceivableItemProps } from "../../domain/entities/receivable-item.entity";
+import {
+  ReceivableItemMetadata,
+  ReceivableItemProps,
+} from "../../domain/entities/receivable-item.entity";
 import { ReceivableItem } from "../persistence/receivable-item.model";
 import { ReceivablePlan } from "../persistence/receivable-plan.model";
 
 export class ReceivablePlanMapper {
   static toItemProps(model: ReceivableItem): ReceivableItemProps {
-    const amount = Number(model.amount);
-    // Legacy rows pre-dating the GST split migration may still have NULL/0 in
-    // the new columns when read mid-deploy. Fall back to "principal == amount,
-    // no GST" so the entity stays consistent.
-    const principalAmount =
-      model.principalAmount != null && Number(model.principalAmount) > 0
-        ? Number(model.principalAmount)
-        : amount;
-    const gstAmount = model.gstAmount != null ? Number(model.gstAmount) : 0;
-    const payableAmount =
-      model.payableAmount != null && Number(model.payableAmount) > 0
-        ? Number(model.payableAmount)
-        : amount;
-    const isGstInclusive =
-      model.isGstInclusive != null ? Boolean(model.isGstInclusive) : true;
     return {
       id: model.id,
       planId: model.planId,
       kind: model.kind as ReceivableItemProps["kind"],
       sequenceNumber: model.sequenceNumber ?? null,
       label: model.label,
-      amount,
-      principalAmount,
-      gstAmount,
-      payableAmount,
-      isGstInclusive,
+      principalAmount: Number(model.principalAmount),
+      gstAmount: model.gstAmount != null ? Number(model.gstAmount) : 0,
+      payableAmount: Number(model.payableAmount),
+      isGstInclusive:
+        model.isGstInclusive != null ? Boolean(model.isGstInclusive) : true,
       status: model.status as ReceivableItemProps["status"],
       dueAt: model.dueAt ?? null,
       paidAt: model.paidAt ?? null,
@@ -43,18 +31,38 @@ export class ReceivablePlanMapper {
       waivedAt: model.waivedAt ?? null,
       waivedBy: model.waivedBy ?? null,
       waiveReason: model.waiveReason ?? null,
+      metadata: (model.metadata as ReceivableItemMetadata | null) ?? null,
+    };
+  }
+
+  static itemToPersistence(item: ReceivableItemProps): Record<string, unknown> {
+    return {
+      planId: item.planId,
+      kind: item.kind,
+      sequenceNumber: item.sequenceNumber,
+      label: item.label,
+      principalAmount: item.principalAmount,
+      gstAmount: item.gstAmount,
+      payableAmount: item.payableAmount,
+      isGstInclusive: item.isGstInclusive,
+      status: item.status,
+      dueAt: item.dueAt,
+      paidAt: item.paidAt,
+      paymentId: item.paymentId,
+      isInitialPayable: item.isInitialPayable,
+      sortOrder: item.sortOrder,
+      waivedAt: item.waivedAt,
+      waivedBy: item.waivedBy,
+      waiveReason: item.waiveReason,
+      metadata: item.metadata,
     };
   }
 
   static toDomain(plan: ReceivablePlan, items: ReceivableItem[]) {
     const props: ReceivablePlanProps = {
       id: plan.id,
-      templateId: plan.templateId ?? null,
-      sourceType: plan.sourceType,
-      sourceId: plan.sourceId,
-      franchiseId: plan.franchiseId,
-      franchiseeId: plan.franchiseeId,
       agreementId: plan.agreementId,
+      scheduleMode: plan.scheduleMode as ReceivablePlanProps["scheduleMode"],
       standing: plan.standing as ReceivablePlanProps["standing"],
       initialPayableItemId: plan.initialPayableItemId ?? null,
       cycleDay: plan.cycleDay,

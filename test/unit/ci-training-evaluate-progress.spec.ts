@@ -50,14 +50,14 @@ describe('CITrainingService.evaluateProgressAndAssign (nextLevelId chain walk)',
       trainings as any, // trainings
       assignments as any, // assignments
       {} as any, // sessions
-      {} as any, // receivables
       instructors as any, // instructors
       {} as any, // ciRepo
       catalog as any, // catalog
       {} as any, // contracting
       {} as any, // franchiseReads
-      {} as any, // billing
+      {} as any, // receivablesReads
       {} as any, // transactions
+      {} as any, // ciTrainingEvents (tested paths short-circuit before assignment)
     );
   });
 

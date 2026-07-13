@@ -438,6 +438,12 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return n as unknown as number;
   }
 
+  /** Franchisee-dashboard count: all students of the franchise. */
+  async countForFranchise(franchiseId: string): Promise<number> {
+    const n = await Student.count({ where: { franchiseId } } as any);
+    return Number(n);
+  }
+
   async findLifecycleInvalidationCandidates(): Promise<
     StudentLifecycleCandidate[]
   > {

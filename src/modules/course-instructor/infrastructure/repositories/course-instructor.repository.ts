@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize, fn, col, literal } from "@sequelize/core";
+import { CiStatus } from "@shared/enums/domain.enums";
 import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
 import {
@@ -32,6 +33,17 @@ export class CourseInstructorRepository extends BaseRepository<
 
   findByEmail(email: string) {
     return this.findOne({ email } as any);
+  }
+
+  /** Franchisee-dashboard count: CIs of a franchise, optionally by review status. */
+  async countForFranchise(
+    franchiseId: string,
+    status?: CiStatus,
+  ): Promise<number> {
+    const where: Record<string, unknown> = { franchiseId };
+    if (status != null) where.status = status;
+    const n = await CourseInstructor.count({ where } as any);
+    return Number(n);
   }
 
   async findByIds(ids: number[]): Promise<CourseInstructor[]> {

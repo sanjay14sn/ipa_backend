@@ -50,7 +50,6 @@ function makeDeps() {
   };
   const billingEmitter = {
     emitPaymentCaptured: jest.fn().mockResolvedValue(undefined),
-    emitPaymentVerified: jest.fn().mockResolvedValue(undefined),
   };
   const transactions = {
     run: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn({})),
@@ -96,7 +95,7 @@ describe('PaymentService.applyGatewayCapture', () => {
     });
   });
 
-  it('already-Completed verify still re-emits BOTH events without touching the gateway', async () => {
+  it('already-Completed verify still re-emits the single captured event without touching the gateway', async () => {
     const d = makeDeps();
     d.payments.findOneByRazorpayOrderId.mockResolvedValue(
       makeRow(PaymentRecordStatus.Completed),
@@ -112,12 +111,13 @@ describe('PaymentService.applyGatewayCapture', () => {
     ).resolves.toEqual({ ok: true });
 
     expect(d.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-    expect(d.billingEmitter.emitPaymentVerified).toHaveBeenCalledTimes(1);
+    const [event] = d.billingEmitter.emitPaymentCaptured.mock.calls[0];
+    expect(event).toMatchObject({ paymentId: 11, franchiseeId: 5 });
     expect(d.gateway.fetchPayment).not.toHaveBeenCalled();
     expect(d.transactions.run).not.toHaveBeenCalled();
   });
 
-  it('webhook path completes a Pending row: lock, complete-patch, both emits', async () => {
+  it('webhook path completes a Pending row: lock, complete-patch, ONE captured emit', async () => {
     const d = makeDeps();
     const pendingRow = makeRow(PaymentRecordStatus.Pending);
     d.gateway.fetchPayment.mockResolvedValue({
@@ -146,7 +146,6 @@ describe('PaymentService.applyGatewayCapture', () => {
       expect.objectContaining({ transaction: expect.anything() }),
     );
     expect(d.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-    expect(d.billingEmitter.emitPaymentVerified).toHaveBeenCalledTimes(1);
   });
 
   it('refuses when the gateway does not report captured', async () => {
@@ -163,7 +162,7 @@ describe('PaymentService.applyGatewayCapture', () => {
     expect(d.billingEmitter.emitPaymentCaptured).not.toHaveBeenCalled();
   });
 
-  it('races safely: row already Completed under the lock still re-emits both events', async () => {
+  it('races safely: row already Completed under the lock still re-emits the captured event', async () => {
     const d = makeDeps();
     const completedRow = makeRow(PaymentRecordStatus.Completed);
     d.gateway.fetchPayment.mockResolvedValue({ status: 'captured' });
@@ -180,6 +179,5 @@ describe('PaymentService.applyGatewayCapture', () => {
     expect(out).toEqual({ completed: true });
     expect(d.payments.updateById).not.toHaveBeenCalled();
     expect(d.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-    expect(d.billingEmitter.emitPaymentVerified).toHaveBeenCalledTimes(1);
   });
 });

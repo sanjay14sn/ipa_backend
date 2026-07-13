@@ -2,40 +2,31 @@ import { Injectable, Inject, forwardRef } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
-import { OrderType, PaymentType } from '@shared/enums/domain.enums';
+import { OrderType } from '@shared/enums/domain.enums';
 import {
+  CiTrainingSessionAssignedEvent,
   CourseInstructorApprovedEvent,
   OrderManagementOrderCancelledEvent,
-  PaymentAbandonedEvent,
-  PaymentVerifiedEvent,
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
-import { BillingCommandFacade } from '@billing/application/facades/billing-command.facade';
 import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
 import { CourseInstructorReadFacade } from '@course-instructor/application/services/course-instructor-read.facade';
 import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
+import { ReceivablesReadFacade } from '@receivables/application/services/receivables-read.facade';
 import { CITrainingAssignmentRepository } from '../../infrastructure/repositories/ci-training-assignment.repository';
-import { CITrainingReceivableRepository } from '../../infrastructure/repositories/ci-training-installment.repository';
 import { CITrainingRepository } from '../../infrastructure/repositories/ci-training.repository';
 import type { CITraining } from '../../infrastructure/persistence/ci-training.model';
-import type { CITrainingReceivable } from '../../infrastructure/persistence/ci-training-installment.model';
 import { CITrainingSessionRepository } from '../../infrastructure/repositories/ci-training-session.repository';
 import { CITrainingAssignmentEntity } from '../../domain/entities/ci-training-assignment.entity';
+import { CITrainingEventEmitter } from '../../events/ci-training.emitter';
 
 type CIModel = {
   id: number;
   franchiseId: string;
   programId: number;
   status: string;
-};
-
-type ReceivableInput = {
-  levelFrom: number;
-  levelTo: number;
-  fee: number;
-  label?: string;
 };
 
 type TrainingLevelSnapshot = {
@@ -51,15 +42,17 @@ export class CITrainingService {
     private readonly trainings: CITrainingRepository,
     private readonly assignments: CITrainingAssignmentRepository,
     private readonly sessions: CITrainingSessionRepository,
-    private readonly receivables: CITrainingReceivableRepository,
     private readonly instructors: CourseInstructorReadFacade,
     private readonly ciRepo: CourseInstructorRepository,
     private readonly catalog: AcademicCatalogReadFacade,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
-    private readonly billing: BillingCommandFacade,
+    @Inject(forwardRef(() => ReceivablesReadFacade))
+    private readonly receivablesReads: ReceivablesReadFacade,
     private readonly transactions: TransactionService,
+    /** Appended last so positional construction in older specs stays valid. */
+    private readonly ciTrainingEvents: CITrainingEventEmitter,
   ) {}
 
   private day(date: Date = new Date()) {
@@ -144,320 +137,14 @@ export class CITrainingService {
       .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id);
   }
 
-  private snapshotsNeedRepair(
-    current: unknown,
-    next: TrainingLevelSnapshot[],
-  ): boolean {
-    const parsed = this.parseTrainingLevelSnapshots(current);
-    if (parsed.length !== next.length) return true;
-    return parsed.some(
-      (item, index) =>
-        item.id !== next[index].id ||
-        item.displayOrder !== next[index].displayOrder,
-    );
-  }
-
-  private async resolveReceivableLevelSnapshots(
-    receivable: CITrainingReceivable,
-  ): Promise<TrainingLevelSnapshot[]> {
-    const snapshots = this.parseTrainingLevelSnapshots(receivable.trainingLevelIds);
-    const expectedCount = receivable.levelTo - receivable.levelFrom + 1;
-    if (
-      snapshots.length === expectedCount &&
-      snapshots.every(
-        (level) =>
-          level.displayOrder >= receivable.levelFrom &&
-          level.displayOrder <= receivable.levelTo,
-      )
-    ) {
-      return snapshots;
-    }
-
-    const programLevels = await this.catalog.findTrainingLevelsByProgram(
-      receivable.programId,
-    );
-    return programLevels
-      .map((level: any) => ({
-        id: Number(level.id),
-        name: String(level.name),
-        code: String(level.code),
-        displayOrder: Number(level.displayOrder),
-      }))
-      .filter(
-        (level) =>
-          Number.isInteger(level.id) &&
-          Number.isInteger(level.displayOrder) &&
-          level.displayOrder >= receivable.levelFrom &&
-          level.displayOrder <= receivable.levelTo,
-      )
-      .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id);
-  }
-
-  private async validateReceivablePlan(ci: CIModel, inputs: ReceivableInput[]) {
-    if (!inputs.length) {
-      throw new ErrorException('BAD_REQUEST', 'At least one receivable is required');
-    }
-
-    const programLevels = await this.catalog.findTrainingLevelsByProgram(ci.programId);
-    if (!programLevels.length) {
-      throw new ErrorException('BAD_REQUEST', 'This program has no CI training levels');
-    }
-
-    const sorted = [...programLevels].sort((a: any, b: any) =>
-      a.displayOrder === b.displayOrder ? a.id - b.id : a.displayOrder - b.displayOrder,
-    );
-    const minOrder: number = sorted[0].displayOrder;
-    const maxOrder: number = sorted[sorted.length - 1].displayOrder;
-    const levelsByDisplayOrder = new Map<number, any>(
-      sorted.map((l: any) => [l.displayOrder, l]),
-    );
-
-    const sortedInputs = [...inputs].sort((a, b) => Number(a.levelFrom) - Number(b.levelFrom));
-    let expectedNext = minOrder;
-    const normalized: Array<{
-      receivableOrder: number;
-      label: string;
-      levelFrom: number;
-      levelTo: number;
-      trainingLevelIds: { id: number; name: string; code: string; displayOrder: number }[];
-      fee: number;
-    }> = [];
-
-    for (let i = 0; i < sortedInputs.length; i++) {
-      const inst = sortedInputs[i];
-      const levelFrom = Number(inst.levelFrom);
-      const levelTo = Number(inst.levelTo);
-      const fee = Number(inst.fee);
-
-      if (!Number.isFinite(fee) || fee < 0) {
-        throw new ErrorException('BAD_REQUEST', 'Each receivable fee must be >= 0');
-      }
-      if (!Number.isInteger(levelFrom) || levelFrom < minOrder) {
-        throw new ErrorException('BAD_REQUEST', `levelFrom must be >= ${minOrder}`);
-      }
-      if (!Number.isInteger(levelTo) || levelTo > maxOrder) {
-        throw new ErrorException('BAD_REQUEST', `levelTo must be <= ${maxOrder}`);
-      }
-      if (levelFrom > levelTo) {
-        throw new ErrorException('BAD_REQUEST', 'levelFrom must be <= levelTo');
-      }
-      if (levelFrom !== expectedNext) {
-        throw new ErrorException(
-          'BAD_REQUEST',
-          `Receivable ranges must be contiguous. Expected range to start at ${expectedNext}`,
-        );
-      }
-
-      const rangeLevels: { id: number; name: string; code: string; displayOrder: number }[] = [];
-      for (let d = levelFrom; d <= levelTo; d++) {
-        const level = levelsByDisplayOrder.get(d);
-        if (!level) {
-          throw new ErrorException('BAD_REQUEST', `No training level at display order ${d}`);
-        }
-        rangeLevels.push({ id: level.id, name: level.name, code: level.code, displayOrder: level.displayOrder });
-      }
-
-      normalized.push({
-        receivableOrder: i + 1,
-        label: (inst.label?.trim()) || `Receivable ${i + 1}`,
-        levelFrom,
-        levelTo,
-        trainingLevelIds: rangeLevels,
-        fee,
-      });
-      expectedNext = levelTo + 1;
-    }
-
-    if (expectedNext !== maxOrder + 1) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        `Receivable plan must cover all program levels up to display order ${maxOrder}`,
-      );
-    }
-
-    return normalized;
-  }
-
-  async createReceivablePlan(input: {
-    instructorId: number;
-    admin: AdminJwtPayload;
-    receivables: ReceivableInput[];
-  }) {
-    const ci = await this.ensureInstructor(input.instructorId);
-    await this.assertStaffAdminRegion(input.admin, await this.getInstructorRegion(ci));
-
-    const normalized = await this.validateReceivablePlan(ci, input.receivables);
-
-    const existing = await this.receivables.findByInstructor(ci.id);
-    if (existing.some((r) => r.status !== 'pending')) {
-      throw new ErrorException(
-        'INVALID_STATE',
-        'Cannot replace plan: some receivables are already paid or waived',
-      );
-    }
-
-    if (existing.length) {
-      await this.receivables.destroy({ instructorId: ci.id } as any);
-    }
-
-    for (const inst of normalized) {
-      const isAutoWaived = inst.fee === 0;
-      const row = await this.receivables.create({
-        instructorId: ci.id,
-        programId: ci.programId,
-        receivableOrder: inst.receivableOrder,
-        label: inst.label,
-        levelFrom: inst.levelFrom,
-        levelTo: inst.levelTo,
-        trainingLevelIds: inst.trainingLevelIds,
-        fee: inst.fee,
-        status: isAutoWaived ? 'waived' : 'pending',
-        waivedBy: isAutoWaived ? input.admin.sub : null,
-        waivedAt: isAutoWaived ? new Date() : null,
-        createdBy: input.admin.sub,
-        updatedBy: input.admin.sub,
-      } as any);
-
-      if (isAutoWaived) {
-        await this.unlockReceivableLevels(row.id);
-      }
-    }
-
-    return this.receivables.findByInstructor(ci.id);
-  }
-
-  async getReceivablesForInstructor(instructorId: number, admin: AdminJwtPayload) {
+  /** Admin-controller port: 404 + staff-region gate, returns the CI record. */
+  async assertAdminCanAccessInstructor(
+    instructorId: number,
+    admin: AdminJwtPayload,
+  ): Promise<CIModel> {
     const ci = await this.ensureInstructor(instructorId);
     await this.assertStaffAdminRegion(admin, await this.getInstructorRegion(ci));
-    return this.receivables.findByInstructor(instructorId);
-  }
-
-  async getReceivablesForCI(instructorId: number) {
-    await this.ensureInstructor(instructorId);
-    return this.receivables.findByInstructor(instructorId);
-  }
-
-  async waiveReceivable(receivableId: number, admin: AdminJwtPayload, reason: string) {
-    const row = await this.receivables.findById(receivableId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Receivable not found');
-    if (row.status !== 'pending') {
-      throw new ErrorException('INVALID_STATE', 'Only pending receivables can be waived');
-    }
-
-    const ci = await this.ensureInstructor(row.instructorId);
-    await this.assertStaffAdminRegion(admin, await this.getInstructorRegion(ci));
-
-    await this.receivables.update(
-      { id: receivableId } as any,
-      { status: 'waived', waivedBy: admin.sub, waivedAt: new Date(), waiveReason: reason, updatedBy: admin.sub } as any,
-    );
-
-    await this.unlockReceivableLevels(receivableId);
-  }
-
-  async editReceivable(input: {
-    receivableId: number;
-    admin: AdminJwtPayload;
-    patch: { levelFrom?: number; levelTo?: number; fee?: number; label?: string };
-  }) {
-    const row = await this.receivables.findById(input.receivableId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Receivable not found');
-    if (row.status !== 'pending') {
-      throw new ErrorException('INVALID_STATE', 'Only pending receivables can be edited');
-    }
-
-    const ci = await this.ensureInstructor(row.instructorId);
-    await this.assertStaffAdminRegion(input.admin, await this.getInstructorRegion(ci));
-
-    const newLevelFrom = input.patch.levelFrom ?? row.levelFrom;
-    const newLevelTo = input.patch.levelTo ?? row.levelTo;
-    const newFee = input.patch.fee ?? Number(row.fee);
-    const newLabel = input.patch.label ?? row.label;
-
-    if (newLevelFrom > newLevelTo) {
-      throw new ErrorException('BAD_REQUEST', 'levelFrom must be <= levelTo');
-    }
-    if (!Number.isFinite(newFee) || newFee < 0) {
-      throw new ErrorException('BAD_REQUEST', 'fee must be >= 0');
-    }
-
-    const siblings = await this.receivables.findByInstructor(row.instructorId);
-    for (const sibling of siblings) {
-      if (sibling.id === row.id) continue;
-      const overlapStart = Math.max(newLevelFrom, sibling.levelFrom);
-      const overlapEnd = Math.min(newLevelTo, sibling.levelTo);
-      if (overlapStart <= overlapEnd) {
-        throw new ErrorException(
-          'BAD_REQUEST',
-          `Level range overlaps with ${sibling.label}`,
-        );
-      }
-    }
-
-    const programLevels = await this.catalog.findTrainingLevelsByProgram(ci.programId);
-    const levelsByDisplayOrder = new Map<number, any>(
-      programLevels.map((l: any) => [l.displayOrder, l]),
-    );
-    const newTrainingLevelIds: { id: number; name: string; code: string; displayOrder: number }[] = [];
-    for (let d = newLevelFrom; d <= newLevelTo; d++) {
-      const level = levelsByDisplayOrder.get(d);
-      if (!level) {
-        throw new ErrorException('BAD_REQUEST', `No training level at display order ${d}`);
-      }
-      newTrainingLevelIds.push({ id: level.id, name: level.name, code: level.code, displayOrder: level.displayOrder });
-    }
-
-    await this.receivables.update(
-      { id: input.receivableId } as any,
-      {
-        levelFrom: newLevelFrom,
-        levelTo: newLevelTo,
-        trainingLevelIds: newTrainingLevelIds,
-        fee: newFee,
-        label: newLabel,
-        updatedBy: input.admin.sub,
-      } as any,
-    );
-
-    return this.receivables.findById(input.receivableId);
-  }
-
-  async deleteCIReceivable(receivableId: number, admin: AdminJwtPayload) {
-    const row = await this.receivables.findById(receivableId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Receivable not found');
-    if (row.status !== 'pending') {
-      throw new ErrorException('INVALID_STATE', 'Only pending receivables can be deleted');
-    }
-
-    const ci = await this.ensureInstructor(row.instructorId);
-    await this.assertStaffAdminRegion(admin, await this.getInstructorRegion(ci));
-
-    await this.receivables.destroy({ id: receivableId } as any);
-  }
-
-  async repairReceivableUnlock(receivableId: number, admin: AdminJwtPayload) {
-    const row = await this.receivables.findById(receivableId);
-    if (!row) throw new ErrorException('NOT_FOUND', 'Receivable not found');
-    if (row.status !== 'paid' && row.status !== 'waived') {
-      throw new ErrorException(
-        'INVALID_STATE',
-        'Only paid or waived receivables can be repaired',
-      );
-    }
-
-    const ci = await this.ensureInstructor(row.instructorId);
-    await this.assertStaffAdminRegion(admin, await this.getInstructorRegion(ci));
-    await this.unlockReceivableLevels(row.id);
-    const trainings = await this.getTrainingsOrdered(row.instructorId);
-    const levelIds = new Set(
-      (await this.resolveReceivableLevelSnapshots(row)).map((level) => level.id),
-    );
-    return {
-      receivable: await this.receivables.findById(row.id),
-      unlockedTrainingCount: trainings.filter((training) =>
-        levelIds.has(training.trainingLevelId),
-      ).length,
-    };
+    return ci;
   }
 
   async adminForceSetCompletion(input: {
@@ -480,22 +167,15 @@ export class CITrainingService {
       );
     }
 
-    const allReceivables = await this.receivables.findByInstructor(input.instructorId);
-    for (const receivable of allReceivables) {
-      if (receivable.status === 'pending' && receivable.levelFrom <= input.completedThrough) {
-        await this.receivables.update(
-          { id: receivable.id } as any,
-          {
-            status: 'waived',
-            waivedBy: input.admin.sub,
-            waivedAt: new Date(),
-            waiveReason: 'Bulk waive via completion state',
-            updatedBy: input.admin.sub,
-          } as any,
-        );
-        await this.unlockReceivableLevels(receivable.id);
-      }
-    }
+    // Waiving is receivables' concern now; each waive emits ITEM_SETTLED,
+    // which unlocks the covered levels via the settlement listener before
+    // this call returns (inline outbox dispatch).
+    await this.receivablesReads.bulkWaiveTrainingFeesThroughLevel({
+      courseInstructorId: input.instructorId,
+      throughLevel: input.completedThrough,
+      adminId: input.admin.sub,
+      reason: 'Force-completed by admin',
+    });
 
     const trainings = await this.getTrainingsOrdered(input.instructorId);
     const toComplete = trainings.filter(
@@ -551,6 +231,20 @@ export class CITrainingService {
         additionalDetails: status,
       } as any,
     );
+
+    if (status === 'ASSIGNED') {
+      // sessionId/sessionDate are non-null on the ASSIGNED branch.
+      await this.ciTrainingEvents.emitSessionAssigned(
+        new CiTrainingSessionAssignedEvent(
+          training.instructorId,
+          training.id,
+          training.trainingLevelId,
+          sessionId,
+          sessionDate,
+          region,
+        ),
+      );
+    }
   }
 
   private async assignTrainingToSessionOrWaiting(
@@ -691,6 +385,16 @@ export class CITrainingService {
         { id: training.id } as any,
         { dateOfTraining: session.sessionDate, additionalDetails: 'ASSIGNED' } as any,
       );
+      await this.ciTrainingEvents.emitSessionAssigned(
+        new CiTrainingSessionAssignedEvent(
+          training.instructorId,
+          training.id,
+          training.trainingLevelId,
+          session.id,
+          session.sessionDate,
+          session.region,
+        ),
+      );
     }
   }
 
@@ -698,210 +402,74 @@ export class CITrainingService {
     // No-op: ci_training rows are created on receivable payment/waive, not at approval time.
   }
 
-  private getPendingReceivablePayment(input: {
-    paymentId?: number | null;
+  /**
+   * RECEIVABLES_ITEM_SETTLED (training-fee) port of the old
+   * unlockReceivableLevels: resolve the covered training levels from the
+   * settled item's metadata snapshots when they fully cover the levelFrom..
+   * levelTo range, else fall back to the program catalog by displayOrder
+   * range; ensure a paid `ci_training` row per level, then re-evaluate
+   * progression once. Idempotent — already-paid rows no-op.
+   */
+  async unlockLevelsFromSettlement(input: {
     courseInstructorId: number;
-    franchiseeId: number;
-    franchiseId: string;
-    amount: number;
-    ciTrainingReceivableId: number;
-  }) {
-    if (input.paymentId == null) return null;
-    return this.billing.getPendingCourseInstructorTrainingPayment({
-      paymentId: input.paymentId,
-      courseInstructorId: input.courseInstructorId,
-      franchiseeId: input.franchiseeId,
-      franchiseId: input.franchiseId,
-      amount: input.amount,
-      ciTrainingReceivableId: input.ciTrainingReceivableId,
-    });
-  }
+    receivableItemId: number;
+    metadata: {
+      levelFrom?: number;
+      levelTo?: number;
+      trainingLevelIds?: TrainingLevelSnapshot[];
+    } | null;
+  }): Promise<void> {
+    const ci = await this.ensureInstructor(input.courseInstructorId);
 
-  private abandonSupersededReceivablePayment(
-    courseInstructorId: number,
-    paymentId: number,
-    note: string,
-  ) {
-    return this.billing
-      .abandonCourseInstructorTrainingPayment({
-        courseInstructorId,
-        paymentId,
-        note,
-      })
-      .catch(() => undefined);
-  }
+    const levelFrom = Number(input.metadata?.levelFrom);
+    const levelTo = Number(input.metadata?.levelTo);
+    const hasRange =
+      Number.isInteger(levelFrom) &&
+      Number.isInteger(levelTo) &&
+      levelFrom > 0 &&
+      levelTo >= levelFrom;
 
-  async initiateReceivablePayment(receivableId: number, instructorId: number) {
-    const receivable = await this.receivables.findById(receivableId);
-    if (!receivable) throw new ErrorException('NOT_FOUND', 'Receivable not found');
-    if (receivable.instructorId !== instructorId) throw new ErrorException('FORBIDDEN');
-    if (receivable.status !== 'pending') {
-      throw new ErrorException('INVALID_STATE', 'This receivable is already paid or waived');
-    }
-
-    const ci = await this.ensureInstructor(instructorId);
-    await this.ensureInstructorValid(ci);
-
-    const priorReceivables = await this.receivables.findByInstructor(instructorId);
-    const blockers = priorReceivables.filter(
-      (r) => r.receivableOrder < receivable.receivableOrder && r.status === 'pending',
+    let covered = this.parseTrainingLevelSnapshots(
+      input.metadata?.trainingLevelIds,
     );
-    if (blockers.length) {
-      throw new ErrorException(
-        'BAD_REQUEST',
-        `Receivable ${blockers[0].receivableOrder} must be paid or waived before this one`,
+    const snapshotsCoverRange =
+      !hasRange ||
+      (covered.length === levelTo - levelFrom + 1 &&
+        covered.every(
+          (level) =>
+            level.displayOrder >= levelFrom && level.displayOrder <= levelTo,
+        ));
+    if (hasRange && !snapshotsCoverRange) {
+      const programLevels = await this.catalog.findTrainingLevelsByProgram(
+        ci.programId,
       );
+      covered = programLevels
+        .map((level: any) => ({
+          id: Number(level.id),
+          name: String(level.name),
+          code: String(level.code),
+          displayOrder: Number(level.displayOrder),
+        }))
+        .filter(
+          (level) =>
+            Number.isInteger(level.id) &&
+            Number.isInteger(level.displayOrder) &&
+            level.displayOrder >= levelFrom &&
+            level.displayOrder <= levelTo,
+        )
+        .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id);
     }
 
-    const fee = Number(receivable.fee);
-    if (fee <= 0) {
-      throw new ErrorException('BAD_REQUEST', 'Receivable amount must be greater than zero');
-    }
-
-    const franchise = await this.franchiseReads.findById(ci.franchiseId);
-    if (!franchise?.franchiseeId) {
-      throw new ErrorException('INVALID_STATE', 'Instructor franchise owner not found for payment');
-    }
-
-    const existingPayment = await this.getPendingReceivablePayment({
-      paymentId: receivable.paymentId,
-      courseInstructorId: ci.id,
-      franchiseeId: franchise.franchiseeId,
-      franchiseId: ci.franchiseId,
-      amount: fee,
-      ciTrainingReceivableId: receivable.id,
-    });
-    if (existingPayment) return existingPayment;
-
-    const startingPaymentId = receivable.paymentId ?? null;
-    const payment = await this.billing.initiateCourseInstructorTrainingPayment({
-      courseInstructorId: ci.id,
-      franchiseeId: franchise.franchiseeId,
-      franchiseId: ci.franchiseId,
-      amount: fee,
-      ciTrainingReceivableId: receivable.id,
-    });
-
-    let attachResult: { kind: 'attached' } | { kind: 'superseded'; paymentId: number };
-    try {
-      attachResult = await this.transactions.run(async (t) => {
-        const current = await this.receivables.findByIdForUpdate(receivableId, t);
-        if (!current) throw new ErrorException('NOT_FOUND', 'Receivable not found');
-        if (current.instructorId !== instructorId) throw new ErrorException('FORBIDDEN');
-        if (current.status !== 'pending') {
-          throw new ErrorException('INVALID_STATE', 'This receivable is already paid or waived');
-        }
-        if (
-          current.paymentId != null &&
-          current.paymentId !== startingPaymentId &&
-          current.paymentId !== payment.paymentId
-        ) {
-          return { kind: 'superseded' as const, paymentId: current.paymentId };
-        }
-        await this.receivables.update(
-          { id: current.id } as any,
-          { paymentId: payment.paymentId, updatedBy: instructorId } as any,
-          { transaction: t },
-        );
-        return { kind: 'attached' as const };
-      });
-    } catch (error) {
-      await this.abandonSupersededReceivablePayment(
-        ci.id,
-        payment.paymentId,
-        'receivable_attach_failed',
-      );
-      throw error;
-    }
-
-    if (attachResult.kind === 'superseded') {
-      const reusablePayment = await this.getPendingReceivablePayment({
-        paymentId: attachResult.paymentId,
-        courseInstructorId: ci.id,
-        franchiseeId: franchise.franchiseeId,
-        franchiseId: ci.franchiseId,
-        amount: fee,
-        ciTrainingReceivableId: receivable.id,
-      });
-      await this.abandonSupersededReceivablePayment(
-        ci.id,
-        payment.paymentId,
-        `superseded_by_payment_${attachResult.paymentId}`,
-      );
-      if (reusablePayment) return reusablePayment;
-      throw new ErrorException('INVALID_STATE', 'Another payment attempt is in progress; please retry');
-    }
-
-    return payment;
-  }
-
-  async onPaymentCaptured(event: PaymentVerifiedEvent) {
-    if (event.paymentType !== PaymentType.CI_TRAINING_FEE) return;
-    if (event.ciTrainingReceivableId == null) return;
-
-    let instructorId: number | null = null;
-
-    await this.transactions.run(async (t) => {
-      const receivable = await this.receivables.findByIdForUpdate(event.ciTrainingReceivableId!, t);
-      if (!receivable) return;
-      if (receivable.status === 'pending') {
-        await this.receivables.update(
-          { id: receivable.id } as any,
-          {
-            status: 'paid',
-            paymentId: event.paymentId,
-            paidAt: event.paidAt ?? new Date(),
-            updatedBy: receivable.instructorId,
-          } as any,
-          { transaction: t },
-        );
-
-        // CI operational standing (valid/expired/void) is derived from the CI
-        // agreement, so a paid training receivable no longer flips a CI status
-        // column. Credentials/login remain gated by `course_instructor.isActive`.
-      } else if (receivable.status !== 'paid' && receivable.status !== 'waived') {
-        return;
-      }
-
-      instructorId = receivable.instructorId;
-    });
-
-    if (instructorId != null) {
-      await this.unlockReceivableLevels(event.ciTrainingReceivableId);
-    }
-  }
-
-  async onPaymentAbandoned(event: PaymentAbandonedEvent) {
-    if (event.paymentType !== PaymentType.CI_TRAINING_FEE) return;
-    await this.receivables.update(
-      { paymentId: event.paymentId, status: 'pending' } as any,
-      { paymentId: null } as any,
-    );
-  }
-
-  private async unlockReceivableLevels(receivableId: number) {
-    const receivable = await this.receivables.findById(receivableId);
-    if (!receivable) return;
-    if (receivable.status !== 'paid' && receivable.status !== 'waived') return;
-    const { instructorId } = receivable;
-    const trainingLevelIds = await this.resolveReceivableLevelSnapshots(receivable);
-    if (!trainingLevelIds.length) {
+    if (!covered.length) {
       throw new ErrorException(
         'INVALID_STATE',
-        'Receivable has no training levels to unlock',
+        `Settled receivable item ${input.receivableItemId} has no training levels to unlock`,
       );
     }
 
-    if (this.snapshotsNeedRepair(receivable.trainingLevelIds, trainingLevelIds)) {
-      await this.receivables.update(
-        { id: receivable.id } as any,
-        { trainingLevelIds } as any,
-      );
-    }
-
-    for (const levelSnap of trainingLevelIds) {
+    for (const levelSnap of covered) {
       const existing = await this.trainings.findOne({
-        instructorId,
+        instructorId: ci.id,
         trainingLevelId: levelSnap.id,
       } as any);
 
@@ -914,7 +482,7 @@ export class CITrainingService {
         }
       } else {
         await this.trainings.create({
-          instructorId,
+          instructorId: ci.id,
           trainingLevelId: levelSnap.id,
           displayOrder: levelSnap.displayOrder,
           amount: 0,
@@ -926,7 +494,7 @@ export class CITrainingService {
       }
     }
 
-    await this.evaluateProgressAndAssign(instructorId);
+    await this.evaluateProgressAndAssign(ci.id);
   }
 
   async createSession(input: {
@@ -1446,7 +1014,7 @@ export class CITrainingService {
     const [trainings, assignments, receivableRows] = await Promise.all([
       this.getTrainingsOrdered(instructorId),
       this.assignments.listByInstructor(instructorId),
-      this.receivables.findByInstructor(instructorId),
+      this.receivablesReads.getTrainingPlanForInstructor(instructorId),
     ]);
 
     const latestByTraining = new Map<number, any>();
@@ -1481,7 +1049,12 @@ export class CITrainingService {
         levelFrom: row.levelFrom,
         levelTo: row.levelTo,
         fee: Number(row.fee),
-        status: row.status,
+        // Plan items carry scheduled/due/overdue states; the training wire
+        // shape keeps the legacy pending/paid/waived triad.
+        status:
+          row.status === 'paid' || row.status === 'waived'
+            ? row.status
+            : 'pending',
         paidAt: row.paidAt,
         waivedAt: row.waivedAt,
       })),

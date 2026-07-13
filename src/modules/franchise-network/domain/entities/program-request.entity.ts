@@ -14,11 +14,9 @@ export interface ProgramRequestProps {
    * Post-refactor, "activation" lives entirely on the agreement
    * (status=Valid). This column is kept for historical / audit purposes only.
    */
-  activatedAt: Date | null;
   rejectedAt: Date | null;
   rejectionReason: string | null;
   /** Kept for legacy data; new cancellations are recorded as Rejected. */
-  cancelledAt: Date | null;
   createdBy: number;
   updatedBy: number | null;
   createdAt?: Date | null;
@@ -59,10 +57,8 @@ export class ProgramRequestEntity {
       agreementId: null,
       requestedAt: new Date(),
       approvedAt: null,
-      activatedAt: null,
       rejectedAt: null,
       rejectionReason: null,
-      cancelledAt: null,
       createdBy: input.createdBy,
       updatedBy: null,
     });
@@ -131,7 +127,6 @@ export class ProgramRequestEntity {
       ...this.props,
       status: ProgramRequestStatus.Rejected,
       rejectedAt: new Date(),
-      cancelledAt: new Date(),
       rejectionReason: reason,
       updatedBy: cancelledBy,
     });

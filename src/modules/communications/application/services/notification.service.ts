@@ -6,7 +6,6 @@ import { NotificationMapper } from "../../infrastructure/mappers/notification.ma
 import { NotificationNotFoundError } from "../../communications.errors";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { NotificationStreamService } from "./notification-stream.service";
-import { buildNotificationContent } from "../../domain/notification-content";
 import { assertPositiveNotificationId } from "../../domain/validators/notification.validator";
 import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
 
@@ -21,20 +20,13 @@ export class NotificationService {
   ) {}
 
   async send(dto: SendNotificationDto) {
+    // Title/body and the recipient-aware action (audit F10) are built by
+    // NotificationDispatchService from the domain notification catalog — the
+    // action arrives pre-merged into dto.metadata. This is a plain persist +
+    // stream write; the generic fallback covers callers outside the funnel.
     const metadata = dto.metadata ?? {};
-    // Recipient-aware content: the action href must land in the recipient's
-    // own portal (audit F10). sendToAllAdmins routes through here with the
-    // admin recipient type, so both audiences are covered.
-    const content = buildNotificationContent(
-      dto.type,
-      metadata,
-      dto.recipientType,
-    );
-    const title = dto.title ?? content.title;
-    const body = dto.body ?? content.body;
-    const metadataWithAction = content.action
-      ? { ...metadata, action: content.action }
-      : metadata;
+    const title = dto.title ?? "Notification";
+    const body = dto.body ?? "There is a new update in your account.";
     let row: Awaited<ReturnType<NotificationRepository["create"]>>;
     try {
       row = await this.repo.create({
@@ -43,9 +35,7 @@ export class NotificationService {
         type: dto.type,
         title,
         body,
-        metadata: Object.keys(metadataWithAction).length
-          ? metadataWithAction
-          : null,
+        metadata: Object.keys(metadata).length ? metadata : null,
       });
     } catch (err) {
       this.logger.error("Failed to persist notification", err);
@@ -59,9 +49,7 @@ export class NotificationService {
         type: dto.type,
         title,
         body,
-        metadata: Object.keys(metadataWithAction).length
-          ? metadataWithAction
-          : null,
+        metadata: Object.keys(metadata).length ? metadata : null,
         isRead: row.isRead ?? false,
         createdAt: row.createdAt,
       });

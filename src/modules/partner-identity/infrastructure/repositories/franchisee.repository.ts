@@ -11,9 +11,19 @@ export interface FranchiseeProfileDto {
   dob: string;
   bloodGroup: string | null;
   communicationAddress: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   education: string | null;
   occupation: string | null;
   reference: string | null;
+}
+
+/** Lightweight row for admin dropdown pickers. */
+export interface FranchiseeOptionDto {
+  id: number;
+  name: string;
+  email: string;
 }
 
 @Injectable()
@@ -31,6 +41,9 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
       dob: row.dob,
       bloodGroup: row.bloodGroup,
       communicationAddress: row.communicationAddress,
+      city: row.city,
+      state: row.state,
+      pincode: row.pincode,
       education: row.education,
       occupation: row.occupation,
       reference: row.reference,
@@ -59,6 +72,15 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
   async findByIdsAsProfiles(ids: number[]): Promise<FranchiseeProfileDto[]> {
     const rows = await this.findByIds(ids);
     return rows.map((r) => this.toProfile(r));
+  }
+
+  /** Lightweight list for dropdown pickers — id + name + email only. */
+  async listAllAsOptions(): Promise<FranchiseeOptionDto[]> {
+    const rows = await this.findAll({
+      attributes: ["id", "name", "email"],
+      order: [["name", "ASC"]],
+    } as any);
+    return rows.map((r) => ({ id: r.id, name: r.name, email: r.email }));
   }
 
   async updatePassword(id: number, passwordHash: string): Promise<void> {

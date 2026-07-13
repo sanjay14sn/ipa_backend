@@ -52,7 +52,6 @@ function makeDeps(row: unknown) {
   };
   const billingEmitter = {
     emitPaymentCaptured: jest.fn().mockResolvedValue(undefined),
-    emitPaymentVerified: jest.fn().mockResolvedValue(undefined),
   };
   const transactions = {
     run: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn({})),
@@ -83,7 +82,7 @@ describe('PaymentService.verifyOrderPayment already-Completed re-emit (all types
     ['ORDER_PAYMENT', PaymentType.ORDER_PAYMENT],
     ['FRANCHISE_FEE', PaymentType.FRANCHISE_FEE],
   ])(
-    're-emits BOTH captured and verified for a Completed %s payment',
+    're-emits the SINGLE captured event once for a Completed %s payment',
     async (_label, type) => {
       const deps = makeDeps(makeCompletedRow(type));
       const service = makeService(deps);
@@ -93,12 +92,8 @@ describe('PaymentService.verifyOrderPayment already-Completed re-emit (all types
       });
 
       expect(deps.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-      expect(deps.billingEmitter.emitPaymentVerified).toHaveBeenCalledTimes(1);
 
       const captured = deps.billingEmitter.emitPaymentCaptured.mock.calls[0][0];
-      const verified = deps.billingEmitter.emitPaymentVerified.mock.calls[0][0];
-      // one rebuilt event, passed to both emitters
-      expect(verified).toBe(captured);
       expect(captured).toMatchObject({
         paymentId: 9,
         paymentType: type,
@@ -119,7 +114,7 @@ describe('PaymentService.verifyOrderPayment already-Completed re-emit (all types
     },
   );
 
-  it('also re-emits for a Completed CI_TRAINING_FEE payment (previous behavior, both events now)', async () => {
+  it('also re-emits once for a Completed CI_TRAINING_FEE payment, with transitional extras', async () => {
     const deps = makeDeps(
       makeCompletedRow(PaymentType.CI_TRAINING_FEE, {
         payerType: PaymentPayerType.COURSE_INSTRUCTOR,
@@ -134,6 +129,11 @@ describe('PaymentService.verifyOrderPayment already-Completed re-emit (all types
     ).resolves.toEqual({ ok: true });
 
     expect(deps.billingEmitter.emitPaymentCaptured).toHaveBeenCalledTimes(1);
-    expect(deps.billingEmitter.emitPaymentVerified).toHaveBeenCalledTimes(1);
+    const [event] = deps.billingEmitter.emitPaymentCaptured.mock.calls[0];
+    expect(event).toMatchObject({
+      paymentId: 9,
+      paymentType: PaymentType.CI_TRAINING_FEE,
+      courseInstructorId: 77,
+    });
   });
 });

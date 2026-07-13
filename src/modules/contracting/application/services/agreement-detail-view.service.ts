@@ -1,10 +1,10 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
-import type { AgreementProps } from "@contracting/domain/entities/agreement.entity";
+import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { BillingReadFacade } from "../../../billing/application/services/billing-read.facade";
-import { FranchiseReadFacade } from "../../../franchise-onboarding/application/services/franchise-read.facade";
-import { FranchiseeReadFacade } from "../../../franchise-onboarding/application/services/franchisee-read.facade";
+import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
+import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
 import { OperationsReadFacade } from "../../../operations/application/services/operations-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.service";
@@ -14,10 +14,15 @@ export class AgreementDetailViewService {
   constructor(
     private readonly agreements: AgreementsService,
     private readonly scheduleB: AgreementScheduleBDataService,
+    @Inject(forwardRef(() => BillingReadFacade))
     private readonly billing: BillingReadFacade,
-    private readonly franchises: FranchiseReadFacade,
-    private readonly franchisees: FranchiseeReadFacade,
+    @Inject(forwardRef(() => FranchiseNetworkReadFacade))
+    private readonly franchises: FranchiseNetworkReadFacade,
+    @Inject(forwardRef(() => PartnerIdentityReadFacade))
+    private readonly franchisees: PartnerIdentityReadFacade,
+    @Inject(forwardRef(() => OperationsReadFacade))
     private readonly operations: OperationsReadFacade,
+    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}
 
@@ -50,7 +55,7 @@ export class AgreementDetailViewService {
     return this.attachCompactReceivables(page);
   }
 
-  private async attachCompactReceivables<T extends { rows: AgreementProps[] }>(
+  private async attachCompactReceivables<T extends { rows: AgreementRecord[] }>(
     page: T,
   ) {
     const agreementIds = page.rows.map((row) => row.id);
@@ -122,7 +127,7 @@ export class AgreementDetailViewService {
   }
 
   private async buildView(
-    agreement: AgreementProps,
+    agreement: AgreementRecord,
     viewer: "admin" | "franchisee",
   ) {
     const [
@@ -136,11 +141,15 @@ export class AgreementDetailViewService {
       operationalStanding,
     ] = await Promise.all([
       this.franchises.findById(agreement.franchiseId),
-      this.franchisees.findById(agreement.franchiseeId),
+      // Sanitized profile DTO (name/contact/address fields) — the raw
+      // franchisee row never leaves partner-identity.
+      this.franchisees.getFranchiseeProfile(agreement.franchiseeId),
       this.buildProgram(agreement.programId),
-      agreement.paymentId != null
-        ? this.billing.findPaymentById(agreement.paymentId)
-        : Promise.resolve(null),
+      // paymentId died with the unification: the activating payment (if any)
+      // is the newest completed row already linked to this agreement.
+      this.billing
+        .findPaymentsForAgreement(agreement.id)
+        .then((rows) => rows?.[0] ?? null),
       this.billing.findPaymentsForAgreement(agreement.id),
       this.scheduleB.build(agreement),
       viewer === "admin"

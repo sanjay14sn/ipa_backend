@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Op, Sequelize } from "@sequelize/core";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
 import { BaseRepository } from "@shared/repository/base.repository";
 import { ProgramRequest } from "../persistence/program-request.model";
 import { ProgramRequestStatus } from "@shared/enums/domain.enums";
@@ -28,16 +28,6 @@ const franchiseeInclude = {
   required: false,
 };
 
-/**
- * Statuses considered "open" in the admin queue — only `Pending` rows are
- * awaiting an admin decision. Approved/Rejected are terminal historical states.
- * Approved rows still surface in some admin lists, so include both here.
- */
-const PENDING_STATUSES = [
-  ProgramRequestStatus.Pending,
-  ProgramRequestStatus.Approved,
-];
-
 @Injectable()
 export class ProgramRequestRepository extends BaseRepository<
   ProgramRequest,
@@ -47,9 +37,13 @@ export class ProgramRequestRepository extends BaseRepository<
     super(ProgramRequest, s);
   }
 
-  async findByIdWithIncludes(id: number): Promise<ProgramRequest | null> {
+  async findByIdWithIncludes(
+    id: number,
+    options?: { transaction?: Transaction },
+  ): Promise<ProgramRequest | null> {
     return ProgramRequest.findByPk(id, {
       include: [franchiseInclude, programInclude, franchiseeInclude],
+      ...(options?.transaction ? { transaction: options.transaction } : {}),
     } as any);
   }
 
@@ -63,16 +57,6 @@ export class ProgramRequestRepository extends BaseRepository<
   async findByFranchisee(franchiseeId: number): Promise<ProgramRequest[]> {
     return this.findAll({
       where: { franchiseeId } as any,
-      include: [franchiseInclude, programInclude, franchiseeInclude],
-      order: [["requestedAt", "DESC"]],
-    } as any);
-  }
-
-  async findPendingForAdmin(): Promise<ProgramRequest[]> {
-    return this.findAll({
-      where: {
-        status: { [Op.in]: PENDING_STATUSES },
-      } as any,
       include: [franchiseInclude, programInclude, franchiseeInclude],
       order: [["requestedAt", "DESC"]],
     } as any);
@@ -142,15 +126,18 @@ export class ProgramRequestRepository extends BaseRepository<
     } as any);
   }
 
-  async save(data: Partial<ProgramRequestProps>): Promise<ProgramRequest> {
+  async save(
+    data: Partial<ProgramRequestProps>,
+    options?: { transaction?: Transaction },
+  ): Promise<ProgramRequest> {
     // id === 0 means "new entity not yet persisted" (sentinel from ProgramRequestEntity.create())
     // Strip id so the DB auto-generates it; never pass id=0 to Sequelize's create.
     if (!data.id) {
       const { id: _id, ...rest } = data;
-      return this.create(rest as any);
+      return this.create(rest as any, options as any);
     }
-    await this.update({ id: data.id } as any, data as any);
-    const updated = await this.findByIdWithIncludes(data.id);
+    await this.update({ id: data.id } as any, data as any, options as any);
+    const updated = await this.findByIdWithIncludes(data.id, options);
     if (!updated)
       throw new Error(`ProgramRequest ${data.id} not found after update`);
     return updated;
