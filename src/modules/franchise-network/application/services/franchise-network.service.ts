@@ -18,6 +18,7 @@ import {
 } from "@shared/events/domain-events.classes";
 import { FranchiseNetworkEventEmitter } from "../../events/franchise-network.emitter";
 import { SetFranchiseTermsDto } from "../dto/set-franchise-terms.dto";
+import { UpdateFranchiseDetailsDto } from "../dto/update-franchise-details.dto";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { TransactionService } from "@infra/database/transaction.service";
 import { ProgramReadRepository } from "../../infrastructure/repositories/program-read.repository";
@@ -37,6 +38,9 @@ function toFranchiseePublic(fe: {
   dob: string;
   bloodGroup: string | null;
   communicationAddress: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   phone: string;
   email: string;
   education: string | null;
@@ -49,6 +53,9 @@ function toFranchiseePublic(fe: {
     dob: fe.dob,
     bloodGroup: fe.bloodGroup ?? null,
     communicationAddress: fe.communicationAddress ?? null,
+    city: fe.city ?? null,
+    state: fe.state ?? null,
+    pincode: fe.pincode ?? null,
     phone: fe.phone,
     email: fe.email,
     education: fe.education ?? null,
@@ -253,6 +260,52 @@ export class FranchiseNetworkService {
     // above live in the agreement's terms, and the plan derives from them at
     // issuance.
     return draft;
+  }
+
+  /**
+   * Admin edit of descriptive franchise details. Issued identity
+   * (code/stateCode/districtCode/rolls) never regenerates — student and CI
+   * code series already reference the franchise rolls — so correcting the
+   * state or city deliberately leaves the code as issued.
+   */
+  async updateFranchiseDetails(
+    franchiseId: string,
+    dto: UpdateFranchiseDetailsDto,
+    admin: AdminJwtPayload,
+  ) {
+    const f = await this.franchiseRepo.findById(franchiseId);
+    if (!f) throw new ErrorException("FRANCHISE_NOT_FOUND");
+    this.assertAdminCanAccessFranchise(f, admin);
+
+    const patch: Record<string, unknown> = {};
+    if (dto.name !== undefined) {
+      const name = dto.name.trim();
+      if (name !== f.name) {
+        // Backed by the partial unique index franchise_name_active_unique
+        // (WHERE status != 'Rejected'), which catches concurrent claims.
+        const clash =
+          await this.franchiseRepo.findByNameExcludingRejected(name);
+        if (clash && clash.id !== f.id) {
+          throw new ErrorException(
+            "BAD_REQUEST",
+            "A franchise with this name already exists",
+          );
+        }
+      }
+      patch.name = name;
+    }
+    if (dto.type !== undefined) patch.type = dto.type;
+    if (dto.address !== undefined) patch.address = dto.address.trim() || null;
+    if (dto.city !== undefined) patch.city = dto.city.trim();
+    if (dto.state !== undefined) patch.state = dto.state.trim();
+    if (dto.pincode !== undefined) patch.pincode = dto.pincode.trim() || null;
+
+    if (Object.keys(patch).length > 0) {
+      await this.franchiseRepo.update({ id: franchiseId } as any, patch as any);
+    }
+
+    const updated = await this.franchiseRepo.findById(franchiseId);
+    return FranchiseMapper.toReadDto(updated!);
   }
 
   async listApplicationsForAdmin(

@@ -10,6 +10,7 @@ import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { FranchiseeCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { UpdateFranchiseeDetailsDto } from "../dto/update-franchisee-details.dto";
 
 @Injectable()
 export class FranchiseeService {
@@ -119,6 +120,85 @@ export class FranchiseeService {
       mail,
       email: rest.email ?? mail,
     };
+  }
+
+  /**
+   * Admin edit of a franchisee's identity/contact details. Super admins can
+   * edit any franchisee; staff admins only one who owns a franchise assigned
+   * to them. Email/phone stay unique (they are login identifiers) — changing
+   * the email changes what the franchisee logs in with. Credentials and the
+   * signature are out of scope (resend-credentials handles recovery).
+   */
+  async adminUpdateDetails(
+    franchiseeId: number,
+    dto: UpdateFranchiseeDetailsDto,
+    admin: AdminJwtPayload,
+  ) {
+    const franchisee = await this.repo.findById(franchiseeId);
+    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+    if (admin.adminRole !== "super") {
+      const franchises =
+        await this.franchiseRepo.findAllForFranchisee(franchiseeId);
+      const assigned = franchises.some(
+        (f) => f.assignedAdminId === admin.sub,
+      );
+      if (!assigned) throw new ErrorException("FORBIDDEN");
+    }
+
+    const patch: Record<string, unknown> = {};
+    if (dto.email !== undefined) {
+      const email = dto.email.trim().toLowerCase();
+      if (email !== franchisee.email) {
+        const dup = await this.repo.findOneByEmail(email);
+        if (dup && dup.id !== franchisee.id) {
+          throw new ErrorException(
+            "BAD_REQUEST",
+            "An account with this email already exists",
+          );
+        }
+      }
+      patch.email = email;
+    }
+    if (dto.phone !== undefined) {
+      const phone = dto.phone.trim();
+      if (phone !== franchisee.phone) {
+        const dup = await this.repo.findOneByPhone(phone);
+        if (dup && dup.id !== franchisee.id) {
+          throw new ErrorException(
+            "BAD_REQUEST",
+            "An account with this phone already exists",
+          );
+        }
+      }
+      patch.phone = phone;
+    }
+    if (dto.name !== undefined) patch.name = dto.name.trim();
+    if (dto.dob !== undefined) patch.dob = dto.dob.slice(0, 10);
+    if (dto.bloodGroup !== undefined) {
+      patch.bloodGroup = dto.bloodGroup.trim() || null;
+    }
+    if (dto.communicationAddress !== undefined) {
+      patch.communicationAddress = dto.communicationAddress.trim() || null;
+    }
+    if (dto.city !== undefined) patch.city = dto.city.trim() || null;
+    if (dto.state !== undefined) patch.state = dto.state.trim() || null;
+    if (dto.pincode !== undefined) patch.pincode = dto.pincode.trim() || null;
+    if (dto.education !== undefined) {
+      patch.education = dto.education.trim() || null;
+    }
+    if (dto.occupation !== undefined) {
+      patch.occupation = dto.occupation.trim() || null;
+    }
+    if (dto.reference !== undefined) {
+      patch.reference = dto.reference.trim() || null;
+    }
+
+    if (Object.keys(patch).length > 0) {
+      await this.repo.update({ id: franchiseeId } as any, patch as any);
+    }
+
+    const updated = await this.repo.findByIdAsProfile(franchiseeId);
+    return updated!;
   }
 
   /**

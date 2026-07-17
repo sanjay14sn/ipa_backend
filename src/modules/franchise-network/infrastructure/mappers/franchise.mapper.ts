@@ -39,6 +39,9 @@ export interface FranchiseePublicDto {
   dob: string;
   bloodGroup: string | null;
   communicationAddress: string | null;
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
   phone: string;
   email: string;
   education: string | null;

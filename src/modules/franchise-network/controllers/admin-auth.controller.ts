@@ -3,6 +3,8 @@ import {
   Controller,
   Get,
   Param,
+  ParseIntPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -18,6 +20,8 @@ import { FranchiseNetworkReadFacade } from "../application/services/franchise-ne
 import { SetFranchiseTermsDto } from "../application/dto/set-franchise-terms.dto";
 import { ApproveFranchiseDto } from "../application/dto/approve-franchise.dto";
 import { RejectFranchiseDto } from "../application/dto/reject-franchise.dto";
+import { UpdateFranchiseDetailsDto } from "../application/dto/update-franchise-details.dto";
+import { UpdateFranchiseeDetailsDto } from "@partner-identity/application/dto/update-franchisee-details.dto";
 
 @Controller("admin/franchise")
 @UseGuards(AdminJwtGuard)
@@ -90,6 +94,33 @@ export class FranchiseNetworkAdminAuthController {
     @Body() dto: RejectFranchiseDto,
   ) {
     return this.franchiseNetwork.rejectFranchise(id, admin.sub, dto.reason, admin);
+  }
+
+  /**
+   * Edit a franchisee's identity/contact details. Class-level AdminJwtGuard;
+   * staff-admin scoping (assigned to one of their franchises) is enforced
+   * inside the service.
+   */
+  @Patch("franchisee/:franchiseeId")
+  updateFranchiseeDetails(
+    @Param("franchiseeId", ParseIntPipe) franchiseeId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: UpdateFranchiseeDetailsDto,
+  ) {
+    return this.franchisees.adminUpdateDetails(franchiseeId, dto, admin);
+  }
+
+  /**
+   * Edit a franchise's descriptive details. Class-level AdminJwtGuard;
+   * staff-admin franchise scoping is enforced inside the service.
+   */
+  @Patch(":id")
+  updateDetails(
+    @Param("id") id: string,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: UpdateFranchiseDetailsDto,
+  ) {
+    return this.franchiseNetwork.updateFranchiseDetails(id, dto, admin);
   }
 
   /**
