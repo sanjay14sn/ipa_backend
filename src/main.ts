@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { ValidationPipe, BadRequestException } from '@nestjs/common';
 import { HttpExceptionFilter } from './infrastructure/filters/http-exception.filter';
@@ -22,7 +23,9 @@ async function bootstrap() {
   app.useBodyParser('urlencoded', { extended: true, limit: '1mb' });
   // Behind nginx: trust the first proxy hop so req.ip / secure cookies see the client.
   app.set('trust proxy', 1);
-  // TODO: npm install helmet && app.use(helmet()) here
+  // CORP "same-site" (not the "same-origin" default) so /uploads assets still
+  // load if the API is ever exposed on a sibling subdomain of the SPA.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cookieParser());
   const requestContext = new RequestContextMiddleware();
   app.use(requestContext.use.bind(requestContext));
