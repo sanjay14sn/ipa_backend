@@ -1,5 +1,11 @@
 # partner-identity Bounded Context
 
+> **2026-07-29 auth revamp:** refresh tokens no longer exist. Sessions are
+> single JWTs backed by server-side Redis liveness records with a sliding idle
+> window (`sess:{sid}`, owned by `src/infrastructure/auth/`). Mentions of
+> "refresh" and `refresh_token` below are historical. See `docs/auth-revamp/`
+> at the repo root.
+
 ## 1. Purpose
 
 `partner-identity` owns external partner credential issuance and authentication.

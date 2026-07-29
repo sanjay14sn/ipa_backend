@@ -79,9 +79,6 @@ export class Franchisee extends Model<
   @NotNull
   declare password: string;
 
-  @Attribute(DataTypes.STRING)
-  declare refreshToken: string | null;
-
   @Attribute(DataTypes.DATE)
   declare credentialsIssuedAt: Date | null;
 

@@ -88,9 +88,6 @@ export class CourseInstructor extends Model<
   @Attribute(DataTypes.STRING)
   declare password: string | null;
 
-  @Attribute(DataTypes.STRING)
-  declare refreshToken: string | null;
-
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
   @NotNull

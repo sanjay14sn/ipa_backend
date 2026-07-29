@@ -14,10 +14,23 @@ function makeDeps(franchisee: Record<string, unknown> | null) {
       .fn()
       .mockResolvedValue({ id: 'FR-1', status: 'Approved' }),
   };
-  const jwt = { sign: jest.fn(() => 'token'), verify: jest.fn() };
-  const config = { get: jest.fn(() => 'secret') };
-  const redis = { get: jest.fn(), set: jest.fn() };
-  return { franchiseeRepo, franchiseRepo, jwt, config, redis };
+  const jwt = { sign: jest.fn(() => 'token'), verify: jest.fn(), decode: jest.fn() };
+  const config = {
+    get: jest.fn((key: string) =>
+      key === 'session.secret' ? 'secret' : undefined,
+    ),
+  };
+  const sessions = {
+    create: jest.fn().mockResolvedValue(undefined),
+    touch: jest.fn().mockResolvedValue(true),
+    revoke: jest.fn().mockResolvedValue(undefined),
+    revokeAllFor: jest.fn().mockResolvedValue(undefined),
+  };
+  return { franchiseeRepo, franchiseRepo, jwt, config, sessions };
+}
+
+function makeRes() {
+  return { cookie: jest.fn(), clearCookie: jest.fn() };
 }
 
 function makeService(d: ReturnType<typeof makeDeps>) {
@@ -26,7 +39,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.franchiseRepo as any,
     d.jwt as any,
     d.config as any,
-    d.redis as any,
+    d.sessions as any,
   );
 }
 
@@ -36,22 +49,29 @@ describe('FranchiseeAuthService.changePassword', () => {
     const service = makeService(deps);
 
     await expect(
-      service.changePassword({ sub: 42, franchiseId: 'FR-1', role: 'franchisee' } as any, {
-        currentPassword: 'wrong-guess',
-        newPassword: 'brand-new-password',
-      }),
+      service.changePassword(
+        { sub: 42, franchiseId: 'FR-1', role: 'franchisee' } as any,
+        {
+          currentPassword: 'wrong-guess',
+          newPassword: 'brand-new-password',
+        },
+        makeRes() as any,
+      ),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
 
     expect(deps.franchiseeRepo.update).not.toHaveBeenCalled();
+    expect(deps.sessions.revokeAllFor).not.toHaveBeenCalled();
   });
 
   it('hashes the new password and clears mustChangePassword on success', async () => {
     const deps = makeDeps({ id: 42, password: CURRENT_HASH, mustChangePassword: true });
     const service = makeService(deps);
+    const res = makeRes();
 
     const result = await service.changePassword(
       { sub: 42, franchiseId: 'FR-1', role: 'franchisee' } as any,
       { currentPassword: 'current-secret', newPassword: 'brand-new-password' },
+      res as any,
     );
 
     expect(result).toEqual({ ok: true });
@@ -62,6 +82,10 @@ describe('FranchiseeAuthService.changePassword', () => {
     // never stores the plaintext; stored value verifies against the new password
     expect(patch.password).not.toBe('brand-new-password');
     expect(bcrypt.compareSync('brand-new-password', patch.password)).toBe(true);
+    // sessions opened with the old password die; the caller gets a fresh one
+    expect(deps.sessions.revokeAllFor).toHaveBeenCalledWith('franchisee:42');
+    expect(deps.sessions.create).toHaveBeenCalledTimes(1);
+    expect(res.cookie).toHaveBeenCalled();
   });
 
   it('404s for an unknown franchisee', async () => {
@@ -69,10 +93,14 @@ describe('FranchiseeAuthService.changePassword', () => {
     const service = makeService(deps);
 
     await expect(
-      service.changePassword({ sub: 7, franchiseId: 'FR-1', role: 'franchisee' } as any, {
-        currentPassword: 'x',
-        newPassword: 'brand-new-password',
-      }),
+      service.changePassword(
+        { sub: 7, franchiseId: 'FR-1', role: 'franchisee' } as any,
+        {
+          currentPassword: 'x',
+          newPassword: 'brand-new-password',
+        },
+        makeRes() as any,
+      ),
     ).rejects.toMatchObject({ code: 'FRANCHISEE_NOT_FOUND' });
   });
 });
@@ -104,10 +132,9 @@ describe('FranchiseeAuthService.login response', () => {
       password: CURRENT_HASH,
       credentialsIssuedAt: new Date(),
       mustChangePassword: true,
-      refreshToken: null,
     });
     const service = makeService(deps);
-    const res = { cookie: jest.fn() };
+    const res = makeRes();
 
     const result = await service.login(
       { email: 'jane@example.com', password: 'current-secret' } as any,

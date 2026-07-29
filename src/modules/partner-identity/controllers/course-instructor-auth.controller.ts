@@ -1,16 +1,7 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Req,
-  Res,
-  UseGuards,
-} from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Get, Post, Res, UseGuards } from "@nestjs/common";
+import { Response } from "express";
 import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
-import { COOKIE_CI_REFRESH } from "@infra/auth/auth.types";
 import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
 import { CourseInstructorAuthService } from "../application/services/course-instructor-auth.service";
 import { ChangeCourseInstructorPasswordDto } from "../application/dto/change-course-instructor-password.dto";
@@ -19,16 +10,6 @@ import { ChangeCourseInstructorPasswordDto } from "../application/dto/change-cou
 @UseGuards(CourseInstructorJwtGuard)
 export class PartnerIdentityCourseInstructorAuthController {
   constructor(private readonly auth: CourseInstructorAuthService) {}
-
-  @Post("logout")
-  logout(
-    @CurrentUser() user: CourseInstructorJwtPayload,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const refreshToken = req.cookies?.[COOKIE_CI_REFRESH] as string | undefined;
-    return this.auth.logout(user, res, refreshToken);
-  }
 
   @Get("me")
   me(@CurrentUser() user: CourseInstructorJwtPayload) {
@@ -39,7 +20,8 @@ export class PartnerIdentityCourseInstructorAuthController {
   changePassword(
     @CurrentUser() user: CourseInstructorJwtPayload,
     @Body() dto: ChangeCourseInstructorPasswordDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.auth.changePassword(user, dto);
+    return this.auth.changePassword(user, dto, res);
   }
 }

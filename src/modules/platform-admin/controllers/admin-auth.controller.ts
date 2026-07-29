@@ -6,15 +6,11 @@ import {
   Patch,
   Post,
   Query,
-  Req,
-  Res,
   UseGuards,
 } from "@nestjs/common";
-import { Request, Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
-import { COOKIE_ADMIN_REFRESH } from "@infra/auth/auth.types";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { AdminAuthService } from "../application/services/admin-auth.service";
@@ -27,18 +23,6 @@ import { UpdateAdminDto } from "../application/dto/update-admin.dto";
 @UseGuards(AdminJwtGuard)
 export class PlatformAdminAdminAuthController {
   constructor(private readonly auth: AdminAuthService) {}
-
-  @Post("logout")
-  async logout(
-    @CurrentUser() user: AdminJwtPayload,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const refreshToken = req.cookies?.[COOKIE_ADMIN_REFRESH] as
-      | string
-      | undefined;
-    return this.auth.logout(user, res, refreshToken);
-  }
 
   @Get("me")
   me(@CurrentUser() user: AdminJwtPayload) {

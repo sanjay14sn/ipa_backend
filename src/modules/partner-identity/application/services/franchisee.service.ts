@@ -94,7 +94,6 @@ export class FranchiseeService {
         occupation: input.occupation?.trim() || null,
         reference: input.reference?.trim() || null,
         password: passwordHash,
-        refreshToken: null,
         credentialsIssuedAt: null,
         mustChangePassword: true,
       } as any,
@@ -113,7 +112,7 @@ export class FranchiseeService {
   async meProfile(franchiseeId: number) {
     const f = await this.repo.findById(franchiseeId);
     if (!f) throw new ErrorException("FRANCHISEE_NOT_FOUND");
-    const { password, refreshToken, ...rest } = f.get({ plain: true }) as any;
+    const { password, ...rest } = f.get({ plain: true }) as any;
     const mail = rest.mail ?? rest.email ?? "";
     return {
       ...rest,

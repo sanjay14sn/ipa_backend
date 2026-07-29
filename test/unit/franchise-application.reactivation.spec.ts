@@ -33,6 +33,12 @@ function makeDeps() {
     createDraftAgreementApplication: jest.fn().mockResolvedValue({ id: 7 }),
   };
   const outbox = { publish: jest.fn().mockResolvedValue({ id: 1 }) };
+  const sessions = {
+    create: jest.fn().mockResolvedValue(undefined),
+    touch: jest.fn().mockResolvedValue(true),
+    revoke: jest.fn().mockResolvedValue(undefined),
+    revokeAllFor: jest.fn().mockResolvedValue(undefined),
+  };
   return {
     txn,
     franchiseRepo,
@@ -41,6 +47,7 @@ function makeDeps() {
     adminRepo,
     agreements,
     outbox,
+    sessions,
   };
 }
 
@@ -52,6 +59,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.adminRepo as any,
     d.agreements as any,
     d.outbox as any,
+    d.sessions as any,
   );
 }
 
@@ -97,11 +105,12 @@ describe('FranchiseApplicationService reactivation + generic duplicate errors (F
     const [where, patch, options] = deps.franchiseeRepo.update.mock.calls[0];
     expect(where).toEqual({ id: 77 });
     expect(options).toEqual({ transaction: deps.txn });
-    // fresh hash + re-armed credential issuance + no lingering session
+    // fresh hash + re-armed credential issuance
     expect(typeof patch.password).toBe('string');
     expect(patch.credentialsIssuedAt).toBeNull();
     expect(patch.mustChangePassword).toBe(false);
-    expect(patch.refreshToken).toBeNull();
+    // no lingering session: the burned identity's live sessions are revoked
+    expect(deps.sessions.revokeAllFor).toHaveBeenCalledWith('franchisee:77');
     // profile refreshed from the dto
     expect(patch.email).toBe('jane@example.com');
     expect(patch.phone).toBe('9999999999');

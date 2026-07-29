@@ -42,9 +42,6 @@ export class Admin extends Model<
   declare password: string;
 
   @Attribute(DataTypes.STRING)
-  declare refreshToken: string | null;
-
-  @Attribute(DataTypes.STRING)
   @Default("staff")
   declare role: "super" | "staff";
 

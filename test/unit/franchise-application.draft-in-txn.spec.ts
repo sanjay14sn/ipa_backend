@@ -32,6 +32,12 @@ function makeDeps() {
     createDraftAgreementApplication: jest.fn().mockResolvedValue({ id: 7 }),
   };
   const outbox = { publish: jest.fn().mockResolvedValue({ id: 1 }) };
+  const sessions = {
+    create: jest.fn().mockResolvedValue(undefined),
+    touch: jest.fn().mockResolvedValue(true),
+    revoke: jest.fn().mockResolvedValue(undefined),
+    revokeAllFor: jest.fn().mockResolvedValue(undefined),
+  };
   return {
     txn,
     franchiseRepo,
@@ -40,6 +46,7 @@ function makeDeps() {
     adminRepo,
     agreements,
     outbox,
+    sessions,
   };
 }
 
@@ -51,6 +58,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.adminRepo as any,
     d.agreements as any,
     d.outbox as any,
+    d.sessions as any,
   );
 }
 

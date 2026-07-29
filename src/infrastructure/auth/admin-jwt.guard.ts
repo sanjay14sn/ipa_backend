@@ -1,27 +1,20 @@
-import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
-import { Request, Response } from "express";
-import { COOKIE_ADMIN_ACCESS } from "./auth.types";
-import { AdminAuthService } from "../../modules/platform-admin/application/services/admin-auth.service";
-import { JwtGuardBase } from "./jwt-guard.base";
+import type { SessionRealm } from "./session";
+import { SESSION_STORE, SessionStore } from "./session-store";
+import { SessionGuardBase } from "./session-guard.base";
 
 @Injectable()
-export class AdminJwtGuard extends JwtGuardBase {
-  protected override readonly cookieName = COOKIE_ADMIN_ACCESS;
-  protected override readonly secretKey = "jwt.adminAccessSecret";
+export class AdminJwtGuard extends SessionGuardBase {
+  protected override readonly realm: SessionRealm = "admin";
   protected override readonly expectedRole = "admin";
 
   constructor(
     jwt: JwtService,
     config: ConfigService,
-    @Inject(forwardRef(() => AdminAuthService))
-    private readonly adminAuth: AdminAuthService,
+    @Inject(SESSION_STORE) sessions: SessionStore,
   ) {
-    super(jwt, config);
-  }
-
-  protected override tryRotate(req: Request, res: Response) {
-    return this.adminAuth.tryRotateFromRefreshCookie(req, res);
+    super(jwt, config, sessions);
   }
 }

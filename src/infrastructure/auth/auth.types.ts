@@ -4,8 +4,8 @@ export interface FranchiseeJwtPayload {
   sub: number;
   franchiseId: string;
   role: "franchisee";
-  /** Present on refresh tokens only (used for Redis denylist on logout). */
-  jti?: string;
+  /** Session id (JWT jti) — the server-side revocation handle. Set by verifySession. */
+  sid?: string;
 }
 
 export interface AdminJwtPayload {
@@ -18,8 +18,8 @@ export interface AdminJwtPayload {
    * Super admin => 1 (central). Regional admin => their own warehouse.
    */
   warehouseLocationId: number | null;
-  /** Present on refresh tokens only (used for Redis denylist on logout). */
-  jti?: string;
+  /** Session id (JWT jti) — the server-side revocation handle. Set by verifySession. */
+  sid?: string;
 }
 
 export interface CourseInstructorJwtPayload {
@@ -28,18 +28,20 @@ export interface CourseInstructorJwtPayload {
   franchiseId: string;
   programId: number;
   role: "course-instructor";
-  jti?: string;
+  /** Session id (JWT jti) — the server-side revocation handle. Set by verifySession. */
+  sid?: string;
 }
 
-export const REFRESH_JTI_DENY_PREFIX = "auth:refresh:denied:";
-
-export function refreshJtiDenyKey(jti: string): string {
-  return `${REFRESH_JTI_DENY_PREFIX}${jti}`;
-}
-
-export const COOKIE_FRANCHISEE_ACCESS = "franchiseeAccessToken";
-export const COOKIE_FRANCHISEE_REFRESH = "franchiseeRefreshToken";
-export const COOKIE_ADMIN_ACCESS = "adminAccessToken";
-export const COOKIE_ADMIN_REFRESH = "adminRefreshToken";
-export const COOKIE_CI_ACCESS = "courseInstructorAccessToken";
-export const COOKIE_CI_REFRESH = "courseInstructorRefreshToken";
+/**
+ * Access/refresh cookie names from the retired dual-token system. Kept ONLY so
+ * login/logout can purge stale copies from browsers for one release; nothing
+ * reads them.
+ */
+export const LEGACY_AUTH_COOKIES = [
+  "franchiseeAccessToken",
+  "franchiseeRefreshToken",
+  "adminAccessToken",
+  "adminRefreshToken",
+  "courseInstructorAccessToken",
+  "courseInstructorRefreshToken",
+] as const;

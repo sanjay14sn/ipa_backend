@@ -13,6 +13,8 @@ import {
 } from "@shared/ids/franchise-geo-ids";
 import { ErrorException } from "@shared/errors/error-exception";
 import { TransactionService } from "@infra/database/transaction.service";
+import { sessionPrincipal } from "@infra/auth/session";
+import { SESSION_STORE, SessionStore } from "@infra/auth/session-store";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { FranchiseApplicationSubmittedEvent } from "@shared/events/domain-events.classes";
@@ -64,6 +66,8 @@ export class FranchiseApplicationService {
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
     private readonly outbox: OutboxPublisherService,
+    @Inject(SESSION_STORE)
+    private readonly sessions: SessionStore,
   ) {}
 
   private async resolveAssignedAdminId(state: string): Promise<number | null> {
@@ -221,7 +225,6 @@ export class FranchiseApplicationService {
         occupation: fe.occupation?.trim() || null,
         reference: fe.reference?.trim() || null,
         password,
-        refreshToken: null,
         credentialsIssuedAt: null,
         mustChangePassword: false,
       };
@@ -229,9 +232,9 @@ export class FranchiseApplicationService {
       let createdFe: Franchisee;
       if (reactivateFranchiseeId != null) {
         // Reactivation: refresh the burned identity in place — new random
-        // hash, no issued credentials, no lingering session — and attach the
-        // new franchise to it. `credentialsIssuedAt: null` re-arms the
-        // issue-credentials listener's re-entry guard.
+        // hash, no issued credentials — and attach the new franchise to it.
+        // `credentialsIssuedAt: null` re-arms the issue-credentials
+        // listener's re-entry guard.
         await this.franchiseeRepo.update(
           { id: reactivateFranchiseeId } as any,
           profile as any,
@@ -272,6 +275,18 @@ export class FranchiseApplicationService {
       });
       return { franchisee: createdFe, franchise };
     });
+
+    if (reactivateFranchiseeId != null) {
+      // The burned identity may still hold live sessions from its previous
+      // life; revoke them so the fresh credentials are the only way in.
+      try {
+        await this.sessions.revokeAllFor(
+          sessionPrincipal("franchisee", reactivateFranchiseeId),
+        );
+      } catch {
+        /* best-effort — the identity was already re-keyed above */
+      }
+    }
 
     await this.emitApplicationSubmitted(
       franchiseId,

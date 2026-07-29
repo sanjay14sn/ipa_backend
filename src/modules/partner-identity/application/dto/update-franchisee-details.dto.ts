@@ -8,9 +8,8 @@ import {
 
 /**
  * Admin edit of a franchisee's identity/contact details. Credentials
- * (password, refreshToken, mustChangePassword) and the signature are
- * deliberately out of scope — password recovery goes through the
- * resend-credentials valve.
+ * (password, mustChangePassword) and the signature are deliberately out of
+ * scope — password recovery goes through the resend-credentials valve.
  */
 export class UpdateFranchiseeDetailsDto {
   @IsOptional() @IsString() @IsNotEmpty() name?: string;

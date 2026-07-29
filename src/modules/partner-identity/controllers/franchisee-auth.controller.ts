@@ -3,17 +3,15 @@ import {
   Controller,
   Get,
   Post,
-  Req,
   Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { Request, Response } from "express";
+import { Response } from "express";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
-import { COOKIE_FRANCHISEE_REFRESH } from "@infra/auth/auth.types";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { FranchiseNetworkReadFacade } from "../../franchise-network/application/services/franchise-network-read.facade";
 import { FranchiseeAuthService } from "../application/services/franchisee-auth.service";
@@ -36,18 +34,6 @@ export class PartnerIdentityFranchiseeAuthController {
     private readonly franchiseeSignatureService: FranchiseeSignatureService,
     private readonly signatureSanitizer: SignatureSanitizerService,
   ) {}
-
-  @Post("logout")
-  logout(
-    @CurrentUser() user: FranchiseeJwtPayload,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const refreshToken = req.cookies?.[COOKIE_FRANCHISEE_REFRESH] as
-      | string
-      | undefined;
-    return this.auth.logout(user, res, refreshToken);
-  }
 
   @Get("me")
   async me(@CurrentUser() user: FranchiseeJwtPayload) {
@@ -72,8 +58,9 @@ export class PartnerIdentityFranchiseeAuthController {
   changePassword(
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: ChangeFranchiseePasswordDto,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.auth.changePassword(user, dto);
+    return this.auth.changePassword(user, dto, res);
   }
 
   @Post("me/signature")

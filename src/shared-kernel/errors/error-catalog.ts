@@ -59,6 +59,13 @@ export const ERROR_CATALOG = {
     severity: 'warning',
     logLevel: 'warn',
   },
+  INVALID_CREDENTIALS: {
+    status: 401,
+    title: 'Invalid credentials',
+    message: 'The username or password is incorrect.',
+    severity: 'warning',
+    logLevel: 'warn',
+  },
   ADMIN_NOT_FOUND: {
     status: 404,
     title: 'Admin not found',

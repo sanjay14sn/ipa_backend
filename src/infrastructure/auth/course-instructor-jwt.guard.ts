@@ -1,27 +1,20 @@
-import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
-import { Request, Response } from "express";
-import { COOKIE_CI_ACCESS } from "./auth.types";
-import { CourseInstructorAuthService } from "@partner-identity/application/services/course-instructor-auth.service";
-import { JwtGuardBase } from "./jwt-guard.base";
+import type { SessionRealm } from "./session";
+import { SESSION_STORE, SessionStore } from "./session-store";
+import { SessionGuardBase } from "./session-guard.base";
 
 @Injectable()
-export class CourseInstructorJwtGuard extends JwtGuardBase {
-  protected override readonly cookieName = COOKIE_CI_ACCESS;
-  protected override readonly secretKey = "jwt.courseInstructorAccessSecret";
+export class CourseInstructorJwtGuard extends SessionGuardBase {
+  protected override readonly realm: SessionRealm = "ci";
   protected override readonly expectedRole = "course-instructor";
 
   constructor(
     jwt: JwtService,
     config: ConfigService,
-    @Inject(forwardRef(() => CourseInstructorAuthService))
-    private readonly ciAuth: CourseInstructorAuthService,
+    @Inject(SESSION_STORE) sessions: SessionStore,
   ) {
-    super(jwt, config);
-  }
-
-  protected override tryRotate(req: Request, res: Response) {
-    return this.ciAuth.tryRotateFromRefreshCookie(req, res);
+    super(jwt, config, sessions);
   }
 }

@@ -6,7 +6,6 @@ export class AdminMapper {
     const props: AdminProps = {
       id: model.id,
       emailId: model.emailId,
-      refreshToken: model.refreshToken ?? null,
     };
     return AdminEntity.reconstitute(props);
   }

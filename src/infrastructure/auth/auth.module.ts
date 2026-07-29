@@ -7,6 +7,11 @@ import { AdminJwtGuard } from "./admin-jwt.guard";
 import { SuperAdminGuard } from "./super-admin.guard";
 import { AdminOrFranchiseeJwtGuard } from "./admin-or-franchisee-jwt.guard";
 import { CourseInstructorJwtGuard } from "./course-instructor-jwt.guard";
+import {
+  InMemorySessionStore,
+  RedisSessionStore,
+  SESSION_STORE,
+} from "./session-store";
 import { PlatformAdminModule } from "../../modules/platform-admin/platform-admin.module";
 import { PartnerIdentityModule } from "../../modules/partner-identity/partner-identity.module";
 
@@ -19,12 +24,22 @@ import { PartnerIdentityModule } from "../../modules/partner-identity/partner-id
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>("jwt.franchiseeAccessSecret"),
+        secret: config.get<string>("session.secret"),
         signOptions: {},
       }),
     }),
   ],
   providers: [
+    {
+      provide: SESSION_STORE,
+      useFactory: (config: ConfigService) => {
+        // An explicitly EMPTY redis.url (tests) binds the in-memory store;
+        // production boot-guards against this in configuration.ts.
+        const url = config.get<string>("redis.url");
+        return url ? new RedisSessionStore(url) : new InMemorySessionStore();
+      },
+      inject: [ConfigService],
+    },
     FranchiseeJwtGuard,
     FranchiseOperationalAccessGuard,
     AdminJwtGuard,
@@ -34,6 +49,7 @@ import { PartnerIdentityModule } from "../../modules/partner-identity/partner-id
   ],
   exports: [
     JwtModule,
+    SESSION_STORE,
     FranchiseeJwtGuard,
     FranchiseOperationalAccessGuard,
     AdminJwtGuard,

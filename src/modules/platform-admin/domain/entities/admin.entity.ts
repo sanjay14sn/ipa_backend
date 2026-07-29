@@ -1,7 +1,6 @@
 export interface AdminProps {
   id: number;
   emailId: string;
-  refreshToken: string | null;
 }
 
 export class AdminEntity {
@@ -9,10 +8,6 @@ export class AdminEntity {
 
   static reconstitute(props: AdminProps): AdminEntity {
     return new AdminEntity(props);
-  }
-
-  storeRefreshTokenHash(hashed: string | null): AdminEntity {
-    return new AdminEntity({ ...this.props, refreshToken: hashed });
   }
 
   toProps(): AdminProps {

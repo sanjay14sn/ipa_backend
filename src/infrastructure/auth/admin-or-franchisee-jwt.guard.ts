@@ -1,64 +1,60 @@
 import {
   CanActivate,
   ExecutionContext,
+  Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import { Request } from "express";
-import { COOKIE_ADMIN_ACCESS, COOKIE_FRANCHISEE_ACCESS } from "./auth.types";
-import type { AdminJwtPayload, FranchiseeJwtPayload } from "./auth.types";
+import { SESSION_COOKIE, SessionRealm, verifySession } from "./session";
+import { SESSION_STORE, SessionStore } from "./session-store";
 
-function bearer(req: Request): string | undefined {
-  const h = req.headers.authorization;
-  if (h?.startsWith("Bearer ")) return h.slice(7);
-  return undefined;
-}
-
+/**
+ * Dual-realm read guard: accepts a live admin OR franchisee session. When both
+ * cookies are present (one browser, two portals) the admin session wins —
+ * matching the old guard's precedence.
+ */
 @Injectable()
 export class AdminOrFranchiseeJwtGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    @Inject(SESSION_STORE) private readonly sessions: SessionStore,
   ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest<Request>();
-    const adminCookie = req.cookies?.[COOKIE_ADMIN_ACCESS];
-    const franchiseeCookie = req.cookies?.[COOKIE_FRANCHISEE_ACCESS];
-    const token = bearer(req) ?? adminCookie ?? franchiseeCookie;
-    if (!token) throw new UnauthorizedException();
+    const secret = this.config.get<string>("session.secret") as string;
+    const idleSeconds =
+      (this.config.get<number>("session.idleMinutes") ?? 60) * 60;
 
-    const adminSecret = this.config.get<string>("jwt.adminAccessSecret");
-    const franchiseeSecret = this.config.get<string>(
-      "jwt.franchiseeAccessSecret",
-    );
+    const attempts: Array<{ realm: SessionRealm; role: string }> = [
+      { realm: "admin", role: "admin" },
+      { realm: "franchisee", role: "franchisee" },
+    ];
 
-    try {
-      const payload = this.jwt.verify<AdminJwtPayload>(token, {
-        secret: adminSecret,
-        algorithms: ["HS256"],
-      });
-      if (payload.role === "admin") {
-        req["user"] = payload;
-        return true;
+    for (const { realm, role } of attempts) {
+      const token = req.cookies?.[SESSION_COOKIE[realm]];
+      if (!token || typeof token !== "string") continue;
+      const claims = verifySession<{ role: string }>(
+        this.jwt,
+        secret,
+        realm,
+        token,
+      );
+      if (!claims || claims.role !== role) continue;
+      let live: boolean;
+      try {
+        live = await this.sessions.touch(claims.sid, idleSeconds);
+      } catch {
+        throw new ServiceUnavailableException("Session store unavailable");
       }
-    } catch {
-      /* try franchisee */
-    }
-
-    try {
-      const payload = this.jwt.verify<FranchiseeJwtPayload>(token, {
-        secret: franchiseeSecret,
-        algorithms: ["HS256"],
-      });
-      if (payload.role === "franchisee") {
-        req["user"] = payload;
-        return true;
-      }
-    } catch {
-      /* fall through */
+      if (!live) continue;
+      req["user"] = claims;
+      return true;
     }
 
     throw new UnauthorizedException();

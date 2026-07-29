@@ -64,20 +64,32 @@ function databaseConfig() {
   };
 }
 
-function jwtConfig() {
+function sessionConfig() {
+  const secret = required('SESSION_SECRET');
+  if (process.env.NODE_ENV === 'production') {
+    // A weak or placeholder signing secret is a full auth bypass — refuse to boot.
+    if (secret.length < 32) {
+      throw new Error(
+        'SESSION_SECRET must be at least 32 characters in production (generate: openssl rand -base64 48)',
+      );
+    }
+    if (secret.startsWith('dev-') || secret.startsWith('e2e-')) {
+      throw new Error(
+        'SESSION_SECRET is a dev placeholder — generate one with: openssl rand -base64 48',
+      );
+    }
+    // Sessions are server-side Redis records (fail-closed); an explicitly
+    // disabled store would 503 every authenticated request.
+    if (process.env.REDIS_URL !== undefined && !process.env.REDIS_URL.trim()) {
+      throw new Error('REDIS_URL must not be empty in production (sessions live in Redis)');
+    }
+  }
   return {
-    franchiseeAccessSecret: required('ACCESS_TOKEN_SECRET'),
-    franchiseeRefreshSecret: required('REFRESH_TOKEN_SECRET'),
-    adminAccessSecret: required('ADMIN_ACCESS_TOKEN_SECRET'),
-    adminRefreshSecret: required('ADMIN_REFRESH_TOKEN_SECRET'),
-    courseInstructorAccessSecret: required('CI_ACCESS_TOKEN_SECRET'),
-    courseInstructorRefreshSecret: required('CI_REFRESH_TOKEN_SECRET'),
-    franchiseeAccessExpires: process.env.ACCESS_TOKEN_EXPIRATION || '15m',
-    franchiseeRefreshExpires: process.env.REFRESH_TOKEN_EXPIRATION || '7d',
-    adminAccessExpires: process.env.ADMIN_ACCESS_TOKEN_EXPIRATION || '15m',
-    adminRefreshExpires: process.env.ADMIN_REFRESH_TOKEN_EXPIRATION || '7d',
-    courseInstructorAccessExpires: process.env.CI_ACCESS_TOKEN_EXPIRATION || '15m',
-    courseInstructorRefreshExpires: process.env.CI_REFRESH_TOKEN_EXPIRATION || '7d',
+    secret,
+    /** Sliding idle window: each authenticated request re-arms this TTL on the session record. */
+    idleMinutes: parseInt(process.env.SESSION_IDLE_MINUTES || '60', 10),
+    /** Absolute cap: JWT exp and cookie maxAge. Never re-issued — active users re-login after this. */
+    ttlHours: parseInt(process.env.SESSION_TTL_HOURS || '12', 10),
   };
 }
 
@@ -92,7 +104,9 @@ function razorpayConfig() {
 
 function redisConfig() {
   return {
-    url: process.env.REDIS_URL || 'redis://localhost:6379',
+    // `??` (not `||`): an explicitly EMPTY value disables Redis — tests use
+    // this to bind the in-memory session store.
+    url: process.env.REDIS_URL ?? 'redis://localhost:6379',
   };
 }
 
@@ -112,7 +126,7 @@ export default () => ({
   frontendTelemetry: frontendTelemetryConfig(),
   cookie: cookieConfig(),
   database: databaseConfig(),
-  jwt: jwtConfig(),
+  session: sessionConfig(),
   razorpay: razorpayConfig(),
   redis: redisConfig(),
   mail: mailConfig(),
