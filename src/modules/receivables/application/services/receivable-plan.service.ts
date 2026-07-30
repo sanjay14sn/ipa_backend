@@ -40,6 +40,7 @@ import {
   ReceivableItemSequenceLockedError,
   ReceivablePlanFrozenError,
   ReceivablePlanNotFoundError,
+  ReceivablePlanImmutableError,
   TrainingPlanImmutableError,
 } from "../../receivables.errors";
 import { ReceivablesEventEmitter } from "./receivables.emitter";
@@ -430,6 +431,81 @@ export class ReceivablePlanService {
       }
     }
     return props;
+  }
+
+  /**
+   * Contracting port: an admin edited the details of an UNSIGNED agreement
+   * (contracting enforces the signature gate) inside the caller's
+   * transaction. The plan the issuance listener derived from the old terms is
+   * rebuilt to match the new ones — created, re-derived, or removed when the
+   * edit turned the installment plan off. Refuses once any item has settled;
+   * payments are signature-gated, so a settled item here means drift.
+   */
+  async rebuildPlanForEditedTerms(
+    agreement: AgreementRecord,
+    opts: { adminId: number; transaction: Transaction },
+  ) {
+    const t = opts.transaction;
+    const existing = await this.plans.findByAgreementIdForUpdate(
+      agreement.id,
+      t,
+    );
+    if (!existing) {
+      // Lump-sum → installment (or DRAFT edits, which never had a plan).
+      return this.createPlanFromTerms(agreement, { transaction: t });
+    }
+
+    const props = existing.toProps();
+    const touched = props.items.some(
+      (item) => item.status === "paid" || item.status === "waived",
+    );
+    if (touched) {
+      throw new ReceivablePlanImmutableError();
+    }
+
+    await this.plans.deleteItemsForPlan(props.id, { transaction: t });
+
+    const wantsPlan =
+      agreement.installment === true &&
+      agreement.franchiseFee != null &&
+      agreement.installmentMonths != null &&
+      Number(agreement.installmentMonths) >= 1;
+    if (!wantsPlan) {
+      // No plan-removed action row: receivable_actions.planId is NOT NULL
+      // with ON DELETE CASCADE, so an audit row cannot outlive its plan. The
+      // edit itself is traceable via the agreement's updatedBy + terms.
+      await this.plans.deletePlan(props.id, { transaction: t });
+      return null;
+    }
+
+    const rebuilt = ReceivablePlanAggregate.createAnchoredFromTerms({
+      agreementId: agreement.id,
+      principal: Number(agreement.franchiseFee),
+      downPaymentAmount:
+        agreement.downPayment != null ? Number(agreement.downPayment) : null,
+      installmentMonths: Number(agreement.installmentMonths),
+      installmentKind:
+        agreement.origin === "RENEWAL" ? "renewal-fee" : "installment",
+      gstInclusive: agreement.gstFranchiseFee ?? null,
+    });
+    await this.plans.insertItems(props.id, rebuilt.toProps().items, {
+      transaction: t,
+    });
+    const reloaded = await this.plans.findByAgreementIdForUpdate(
+      agreement.id,
+      t,
+    );
+    if (reloaded) {
+      await this.plans.save(reloaded.evaluate(new Date()), { transaction: t });
+    }
+    await this.actions.recordOnce({
+      planId: props.id,
+      itemId: null,
+      actionType: "plan-replaced",
+      actionKey: `plan-replaced:${props.id}:${Date.now()}`,
+      metadata: { adminId: opts.adminId, agreementId: agreement.id },
+    });
+    return reloaded?.toProps() ?? null;
   }
 
   /**

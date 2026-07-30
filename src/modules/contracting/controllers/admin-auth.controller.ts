@@ -17,6 +17,7 @@ import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { CreateAgreementDto } from "../application/dto/create-agreement.dto";
 import { RenewAgreementDto } from "../application/dto/renew-agreement.dto";
+import { UpdateAgreementDetailsDto } from "../application/dto/update-agreement-details.dto";
 import { ReasonDto, VoidAgreementDto } from "../application/dto/reason.dto";
 import { AgreementDetailViewService } from "../application/services/agreement-detail-view.service";
 import { AgreementScheduleBPdfService } from "../application/services/agreement-schedule-b-pdf.service";
@@ -108,6 +109,21 @@ export class ContractingAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.agreements.sendForSignature(id, admin.sub, admin);
+  }
+
+  /**
+   * Edit details/terms of an agreement that has not been signed yet (DRAFT,
+   * or APPROVED before any required signature). Class-level AdminJwtGuard;
+   * staff-admin franchise scoping is enforced inside the service — mirrors
+   * PATCH /admin/franchise/:id.
+   */
+  @Patch(":id")
+  updateDetails(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: UpdateAgreementDetailsDto,
+  ) {
+    return this.agreements.adminUpdateUnsignedDetails(id, dto, admin);
   }
 
   /**

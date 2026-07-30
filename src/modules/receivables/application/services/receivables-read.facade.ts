@@ -96,6 +96,14 @@ export class ReceivablesReadFacade {
     return this.plans.createPlanFromTerms(agreement, opts);
   }
 
+  /** Contracting port: resync the derived fee plan after an unsigned-agreement edit. */
+  rebuildPlanForEditedTerms(
+    agreement: Parameters<ReceivablePlanService["rebuildPlanForEditedTerms"]>[0],
+    opts: Parameters<ReceivablePlanService["rebuildPlanForEditedTerms"]>[1],
+  ) {
+    return this.plans.rebuildPlanForEditedTerms(agreement, opts);
+  }
+
   /** Admin back-fill port (franchise-setup wizard) — see ReceivablePlanService. */
   createBackfillPlan(
     input: Parameters<ReceivablePlanService["createBackfillPlan"]>[0],

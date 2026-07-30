@@ -284,6 +284,17 @@ export class ReceivablePlanRepository extends BaseRepository<
     });
   }
 
+  /**
+   * Remove a plan whose terms no longer call for one (unsigned-agreement edit
+   * turned the installment plan off). Items must be deleted first.
+   */
+  async deletePlan(planId: number, options: { transaction: Transaction }) {
+    await ReceivablePlan.destroy({
+      where: { id: planId },
+      transaction: options.transaction,
+    });
+  }
+
   /** Append rows to an existing plan (carry-forward from a superseded plan). */
   async insertItems(
     planId: number,

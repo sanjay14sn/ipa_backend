@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import { Transaction } from "@sequelize/core";
 import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
 import {
@@ -29,6 +29,8 @@ import {
 } from "../dto/agreements-service.inputs";
 import { RenewAgreementDto } from "../dto/renew-agreement.dto";
 import { RenewCiAgreementDto } from "../dto/renew-ci-agreement.dto";
+import { UpdateAgreementDetailsDto } from "../dto/update-agreement-details.dto";
+import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 import { ProgramAgreementTemplateReadFacade } from "@academic-catalog/application/services/program-agreement-template-read.facade";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { AgreementContentResolverService } from "./agreement-content-resolver.service";
@@ -62,6 +64,8 @@ export class AgreementsService {
     private readonly agreementTemplates: ProgramAgreementTemplateReadFacade,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly contentResolver: AgreementContentResolverService,
+    @Inject(forwardRef(() => ReceivablesReadFacade))
+    private readonly receivables: ReceivablesReadFacade,
   ) {}
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -890,6 +894,110 @@ export class AgreementsService {
         this.lifecycleEvent(sp),
         t,
       );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
+  }
+
+  // ── admin edit of an unsigned agreement ────────────────────────────────────
+
+  /**
+   * Admin correction of an agreement that has not been signed yet (DRAFT, or
+   * APPROVED before any required signature). Mirrors PATCH /admin/franchise/:id:
+   * class-level admin guard, staff scoping here, sparse patch. The entity
+   * enforces the signature gate; the fee plan the issuance listener derived
+   * from the old terms is rebuilt in the same transaction when a
+   * plan-relevant field changes on an issued agreement.
+   */
+  async adminUpdateUnsignedDetails(
+    agreementId: number,
+    dto: UpdateAgreementDetailsDto,
+    admin: AdminJwtPayload,
+  ) {
+    const savedProps = await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(agreementId, {
+        transaction: t,
+      });
+      if (!entity) throw new AgreementNotFoundError();
+      const props = entity.toProps();
+      await this.assertAdminCanAccessFranchise(props.franchiseId, admin);
+      if (props.kind === AgreementKind.CI) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          "CI agreement terms are managed from the course-instructor flows",
+        );
+      }
+
+      const termsTouched =
+        dto.franchiseFee !== undefined ||
+        dto.monthlyFee !== undefined ||
+        dto.royalty !== undefined ||
+        dto.materialCost !== undefined ||
+        dto.kitCost !== undefined ||
+        dto.ciShare !== undefined ||
+        dto.franchiseShare !== undefined ||
+        dto.gstFranchiseFee !== undefined ||
+        dto.gstRoyalty !== undefined ||
+        dto.gstMaterialCost !== undefined ||
+        dto.installment !== undefined ||
+        dto.installmentMonths !== undefined ||
+        dto.downPayment !== undefined;
+
+      let terms: FranchiseTerms | undefined;
+      if (termsTouched) {
+        const current = props.terms as FranchiseTerms;
+        const installment = dto.installment ?? current.installment;
+        terms = this.franchiseTermsFromInput({
+          franchiseFee: dto.franchiseFee ?? current.franchiseFee,
+          monthlyFee: dto.monthlyFee ?? current.monthlyFee,
+          royalty: dto.royalty ?? current.royalty,
+          materialCost: dto.materialCost ?? current.materialCost,
+          kitCost: dto.kitCost ?? current.kitCost,
+          ciShare: dto.ciShare ?? current.ciShare,
+          franchiseShare: dto.franchiseShare ?? current.franchiseShare,
+          gstFranchiseFee: dto.gstFranchiseFee ?? current.gst.franchiseFee,
+          gstRoyalty: dto.gstRoyalty ?? current.gst.royalty,
+          gstMaterialCost: dto.gstMaterialCost ?? current.gst.materialCost,
+          installment,
+          // Plan-shape fields only mean something on an installment plan.
+          installmentMonths: installment
+            ? (dto.installmentMonths ?? current.installmentMonths)
+            : null,
+          downPayment: installment
+            ? (dto.downPayment ?? current.downPayment)
+            : null,
+        });
+      }
+
+      const saved = await this.agreementRepo.save(
+        entity.editUnsignedDetails(
+          {
+            title: dto.title?.trim() || undefined,
+            notes:
+              dto.notes !== undefined ? dto.notes.trim() || null : undefined,
+            tenure: dto.tenure,
+            terms,
+          },
+          admin.sub,
+        ),
+        { transaction: t },
+      );
+      const sp = saved.toProps();
+
+      // DRAFTs have no plan yet (it is derived at issuance); for an issued
+      // agreement, resync the plan when a plan-relevant field changed.
+      const planTouched =
+        dto.franchiseFee !== undefined ||
+        dto.installment !== undefined ||
+        dto.installmentMonths !== undefined ||
+        dto.downPayment !== undefined ||
+        dto.gstFranchiseFee !== undefined;
+      if (planTouched && sp.status === AgreementStatus.Approved) {
+        await this.receivables.rebuildPlanForEditedTerms(
+          this.plainFromProps(sp),
+          { adminId: admin.sub, transaction: t },
+        );
+      }
       return sp;
     });
     return this.plainFromProps(savedProps);

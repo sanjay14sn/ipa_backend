@@ -52,6 +52,15 @@ export class AgreementNotRenewableError extends ErrorException {
   }
 }
 
+export class AgreementAlreadySignedError extends ErrorException {
+  constructor() {
+    super(
+      "INVALID_STATE",
+      "Agreement has already been signed and can no longer be edited",
+    );
+  }
+}
+
 export class InvalidAgreementTermsError extends ErrorException {
   constructor(message: string) {
     super("BAD_REQUEST", message);

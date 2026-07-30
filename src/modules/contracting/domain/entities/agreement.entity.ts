@@ -7,6 +7,7 @@ import {
   UnpaidItemsPolicy,
 } from "@shared/enums/domain.enums";
 import {
+  AgreementAlreadySignedError,
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
   AgreementNotRenewableError,
@@ -412,6 +413,11 @@ export class AgreementEntity {
     return required.length > 0 && required.every((s) => s.isSigned);
   }
 
+  /** Any required signatory has signed — partial CI signing counts. */
+  get anySignatureCaptured(): boolean {
+    return this.requiredSignatories.some((s) => s.isSigned);
+  }
+
   get franchiseeSignedAt(): Date | null {
     return (
       this.props.signatories.find(
@@ -463,6 +469,64 @@ export class AgreementEntity {
       terms: input.terms,
       tenure: input.tenure,
       programId: input.programId ?? this.props.programId,
+      updatedBy,
+    });
+  }
+
+  /**
+   * Admin correction of an agreement that has not yet been signed. Legal in
+   * DRAFT and in APPROVED **before any required signature lands** — once a
+   * party has signed (or the agreement entered force) the document is an
+   * artifact of record and details are immutable (renew/supersede is the only
+   * path). Sparse input: absent fields keep their current value.
+   */
+  editUnsignedDetails(
+    input: {
+      title?: string;
+      notes?: string | null;
+      tenure?: number;
+      terms?: AgreementTerms;
+    },
+    updatedBy: number,
+  ): AgreementEntity {
+    if (
+      this.props.status !== AgreementStatus.Draft &&
+      this.props.status !== AgreementStatus.Approved
+    ) {
+      throw new AgreementInvalidTransitionError("edit", this.props.status);
+    }
+    if (this.anySignatureCaptured || this.props.activatedAt != null) {
+      throw new AgreementAlreadySignedError();
+    }
+    const terms = input.terms ?? this.props.terms;
+    if (input.terms !== undefined) {
+      AgreementEntity.assertTermsMatchKind(this.props.kind, input.terms);
+    }
+    const tenure = input.tenure ?? this.props.tenure;
+    if (input.tenure !== undefined && input.tenure < 1) {
+      throw new InvalidAgreementTermsError(
+        "Agreement tenure must be at least 1 month",
+      );
+    }
+    // An APPROVED agreement must keep satisfying its approval preconditions —
+    // the payable fee is read live from terms at payment initiation.
+    if (
+      this.props.status === AgreementStatus.Approved &&
+      this.props.kind !== AgreementKind.CI
+    ) {
+      const t = terms as FranchiseTerms;
+      if (!t.franchiseFee || t.franchiseFee <= 0) {
+        throw new InvalidAgreementTermsError(
+          "franchiseFee must stay > 0 while the agreement is issued for signature",
+        );
+      }
+    }
+    return new AgreementEntity({
+      ...this.props,
+      title: input.title ?? this.props.title,
+      notes: input.notes !== undefined ? input.notes : this.props.notes,
+      tenure,
+      terms,
       updatedBy,
     });
   }

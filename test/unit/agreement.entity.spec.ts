@@ -15,11 +15,13 @@ import {
   AgreementStatus,
 } from '@shared/enums/domain.enums';
 import {
+  AgreementAlreadySignedError,
   AgreementForbiddenError,
   AgreementInvalidTransitionError,
   AgreementNotRenewableError,
   AgreementSignatoryAlreadySignedError,
   AgreementSignatoryOrderError,
+  InvalidAgreementTermsError,
 } from '@contracting/contracting.errors';
 
 const T0 = new Date('2026-02-01T00:00:00.000Z');
@@ -416,5 +418,131 @@ describe('AgreementEntity.renewFrom — CI (no re-sign)', () => {
         { tenure: 12, unpaidItemsPolicy: 'carry' },
       ),
     ).toThrow(AgreementNotRenewableError);
+  });
+});
+
+describe('AgreementEntity.editUnsignedDetails — pre-signature admin edit', () => {
+  /** APPROVED but unsigned (the franchisee row is still open). */
+  function approvedUnsigned(over: Partial<AgreementProps> = {}) {
+    return reconstitutedFranchise({
+      status: AgreementStatus.Approved,
+      activatedAt: null,
+      expiresAt: null,
+      signatories: [
+        AgreementSignatoryEntity.create({
+          role: AgreementSignatoryRole.FRANCHISOR,
+          signerId: null,
+          signOrder: 0,
+          signedAt: T0,
+        }),
+        AgreementSignatoryEntity.create({
+          role: AgreementSignatoryRole.FRANCHISEE,
+          signerId: 7,
+          signOrder: 1,
+        }),
+      ],
+      ...over,
+    });
+  }
+
+  it('edits title/notes/tenure/terms of an APPROVED-unsigned agreement (sparse)', () => {
+    const edited = approvedUnsigned().editUnsignedDetails(
+      {
+        title: 'Corrected title',
+        notes: 'fixed a typo in the fee',
+        tenure: 24,
+        terms: franchiseTerms({ franchiseFee: 250000, installment: true, installmentMonths: 6 }),
+      },
+      99,
+    );
+    const p = edited.toProps();
+    expect(p.title).toBe('Corrected title');
+    expect(p.notes).toBe('fixed a typo in the fee');
+    expect(p.tenure).toBe(24);
+    expect((p.terms as FranchiseTerms).franchiseFee).toBe(250000);
+    expect(p.updatedBy).toBe(99);
+    expect(p.status).toBe(AgreementStatus.Approved);
+
+    // absent fields keep their current value
+    const sparse = approvedUnsigned().editUnsignedDetails({ tenure: 36 }, 99);
+    expect(sparse.toProps().title).toBe('Franchise agreement');
+    expect((sparse.toProps().terms as FranchiseTerms).franchiseFee).toBe(100000);
+  });
+
+  it('edits a DRAFT agreement', () => {
+    const draft = approvedUnsigned({ status: AgreementStatus.Draft });
+    const edited = draft.editUnsignedDetails(
+      { terms: franchiseTerms({ franchiseFee: 0 }) },
+      99,
+    );
+    // a DRAFT may hold placeholder zero terms — approval re-checks them
+    expect((edited.toProps().terms as FranchiseTerms).franchiseFee).toBe(0);
+  });
+
+  it('refuses once the required signature has landed', () => {
+    const { entity: signed } = approvedUnsigned().sign(
+      AgreementSignatoryRole.FRANCHISEE,
+      7,
+      { signedAt: T0 },
+    );
+    expect(() =>
+      signed.editUnsignedDetails({ tenure: 24 }, 99),
+    ).toThrow(AgreementAlreadySignedError);
+  });
+
+  it('refuses a partially signed CI agreement (instructor signed, franchisee pending)', () => {
+    const ci = reconstitutedCi({
+      status: AgreementStatus.Approved,
+      activatedAt: null,
+      expiresAt: null,
+      signatories: [
+        AgreementSignatoryEntity.create({
+          role: AgreementSignatoryRole.COURSE_INSTRUCTOR,
+          signerId: 9,
+          signOrder: 1,
+        }).applySignature({ signedAt: T0 }),
+        AgreementSignatoryEntity.create({
+          role: AgreementSignatoryRole.FRANCHISEE,
+          signerId: 7,
+          signOrder: 2,
+        }),
+      ],
+    });
+    expect(() => ci.editUnsignedDetails({ tenure: 12 }, 99)).toThrow(
+      AgreementAlreadySignedError,
+    );
+  });
+
+  it('refuses in-force and terminal statuses', () => {
+    expect(() =>
+      reconstitutedFranchise().editUnsignedDetails({ tenure: 24 }, 99),
+    ).toThrow(AgreementInvalidTransitionError);
+    expect(() =>
+      approvedUnsigned({ status: AgreementStatus.Void }).editUnsignedDetails(
+        { tenure: 24 },
+        99,
+      ),
+    ).toThrow(AgreementInvalidTransitionError);
+  });
+
+  it('keeps an APPROVED agreement payable: zeroing the fee is rejected', () => {
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails(
+        { terms: franchiseTerms({ franchiseFee: 0 }) },
+        99,
+      ),
+    ).toThrow(InvalidAgreementTermsError);
+  });
+
+  it('rejects a sub-1 tenure and installment terms without months', () => {
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails({ tenure: 0 }, 99),
+    ).toThrow(InvalidAgreementTermsError);
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails(
+        { terms: franchiseTerms({ installment: true, installmentMonths: null }) },
+        99,
+      ),
+    ).toThrow(InvalidAgreementTermsError);
   });
 });

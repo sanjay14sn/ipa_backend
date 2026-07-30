@@ -124,6 +124,9 @@ function makeService(over: { predecessor?: AgreementProps | null } = {}) {
   };
   const catalog = { findTrainingLevelsByProgram: jest.fn() };
   const contentResolver = {} as any;
+  const receivables = {
+    rebuildPlanForEditedTerms: jest.fn().mockResolvedValue(null),
+  };
   const service = new AgreementsService(
     agreementRepo as any,
     franchiseRepo as any,
@@ -132,6 +135,7 @@ function makeService(over: { predecessor?: AgreementProps | null } = {}) {
     agreementTemplates as any,
     catalog as any,
     contentResolver as any,
+    receivables as any,
   );
   return { service, agreementRepo, agreementsEmitter, transactions };
 }

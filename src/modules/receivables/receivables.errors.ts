@@ -53,3 +53,13 @@ export class TrainingPlanImmutableError extends ErrorException {
     );
   }
 }
+
+/** Fee plans are immutable once any item has settled. */
+export class ReceivablePlanImmutableError extends ErrorException {
+  constructor() {
+    super(
+      "INVALID_STATE",
+      "Fee plan cannot be rebuilt after a payment or waiver has been recorded",
+    );
+  }
+}
