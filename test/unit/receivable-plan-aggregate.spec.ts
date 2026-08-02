@@ -357,6 +357,76 @@ describe("ReceivablePlanAggregate.applySettlement — sequential", () => {
   });
 });
 
+describe("ReceivablePlanAggregate.ensureInitialPayableId", () => {
+  // C2/A1. rebuildPlanForEditedTerms deletes every item and re-inserts with
+  // fresh ids; the plan header's pointer has no FK so it survives, stale. A
+  // stale pointer makes the settlement gate's `pointer === settledItem.id`
+  // permanently false, so an edited installment agreement can never activate.
+  it("repoints a stale initialPayableItemId at the re-inserted initial item", () => {
+    const plan = anchoredPlan();
+    const props = plan.toProps();
+    // Mirror the rebuild: same items, new ids (200+), pointer left at the old value.
+    const reinserted = props.items.map((item, index) => ({
+      ...item,
+      id: 200 + index,
+    }));
+    const stale = plan.withPersistedIds({
+      id: props.id,
+      initialPayableItemId: props.initialPayableItemId,
+      items: reinserted,
+    });
+    expect(stale.toProps().initialPayableItemId).toBe(1);
+    expect(
+      stale.toProps().items.some((i) => i.id === 1),
+    ).toBe(false);
+
+    const fixed = stale.ensureInitialPayableId();
+
+    expect(fixed.toProps().initialPayableItemId).toBe(200);
+    const target = fixed
+      .toProps()
+      .items.find((i) => i.id === fixed.toProps().initialPayableItemId);
+    expect(target?.isInitialPayable).toBe(true);
+  });
+
+  it("fills in a null pointer from the flagged item", () => {
+    const plan = anchoredPlan();
+    const props = plan.toProps();
+    const orphaned = plan.withPersistedIds({
+      id: props.id,
+      initialPayableItemId: null,
+      items: props.items,
+    });
+
+    expect(orphaned.ensureInitialPayableId().toProps().initialPayableItemId).toBe(1);
+  });
+
+  it("leaves an already-correct pointer untouched", () => {
+    const plan = anchoredPlan();
+    expect(plan.ensureInitialPayableId()).toBe(plan);
+  });
+
+  it("is a no-op for sequential (CI) plans, which have no initial payable", () => {
+    const plan = sequentialPlan();
+    expect(plan.ensureInitialPayableId()).toBe(plan);
+    expect(plan.toProps().initialPayableItemId).toBeNull();
+  });
+
+  it("throws when no item is flagged as the initial payable", () => {
+    const plan = anchoredPlan();
+    const props = plan.toProps();
+    const unflagged = plan.withPersistedIds({
+      id: props.id,
+      initialPayableItemId: null,
+      items: props.items.map((item) => ({ ...item, isInitialPayable: false })),
+    });
+
+    expect(() => unflagged.ensureInitialPayableId()).toThrow(
+      InvalidReceivablePlanStateError,
+    );
+  });
+});
+
 describe("ReceivablePlanAggregate.prependCarriedItems", () => {
   it("prepends carried items below every existing sortOrder (negative on a down-payment plan)", () => {
     // down-payment plan: existing sortOrders are 0..4

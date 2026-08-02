@@ -387,6 +387,28 @@ export class AgreementEntity {
         "installmentMonths (>= 1) is required when installment is enabled",
       );
     }
+    // A7. Money terms feed `splitAmountIntoParts(franchiseFee - downPayment,
+    // months)`, which happily splits a negative remainder into negative
+    // installments — negative payableAmount, nonsense outstanding/overdue
+    // aggregates, and a negative Razorpay charge. Guard here so create, renew
+    // and the edit-terms path are all covered by the one invariant.
+    const fee = Number(t.franchiseFee ?? 0);
+    const down = t.downPayment != null ? Number(t.downPayment) : 0;
+    if (!Number.isFinite(fee) || fee < 0) {
+      throw new InvalidAgreementTermsError(
+        "franchiseFee must be a non-negative amount",
+      );
+    }
+    if (!Number.isFinite(down) || down < 0) {
+      throw new InvalidAgreementTermsError(
+        "downPayment must be a non-negative amount",
+      );
+    }
+    if (t.installment && down > 0 && down >= fee) {
+      throw new InvalidAgreementTermsError(
+        "downPayment must be less than franchiseFee",
+      );
+    }
   }
 
   // ── derived getters ────────────────────────────────────────────────────────

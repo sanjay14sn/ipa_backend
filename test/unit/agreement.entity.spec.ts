@@ -545,4 +545,57 @@ describe('AgreementEntity.editUnsignedDetails — pre-signature admin edit', () 
       ),
     ).toThrow(InvalidAgreementTermsError);
   });
+
+  // A7. `splitAmountIntoParts(franchiseFee - downPayment, months)` splits a
+  // negative remainder into negative installments — negative payableAmount and
+  // a negative Razorpay charge. The invariant lives in assertTermsMatchKind so
+  // create, renew and edit are all covered.
+  it('rejects a downPayment at or above the franchiseFee on an installment plan', () => {
+    const overTerms = franchiseTerms({
+      franchiseFee: 100000,
+      installment: true,
+      installmentMonths: 6,
+      downPayment: 200000,
+    });
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails({ terms: overTerms }, 99),
+    ).toThrow(InvalidAgreementTermsError);
+
+    const equalTerms = franchiseTerms({
+      franchiseFee: 100000,
+      installment: true,
+      installmentMonths: 6,
+      downPayment: 100000,
+    });
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails({ terms: equalTerms }, 99),
+    ).toThrow(InvalidAgreementTermsError);
+  });
+
+  it('rejects negative money terms', () => {
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails(
+        { terms: franchiseTerms({ franchiseFee: -1 }) },
+        99,
+      ),
+    ).toThrow(InvalidAgreementTermsError);
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails(
+        { terms: franchiseTerms({ downPayment: -5000 }) },
+        99,
+      ),
+    ).toThrow(InvalidAgreementTermsError);
+  });
+
+  it('accepts a downPayment below the franchiseFee', () => {
+    const terms = franchiseTerms({
+      franchiseFee: 100000,
+      installment: true,
+      installmentMonths: 6,
+      downPayment: 25000,
+    });
+    expect(() =>
+      approvedUnsigned().editUnsignedDetails({ terms }, 99),
+    ).not.toThrow();
+  });
 });

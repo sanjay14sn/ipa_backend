@@ -727,20 +727,32 @@ export class ReceivablePlanAggregate {
     });
   }
 
+  /**
+   * Re-derive `initialPayableItemId` from the item actually flagged
+   * `isInitialPayable`, and return a plan whose pointer agrees with its items.
+   *
+   * C2/A1: this used to return early whenever the pointer was merely non-null,
+   * which trusted a STALE pointer. `rebuildPlanForEditedTerms` deletes and
+   * re-inserts every item with fresh ids, and the column has no FK to null it,
+   * so after a terms edit the header still pointed at a deleted row. The
+   * settlement gate compares `initialPayableItemId === settledItem.id`, so that
+   * comparison was permanently false and the agreement could never activate —
+   * the franchisee pays and stays locked out. Validate, don't assume.
+   */
   ensureInitialPayableId() {
     if (this.props.scheduleMode === "sequential") return this; // no initial payable
-    if (this.props.initialPayableItemId != null) {
-      return this;
-    }
-    const initial = this.initialPayableItem();
-    if (!initial) {
+    const flagged = this.props.items.find((item) => item.isInitialPayable);
+    if (!flagged) {
       throw new InvalidReceivablePlanStateError(
         "Receivable plan is missing an initial payable item",
       );
     }
+    if (this.props.initialPayableItemId === flagged.id) {
+      return this;
+    }
     return new ReceivablePlanAggregate({
       ...this.props,
-      initialPayableItemId: initial.id,
+      initialPayableItemId: flagged.id,
     });
   }
 

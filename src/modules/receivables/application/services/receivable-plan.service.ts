@@ -496,7 +496,15 @@ export class ReceivablePlanService {
       t,
     );
     if (reloaded) {
-      await this.plans.save(reloaded.evaluate(new Date()), { transaction: t });
+      // C2/A1: the items above were deleted and re-inserted with fresh ids, but
+      // the plan header still carries the old `initialPayableItemId` — there is
+      // no FK on that column, so the delete does not null it. Left stale, the
+      // settlement gate never recognises the first payment as the initial
+      // payable and the agreement can never activate. Repoint before saving.
+      await this.plans.save(
+        reloaded.ensureInitialPayableId().evaluate(new Date()),
+        { transaction: t },
+      );
     }
     await this.actions.recordOnce({
       planId: props.id,
@@ -952,10 +960,17 @@ export class ReceivablePlanService {
     paymentId: number | null,
     settlement: "paid" | "waived",
   ) {
-    const itemIsInitialPayable =
-      savedPlan.initialPayableItemId != null
-        ? savedPlan.initialPayableItemId === savedItem.id
-        : savedItem.isInitialPayable;
+    // C2/A1 defence in depth: a pointer that does not resolve to a live item in
+    // this plan is stale, not authoritative — trusting it is what made an
+    // edited agreement permanently unactivatable. Treat it as absent and fall
+    // back to the item's own flag, so a stale pointer degrades to "still works"
+    // instead of "franchisee has paid and is locked out with no recovery path".
+    const pointer = savedPlan.initialPayableItemId;
+    const pointerResolves =
+      pointer != null && savedPlan.items.some((item) => item.id === pointer);
+    const itemIsInitialPayable = pointerResolves
+      ? pointer === savedItem.id
+      : savedItem.isInitialPayable;
     if (itemIsInitialPayable && agreement.franchiseeId != null) {
       await this.events.emitInitialPayableCollected(
         new ReceivablesInitialPayableCollectedEvent(
