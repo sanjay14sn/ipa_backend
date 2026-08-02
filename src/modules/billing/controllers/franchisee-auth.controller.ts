@@ -21,24 +21,35 @@ export class BillingFranchiseeAuthController {
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: InitiatePaymentDto,
   ) {
-    if (dto.type === PaymentType.CI_TRAINING_FEE) {
+    // C1a: this is the last endpoint that still takes a client-supplied
+    // `amount`, so it is restricted to its one live caller — the material-order
+    // flow. Every other payment type has a derived endpoint that prices
+    // server-side (`initiate-agreement`, `initiate-receivable-item`, and the
+    // CI portal's training-fee route). Until 1.2 makes the server price the
+    // basket, keeping the blast radius to a single type is the containment.
+    if (dto.type !== PaymentType.ORDER_PAYMENT) {
       throw new ErrorException(
         "FORBIDDEN",
-        "CI training fee must be paid through the CI portal",
+        "This endpoint accepts order payments only",
       );
     }
     return this.payments.initiatePayment({
       payerType: PaymentPayerType.FRANCHISEE,
       franchiseeId: user.sub,
-      franchiseId: dto.franchiseId ?? user.franchiseId,
+      franchiseId: user.franchiseId,
       type: dto.type,
       amount: dto.amount,
-      orderId: dto.orderId ?? null,
+      // Always null: the order is created after Razorpay verify, so there is
+      // nothing to point at here. Accepting one let a payer target another
+      // franchise's order (see InitiatePaymentDto).
+      orderId: null,
       // For ORDER_PAYMENT the order doesn't exist yet (it's created after
       // Razorpay verify), so the client sends the GST portion from
       // `previewUnified`. Agreement / receivable-item flows derive this
       // server-side; this endpoint takes the client value as-is.
       goodsGstAmount: dto.goodsGstAmount ?? null,
+      // Carries the basket for server-side orphan recovery. Any settlement
+      // keys in here are now ignored by `buildPaymentCapturedEvent`.
       acquirerData: dto.acquirerData ?? null,
     });
   }

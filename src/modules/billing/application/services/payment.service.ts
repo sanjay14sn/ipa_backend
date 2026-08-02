@@ -61,28 +61,31 @@ export class PaymentService {
     };
   }
 
+  /**
+   * C1a: what a payment settles is read ONLY from the server-set FK columns.
+   *
+   * This previously fell back to `acquirerData.agreementId` /
+   * `.receivableItemId` / `.payrollId`, which are a client-supplied blob on
+   * the generic initiate route. Because no consumer checks the amount or the
+   * owner — `ReceivablePlanService.handlePaymentCaptured` settles an item with
+   * neither check — a ₹1 payment carrying someone else's item id marked that
+   * item paid. The derived endpoints always set the real FK alongside the tag,
+   * so nothing legitimate depended on the fallback.
+   *
+   * `payrollId` is passed as null: it only ever came from that same blob, and
+   * no consumer of PaymentCapturedEvent reads it.
+   */
   private buildPaymentCapturedEvent(row: FranchiseePayment) {
     const entity = FranchiseePaymentMapper.toDomain(row);
-    const type = entity.type;
-    const acquirer = entity.acquirerData as {
-      payrollId?: number;
-      agreementId?: number;
-      receivableItemId?: number;
-    } | null;
-    const payrollId =
-      type === PaymentType.PROGRAM_FEE ? (acquirer?.payrollId ?? null) : null;
-    const agreementId = entity.agreementId ?? acquirer?.agreementId ?? null;
-    const receivableItemId =
-      entity.receivableItemId ?? acquirer?.receivableItemId ?? null;
     const event = new PaymentCapturedEvent(
       entity.id,
       entity.franchiseeId ?? null,
-      type,
+      entity.type,
       entity.orderId ?? null,
       entity.franchiseId ?? null,
-      payrollId,
-      agreementId,
-      receivableItemId,
+      null,
+      entity.agreementId ?? null,
+      entity.receivableItemId ?? null,
       entity.paidAt,
       entity.payerType,
       entity.courseInstructorId ?? null,

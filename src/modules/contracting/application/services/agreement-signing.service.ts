@@ -51,53 +51,38 @@ export class AgreementSigningService {
    * Webhook-ordering catch: a lump-sum fee payment captured BEFORE signing.
    * Installment payments are tied to a receivable item and must never trigger
    * this (they activate through the initial-payable event instead).
+   *
+   * A5: activation requires a payment EXPLICITLY tagged for this agreement.
+   * There used to be a second pass that accepted any untagged fee payment on
+   * the same franchise paid after `pendingSince`, which meant a ₹1 untagged
+   * payment activated whatever agreement was awaiting signature. The tag is
+   * now mandatory, and the server-set FK column is preferred over the
+   * client-visible `acquirerData` mirror.
    */
   private async hasCapturedFeePaymentFor(
     franchiseId: string,
     agreementId: number,
-    pendingSince: Date,
   ): Promise<boolean> {
     const rows =
       await this.franchiseePaymentRepo.findCompletedFeesForAgreementResolution(
         franchiseId,
         this.feePaymentTypes(),
       );
-    const isLumpSumFeeRow = (row: (typeof rows)[number]): boolean => {
-      if (
-        (row as { receivableItemId?: number | null }).receivableItemId != null
-      ) {
-        return false;
-      }
-      const d = row.acquirerData as { receivableItemId?: number } | null;
-      return d?.receivableItemId == null;
-    };
-    for (const row of rows) {
-      if (!isLumpSumFeeRow(row)) continue;
-      const d = row.acquirerData as { agreementId?: number } | null;
-      if (d?.agreementId === agreementId) return true;
-    }
-    const sinceMs = pendingSince.getTime();
-    for (const row of rows) {
-      if (!isLumpSumFeeRow(row)) continue;
+    return rows.some((row) => {
       const d = row.acquirerData as {
         agreementId?: number;
-        payrollId?: number;
+        receivableItemId?: number;
       } | null;
-      // A payment explicitly tagged for a DIFFERENT agreement must never
-      // activate this one (two APPROVED agreements can legitimately coexist
-      // on one franchise across different program scopes).
-      if (d?.agreementId != null && d.agreementId !== agreementId) continue;
-      if (
-        row.type === PaymentType.PROGRAM_FEE &&
-        d?.payrollId != null &&
-        d?.agreementId == null
-      ) {
-        continue;
-      }
-      const t = row.paidAt?.getTime();
-      if (t != null && t >= sinceMs) return true;
-    }
-    return false;
+      const isLumpSum =
+        (row as { receivableItemId?: number | null }).receivableItemId ==
+          null && d?.receivableItemId == null;
+      if (!isLumpSum) return false;
+      const taggedAgreementId =
+        (row as { agreementId?: number | null }).agreementId ??
+        d?.agreementId ??
+        null;
+      return taggedAgreementId === agreementId;
+    });
   }
 
   private async resolveSignaturePath(
@@ -198,13 +183,8 @@ export class AgreementSigningService {
         activated = true;
       } else if (fullySigned && props.kind !== AgreementKind.CI) {
         // Webhook-ordering catch: fee payment already captured -> activate now.
-        const pendingSince = pre.pendingSince ?? new Date(0);
         if (
-          await this.hasCapturedFeePaymentFor(
-            props.franchiseId,
-            props.id,
-            pendingSince,
-          )
+          await this.hasCapturedFeePaymentFor(props.franchiseId, props.id)
         ) {
           saved = await this.agreementRepo.save(saved.activate(), {
             transaction: t,

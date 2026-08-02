@@ -338,6 +338,91 @@ describe('AgreementSigningService.submitSignature', () => {
     expect(record.fullySigned).toBe(true);
   });
 
+  // A5 — the activation backstop used to accept ANY untagged lump-sum fee
+  // payment on the franchise paid after `pendingSince`. Combined with the
+  // generic initiate endpoint's client-supplied amount, that meant a ₹1
+  // untagged payment activated whatever agreement was awaiting signature.
+  // These paidAt values are deliberately after PENDING_SINCE, which is what
+  // the old time-window fallback keyed on.
+  it('A5: an UNTAGGED lump-sum fee payment does not activate the agreement', async () => {
+    const deps = makeDeps(franchiseAgreement());
+    deps.franchiseePaymentRepo.findCompletedFeesForAgreementResolution.mockResolvedValue(
+      [
+        {
+          type: PaymentType.FRANCHISE_FEE,
+          receivableItemId: null,
+          agreementId: null,
+          acquirerData: null,
+          paidAt: new Date('2026-07-05T00:00:00.000Z'),
+        },
+      ],
+    );
+    const service = makeService(deps);
+
+    const record = await service.submitSignature({
+      agreementId: 77,
+      role: AgreementSignatoryRole.FRANCHISEE,
+      signerId: 7,
+      useExisting: true,
+    });
+
+    expect(deps.emitter.emitAgreementActivated).not.toHaveBeenCalled();
+    expect(deps.agreementRepo.save).toHaveBeenCalledTimes(1);
+    expect(record.status).toBe(AgreementStatus.Approved);
+  });
+
+  it('A5: a fee payment tagged for a DIFFERENT agreement does not activate this one', async () => {
+    const deps = makeDeps(franchiseAgreement());
+    deps.franchiseePaymentRepo.findCompletedFeesForAgreementResolution.mockResolvedValue(
+      [
+        {
+          type: PaymentType.FRANCHISE_FEE,
+          receivableItemId: null,
+          agreementId: 999,
+          acquirerData: { agreementId: 999 },
+          paidAt: new Date('2026-07-05T00:00:00.000Z'),
+        },
+      ],
+    );
+    const service = makeService(deps);
+
+    const record = await service.submitSignature({
+      agreementId: 77,
+      role: AgreementSignatoryRole.FRANCHISEE,
+      signerId: 7,
+      useExisting: true,
+    });
+
+    expect(deps.emitter.emitAgreementActivated).not.toHaveBeenCalled();
+    expect(record.status).toBe(AgreementStatus.Approved);
+  });
+
+  it('A5: the server-set agreementId column alone is enough to activate', async () => {
+    const deps = makeDeps(franchiseAgreement());
+    deps.franchiseePaymentRepo.findCompletedFeesForAgreementResolution.mockResolvedValue(
+      [
+        {
+          type: PaymentType.FRANCHISE_FEE,
+          receivableItemId: null,
+          agreementId: 77,
+          acquirerData: null,
+          paidAt: new Date('2026-07-05T00:00:00.000Z'),
+        },
+      ],
+    );
+    const service = makeService(deps);
+
+    const record = await service.submitSignature({
+      agreementId: 77,
+      role: AgreementSignatoryRole.FRANCHISEE,
+      signerId: 7,
+      useExisting: true,
+    });
+
+    expect(deps.emitter.emitAgreementActivated).toHaveBeenCalledTimes(1);
+    expect(record.status).toBe(AgreementStatus.Active);
+  });
+
   it('rejects signing an agreement that is not APPROVED before any file/lock work', async () => {
     const deps = makeDeps(
       franchiseAgreement({ status: AgreementStatus.Active }),
