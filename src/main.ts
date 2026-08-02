@@ -7,9 +7,13 @@ import { HttpExceptionFilter } from './infrastructure/filters/http-exception.fil
 import { ResponseInterceptor } from './infrastructure/interceptors/response.interceptor';
 import { RequestContextMiddleware } from './infrastructure/logging/request-context.middleware';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import * as path from 'path';
 import * as fs from 'fs';
 import { resolveProjectRoot } from './infrastructure/paths/project-root';
+import { createUploadsAuthMiddleware } from './infrastructure/auth/uploads-auth.middleware';
+import { SESSION_STORE, SessionStore } from './infrastructure/auth/session-store';
 
 async function bootstrap() {
   // rawBody:true + Nest-registered parsers: the Razorpay webhook needs the
@@ -61,6 +65,18 @@ async function bootstrap() {
   const rootDir = resolveProjectRoot();
   const uploadsPath = path.join(rootDir, 'uploads');
   fs.mkdirSync(uploadsPath, { recursive: true });
+  // I1: serve-static runs outside Nest's guard pipeline, so /uploads was
+  // world-readable. This MUST stay above useStaticAssets — Express dispatches
+  // in registration order, and behind it the gate never runs. cookieParser is
+  // already registered above, which this depends on.
+  app.use(
+    '/uploads',
+    createUploadsAuthMiddleware({
+      jwt: app.get(JwtService),
+      config: app.get(ConfigService),
+      sessions: app.get<SessionStore>(SESSION_STORE),
+    }),
+  );
   app.useStaticAssets(uploadsPath, {
     prefix: '/uploads/',
     index: false,
