@@ -231,10 +231,12 @@ export class CIService {
     if (email) {
       const existingCi = await this.ciRepo.findByEmail(email);
       if (existingCi) {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "An account with this email already exists",
-        );
+        throw new ErrorException("DUPLICATE_VALUE", {
+          message: "An account with this email already exists",
+          details: {
+            fields: { email: "An account with this email already exists" },
+          },
+        });
       }
     }
 
@@ -264,6 +266,21 @@ export class CIService {
         createdBy: input.franchiseeId,
       } as any, { transaction: t });
     });
+  }
+
+  /**
+   * Eager-uniqueness probe for the CI creation forms (admin + franchisee).
+   * Trim-only normalization mirrors the write path. Advisory only — the
+   * write path re-checks before insert.
+   */
+  async checkEmailAvailability(
+    email: string,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const existing = await this.ciRepo.findByEmail(email.trim());
+    return {
+      available: !existing || (excludeId != null && existing.id === excludeId),
+    };
   }
 
   async adminApprove(

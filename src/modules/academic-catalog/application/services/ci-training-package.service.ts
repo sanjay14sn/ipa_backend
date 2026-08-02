@@ -66,17 +66,18 @@ export class CITrainingPackageService {
       this.packages.findDuplicateCode(programId, code, excludeId),
       this.packages.findDuplicateOrder(programId, packageOrder, excludeId),
     ]);
+    const dupFields: Record<string, string> = {};
     if (dupCode) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "Package code already exists for this program",
-      );
+      dupFields.code = "Package code already exists for this program";
     }
     if (dupOrder) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "Package order already exists for this program",
-      );
+      dupFields.packageOrder = "Package order already exists for this program";
+    }
+    if (Object.keys(dupFields).length > 0) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: Object.values(dupFields).join("; "),
+        details: { fields: dupFields },
+      });
     }
   }
 

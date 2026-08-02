@@ -4,6 +4,7 @@ import { ProgramMapper } from "../../infrastructure/mappers/program.mapper";
 import { ProgramEntity } from "../../domain/entities/program.entity";
 import type { ProgramProps } from "../../domain/entities/program.entity";
 import { ProgramNotFoundError } from "../../academic-catalog.errors";
+import { ErrorException } from "@shared/errors/error-exception";
 
 @Injectable()
 export class ProgramService {
@@ -25,12 +26,37 @@ export class ProgramService {
     return this.getProgram(id);
   }
 
+  /** Eager-uniqueness probe for the program form. Advisory only. */
+  async checkNameAvailability(
+    name: string,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const dup = await this.programRepo.findByName(name.trim(), excludeId);
+    return { available: !dup };
+  }
+
+  private async assertNameAvailable(
+    name: string,
+    excludeId?: number,
+  ): Promise<void> {
+    const dup = await this.programRepo.findByName(name, excludeId);
+    if (dup) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: "A program with this name already exists",
+        details: {
+          fields: { name: "A program with this name already exists" },
+        },
+      });
+    }
+  }
+
   async createProgram(
     name: string,
     adminId: number,
     code?: string | null,
   ): Promise<ProgramProps> {
     const entity = ProgramEntity.create(name, adminId, code);
+    await this.assertNameAvailable(entity.toProps().name);
     const row = await this.programRepo.create(
       ProgramMapper.toCreateValues(entity) as any,
     );
@@ -45,6 +71,7 @@ export class ProgramService {
     const row = await this.programRepo.findById(id);
     if (!row) throw new ProgramNotFoundError();
     const entity = ProgramMapper.toDomain(row).rename(name, adminId);
+    await this.assertNameAvailable(entity.toProps().name, id);
     const [n] = await this.programRepo.update(
       { id } as any,
       ProgramMapper.toUpdateValues(entity) as any,

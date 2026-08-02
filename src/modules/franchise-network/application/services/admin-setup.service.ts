@@ -133,10 +133,12 @@ export class AdminSetupService {
         { transaction: t },
       );
       if (nameTaken) {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "Franchise name already exists",
-        );
+        throw new ErrorException("DUPLICATE_VALUE", {
+          message: "Franchise name already exists",
+          details: {
+            fields: { franchiseName: "Franchise name already exists" },
+          },
+        });
       }
 
       const districtRoll = await this.counters.allocate(
@@ -538,10 +540,12 @@ export class AdminSetupService {
       );
     } catch (e: any) {
       if (e?.name === "SequelizeUniqueConstraintError") {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "Franchise name must be unique",
-        );
+        throw new ErrorException("DUPLICATE_VALUE", {
+          message: "Franchise name must be unique",
+          details: {
+            fields: { franchiseName: "Franchise name must be unique" },
+          },
+        });
       }
       throw e;
     }

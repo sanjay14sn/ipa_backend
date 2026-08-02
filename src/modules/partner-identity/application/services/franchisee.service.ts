@@ -29,6 +29,25 @@ export class FranchiseeService {
   }
 
   /**
+   * Eager-uniqueness probe for creation/edit forms. Normalization mirrors
+   * the write path (email lowercased, phone trimmed). Advisory only — the
+   * write path re-checks inside its transaction.
+   */
+  async checkAvailability(
+    field: "email" | "phone",
+    value: string,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const existing =
+      field === "email"
+        ? await this.repo.findOneByEmail(value.trim().toLowerCase())
+        : await this.repo.findOneByPhone(value.trim());
+    return {
+      available: !existing || (excludeId != null && existing.id === excludeId),
+    };
+  }
+
+  /**
    * Admin back-fill provisioning port: partner-identity owns the franchisee
    * insert. Creates the identity with a temp password inside the caller's
    * transaction and returns the plaintext so the ORCHESTRATOR can emit the
@@ -57,23 +76,22 @@ export class FranchiseeService {
     const email = input.email.trim().toLowerCase();
     const phone = input.phone.trim();
 
-    const dupEmail = await this.repo.findOne({ email } as any, {
-      transaction: t,
-    } as any);
+    const [dupEmail, dupPhone] = await Promise.all([
+      this.repo.findOne({ email } as any, { transaction: t } as any),
+      this.repo.findOne({ phone } as any, { transaction: t } as any),
+    ]);
+    const dupFields: Record<string, string> = {};
     if (dupEmail) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "An account with this email already exists",
-      );
+      dupFields.email = "An account with this email already exists";
     }
-    const dupPhone = await this.repo.findOne({ phone } as any, {
-      transaction: t,
-    } as any);
     if (dupPhone) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "An account with this phone already exists",
-      );
+      dupFields.phone = "An account with this phone already exists";
+    }
+    if (Object.keys(dupFields).length > 0) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: Object.values(dupFields).join("; "),
+        details: { fields: dupFields },
+      });
     }
 
     const plainPassword = randomBytes(12).toString("hex");
@@ -145,15 +163,13 @@ export class FranchiseeService {
     }
 
     const patch: Record<string, unknown> = {};
+    const dupFields: Record<string, string> = {};
     if (dto.email !== undefined) {
       const email = dto.email.trim().toLowerCase();
       if (email !== franchisee.email) {
         const dup = await this.repo.findOneByEmail(email);
         if (dup && dup.id !== franchisee.id) {
-          throw new ErrorException(
-            "BAD_REQUEST",
-            "An account with this email already exists",
-          );
+          dupFields.email = "An account with this email already exists";
         }
       }
       patch.email = email;
@@ -163,13 +179,16 @@ export class FranchiseeService {
       if (phone !== franchisee.phone) {
         const dup = await this.repo.findOneByPhone(phone);
         if (dup && dup.id !== franchisee.id) {
-          throw new ErrorException(
-            "BAD_REQUEST",
-            "An account with this phone already exists",
-          );
+          dupFields.phone = "An account with this phone already exists";
         }
       }
       patch.phone = phone;
+    }
+    if (Object.keys(dupFields).length > 0) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: Object.values(dupFields).join("; "),
+        details: { fields: dupFields },
+      });
     }
     if (dto.name !== undefined) patch.name = dto.name.trim();
     if (dto.dob !== undefined) patch.dob = dto.dob.slice(0, 10);

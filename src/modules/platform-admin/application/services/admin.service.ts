@@ -44,11 +44,41 @@ export class AdminService {
     };
   }
 
-  async create(dto: CreateAdminDto, createdByAdminId: number) {
-    const exists = await this.adminRepo.findOne({
-      emailId: dto.emailId,
+  /**
+   * Eager-uniqueness probe for the admin management form (emailId and name
+   * are both unique). Advisory only — create/update re-check before writing.
+   */
+  async checkAvailability(
+    field: "emailId" | "name",
+    value: string,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const existing = await this.adminRepo.findOne({
+      [field]: value.trim(),
     } as any);
-    if (exists) throw new ErrorException("BAD_REQUEST", "Email exists");
+    return {
+      available: !existing || (excludeId != null && existing.id === excludeId),
+    };
+  }
+
+  async create(dto: CreateAdminDto, createdByAdminId: number) {
+    const [emailExists, nameExists] = await Promise.all([
+      this.adminRepo.findOne({ emailId: dto.emailId } as any),
+      this.adminRepo.findOne({ name: dto.name } as any),
+    ]);
+    const dupFields: Record<string, string> = {};
+    if (emailExists) {
+      dupFields.emailId = "An admin with this email already exists";
+    }
+    if (nameExists) {
+      dupFields.name = "An admin with this name already exists";
+    }
+    if (Object.keys(dupFields).length > 0) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: Object.values(dupFields).join("; "),
+        details: { fields: dupFields },
+      });
+    }
     const state = dto.state.trim();
     if (!state) throw new ErrorException("BAD_REQUEST", "State is required");
     const warehouseName = dto.warehouseName?.trim();
@@ -99,13 +129,28 @@ export class AdminService {
       }
     }
 
+    const dupFields: Record<string, string> = {};
     if (dto.emailId && dto.emailId !== admin.emailId) {
       const exists = await this.adminRepo.findOne({
         emailId: dto.emailId,
       } as any);
       if (exists && exists.id !== id) {
-        throw new ErrorException("BAD_REQUEST", "Email exists");
+        dupFields.emailId = "An admin with this email already exists";
       }
+    }
+    if (dto.name && dto.name.trim() !== admin.name) {
+      const exists = await this.adminRepo.findOne({
+        name: dto.name.trim(),
+      } as any);
+      if (exists && exists.id !== id) {
+        dupFields.name = "An admin with this name already exists";
+      }
+    }
+    if (Object.keys(dupFields).length > 0) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: Object.values(dupFields).join("; "),
+        details: { fields: dupFields },
+      });
     }
 
     const patch: Record<string, unknown> = {};

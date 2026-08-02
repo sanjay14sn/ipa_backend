@@ -129,6 +129,13 @@ export const ERROR_CATALOG = {
     severity: 'warning',
     logLevel: 'warn',
   },
+  DUPLICATE_VALUE: {
+    status: 409,
+    title: 'Already exists',
+    message: 'This value is already in use.',
+    severity: 'warning',
+    logLevel: 'warn',
+  },
   PROGRAM_REQUEST_EXISTS: {
     status: 409,
     title: 'Request already submitted',

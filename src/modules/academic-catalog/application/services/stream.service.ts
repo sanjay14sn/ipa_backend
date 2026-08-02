@@ -131,6 +131,20 @@ export class StreamService {
     return rows.map((r) => StreamTransitionMapper.toDomain(r).toProps());
   }
 
+  /** Eager-uniqueness probe for the stream-transition form. Advisory only. */
+  async checkTransitionAvailability(
+    programId: number,
+    fromStreamId: number,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const existing = await this.streamTransitionRepo.findExistingForFromStream(
+      programId,
+      fromStreamId,
+      excludeId,
+    );
+    return { available: !existing };
+  }
+
   async createStreamTransition(
     dto: CreateStreamTransitionDto,
     adminId: number,
@@ -168,10 +182,16 @@ export class StreamService {
       dto.fromStreamId,
     );
     if (existing) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "A transition for this stream already exists; update or delete it first",
-      );
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message:
+          "A transition for this stream already exists; update or delete it first",
+        details: {
+          fields: {
+            fromStreamId:
+              "A transition for this stream already exists; update or delete it first",
+          },
+        },
+      });
     }
     const row = await this.streamTransitionRepo.create(
       StreamTransitionMapper.toCreateValues(entity) as any,

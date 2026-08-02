@@ -15,6 +15,7 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { CIService } from "../application/services/ci.service";
 import { ApproveCiApplicationDto } from "../application/dto/approve-ci-application.dto";
+import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
 
 @Controller("admin/course-instructor")
 @UseGuards(AdminJwtGuard)
@@ -29,6 +30,12 @@ export class CourseInstructorAdminAuthController {
   @Get("summary")
   listSummary(@Query() query: ListQueryDto) {
     return this.ci.listSummariesForAdmin(query);
+  }
+
+  /** Eager-uniqueness probe for the admin CI setup dialog. Before `:id`. */
+  @Get("check-availability")
+  checkAvailability(@Query() query: CheckCiEmailAvailabilityDto) {
+    return this.ci.checkEmailAvailability(query.value, query.excludeId);
   }
 
   @Get(":id")

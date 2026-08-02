@@ -21,6 +21,7 @@ import {
   FranchiseNetworkFranchiseeDashboardController,
 } from "./controllers/franchisee-auth.controller";
 import { FranchiseNetworkAdminAuthController } from "./controllers/admin-auth.controller";
+import { FranchiseNetworkBothAuthController } from "./controllers/both-auth.controller";
 import {
   AdminFranchiseSetupController,
   AdminCISetupController,
@@ -56,6 +57,7 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
     FranchiseNetworkFranchiseeAuthController,
     FranchiseNetworkFranchiseeDashboardController,
     FranchiseNetworkAdminAuthController,
+    FranchiseNetworkBothAuthController,
     AdminFranchiseSetupController,
     AdminCISetupController,
     ProgramRequestFranchiseeController,

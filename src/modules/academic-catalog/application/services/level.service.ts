@@ -48,6 +48,20 @@ export class LevelService {
     return row ? LevelMapper.toDomain(row).toProps() : null;
   }
 
+  /** Eager-uniqueness probe for the level form. Advisory only. */
+  async checkDisplayOrderAvailability(
+    streamId: number,
+    displayOrder: number,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const dup = await this.levelRepo.findDuplicateDisplayOrder(
+      streamId,
+      displayOrder,
+      excludeId,
+    );
+    return { available: !dup };
+  }
+
   async levelFindByProgram(programId: number): Promise<LevelProps[]> {
     const rows = await this.levelRepo.findAll({
       where: { programId } as any,
@@ -99,10 +113,14 @@ export class LevelService {
       dto.displayOrder,
     );
     if (dup) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "Display order already exists for this stream",
-      );
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: "Display order already exists for this stream",
+        details: {
+          fields: {
+            displayOrder: "Display order already exists for this stream",
+          },
+        },
+      });
     }
     const row = await this.levelRepo.create(
       LevelMapper.toCreateValues(entity) as any,
@@ -187,10 +205,14 @@ export class LevelService {
         id,
       );
       if (dup) {
-        throw new ErrorException(
-          "BAD_REQUEST",
-          "Display order already exists for this stream",
-        );
+        throw new ErrorException("DUPLICATE_VALUE", {
+          message: "Display order already exists for this stream",
+          details: {
+            fields: {
+              displayOrder: "Display order already exists for this stream",
+            },
+          },
+        });
       }
     }
 

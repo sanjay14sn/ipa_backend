@@ -17,6 +17,27 @@ export class FranchiseNetworkReadFacade {
   }
 
   /**
+   * Eager-uniqueness probe for franchise names. Default matches the DB
+   * partial index (rejected franchises release their name); `anyStatus`
+   * matches the admin back-fill wizard's stricter pre-check. Advisory only —
+   * the write paths re-check inside their transactions.
+   */
+  async checkNameAvailability(
+    name: string,
+    opts: { excludeId?: string; anyStatus?: boolean } = {},
+  ): Promise<{ available: boolean }> {
+    const trimmed = name.trim();
+    const existing = opts.anyStatus
+      ? await this.franchises.findByName(trimmed)
+      : await this.franchises.findByNameExcludingRejected(trimmed);
+    return {
+      available:
+        !existing ||
+        (opts.excludeId != null && existing.id === opts.excludeId),
+    };
+  }
+
+  /**
    * The warehouse (inventory_locations id) that fulfills a franchise's orders:
    * the franchise's assigned regional admin's warehouse, falling back to
    * central (1) when the franchise is unassigned or owned by the super admin.

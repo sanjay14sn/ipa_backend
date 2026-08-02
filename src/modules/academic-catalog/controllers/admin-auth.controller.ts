@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
@@ -33,6 +34,12 @@ import { UpdateStreamTransitionDto } from "../application/dto/update-stream-tran
 import { CITrainingLevelService } from "../application/services/ci-training-level.service";
 import { CreateCiTrainingLevelDto } from "../application/dto/create-ci-training-level.dto";
 import { UpdateCiTrainingLevelDto } from "../application/dto/update-ci-training-level.dto";
+import {
+  CheckCiTrainingLevelDto,
+  CheckLevelOrderDto,
+  CheckProgramNameDto,
+  CheckStreamTransitionDto,
+} from "../application/dto/check-catalog-availability.dto";
 
 @Controller("catalog")
 @UseGuards(AdminJwtGuard)
@@ -44,6 +51,43 @@ export class AcademicCatalogAdminAuthController {
     private readonly ciTrainingLevels: CITrainingLevelService,
     private readonly programAgreementTemplates: ProgramAgreementTemplateService,
   ) {}
+
+  /**
+   * Eager-uniqueness probes for the catalog dialogs. Static segments,
+   * declared before any conflicting param routes.
+   */
+  @Get("program/check-availability")
+  checkProgramName(@Query() query: CheckProgramNameDto) {
+    return this.programs.checkNameAvailability(query.name, query.excludeId);
+  }
+
+  @Get("level/check-availability")
+  checkLevelOrder(@Query() query: CheckLevelOrderDto) {
+    return this.levels.checkDisplayOrderAvailability(
+      query.streamId,
+      query.displayOrder,
+      query.excludeId,
+    );
+  }
+
+  @Get("ci-training-level/check-availability")
+  checkCiTrainingLevel(@Query() query: CheckCiTrainingLevelDto) {
+    return this.ciTrainingLevels.checkAvailability(
+      query.programId,
+      query.field,
+      query.value,
+      query.excludeId,
+    );
+  }
+
+  @Get("stream-transition/check-availability")
+  checkStreamTransition(@Query() query: CheckStreamTransitionDto) {
+    return this.streams.checkTransitionAvailability(
+      query.programId,
+      query.fromStreamId,
+      query.excludeId,
+    );
+  }
 
   @Post("program")
   @UseGuards(SuperAdminGuard)

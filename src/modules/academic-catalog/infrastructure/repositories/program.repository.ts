@@ -25,4 +25,13 @@ export class ProgramRepository extends BaseRepository<Program, number> {
       attributes: ["id", "name"],
     } as any);
   }
+
+  async findByName(
+    name: string,
+    excludeId?: number,
+  ): Promise<Program | null> {
+    const where: Record<string, unknown> = { name };
+    if (excludeId != null) where.id = { [Op.ne]: excludeId };
+    return this.findOne(where as any, { attributes: ["id", "name"] } as any);
+  }
 }

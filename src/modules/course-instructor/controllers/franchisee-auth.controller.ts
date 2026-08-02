@@ -17,6 +17,7 @@ import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { CIService } from "../application/services/ci.service";
 import { CreateCiApplicationDto } from "../application/dto/create-ci-application.dto";
+import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
 import { CITrainingReadFacade } from "../../ci-training/application/services/ci-training-read.facade";
 
 function toQueryArray(value: unknown): unknown[] | undefined {
@@ -139,6 +140,12 @@ export class CourseInstructorFranchiseeAuthController {
       eligibleLevelIds(query),
       eligibleProgramId(query),
     );
+  }
+
+  /** Eager-uniqueness probe for the Add CI modal. Before `:id`. */
+  @Get("check-availability")
+  checkAvailability(@Query() query: CheckCiEmailAvailabilityDto) {
+    return this.ci.checkEmailAvailability(query.value, query.excludeId);
   }
 
   @Get(":id")

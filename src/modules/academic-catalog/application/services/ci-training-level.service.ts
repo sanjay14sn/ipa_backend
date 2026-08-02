@@ -221,6 +221,28 @@ export class CITrainingLevelService {
     }
   }
 
+  /** Eager-uniqueness probe for the CI training level form. Advisory only. */
+  async checkAvailability(
+    programId: number,
+    field: "code" | "displayOrder",
+    value: string,
+    excludeId?: number,
+  ): Promise<{ available: boolean }> {
+    const dup =
+      field === "code"
+        ? await this.trainingLevelRepo.findDuplicateCode(
+            programId,
+            value.trim(),
+            excludeId,
+          )
+        : await this.trainingLevelRepo.findDuplicateDisplayOrder(
+            programId,
+            Number(value),
+            excludeId,
+          );
+    return { available: !dup };
+  }
+
   private async assertUnique(
     programId: number,
     code: string,
@@ -235,17 +257,18 @@ export class CITrainingLevelService {
         excludeId,
       ),
     ]);
+    const dupFields: Record<string, string> = {};
     if (dupCode) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "Code already exists for this program",
-      );
+      dupFields.code = "Code already exists for this program";
     }
     if (dupOrder) {
-      throw new ErrorException(
-        "BAD_REQUEST",
-        "Display order already exists for this program",
-      );
+      dupFields.displayOrder = "Display order already exists for this program";
+    }
+    if (Object.keys(dupFields).length > 0) {
+      throw new ErrorException("DUPLICATE_VALUE", {
+        message: Object.values(dupFields).join("; "),
+        details: { fields: dupFields },
+      });
     }
   }
 }

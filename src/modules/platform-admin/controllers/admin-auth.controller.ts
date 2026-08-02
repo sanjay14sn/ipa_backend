@@ -18,6 +18,7 @@ import { AdminService } from "../application/services/admin.service";
 import { AdminDashboardQueryService } from "../application/services/admin-dashboard-query.service";
 import { CreateAdminDto } from "../application/dto/create-admin.dto";
 import { UpdateAdminDto } from "../application/dto/update-admin.dto";
+import { CheckAdminAvailabilityDto } from "../application/dto/check-admin-availability.dto";
 
 @Controller("admin/auth")
 @UseGuards(AdminJwtGuard)
@@ -42,6 +43,17 @@ export class PlatformAdminManagementAdminAuthController {
   @UseGuards(SuperAdminGuard)
   list(@Query() query: ListQueryDto) {
     return this.adminService.list(query);
+  }
+
+  /** Eager-uniqueness probe for the admin management form. */
+  @Get("check-availability")
+  @UseGuards(SuperAdminGuard)
+  checkAvailability(@Query() query: CheckAdminAvailabilityDto) {
+    return this.adminService.checkAvailability(
+      query.field,
+      query.value,
+      query.excludeId,
+    );
   }
 
   @Post()

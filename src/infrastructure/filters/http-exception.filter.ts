@@ -8,8 +8,10 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { Response } from 'express';
+import { UniqueConstraintError } from '@sequelize/core';
 import { ErrorException } from '@shared/errors/error-exception';
 import { getErrorDefinition } from '@shared/errors/error-catalog';
+import { uniqueViolationToErrorException } from '@shared/errors/unique-violation.mapper';
 import { RequestWithContext } from '../logging/request-context';
 import { sanitizeLogMessage } from '../logging/log-redaction';
 
@@ -44,6 +46,7 @@ const HTTP_STATUS_CODE: Record<number, string> = {
   [HttpStatus.UNAUTHORIZED]: 'UNAUTHORIZED',
   [HttpStatus.FORBIDDEN]: 'FORBIDDEN',
   [HttpStatus.NOT_FOUND]: 'NOT_FOUND',
+  [HttpStatus.CONFLICT]: 'CONFLICT',
 };
 
 function resolveCode(
@@ -81,6 +84,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const res = ctx.getResponse<Response>();
     const req = ctx.getRequest<RequestWithContext>();
+    if (exception instanceof UniqueConstraintError) {
+      // Race-window / unguarded unique violations become attributable 409s
+      // instead of opaque 500s. Log the constraint before it is lost.
+      this.logger.warn(
+        `Unique violation constraint=${(exception.cause as any)?.constraint ?? 'unknown'} - ${req.method} ${req.url} requestId=${req.requestId ?? 'none'}`,
+      );
+      exception = uniqueViolationToErrorException(exception);
+    }
     const status =
       exception instanceof HttpException
         ? exception.getStatus()

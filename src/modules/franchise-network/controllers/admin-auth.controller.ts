@@ -22,6 +22,7 @@ import { ApproveFranchiseDto } from "../application/dto/approve-franchise.dto";
 import { RejectFranchiseDto } from "../application/dto/reject-franchise.dto";
 import { UpdateFranchiseDetailsDto } from "../application/dto/update-franchise-details.dto";
 import { UpdateFranchiseeDetailsDto } from "@partner-identity/application/dto/update-franchisee-details.dto";
+import { CheckFranchiseeAvailabilityDto } from "@partner-identity/application/dto/check-franchisee-availability.dto";
 
 @Controller("admin/franchise")
 @UseGuards(AdminJwtGuard)
@@ -51,6 +52,19 @@ export class FranchiseNetworkAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.franchiseReads.listFranchiseesWithFranchises(query, admin);
+  }
+
+  /**
+   * Eager-uniqueness probe for the franchise-setup wizard's franchisee
+   * email/phone fields. Declared before `:id` so the static segment wins.
+   */
+  @Get("franchisee/check-availability")
+  checkFranchiseeAvailability(@Query() query: CheckFranchiseeAvailabilityDto) {
+    return this.franchisees.checkAvailability(
+      query.field,
+      query.value,
+      query.excludeId,
+    );
   }
 
   @Get(":id")

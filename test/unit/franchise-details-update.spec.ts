@@ -208,13 +208,23 @@ describe('FranchiseeService.adminUpdateDetails', () => {
 
     await expect(
       service.adminUpdateDetails(42, { email: 'other@example.com' }, superAdmin),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    ).rejects.toMatchObject({
+      code: 'DUPLICATE_VALUE',
+      details: {
+        fields: { email: 'An account with this email already exists' },
+      },
+    });
 
     deps.repo.findOneByEmail.mockResolvedValue(null);
     deps.repo.findOneByPhone.mockResolvedValue({ id: 7 });
     await expect(
       service.adminUpdateDetails(42, { phone: '7777777777' }, superAdmin),
-    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    ).rejects.toMatchObject({
+      code: 'DUPLICATE_VALUE',
+      details: {
+        fields: { phone: 'An account with this phone already exists' },
+      },
+    });
     expect(deps.repo.update).not.toHaveBeenCalled();
   });
 
