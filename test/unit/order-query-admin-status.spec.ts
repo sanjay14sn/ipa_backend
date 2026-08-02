@@ -15,8 +15,9 @@ import {
 function buildService() {
   const noop: any = {};
   // toAdminStatus is pure (uses only its args), so dependency stubs are unused.
+  // 16 deps since the revamp added the ContractingReadFacade at the tail.
   return new OrderQueryService(
-    noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop,
+    noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop, noop,
   ) as any;
 }
 

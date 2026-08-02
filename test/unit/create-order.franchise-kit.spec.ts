@@ -3,46 +3,62 @@ import {
   AgreementEntity,
   AgreementProps,
 } from '@contracting/domain/entities/agreement.entity';
+import { FranchiseTerms } from '@contracting/domain/value-objects/agreement-terms';
 import {
+  AgreementKind,
+  AgreementOrigin,
   AgreementStatus,
-  AgreementType,
   OrderPaymentStatus,
   OrderType,
   PaymentRecordStatus,
 } from '@shared/enums/domain.enums';
 
+/**
+ * The unified-agreement refactor reshaped `AgreementProps`:
+ *   `type: AgreementType.NEW_FRANCHISE` → `kind: FRANCHISE` + `origin: NEW`
+ *   `status: AgreementStatus.Valid`     → `AgreementStatus.Active` (in force)
+ *   `signed: true` / `franchiseeSignedAt` / `paymentId`
+ *                                       → encoded by ACTIVE + `activatedAt`
+ *   flat fee columns                    → the typed `terms` jsonb snapshot
+ * The franchise-kit flow only reads kind/status/franchiseKitOrderId/
+ * materialsDispatched + the franchise/programme ids, so the rest is filler
+ * that keeps the fixture a valid `AgreementProps`.
+ */
+const FRANCHISE_TERMS: FranchiseTerms = {
+  version: 1,
+  franchiseFee: 100000,
+  monthlyFee: 0,
+  materialCost: 0,
+  kitCost: 0,
+  royalty: 0,
+  ciShare: 0,
+  franchiseShare: 0,
+  installment: false,
+  gst: { franchiseFee: false, royalty: false, materialCost: false },
+};
+
 function agreementProps(overrides: Partial<AgreementProps> = {}): AgreementProps {
   return {
     id: 1,
-    type: AgreementType.NEW_FRANCHISE,
-    status: AgreementStatus.Valid,
-    signed: true,
+    kind: AgreementKind.FRANCHISE,
+    origin: AgreementOrigin.NEW,
+    status: AgreementStatus.Active,
     franchiseId: 'AP_DL_001',
     franchiseeId: 10,
     courseInstructorId: null,
     programId: 5,
+    supersedesId: null,
     title: 'Test agreement',
     notes: null,
     metadata: null,
+    terms: FRANCHISE_TERMS,
     tenure: 12,
+    activatedAt: new Date(),
     expiresAt: null,
-    franchiseFee: 100000,
-    monthlyFee: 0,
-    materialCost: 0,
-    kitCost: 0,
-    royalty: 0,
-    ciShare: 0,
-    franchiseShare: 0,
-    gstFranchiseFee: null,
-    gstRoyalty: null,
-    gstMaterialCost: null,
-    installment: null,
+    signatories: [],
     franchiseKitOrderId: null,
     materialsDispatched: false,
     materialsDispatchedAt: null,
-    franchiseeSignedAt: new Date(),
-    dateOfSigning: new Date(),
-    paymentId: 7,
     createdBy: null,
     updatedBy: null,
     ...overrides,
@@ -78,6 +94,9 @@ function makeDeps(input: {
       };
       return lastCreated;
     }),
+    // Publishing ORDER_PAID now persists the resolved allocation warehouse
+    // on the order before emitting.
+    setAllocationLocation: jest.fn(async () => undefined),
     destroy: jest.fn(async () => 1),
   };
   const orderLines = { destroy: jest.fn(async () => 1) };
@@ -121,6 +140,12 @@ function makeDeps(input: {
     previewUnified: jest.fn(async () => input.preview ?? emptyPreview),
   };
 
+  // New 18th dep: the warehouse the order allocates from is resolved from the
+  // franchise on every FREE/PAID publish.
+  const franchiseReads = {
+    resolveWarehouseLocationIdForFranchise: jest.fn(async () => 1),
+  };
+
   const service = new CreateOrderService(
     orders as any,
     orderLines as any,
@@ -139,6 +164,7 @@ function makeDeps(input: {
     {} as any, // levels
     {} as any, // franchiseNetwork
     franchiseKit as any,
+    franchiseReads as any,
     agreements as any,
   );
 
@@ -149,6 +175,7 @@ function makeDeps(input: {
     outbox,
     payments,
     franchiseKit,
+    franchiseReads,
     agreements,
     pricing,
   };
@@ -322,8 +349,15 @@ describe('CreateOrderService.executeFranchiseKitReorder', () => {
 
     expect(props.paymentStatus).toBe(OrderPaymentStatus.PAID);
     expect(props.lines[0].unitPrice).toBe(50);
+    // The claim WHERE now also pins `status=Completed` so a late retry can't
+    // attach an order to a since-refunded payment.
     expect(deps.payments.update).toHaveBeenCalledWith(
-      { id: 7, orderId: null, franchiseeId: 10 },
+      {
+        id: 7,
+        orderId: null,
+        franchiseeId: 10,
+        status: PaymentRecordStatus.Completed,
+      },
       { orderId: 99 },
     );
     expect(deps.outbox.publish).toHaveBeenCalledTimes(1);

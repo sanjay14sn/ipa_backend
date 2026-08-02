@@ -19,6 +19,9 @@ function makeEvent(
     7,
     99,
     [],
+    // `locationId` (the warehouse stock is released back into) was inserted
+    // ahead of `orderType` in the event contract; irrelevant to this listener.
+    1,
     (overrides.orderType ?? OrderType.CERTIFICATE_DISPATCH) as string,
     undefined,
   );

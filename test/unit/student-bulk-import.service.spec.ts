@@ -11,12 +11,14 @@ describe('StudentBulkImportService', () => {
     resolveInstructors: jest.Mock;
   };
   let enrollment: { enroll: jest.Mock };
-  let agreements: { hasActiveAgreementForProgram: jest.Mock };
+  // The boolean `hasActiveAgreementForProgram` probe was replaced by
+  // `getCurrentActiveAgreementForProgram`, which returns the agreement row (or
+  // null). Both preview and commit compare the result against null.
+  let agreements: { getCurrentActiveAgreementForProgram: jest.Mock };
 
   let levelRepo: {
     findById: jest.Mock;
-    findEarlierInStream: jest.Mock;
-    findLastInStream: jest.Mock;
+    findByPredecessors: jest.Mock;
   };
   let streamRepo: { findById: jest.Mock };
   let streamTransitions: { findIncomingForTarget: jest.Mock };
@@ -32,14 +34,15 @@ describe('StudentBulkImportService', () => {
     };
     enrollment = { enroll: jest.fn() };
     agreements = {
-      hasActiveAgreementForProgram: jest.fn().mockResolvedValue(true),
+      getCurrentActiveAgreementForProgram: jest
+        .fn()
+        .mockResolvedValue({ id: 1 }),
     };
-    // Default: no incoming transitions, no earlier same-stream levels →
-    // eligibility computes to []. Tests can override per case.
+    // Default: the current level can't be resolved → the predecessor walk
+    // short-circuits and eligibility computes to []. Tests can override.
     levelRepo = {
       findById: jest.fn().mockResolvedValue(null),
-      findEarlierInStream: jest.fn().mockResolvedValue([]),
-      findLastInStream: jest.fn().mockResolvedValue(null),
+      findByPredecessors: jest.fn().mockResolvedValue([]),
     };
     streamRepo = { findById: jest.fn().mockResolvedValue(null) };
     streamTransitions = {
@@ -57,6 +60,9 @@ describe('StudentBulkImportService', () => {
     );
   });
 
+  // Parent contact/occupation/qualification columns became required, and
+  // `previousTheoryMarks` / `previousTotalMarks` were dropped when SLP moved
+  // `totalMarks` onto the Level entity.
   const happyCsv = {
     franchiseName: 'Chennai T-Nagar',
     programCode: 'Abacus',
@@ -67,22 +73,33 @@ describe('StudentBulkImportService', () => {
     dateOfBirth: '2014-03-15',
     dateOfJoining: '2026-06-01',
     fatherName: 'Father',
+    fatherContactNo: '9000000001',
+    fatherOccupation: 'Engineer',
+    fatherQualification: 'B.E.',
     motherName: 'Mother',
+    motherContactNo: '9000000002',
+    motherOccupation: 'Teacher',
+    motherQualification: 'M.A.',
     email: 'alice@example.com',
     residentialAddress: '123 Main St',
     standard: 'Class 4',
     // Required for every row — bulk import is existing-only.
     previousMarks: '85',
-    previousTheoryMarks: '40',
-    previousTotalMarks: '100',
     previousCompletedAt: '2025-12-15',
     previousInstructorCode: 'CI-001',
   };
 
+  /** Rows now carry the raw `fieldCount` the parser counted; a mismatch with
+   *  the header count is reported as a single structural `row` error. */
+  function parsedRow(headers: string[], data: Record<string, string>, rowIndex = 2) {
+    return { rowIndex, fieldCount: headers.length, data };
+  }
+
   function happyParsedRow(overrides: Record<string, string> = {}) {
+    const headers = Object.keys({ ...happyCsv, ...overrides });
     return {
-      headers: Object.keys({ ...happyCsv, ...overrides }),
-      rows: [{ rowIndex: 2, data: { ...happyCsv, ...overrides } }],
+      headers,
+      rows: [parsedRow(headers, { ...happyCsv, ...overrides })],
     };
   }
 
@@ -165,7 +182,7 @@ describe('StudentBulkImportService', () => {
     it('flags rows whose (franchise, program) has no active agreement', async () => {
       csv.parse.mockResolvedValue(happyParsedRow());
       happyMocks();
-      agreements.hasActiveAgreementForProgram.mockResolvedValue(false);
+      agreements.getCurrentActiveAgreementForProgram.mockResolvedValue(null);
 
       const result = await service.preview(Buffer.from('ignored'));
 
@@ -177,47 +194,44 @@ describe('StudentBulkImportService', () => {
     });
 
     it('batches agreement-validity per unique (franchise, program) pair', async () => {
+      const headers = Object.keys(happyCsv);
       csv.parse.mockResolvedValue({
-        headers: Object.keys(happyCsv),
+        headers,
         rows: [
-          { rowIndex: 2, data: { ...happyCsv, name: 'A' } },
-          { rowIndex: 3, data: { ...happyCsv, name: 'B' } },
-          { rowIndex: 4, data: { ...happyCsv, name: 'C' } },
+          parsedRow(headers, { ...happyCsv, name: 'A' }, 2),
+          parsedRow(headers, { ...happyCsv, name: 'B' }, 3),
+          parsedRow(headers, { ...happyCsv, name: 'C' }, 4),
         ],
       });
       happyMocks();
 
       await service.preview(Buffer.from('ignored'));
 
-      expect(agreements.hasActiveAgreementForProgram).toHaveBeenCalledTimes(1);
-      expect(agreements.hasActiveAgreementForProgram).toHaveBeenCalledWith(
-        'FR-001',
-        7,
-      );
+      expect(
+        agreements.getCurrentActiveAgreementForProgram,
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        agreements.getCurrentActiveAgreementForProgram,
+      ).toHaveBeenCalledWith('FR-001', 7);
     });
 
     it('existing=true happy path: previousLevel/previousInstructor become {id,…} objects', async () => {
+      const headers = [
+        ...Object.keys(happyCsv),
+        'existing', 'previousLevelCode',
+      ];
       csv.parse.mockResolvedValue({
-        headers: [
-          ...Object.keys(happyCsv),
-          'existing', 'previousLevelCode', 'previousMarks', 'previousTheoryMarks',
-          'previousTotalMarks', 'previousCompletedAt', 'previousInstructorCode',
-        ],
+        headers,
         rows: [
-          {
-            rowIndex: 2,
-            data: {
-              ...happyCsv,
-              levelCode: 'L2',
-              existing: 'true',
-              previousLevelCode: 'L1',
-              previousMarks: '85',
-              previousTheoryMarks: '40',
-              previousTotalMarks: '100',
-              previousCompletedAt: '2025-12-15',
-              previousInstructorCode: 'CI-001',
-            },
-          },
+          parsedRow(headers, {
+            ...happyCsv,
+            levelCode: 'L2',
+            existing: 'true',
+            previousLevelCode: 'L1',
+            previousMarks: '85',
+            previousCompletedAt: '2025-12-15',
+            previousInstructorCode: 'CI-001',
+          }),
         ],
       });
       resolver.resolveFranchises.mockResolvedValue(
@@ -242,12 +256,11 @@ describe('StudentBulkImportService', () => {
       const result = await service.preview(Buffer.from('ignored'));
 
       expect(result.rows[0].errors).toEqual([]);
+      // previousTheoryMarks / previousTotalMarks are gone from StudentRowData.
       expect(result.rows[0].data).toMatchObject({
         existing: true,
         previousLevel: { id: 41, code: 'L1', name: 'Foundation', streamId: 100 },
         previousMarks: 85,
-        previousTheoryMarks: 40,
-        previousTotalMarks: 100,
         previousCompletedAt: '2025-12-15',
         previousInstructor: { id: 88, instructorCode: 'CI-001', name: 'Jane' },
       });
@@ -264,19 +277,28 @@ describe('StudentBulkImportService', () => {
       sex: 'F',
       dateOfBirth: '2014-03-15',
       dateOfJoining: '',
+      // Parent contact/occupation/qualification and the idCard / materials /
+      // certificate flags joined StudentRowData in the revamp.
       fatherName: '',
+      fatherContactNo: '',
+      fatherOccupation: '',
+      fatherQualification: '',
       motherName: '',
+      motherContactNo: '',
+      motherOccupation: '',
+      motherQualification: '',
       email: '',
       residentialAddress: '',
       standard: '',
+      idCardIssued: false,
       existing: false,
       previousLevel: null,
       previousLevelOptions: [],
       previousMarks: null,
-      previousTheoryMarks: null,
-      previousTotalMarks: null,
       previousCompletedAt: '',
       previousInstructor: null,
+      materialsOrdered: false,
+      previousCertificateDispatched: false,
     };
 
     it('calls enrollment.enroll with extracted IDs', async () => {

@@ -86,17 +86,26 @@ function makeDeps(order: OrderAggregate | null, balancesByItemId: Map<number, In
   const publish = jest.fn(async () => undefined);
   const outbox = { publish };
 
-  return { transactions, orders, balances, outbox };
+  // The service now resolves the franchise's warehouse location through the
+  // franchise-network read facade (5th constructor dep). None of the cases
+  // below take the PENDING_ALLOCATION + PAID re-drive path that uses it, but
+  // the dependency still has to be supplied.
+  const franchiseReads = {
+    resolveWarehouseLocationIdForFranchise: jest.fn(async () => 1),
+  };
+
+  return { transactions, orders, balances, outbox, franchiseReads };
 }
 
 describe('RefreshOrderAllocationService', () => {
   it('throws OrderNotFoundError when the order does not exist', async () => {
-    const { transactions, orders, balances, outbox } = makeDeps(null, new Map());
+    const { transactions, orders, balances, outbox, franchiseReads } = makeDeps(null, new Map());
     const service = new RefreshOrderAllocationService(
       transactions as any,
       balances as any,
       orders as any,
       outbox as any,
+      franchiseReads as any,
     );
 
     await expect(service.execute(42)).rejects.toBeInstanceOf(OrderNotFoundError);
@@ -123,12 +132,13 @@ describe('RefreshOrderAllocationService', () => {
       cancelledAt: null,
       lines: [],
     });
-    const { transactions, orders, balances, outbox } = makeDeps(order, new Map());
+    const { transactions, orders, balances, outbox, franchiseReads } = makeDeps(order, new Map());
     const service = new RefreshOrderAllocationService(
       transactions as any,
       balances as any,
       orders as any,
       outbox as any,
+      franchiseReads as any,
     );
 
     const result = await service.execute(42);
@@ -153,6 +163,7 @@ describe('RefreshOrderAllocationService', () => {
       deps.balances as any,
       deps.orders as any,
       deps.outbox as any,
+      deps.franchiseReads as any,
     );
 
     const result = await service.execute(42);
@@ -190,6 +201,7 @@ describe('RefreshOrderAllocationService', () => {
       deps.balances as any,
       deps.orders as any,
       deps.outbox as any,
+      deps.franchiseReads as any,
     );
 
     const result = await service.execute(42);
@@ -220,6 +232,7 @@ describe('RefreshOrderAllocationService', () => {
       deps.balances as any,
       deps.orders as any,
       deps.outbox as any,
+      deps.franchiseReads as any,
     );
 
     const result = await service.execute(42);
@@ -243,6 +256,7 @@ describe('RefreshOrderAllocationService', () => {
       deps.balances as any,
       deps.orders as any,
       deps.outbox as any,
+      deps.franchiseReads as any,
     );
 
     const result = await service.execute(42);

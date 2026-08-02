@@ -71,6 +71,7 @@ function buildService(input: {
     levels as any,
     franchiseNetwork as any,
     {} as any, // franchiseKit
+    {} as any, // franchiseReads
     {} as any, // agreements
   );
   return service;
