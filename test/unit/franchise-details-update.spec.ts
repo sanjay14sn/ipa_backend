@@ -165,7 +165,8 @@ describe('FranchiseeService.adminUpdateDetails', () => {
       findAllForFranchisee: jest.fn().mockResolvedValue([]),
     };
     const events = { publish: jest.fn() };
-    return { repo, franchiseRepo, events };
+    const sessions = { revokeAllFor: jest.fn().mockResolvedValue(undefined) };
+    return { repo, franchiseRepo, events, sessions };
   }
 
   function makeService(d: ReturnType<typeof makeDeps>) {
@@ -173,6 +174,7 @@ describe('FranchiseeService.adminUpdateDetails', () => {
       d.repo as any,
       d.franchiseRepo as any,
       d.events as any,
+      d.sessions as any,
     );
   }
 

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { randomBytes } from "crypto";
 import type { Transaction } from "@sequelize/core";
@@ -10,14 +10,19 @@ import { EventPublisher } from "@shared/events/event-publisher";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { FranchiseeCredentialsIssuedEvent } from "@shared/events/domain-events.classes";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { SESSION_STORE, SessionStore } from "@infra/auth/session-store";
+import { sessionPrincipal } from "@infra/auth/session";
 import { UpdateFranchiseeDetailsDto } from "../dto/update-franchisee-details.dto";
 
 @Injectable()
 export class FranchiseeService {
+  private readonly logger = new Logger(FranchiseeService.name);
+
   constructor(
     private readonly repo: FranchiseeRepository,
     private readonly franchiseRepo: FranchiseRepository,
     private readonly events: EventPublisher,
+    @Inject(SESSION_STORE) private readonly sessions: SessionStore,
   ) {}
 
   findById(id: number) {
@@ -256,6 +261,22 @@ export class FranchiseeService {
         mustChangePassword: true,
       } as any,
     );
+
+    // S2: this route is the documented recovery valve for a lost or
+    // compromised franchisee login, so an admin reaching for it is often
+    // trying to lock someone out. Rotating the hash alone did not do that —
+    // an established session survives until the absolute JWT cap. The
+    // self-service changePassword flow already revokes; match it.
+    try {
+      await this.sessions.revokeAllFor(
+        sessionPrincipal("franchisee", franchisee.id),
+      );
+    } catch (error) {
+      // Best-effort: the new credentials are already committed and mailed.
+      this.logger.error(
+        `Failed to revoke sessions for franchisee ${franchisee.id} after admin credential reset: ${(error as Error).message}`,
+      );
+    }
 
     await this.events.publish(
       DomainEvent.FRANCHISEE_CREDENTIALS_ISSUED,

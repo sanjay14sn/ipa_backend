@@ -1,19 +1,24 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { AdminRepository } from "../../infrastructure/repositories/admin.repository";
 import { TransactionService } from "@infra/database/transaction.service";
 import { InventoryWarehouseFacade } from "@inventory-management/application/services/inventory-warehouse.facade";
 import { ErrorException } from "@shared/errors/error-exception";
+import { SESSION_STORE, SessionStore } from "@infra/auth/session-store";
+import { sessionPrincipal } from "@infra/auth/session";
 import { CreateAdminDto } from "../dto/create-admin.dto";
 import { UpdateAdminDto } from "../dto/update-admin.dto";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     private readonly adminRepo: AdminRepository,
     private readonly transactions: TransactionService,
     private readonly warehouses: InventoryWarehouseFacade,
+    @Inject(SESSION_STORE) private readonly sessions: SessionStore,
   ) {}
 
   private toAdminSummary(admin: any) {
@@ -170,6 +175,29 @@ export class AdminService {
     }
 
     await this.adminRepo.update({ id } as any, patch as any);
+
+    // S1/S2: login refuses an inactive admin, but SessionGuardBase never
+    // re-reads the admin row — it checks the JWT and re-arms the idle window.
+    // So without this, deactivating an admin or rotating their password left
+    // every live session working, and because each request slides the window,
+    // indefinitely. Both are exactly the moments someone is being locked out.
+    const deactivated = dto.isActive === false;
+    const passwordRotated = patch.password !== undefined;
+    if (deactivated || passwordRotated) {
+      try {
+        await this.sessions.revokeAllFor(sessionPrincipal("admin", id));
+      } catch (error) {
+        // Best-effort, matching the self-service change-password flows: the
+        // update itself has committed and must not be rolled back by a store
+        // blip. Loud, because the sessions are still live.
+        this.logger.error(
+          `Failed to revoke sessions for admin ${id} after ${
+            deactivated ? "deactivation" : "password reset"
+          }: ${(error as Error).message}`,
+        );
+      }
+    }
+
     const updated = await this.adminRepo.findById(id);
     if (!updated) throw new ErrorException("ADMIN_NOT_FOUND");
     return this.toAdminSummary(updated);

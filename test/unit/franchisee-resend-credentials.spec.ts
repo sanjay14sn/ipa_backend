@@ -17,7 +17,8 @@ function makeDeps(
   };
   const franchiseRepo = { findById: jest.fn().mockResolvedValue(franchise) };
   const events = { publish: jest.fn().mockResolvedValue(undefined) };
-  return { repo, franchiseRepo, events };
+  const sessions = { revokeAllFor: jest.fn().mockResolvedValue(undefined) };
+  return { repo, franchiseRepo, events, sessions };
 }
 
 function makeService(d: ReturnType<typeof makeDeps>) {
@@ -25,6 +26,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.repo as any,
     d.franchiseRepo as any,
     d.events as any,
+    d.sessions as any,
   );
 }
 
@@ -66,6 +68,56 @@ describe('FranchiseeService.adminResendCredentials', () => {
     expect(bcrypt.compareSync(payload.plainPassword, patch.password)).toBe(
       true,
     );
+  });
+
+  // S2. This route is the documented recovery valve for a lost or compromised
+  // login, so rotating the hash without revoking left the attacker's existing
+  // session alive until the absolute JWT cap.
+  it('revokes every live session of the franchisee', async () => {
+    const deps = makeDeps({
+      id: 'FR-1',
+      status: FranchiseStatus.Approved,
+      franchiseeId: 42,
+      assignedAdminId: null,
+    });
+    const service = makeService(deps);
+
+    await service.adminResendCredentials('FR-1', superAdmin);
+
+    expect(deps.sessions.revokeAllFor).toHaveBeenCalledWith('franchisee:42');
+  });
+
+  it('still issues credentials when the session store is down', async () => {
+    const deps = makeDeps({
+      id: 'FR-1',
+      status: FranchiseStatus.Approved,
+      franchiseeId: 42,
+      assignedAdminId: null,
+    });
+    deps.sessions.revokeAllFor.mockRejectedValue(new Error('redis down'));
+    const service = makeService(deps);
+
+    await expect(
+      service.adminResendCredentials('FR-1', superAdmin),
+    ).resolves.toEqual({ ok: true });
+    // The password is already committed and the mail must still go out —
+    // rolling back on a store blip would strand the franchisee instead.
+    expect(deps.events.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not revoke when the request is rejected', async () => {
+    const deps = makeDeps({
+      id: 'FR-1',
+      status: FranchiseStatus.Pending,
+      franchiseeId: 42,
+      assignedAdminId: null,
+    });
+    const service = makeService(deps);
+
+    await expect(
+      service.adminResendCredentials('FR-1', superAdmin),
+    ).rejects.toMatchObject({ code: 'INVALID_STATE' });
+    expect(deps.sessions.revokeAllFor).not.toHaveBeenCalled();
   });
 
   it('throws INVALID_STATE for a non-Approved franchise and touches nothing', async () => {
