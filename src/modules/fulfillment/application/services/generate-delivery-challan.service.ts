@@ -468,11 +468,27 @@ export function buildChallanDocDefinition(
 
   const paymentColumnCount = data.paymentFields.length + 2;
 
+  // Full-page frame inset 6mm — inside the paper edge, outside the 10-12mm
+  // content margins; drawn as background so it repeats on overflow pages.
+  const BORDER_INSET = 6 * MM;
+
   return {
     pageSize: "A4",
     pageMargins: [12 * MM, 10 * MM, 12 * MM, 11 * MM],
     defaultStyle: { font: "Helvetica", fontSize: 9.5, lineHeight: 1.15 },
     info: { title: "Delivery Challan" },
+    background: (_currentPage, pageSize) => ({
+      canvas: [
+        {
+          type: "rect",
+          x: BORDER_INSET,
+          y: BORDER_INSET,
+          w: pageSize.width - 2 * BORDER_INSET,
+          h: pageSize.height - 2 * BORDER_INSET,
+          lineWidth: 1,
+        },
+      ],
+    }),
     content: [
       {
         columns: [

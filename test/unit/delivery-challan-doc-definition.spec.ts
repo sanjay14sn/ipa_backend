@@ -90,6 +90,19 @@ describe('buildChallanDocDefinition', () => {
     expect(dd.defaultStyle).toMatchObject({ font: 'Helvetica' });
   });
 
+  it('draws a full-page border frame on every page', () => {
+    const dd = buildChallanDocDefinition(sampleData());
+    expect(typeof dd.background).toBe('function');
+    const bg = (dd.background as (p: number, s: { width: number; height: number }) => unknown)(
+      1,
+      { width: 595.28, height: 841.89 },
+    );
+    const rect = (bg as { canvas: Array<Record<string, unknown>> }).canvas[0];
+    expect(rect.type).toBe('rect');
+    expect(rect.w).toBeCloseTo(595.28 - 2 * (rect.x as number), 1);
+    expect(rect.h).toBeCloseTo(841.89 - 2 * (rect.y as number), 1);
+  });
+
   it('renders one row per item plus header, with whole quantities as integers', () => {
     const dd = buildChallanDocDefinition(sampleData());
     const nodes = collectNodes(dd.content);
