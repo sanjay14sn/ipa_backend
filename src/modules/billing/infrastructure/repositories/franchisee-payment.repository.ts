@@ -10,7 +10,7 @@ import { PaymentRecordStatus, PaymentType } from "@shared/enums/domain.enums";
 import { FranchiseePaymentProps } from "../../domain/entities/franchisee-payment.entity";
 import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { BillingPaymentListQueryDto } from "../../application/dto/billing-payment-list-query.dto";
+import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
 
 export interface FranchisePaymentSummaryRow {
   franchiseId: string | null;
@@ -204,7 +204,7 @@ export class FranchiseePaymentRepository extends BaseRepository<
   }
 
   async findAdminPaymentsPaginated(
-    query: BillingPaymentListQueryDto,
+    query: ListQueryDto,
     franchiseIds?: string[],
   ): Promise<PaginatedResult<FranchiseePayment>> {
     const page = query.page ?? 1;
@@ -260,24 +260,22 @@ export class FranchiseePaymentRepository extends BaseRepository<
       where.method = normalizedMethod;
     }
 
-    if (query.dateFrom || query.dateTo) {
-      const createdAtFilter: Record<symbol, Date> = {} as any;
-      if (query.dateFrom) {
-        createdAtFilter[Op.gte] = new Date(query.dateFrom);
-      }
-      if (query.dateTo) {
-        createdAtFilter[Op.lte] = new Date(query.dateTo + "T23:59:59.999Z");
-      }
-      where.createdAt = createdAtFilter;
-    }
-
+    // Free-text search over payment ids, franchise name and order reference.
+    // A single Op.or key, so it ANDs with the dropdown filters above.
     const search = query.search?.trim();
     if (search) {
-      where[Op.or] = [
-        { razorpayOrderId: { [Op.iLike]: `%${search}%` } },
-        { razorpayPaymentId: { [Op.iLike]: `%${search}%` } },
-        { type: { [Op.iLike]: `%${search}%` } },
+      const like = `%${search}%`;
+      const searchClauses: Record<string, unknown>[] = [
+        { razorpayOrderId: { [Op.iLike]: like } },
+        { razorpayPaymentId: { [Op.iLike]: like } },
+        { "$franchise.name$": { [Op.iLike]: like } },
+        { "$order.referenceId$": { [Op.iLike]: like } },
       ];
+      // orderId is an INTEGER column — iLike on it is a Postgres type error
+      if (/^\d+$/.test(search)) {
+        searchClauses.push({ orderId: Number(search) });
+      }
+      where[Op.or] = searchClauses;
     }
 
     const allowedSortFields = new Set([
@@ -292,7 +290,9 @@ export class FranchiseePaymentRepository extends BaseRepository<
     const sortOrder = query.sortOrder === "ASC" ? "ASC" : "DESC";
 
     const { count, rows } = await FranchiseePayment.findAndCountAll({
-      where: Object.keys(where).length > 0 ? (where as any) : undefined,
+      // Op.or is a symbol key, invisible to Object.keys — pass where as-is
+      // (an empty object is a no-op filter) so search-only queries work.
+      where: where as any,
       include: [
         {
           model: Franchisee,
@@ -306,11 +306,19 @@ export class FranchiseePaymentRepository extends BaseRepository<
           attributes: ["id", "name"],
           required: false,
         },
+        {
+          model: OrderRecord,
+          as: "order",
+          attributes: ["id", "referenceId"],
+          required: false,
+        },
       ],
       order: [[sortField, sortOrder]],
       limit,
       offset,
       distinct: true,
+      // $assoc.attr$ where-paths break under limit/offset without this
+      subQuery: false,
     } as any);
 
     return { rows, total: count, page, limit };

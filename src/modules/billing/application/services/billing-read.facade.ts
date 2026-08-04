@@ -4,7 +4,6 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { PaymentType } from "@shared/enums/domain.enums";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
-import { BillingPaymentListQueryDto } from "../dto/billing-payment-list-query.dto";
 
 /** Full payment detail returned for order detail responses and stored in the payment map. */
 export interface PaymentDetail {
@@ -120,10 +119,7 @@ export class BillingReadFacade {
     });
   }
 
-  async listAdminPayments(
-    query: BillingPaymentListQueryDto,
-    admin?: AdminJwtPayload,
-  ) {
+  async listAdminPayments(query: ListQueryDto, admin?: AdminJwtPayload) {
     // Payments are oversight, not order handling: a super admin sees ALL
     // regions' payments; a staff admin stays scoped to their own franchises.
     const visible =

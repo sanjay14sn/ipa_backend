@@ -4,7 +4,6 @@ import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { BillingReadFacade } from "../application/services/billing-read.facade";
-import { BillingPaymentListQueryDto } from "../application/dto/billing-payment-list-query.dto";
 
 @Controller("admin/billing")
 @UseGuards(AdminJwtGuard)
@@ -21,7 +20,7 @@ export class BillingAdminAuthController {
 
   @Get("payment")
   listPayments(
-    @Query() query: BillingPaymentListQueryDto,
+    @Query() query: ListQueryDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.billing.listAdminPayments(query, admin);
