@@ -325,10 +325,38 @@ function resolveDcPaymentPanel(
   return { paymentModeLabel: "—", ...unpaid };
 }
 
+/**
+ * Issue number in the legacy DC format: IPA/ISU/{state}/{district}/{serial}/{fiscal-year},
+ * e.g. IPA/ISU/TN/CHE/00002/26-27. Derived from the order id and date so a
+ * regenerated challan for the same order keeps the same number. Missing
+ * state/district codes drop out of the path rather than printing blanks.
+ */
+export function buildDcIssueNo(
+  orderId: number,
+  orderDate: Date,
+  stateCode: string | null | undefined,
+  districtCode: string | null | undefined,
+): string {
+  const y = orderDate.getFullYear() % 100;
+  const fyStart = orderDate.getMonth() >= 3 ? y : y - 1; // Indian FY starts in April
+  const fy = `${String(fyStart).padStart(2, "0")}-${String((fyStart + 1) % 100).padStart(2, "0")}`;
+  return [
+    "IPA",
+    "ISU",
+    stateCode,
+    districtCode,
+    String(orderId).padStart(5, "0"),
+    fy,
+  ]
+    .filter(Boolean)
+    .join("/");
+}
+
 export type DeliveryChallanData = {
   franchiseName: string;
   franchiseAddress: string;
   franchiseCode: string;
+  issueNo: string;
   materialReqNo: string;
   materialReqDate: string;
   personName: string;
@@ -417,7 +445,7 @@ export function buildChallanDocDefinition(
       ? { image: dataUrl, fit: [62, 62], width: 70 }
       : { text: "", width: 70 };
 
-  const signatureLine = (label: string): Content => ({
+  const signatureLine = (label: string, name?: string): Content => ({
     stack: [
       {
         canvas: [
@@ -426,6 +454,15 @@ export function buildChallanDocDefinition(
         margin: [0, 30, 0, 3],
       },
       { text: label, bold: true },
+      ...(name
+        ? [
+            {
+              text: toWinAnsi(name),
+              fontSize: 8.5,
+              margin: [0, 2, 0, 0],
+            } as Content,
+          ]
+        : []),
     ],
   });
 
@@ -476,7 +513,7 @@ export function buildChallanDocDefinition(
         // To-address and despatch details share one bordered box, the details
         // as an aligned label/value grid — mirrors the legacy printed DC.
         table: {
-          widths: ["*", 215],
+          widths: ["*", 240],
           body: [
             [
               {
@@ -506,12 +543,11 @@ export function buildChallanDocDefinition(
                 table: {
                   widths: [95, "*"],
                   body: [
-                    metaRow("Issue No.", ""),
+                    metaRow("Issue No.", data.issueNo),
                     metaRow("Date", data.materialReqDate),
                     metaRow("Your Ref.", data.materialReqNo),
                     metaRow("Mode of Delivery", "Courier/Travels/Direct"),
                     metaRow("Person Name", data.receivedBy),
-                    metaRow("Verified By", data.personName),
                     metaRow("Courier/Trans Name", data.courierName),
                   ],
                 },
@@ -627,7 +663,7 @@ export function buildChallanDocDefinition(
           },
           {
             columns: [
-              signatureLine("Verified By"),
+              signatureLine("Verified By", data.personName),
               signatureLine("Receiver's Signature & Seal"),
               {
                 stack: [
@@ -800,15 +836,20 @@ export class GenerateDeliveryChallanService {
     );
     const root = resolveProjectRoot();
 
+    const orderDate = ((order as any).createdAt as Date) ?? new Date();
+
     const docDefinition = buildChallanDocDefinition({
       franchiseName: franchise.name,
       franchiseAddress,
-      franchiseCode: `IPA/AN/ITM/OIL/${franchise.id}/884`,
-      materialReqNo: order.referenceId,
-      materialReqDate: format(
-        (order as any).createdAt ?? new Date(),
-        "dd/MM/yyyy",
+      franchiseCode: franchise.code ?? "",
+      issueNo: buildDcIssueNo(
+        orderId,
+        orderDate,
+        franchise.stateCode,
+        franchise.districtCode,
       ),
+      materialReqNo: order.referenceId,
+      materialReqDate: format(orderDate, "dd/MM/yyyy"),
       personName: verifiedBy ?? "Admin",
       receivedBy: order.franchisee?.name ?? "",
       courierName: carrier ?? "",

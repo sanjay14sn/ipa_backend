@@ -1,5 +1,6 @@
 import {
   buildChallanDocDefinition,
+  buildDcIssueNo,
   DeliveryChallanData,
 } from '../../src/modules/fulfillment/application/services/generate-delivery-challan.service';
 
@@ -46,7 +47,8 @@ function sampleData(overrides: Partial<DeliveryChallanData> = {}): DeliveryChall
   return {
     franchiseName: 'Chennai Centre',
     franchiseAddress: '12 Main Street, Chennai, TN, 600001',
-    franchiseCode: 'IPA/AN/ITM/OIL/FR-1/884',
+    franchiseCode: 'IPA/TN/CHE/019/025',
+    issueNo: 'IPA/ISU/TN/CHE/00002/26-27',
     materialReqNo: 'ORD-2026-000123',
     materialReqDate: '01/07/2026',
     personName: 'Warehouse Admin',
@@ -153,7 +155,8 @@ describe('buildChallanDocDefinition', () => {
     expect(text).toContain('IDEAL PLAY ABACUS INDIA PRIVATE LTD.,');
     expect(text).toContain('Mylapore, Chennai - 600 004.');
     expect(text).toContain('Chennai Centre');
-    expect(text).toContain('IPA/AN/ITM/OIL/FR-1/884');
+    expect(text).toContain('IPA/TN/CHE/019/025');
+    expect(text).toContain('IPA/ISU/TN/CHE/00002/26-27');
     expect(text).toContain('ORD-2026-000123');
     expect(text).toContain('BlueDart');
   });
@@ -176,5 +179,25 @@ describe('buildChallanDocDefinition', () => {
 
     const withoutImages = collectNodes(buildChallanDocDefinition(sampleData()).content);
     expect(withoutImages.some((n) => typeof n.image === 'string')).toBe(false);
+  });
+});
+
+describe('buildDcIssueNo', () => {
+  it('builds IPA/ISU/{state}/{district}/{serial}/{fiscal-year} from the order', () => {
+    expect(buildDcIssueNo(2, new Date('2026-08-04'), 'TN', 'CHE')).toBe(
+      'IPA/ISU/TN/CHE/00002/26-27',
+    );
+  });
+
+  it('uses the previous fiscal year for Jan-Mar dates', () => {
+    expect(buildDcIssueNo(123, new Date('2026-03-31'), 'TN', 'CHE')).toBe(
+      'IPA/ISU/TN/CHE/00123/25-26',
+    );
+  });
+
+  it('drops missing state/district segments instead of printing blanks', () => {
+    expect(buildDcIssueNo(7, new Date('2026-08-04'), null, null)).toBe(
+      'IPA/ISU/00007/26-27',
+    );
   });
 });
