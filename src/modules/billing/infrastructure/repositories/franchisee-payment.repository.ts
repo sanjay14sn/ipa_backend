@@ -367,7 +367,7 @@ export class FranchiseePaymentRepository extends BaseRepository<
         { razorpayOrderId: { [Op.iLike]: like } },
         { "$franchise.name$": { [Op.iLike]: like } },
         { "$franchisee.name$": { [Op.iLike]: like } },
-        { "$franchisee.email$": { [Op.iLike]: like } },
+        { "$franchisee.mail$": { [Op.iLike]: like } },
       ];
     }
 
