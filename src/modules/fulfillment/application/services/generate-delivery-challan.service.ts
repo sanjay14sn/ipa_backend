@@ -185,19 +185,41 @@ function formatCapturedPaymentMode(payment: FranchiseePayment): string {
     if (payment.bank) return "Net Banking";
     return "Paid";
   }
-  const base =
+  return (
     RAZORPAY_METHOD_LABEL[raw] ??
-    raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    raw.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  );
+}
+
+/** A label/value pair rendered as one column in the payment-mode panel. */
+export type PaymentPanelField = { label: string; value: string };
+
+/**
+ * Method-specific detail columns for a captured gateway payment. UPI gets its
+ * VPA, net banking its bank, wallet its wallet name; every gateway payment
+ * carries the Razorpay reference (RRN preferred for UPI) when present.
+ */
+function gatewayPaymentFields(payment: FranchiseePayment): PaymentPanelField[] {
+  const raw = (payment.method ?? "").trim().toLowerCase();
+  const ad = (payment.acquirerData ?? {}) as Record<string, unknown>;
+  const reference =
+    readAcquirerString(ad, ["rrn", "upi_transaction_id"]) ||
+    (payment.razorpayPaymentId ?? "");
+
+  const fields: PaymentPanelField[] = [];
+  if (raw.startsWith("upi") && payment.vpa) {
+    fields.push({ label: "UPI ID", value: payment.vpa });
+  }
   if (raw === "netbanking" && payment.bank) {
-    return `${base} (${payment.bank})`;
+    fields.push({ label: "Bank Name", value: payment.bank });
   }
   if (raw === "wallet" && payment.wallet) {
-    return `${base} (${payment.wallet})`;
+    fields.push({ label: "Wallet", value: payment.wallet });
   }
-  if (raw === "upi" && payment.vpa) {
-    return `${base} (${payment.vpa})`;
+  if (reference) {
+    fields.push({ label: "Reference No", value: reference });
   }
-  return base;
+  return fields;
 }
 
 function isChequePaymentMethod(method: string | null | undefined): boolean {
@@ -221,40 +243,44 @@ function resolveLatestCompletedOrderPayment(
   return completed[0] ?? null;
 }
 
+/**
+ * Payment panel for the DC: mode label, method-specific detail columns, and
+ * the amount. Cheque payments carry cheque columns; UPI carries the VPA and
+ * reference; other modes only what applies to them — never blank cheque slots.
+ */
 function resolveDcPaymentPanel(
   orderPaymentStatus: OrderPaymentStatus,
   payment: FranchiseePayment | null,
+  orderTotal: number,
 ): {
   paymentModeLabel: string;
-  chequeNo: string;
-  chequeDate: string;
-  bankName: string;
-  chequeAmount: string;
+  paymentFields: PaymentPanelField[];
+  paymentAmount: string;
 } {
-  const emptyCheque = {
-    chequeNo: "",
-    chequeDate: "",
-    bankName: "",
-    chequeAmount: "0.00",
-  };
+  const unpaid = { paymentFields: [], paymentAmount: "0.00" };
 
   if (orderPaymentStatus === OrderPaymentStatus.FREE) {
-    return { paymentModeLabel: "Free", ...emptyCheque };
+    return { paymentModeLabel: "Free", ...unpaid };
   }
   if (orderPaymentStatus === OrderPaymentStatus.PENDING) {
-    return { paymentModeLabel: "Pending", ...emptyCheque };
+    return { paymentModeLabel: "Pending", ...unpaid };
   }
   if (orderPaymentStatus === OrderPaymentStatus.FAILED) {
-    return { paymentModeLabel: "Failed", ...emptyCheque };
+    return { paymentModeLabel: "Failed", ...unpaid };
   }
   if (orderPaymentStatus === OrderPaymentStatus.REFUNDED) {
-    return { paymentModeLabel: "Refunded", ...emptyCheque };
+    return { paymentModeLabel: "Refunded", ...unpaid };
   }
 
   if (orderPaymentStatus === OrderPaymentStatus.PAID) {
     if (!payment) {
-      return { paymentModeLabel: "Cash", ...emptyCheque };
+      return {
+        paymentModeLabel: "Cash",
+        paymentFields: [],
+        paymentAmount: roundMoney(orderTotal).toFixed(2),
+      };
     }
+    const paymentAmount = roundMoney(Number(payment.amount ?? 0)).toFixed(2);
     if (isChequePaymentMethod(payment.method)) {
       const ad = (payment.acquirerData ?? {}) as Record<string, unknown>;
       const chequeNo = readAcquirerString(ad, [
@@ -278,19 +304,25 @@ function resolveDcPaymentPanel(
         [payment.bank, bankFromAd].find((b) => b && String(b).trim()) ?? "";
       return {
         paymentModeLabel: "Cheque",
-        chequeNo,
-        chequeDate: chequeDateRaw ? formatMaybeDate(chequeDateRaw) : "",
-        bankName: String(bankName).trim(),
-        chequeAmount: roundMoney(Number(payment.amount ?? 0)).toFixed(2),
+        paymentFields: [
+          { label: "Cheque No", value: chequeNo },
+          {
+            label: "Cheque Date",
+            value: chequeDateRaw ? formatMaybeDate(chequeDateRaw) : "",
+          },
+          { label: "Bank Name", value: String(bankName).trim() },
+        ],
+        paymentAmount,
       };
     }
     return {
       paymentModeLabel: formatCapturedPaymentMode(payment),
-      ...emptyCheque,
+      paymentFields: gatewayPaymentFields(payment),
+      paymentAmount,
     };
   }
 
-  return { paymentModeLabel: "—", ...emptyCheque };
+  return { paymentModeLabel: "—", ...unpaid };
 }
 
 export type DeliveryChallanData = {
@@ -300,9 +332,13 @@ export type DeliveryChallanData = {
   materialReqNo: string;
   materialReqDate: string;
   personName: string;
+  /** Person receiving the materials at the destination centre. */
+  receivedBy: string;
   courierName: string;
-  /** PNG/JPEG data URL for the company logo; null renders a blank slot. */
+  /** PNG/JPEG data URL for the company logo (top-left); null renders a blank slot. */
   logoDataUrl: string | null;
+  /** PNG/JPEG data URL for the "Since 2003" badge (top-right); null renders a blank slot. */
+  badgeDataUrl: string | null;
   items: Array<{
     serialNo: number;
     itemCode: string;
@@ -315,12 +351,19 @@ export type DeliveryChallanData = {
   others: number;
   total: number;
   paymentMode: string;
-  chequeNo: string;
-  chequeDate: string;
-  bankName: string;
-  chequeAmount: string;
+  /** Method-specific columns (cheque details, UPI ID, …); empty for cash/free. */
+  paymentFields: PaymentPanelField[];
+  paymentAmount: string;
   narration: string;
 };
+
+const COMPANY_NAME = "IDEAL PLAY ABACUS INDIA PRIVATE LTD.,";
+const COMPANY_ADDRESS_LINES = [
+  "#2A, First Floor, Dr. Radhakrishnan Salai 3rd Street,",
+  "Mylapore, Chennai - 600 004.",
+  "Ph: 044-28471141/42/43",
+  "Email: contact@playabacusindia.com | Website: www.playabacusindia.com",
+];
 
 const TABLE_LAYOUT = {
   hLineWidth: () => 0.75,
@@ -345,11 +388,14 @@ function metaCell(label: string, value: string): Content {
 export function buildChallanDocDefinition(
   data: DeliveryChallanData,
 ): TDocumentDefinitions {
+  const formatQty = (qty: number): string =>
+    Number.isInteger(qty) ? String(qty) : qty.toFixed(2);
+
   const itemRows = data.items.map((item) => [
     { text: String(item.serialNo), alignment: "center" as const },
     toWinAnsi(item.itemCode),
     toWinAnsi(item.itemName),
-    { text: item.orderQty.toFixed(2), alignment: "center" as const },
+    { text: formatQty(item.orderQty), alignment: "center" as const },
   ]);
 
   const headerCell = (text: string): Content => ({
@@ -359,21 +405,24 @@ export function buildChallanDocDefinition(
     alignment: "center",
   });
 
-  const logo: Content = data.logoDataUrl
-    ? { image: data.logoDataUrl, fit: [80, 50], width: 90 }
-    : { text: "", width: 90 };
+  const headerImage = (dataUrl: string | null): Content =>
+    dataUrl
+      ? { image: dataUrl, fit: [62, 62], width: 70 }
+      : { text: "", width: 70 };
 
   const signatureLine = (label: string): Content => ({
     stack: [
       {
         canvas: [
-          { type: "line", x1: 0, y1: 0, x2: 150, y2: 0, lineWidth: 0.75 },
+          { type: "line", x1: 0, y1: 0, x2: 140, y2: 0, lineWidth: 0.75 },
         ],
-        margin: [0, 28, 0, 3],
+        margin: [0, 30, 0, 3],
       },
       { text: label, bold: true },
     ],
   });
+
+  const paymentColumnCount = data.paymentFields.length + 2;
 
   return {
     pageSize: "A4",
@@ -383,22 +432,30 @@ export function buildChallanDocDefinition(
     content: [
       {
         columns: [
-          logo,
+          headerImage(data.logoDataUrl),
           {
             stack: [
-              {
-                text: "INDIAN PROFESSIONALS ACADEMY",
-                fontSize: 14,
-                bold: true,
-              },
-              { text: "Abacus Education Centre", margin: [0, 2, 0, 0] },
+              { text: COMPANY_NAME, fontSize: 13, bold: true },
+              ...COMPANY_ADDRESS_LINES.map(
+                (line): Content => ({
+                  text: line,
+                  fontSize: 8.5,
+                  margin: [0, 1.5, 0, 0],
+                }),
+              ),
             ],
             alignment: "center",
-            margin: [0, 6, 0, 0],
           },
-          { text: "", width: 90 },
+          headerImage(data.badgeDataUrl),
         ],
-        margin: [0, 0, 0, 10],
+        columnGap: 8,
+        margin: [0, 0, 0, 8],
+      },
+      {
+        canvas: [
+          { type: "line", x1: 0, y1: 0, x2: 555, y2: 0, lineWidth: 1 },
+        ],
+        margin: [0, 0, 0, 8],
       },
       {
         text: "DELIVERY CHALLAN",
@@ -427,6 +484,7 @@ export function buildChallanDocDefinition(
               metaCell("Your Ref", data.materialReqNo),
               metaCell("Issue No", ""),
               metaCell("Mode of Delivery", "Courier/Travels/Direct"),
+              metaCell("Person Name", data.receivedBy),
               metaCell("Verified By", data.personName),
               metaCell("Courier", data.courierName),
             ],
@@ -494,15 +552,15 @@ export function buildChallanDocDefinition(
             margin: [0, 0, 0, 12],
           },
           {
+            // Columns are method-specific: cheque details for cheques, UPI ID
+            // for UPI, nothing extra for cash — never blank cheque slots.
             table: {
               headerRows: 1,
-              widths: ["*", "*", "*", "*", "*"],
+              widths: Array(paymentColumnCount).fill("*"),
               body: [
                 [
                   headerCell("Payment Mode"),
-                  headerCell("Cheque No"),
-                  headerCell("Cheque Date"),
-                  headerCell("Bank Name"),
+                  ...data.paymentFields.map((f) => headerCell(f.label)),
                   headerCell("Amount"),
                 ],
                 [
@@ -510,15 +568,25 @@ export function buildChallanDocDefinition(
                     text: toWinAnsi(data.paymentMode),
                     alignment: "center",
                   },
-                  { text: toWinAnsi(data.chequeNo), alignment: "center" },
-                  { text: toWinAnsi(data.chequeDate), alignment: "center" },
-                  { text: toWinAnsi(data.bankName), alignment: "center" },
-                  { text: data.chequeAmount, alignment: "center" },
+                  ...data.paymentFields.map(
+                    (f): Content => ({
+                      text: toWinAnsi(f.value),
+                      alignment: "center",
+                    }),
+                  ),
+                  { text: data.paymentAmount, alignment: "center" },
                 ],
               ],
             },
             layout: TABLE_LAYOUT,
             margin: [0, 0, 0, 12],
+          },
+          {
+            text: [
+              { text: "Received by: ", bold: true },
+              toWinAnsi(data.receivedBy),
+            ],
+            margin: [0, 0, 0, 4],
           },
           {
             text: [
@@ -530,10 +598,35 @@ export function buildChallanDocDefinition(
           {
             columns: [
               signatureLine("Verified By"),
-              { text: "", width: "*" },
               signatureLine("Receiver's Signature & Seal"),
+              {
+                stack: [
+                  { text: `For ${COMPANY_NAME}`, bold: true },
+                  {
+                    canvas: [
+                      {
+                        type: "line",
+                        x1: 0,
+                        y1: 0,
+                        x2: 140,
+                        y2: 0,
+                        lineWidth: 0.75,
+                      },
+                    ],
+                    margin: [0, 17, 0, 3],
+                  },
+                  { text: "Authorised Signatory", bold: true },
+                ],
+              },
             ],
+            columnGap: 16,
             margin: [0, 20, 0, 0],
+          },
+          {
+            text: "Acknowledge a copy of this Delivery Challan for receipt of materials in good condition.",
+            fontSize: 8.5,
+            alignment: "center",
+            margin: [0, 24, 0, 0],
           },
         ],
       },
@@ -541,11 +634,14 @@ export function buildChallanDocDefinition(
   };
 }
 
-/** Company logo slot: `uploads/dc-logo.png` when present (added by ops later). */
-function loadLogoDataUrl(root: string): string | null {
-  const logoPath = path.join(root, "uploads", "dc-logo.png");
-  if (!fs.existsSync(logoPath)) return null;
-  const buf = fs.readFileSync(logoPath);
+/**
+ * Header images ship with the repo under `assets/dc/` (uploads/ is gitignored,
+ * so a logo dropped there never reaches deployments). Missing file → blank slot.
+ */
+function loadDcAssetDataUrl(root: string, filename: string): string | null {
+  const assetPath = path.join(root, "assets", "dc", filename);
+  if (!fs.existsSync(assetPath)) return null;
+  const buf = fs.readFileSync(assetPath);
   return `data:image/png;base64,${buf.toString("base64")}`;
 }
 
@@ -569,6 +665,7 @@ export class GenerateDeliveryChallanService {
     const order = await OrderRecord.findByPk(orderId, {
       include: [
         { association: "franchise" },
+        { association: "franchisee", required: false },
         {
           association: "items",
           include: [
@@ -664,7 +761,12 @@ export class GenerateDeliveryChallanService {
     const latestPayment = resolveLatestCompletedOrderPayment(
       (order as any).payments as FranchiseePayment[] | undefined,
     );
-    const panel = resolveDcPaymentPanel(order.paymentStatus, latestPayment);
+    const panel = resolveDcPaymentPanel(
+      order.paymentStatus,
+      latestPayment,
+      totals.total,
+    );
+    const root = resolveProjectRoot();
 
     const docDefinition = buildChallanDocDefinition({
       franchiseName: franchise.name,
@@ -676,8 +778,10 @@ export class GenerateDeliveryChallanService {
         "dd/MM/yyyy",
       ),
       personName: verifiedBy ?? "Admin",
+      receivedBy: order.franchisee?.name ?? "",
       courierName: carrier ?? "",
-      logoDataUrl: loadLogoDataUrl(resolveProjectRoot()),
+      logoDataUrl: loadDcAssetDataUrl(root, "ipa-logo.png"),
+      badgeDataUrl: loadDcAssetDataUrl(root, "since-2003.png"),
       items,
       royalty: totals.royalty,
       materialCost: totals.materialCost,
@@ -685,10 +789,8 @@ export class GenerateDeliveryChallanService {
       others: totals.others,
       total: totals.total,
       paymentMode: panel.paymentModeLabel,
-      chequeNo: panel.chequeNo,
-      chequeDate: panel.chequeDate,
-      bankName: panel.bankName,
-      chequeAmount: panel.chequeAmount,
+      paymentFields: panel.paymentFields,
+      paymentAmount: panel.paymentAmount,
       narration: order.notes ?? "",
     });
 

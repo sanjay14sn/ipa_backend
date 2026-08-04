@@ -50,8 +50,10 @@ function sampleData(overrides: Partial<DeliveryChallanData> = {}): DeliveryChall
     materialReqNo: 'ORD-2026-000123',
     materialReqDate: '01/07/2026',
     personName: 'Warehouse Admin',
+    receivedBy: 'Dr. Hisana Jahan',
     courierName: 'BlueDart',
     logoDataUrl: null,
+    badgeDataUrl: null,
     items: [
       { serialNo: 1, itemCode: 'IPA/ITM/00007/11-12', itemName: 'Level 1 Kit', orderQty: 4 },
       { serialNo: 2, itemCode: 'IPA/ITM/00009/11-12', itemName: 'Abacus Tool', orderQty: 2.5 },
@@ -62,10 +64,12 @@ function sampleData(overrides: Partial<DeliveryChallanData> = {}): DeliveryChall
     others: 0,
     total: 5100.5,
     paymentMode: 'Cheque',
-    chequeNo: '004512',
-    chequeDate: '28/06/2026',
-    bankName: 'HDFC Bank',
-    chequeAmount: '5100.50',
+    paymentFields: [
+      { label: 'Cheque No', value: '004512' },
+      { label: 'Cheque Date', value: '28/06/2026' },
+      { label: 'Bank Name', value: 'HDFC Bank' },
+    ],
+    paymentAmount: '5100.50',
     narration: 'First material order',
     ...overrides,
   };
@@ -84,7 +88,7 @@ describe('buildChallanDocDefinition', () => {
     expect(dd.defaultStyle).toMatchObject({ font: 'Helvetica' });
   });
 
-  it('renders one row per item plus header, with quantities as 2-decimal strings', () => {
+  it('renders one row per item plus header, with whole quantities as integers', () => {
     const dd = buildChallanDocDefinition(sampleData());
     const nodes = collectNodes(dd.content);
     const itemTable = nodes.find(
@@ -99,10 +103,10 @@ describe('buildChallanDocDefinition', () => {
     expect(table.headerRows).toBe(1);
     expect(table.dontBreakRows).toBe(true);
     expect(table.body).toHaveLength(3); // header + 2 items
-    const text = collectText(table.body).join('\n');
-    expect(text).toContain('Level 1 Kit');
-    expect(text).toContain('4.00');
-    expect(text).toContain('2.50');
+    const cells = collectText(table.body);
+    expect(cells).toContain('Level 1 Kit');
+    expect(cells).toContain('4');
+    expect(cells).toContain('2.50');
   });
 
   it('renders the payment breakdown and cheque panel values', () => {
@@ -111,28 +115,66 @@ describe('buildChallanDocDefinition', () => {
     expect(text).toContain('3400.50');
     expect(text).toContain('500.00');
     expect(text).toContain('5100.50');
-    expect(text).toContain('Cheque');
+    expect(text).toContain('Cheque No');
     expect(text).toContain('004512');
     expect(text).toContain('HDFC Bank');
     expect(text).toContain('First material order');
   });
 
+  it('renders only method-specific payment columns (no cheque slots for UPI)', () => {
+    const dd = buildChallanDocDefinition(
+      sampleData({
+        paymentMode: 'UPI',
+        paymentFields: [
+          { label: 'UPI ID', value: '9384898897@yescred' },
+          { label: 'Reference No', value: 'pay_ABC123' },
+        ],
+        paymentAmount: '4251.00',
+      }),
+    );
+    const text = collectText(dd.content).join('\n');
+    expect(text).toContain('UPI ID');
+    expect(text).toContain('9384898897@yescred');
+    expect(text).toContain('pay_ABC123');
+    expect(text).not.toContain('Cheque No');
+    expect(text).not.toContain('Cheque Date');
+    expect(text).not.toContain('Bank Name');
+
+    const nodes = collectNodes(dd.content);
+    const panel = nodes.find(
+      (n) => n.table && (n.table as { widths?: unknown[] }).widths?.length === 4 && !(n.table as { dontBreakRows?: boolean }).dontBreakRows,
+    );
+    expect(panel).toBeDefined(); // Payment Mode + UPI ID + Reference No + Amount
+  });
+
   it('renders header/meta fields for the destination franchise', () => {
     const text = collectText(buildChallanDocDefinition(sampleData()).content).join('\n');
     expect(text).toContain('DELIVERY CHALLAN');
+    expect(text).toContain('IDEAL PLAY ABACUS INDIA PRIVATE LTD.,');
+    expect(text).toContain('Mylapore, Chennai - 600 004.');
     expect(text).toContain('Chennai Centre');
     expect(text).toContain('IPA/AN/ITM/OIL/FR-1/884');
     expect(text).toContain('ORD-2026-000123');
     expect(text).toContain('BlueDart');
   });
 
-  it('embeds the logo when provided and degrades to an empty slot when missing', () => {
-    const withLogo = collectNodes(
-      buildChallanDocDefinition(sampleData({ logoDataUrl: TINY_PNG_DATA_URL })).content,
-    );
-    expect(withLogo.some((n) => n.image === TINY_PNG_DATA_URL)).toBe(true);
+  it('renders receiver name and the company signature block', () => {
+    const text = collectText(buildChallanDocDefinition(sampleData()).content).join('\n');
+    expect(text).toContain('Dr. Hisana Jahan');
+    expect(text).toContain('For IDEAL PLAY ABACUS INDIA PRIVATE LTD.,');
+    expect(text).toContain('Authorised Signatory');
+    expect(text).toContain("Receiver's Signature & Seal");
+  });
 
-    const withoutLogo = collectNodes(buildChallanDocDefinition(sampleData()).content);
-    expect(withoutLogo.some((n) => typeof n.image === 'string')).toBe(false);
+  it('embeds logo and badge when provided and degrades to empty slots when missing', () => {
+    const withImages = collectNodes(
+      buildChallanDocDefinition(
+        sampleData({ logoDataUrl: TINY_PNG_DATA_URL, badgeDataUrl: TINY_PNG_DATA_URL }),
+      ).content,
+    );
+    expect(withImages.filter((n) => n.image === TINY_PNG_DATA_URL)).toHaveLength(2);
+
+    const withoutImages = collectNodes(buildChallanDocDefinition(sampleData()).content);
+    expect(withoutImages.some((n) => typeof n.image === 'string')).toBe(false);
   });
 });
