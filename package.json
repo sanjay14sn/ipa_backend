@@ -23,6 +23,7 @@
     "backfill:level-next": "node scripts/backfill-level-next-id.cjs",
     "seed:program-codes": "node scripts/seed-program-codes.cjs",
     "backfill:entity-codes": "node scripts/backfill-entity-codes.cjs",
+    "backfill:certificate-children": "node scripts/backfill-certificate-children.cjs",
     "seed:agreement-templates": "node scripts/seed-agreement-templates.cjs"
   },
   "dependencies": {
