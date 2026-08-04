@@ -370,19 +370,26 @@ const TABLE_LAYOUT = {
   vLineWidth: () => 0.75,
   hLineColor: () => "#000000",
   vLineColor: () => "#000000",
-  paddingLeft: () => 5,
-  paddingRight: () => 5,
-  paddingTop: () => 4,
-  paddingBottom: () => 4,
+  paddingLeft: () => 6,
+  paddingRight: () => 6,
+  paddingTop: () => 5,
+  paddingBottom: () => 5,
+};
+
+/** Borderless label/value grid inside the despatch-details box. */
+const META_GRID_LAYOUT = {
+  hLineWidth: () => 0,
+  vLineWidth: () => 0,
+  paddingLeft: () => 0,
+  paddingRight: () => 4,
+  paddingTop: () => 2.5,
+  paddingBottom: () => 2.5,
 };
 
 const HEADER_FILL = "#e8e8e8";
 
-function metaCell(label: string, value: string): Content {
-  return {
-    text: [{ text: `${label}: `, bold: true }, toWinAnsi(value)],
-    margin: [0, 1, 0, 1],
-  };
+function metaRow(label: string, value: string): Content[] {
+  return [{ text: label, bold: true }, { text: toWinAnsi(value) }];
 }
 
 export function buildChallanDocDefinition(
@@ -426,8 +433,8 @@ export function buildChallanDocDefinition(
 
   return {
     pageSize: "A4",
-    pageMargins: [10 * MM, 10 * MM, 10 * MM, 10 * MM],
-    defaultStyle: { font: "Helvetica", fontSize: 9.5 },
+    pageMargins: [12 * MM, 10 * MM, 12 * MM, 11 * MM],
+    defaultStyle: { font: "Helvetica", fontSize: 9.5, lineHeight: 1.15 },
     info: { title: "Delivery Challan" },
     content: [
       {
@@ -449,13 +456,13 @@ export function buildChallanDocDefinition(
           headerImage(data.badgeDataUrl),
         ],
         columnGap: 8,
-        margin: [0, 0, 0, 8],
+        margin: [0, 0, 0, 10],
       },
       {
         canvas: [
-          { type: "line", x1: 0, y1: 0, x2: 555, y2: 0, lineWidth: 1 },
+          { type: "line", x1: 0, y1: 0, x2: 545, y2: 0, lineWidth: 1 },
         ],
-        margin: [0, 0, 0, 8],
+        margin: [0, 0, 0, 10],
       },
       {
         text: "DELIVERY CHALLAN",
@@ -463,35 +470,58 @@ export function buildChallanDocDefinition(
         bold: true,
         alignment: "center",
         decoration: "underline",
-        margin: [0, 0, 0, 10],
+        margin: [0, 0, 0, 12],
       },
       {
-        columns: [
-          {
-            width: "*",
-            stack: [
-              { text: "To,", bold: true, margin: [0, 0, 0, 2] },
-              { text: toWinAnsi(data.franchiseName), bold: true },
-              { text: toWinAnsi(data.franchiseAddress), margin: [0, 1, 0, 4] },
-              metaCell("Centre Code", data.franchiseCode),
-              metaCell("Renewal Status", "Yes"),
+        // To-address and despatch details share one bordered box, the details
+        // as an aligned label/value grid — mirrors the legacy printed DC.
+        table: {
+          widths: ["*", 215],
+          body: [
+            [
+              {
+                margin: [4, 4, 6, 4],
+                stack: [
+                  { text: "To,", bold: true, margin: [0, 0, 0, 3] },
+                  { text: toWinAnsi(data.franchiseName), bold: true },
+                  {
+                    text: toWinAnsi(data.franchiseAddress),
+                    margin: [0, 3, 0, 0],
+                  },
+                  {
+                    text: [
+                      { text: "Centre Code: ", bold: true },
+                      toWinAnsi(data.franchiseCode),
+                    ],
+                    margin: [0, 12, 0, 0],
+                  },
+                  {
+                    text: [{ text: "Renewal Status: ", bold: true }, "Yes"],
+                    margin: [0, 4, 0, 0],
+                  },
+                ],
+              },
+              {
+                margin: [4, 4, 4, 4],
+                table: {
+                  widths: [95, "*"],
+                  body: [
+                    metaRow("Issue No.", ""),
+                    metaRow("Date", data.materialReqDate),
+                    metaRow("Your Ref.", data.materialReqNo),
+                    metaRow("Mode of Delivery", "Courier/Travels/Direct"),
+                    metaRow("Person Name", data.receivedBy),
+                    metaRow("Verified By", data.personName),
+                    metaRow("Courier/Trans Name", data.courierName),
+                  ],
+                },
+                layout: META_GRID_LAYOUT,
+              },
             ],
-          },
-          {
-            width: "*",
-            stack: [
-              metaCell("Date", data.materialReqDate),
-              metaCell("Your Ref", data.materialReqNo),
-              metaCell("Issue No", ""),
-              metaCell("Mode of Delivery", "Courier/Travels/Direct"),
-              metaCell("Person Name", data.receivedBy),
-              metaCell("Verified By", data.personName),
-              metaCell("Courier", data.courierName),
-            ],
-          },
-        ],
-        columnGap: 16,
-        margin: [0, 0, 0, 10],
+          ],
+        },
+        layout: TABLE_LAYOUT,
+        margin: [0, 0, 0, 12],
       },
       {
         table: {
@@ -509,7 +539,7 @@ export function buildChallanDocDefinition(
           ],
         },
         layout: TABLE_LAYOUT,
-        margin: [0, 0, 0, 12],
+        margin: [0, 0, 0, 16],
       },
       {
         // Payment breakdown + payment panel move to the next page together.
@@ -518,7 +548,7 @@ export function buildChallanDocDefinition(
           {
             text: "Payment Details Info",
             bold: true,
-            margin: [0, 0, 0, 4],
+            margin: [0, 0, 0, 6],
           },
           {
             table: {
@@ -549,7 +579,7 @@ export function buildChallanDocDefinition(
               ],
             },
             layout: TABLE_LAYOUT,
-            margin: [0, 0, 0, 12],
+            margin: [0, 0, 0, 14],
           },
           {
             // Columns are method-specific: cheque details for cheques, UPI ID
@@ -579,21 +609,21 @@ export function buildChallanDocDefinition(
               ],
             },
             layout: TABLE_LAYOUT,
-            margin: [0, 0, 0, 12],
+            margin: [0, 0, 0, 14],
           },
           {
             text: [
               { text: "Received by: ", bold: true },
               toWinAnsi(data.receivedBy),
             ],
-            margin: [0, 0, 0, 4],
+            margin: [0, 0, 0, 5],
           },
           {
             text: [
               { text: "Narration: ", bold: true },
               toWinAnsi(data.narration),
             ],
-            margin: [0, 0, 0, 8],
+            margin: [0, 0, 0, 10],
           },
           {
             columns: [
@@ -620,13 +650,13 @@ export function buildChallanDocDefinition(
               },
             ],
             columnGap: 16,
-            margin: [0, 20, 0, 0],
+            margin: [0, 18, 0, 0],
           },
           {
             text: "Acknowledge a copy of this Delivery Challan for receipt of materials in good condition.",
             fontSize: 8.5,
             alignment: "center",
-            margin: [0, 24, 0, 0],
+            margin: [0, 20, 0, 0],
           },
         ],
       },
@@ -683,11 +713,13 @@ export class GenerateDeliveryChallanService {
     }
 
     const franchise = order.franchise!;
+    // Street addresses often already end with the city/pincode — don't repeat them
+    const addressLower = (franchise.address ?? "").toLowerCase();
     const franchiseAddress = [
       franchise.address,
-      franchise.city,
-      franchise.state,
-      franchise.pincode,
+      ...[franchise.city, franchise.state, franchise.pincode].filter(
+        (part) => part && !addressLower.includes(String(part).toLowerCase()),
+      ),
     ]
       .filter(Boolean)
       .join(", ");

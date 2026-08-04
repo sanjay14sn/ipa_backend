@@ -76,14 +76,14 @@ function sampleData(overrides: Partial<DeliveryChallanData> = {}): DeliveryChall
 }
 
 describe('buildChallanDocDefinition', () => {
-  it('sets A4 page with 10mm margins and Helvetica as default font', () => {
+  it('sets A4 page with 12/10/12/11mm margins and Helvetica as default font', () => {
     const dd = buildChallanDocDefinition(sampleData());
     expect(dd.pageSize).toBe('A4');
     expect(dd.pageMargins).toEqual([
+      expect.closeTo(34.02, 1),
       expect.closeTo(28.35, 1),
-      expect.closeTo(28.35, 1),
-      expect.closeTo(28.35, 1),
-      expect.closeTo(28.35, 1),
+      expect.closeTo(34.02, 1),
+      expect.closeTo(31.18, 1),
     ]);
     expect(dd.defaultStyle).toMatchObject({ font: 'Helvetica' });
   });
