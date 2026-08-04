@@ -705,6 +705,16 @@ export class CreateOrderService {
           "Payment is not in a completed state",
         );
       }
+      // The webhook-driven orphan recovery (F1) may have already built this
+      // order from the same stored cart. The payment claim is the idempotency
+      // key: if it is already linked, that order IS this request's result —
+      // return it rather than building a duplicate and losing the claim race.
+      // Checked before the amount guard: the linked order already exists, so
+      // price drift since initiate-time must not turn a retry into a 400.
+      if (payment.orderId != null) {
+        const existing = await this.orders.findAggregateById(payment.orderId);
+        if (existing) return existing;
+      }
       if (Number(payment.amount ?? 0) < totalAmount) {
         throw new ErrorException(
           "BAD_REQUEST",
@@ -775,6 +785,19 @@ export class CreateOrderService {
             // (mirrors the franchise-kit dispatch claim cleanup).
             await this.orderLines.destroy({ orderId: props.id! } as any);
             await this.orders.destroy({ id: props.id! } as any);
+            // The concurrent claimer's order is the authoritative result for
+            // this payment — return it instead of failing the caller. Its
+            // side effects (publish, materials-ordered) already ran there.
+            const winner = await this.payments.findOne({
+              id: dto.paymentRecordId,
+              franchiseeId,
+            } as any);
+            if (winner?.orderId != null) {
+              const existing = await this.orders.findAggregateById(
+                winner.orderId,
+              );
+              if (existing) return existing;
+            }
           }
           throw e;
         }

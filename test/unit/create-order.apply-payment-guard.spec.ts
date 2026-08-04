@@ -5,6 +5,7 @@ function makeDeps() {
   const orders = {
     createAggregate: jest.fn(),
     destroy: jest.fn().mockResolvedValue(1),
+    findAggregateById: jest.fn(),
   };
   const orderLines = {
     destroy: jest.fn().mockResolvedValue(1),
@@ -94,7 +95,7 @@ describe('CreateOrderService payment-record claim guard', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
-  it('executeUnified destroys the just-created order lines + order on a claim CONFLICT, then rethrows', async () => {
+  it('executeUnified destroys the just-created order lines + order on a claim CONFLICT, then rethrows when no winner order exists', async () => {
     const deps = makeDeps();
     deps.pricing.previewUnified.mockResolvedValue({
       totalAmount: 100,
@@ -116,6 +117,8 @@ describe('CreateOrderService payment-record claim guard', () => {
         },
       ],
     });
+    // both fetches (pre-check + post-CONFLICT winner lookup) see no linked
+    // order: the claim was taken by a refund, not a concurrent order
     deps.payments.findOne.mockResolvedValue({
       status: PaymentRecordStatus.Completed,
       amount: 100,
@@ -123,7 +126,6 @@ describe('CreateOrderService payment-record claim guard', () => {
     deps.orders.createAggregate.mockResolvedValue({
       toProps: () => ({ id: 99, franchiseId: 'FR-1', franchiseeId: 5 }),
     });
-    // claim loses: another order (or a refund) already took the payment
     deps.payments.update.mockResolvedValue([0]);
     const service = makeService(deps);
 
@@ -142,6 +144,117 @@ describe('CreateOrderService payment-record claim guard', () => {
     expect(deps.orderLines.destroy).toHaveBeenCalledWith({ orderId: 99 });
     expect(deps.orders.destroy).toHaveBeenCalledWith({ id: 99 });
     // the discarded order is never published
+    expect(deps.outbox.publish).not.toHaveBeenCalled();
+  });
+
+  it('executeUnified returns the already-linked order without creating anything (idempotent pre-check)', async () => {
+    const deps = makeDeps();
+    deps.pricing.previewUnified.mockResolvedValue({
+      totalAmount: 100,
+      subtotalAmount: 100,
+      gstAmount: 0,
+      isGstInclusive: true,
+      studentGroups: [],
+      customGroups: [
+        {
+          studentId: 3,
+          items: [
+            {
+              inventoryItemId: 11,
+              quantity: 2,
+              unitPrice: 50,
+              totalPrice: 100,
+            },
+          ],
+        },
+      ],
+    });
+    // the webhook-driven orphan recovery already built the order
+    deps.payments.findOne.mockResolvedValue({
+      status: PaymentRecordStatus.Completed,
+      amount: 100,
+      orderId: 500,
+    });
+    const winner = { toProps: () => ({ id: 500 }) };
+    deps.orders.findAggregateById.mockResolvedValue(winner);
+    const service = makeService(deps);
+
+    await expect(
+      service.executeUnified(
+        {
+          customItems: [{ inventoryItemId: 11, quantity: 2 }],
+          paymentRecordId: 10,
+        } as any,
+        'FR-1',
+        5,
+      ),
+    ).resolves.toBe(winner);
+
+    expect(deps.orders.findAggregateById).toHaveBeenCalledWith(500);
+    expect(deps.orders.createAggregate).not.toHaveBeenCalled();
+    expect(deps.payments.update).not.toHaveBeenCalled();
+    // the winning path already published; the idempotent return must not
+    expect(deps.outbox.publish).not.toHaveBeenCalled();
+  });
+
+  it('executeUnified returns the concurrent claimer\'s order after losing the claim CONFLICT', async () => {
+    const deps = makeDeps();
+    deps.pricing.previewUnified.mockResolvedValue({
+      totalAmount: 100,
+      subtotalAmount: 100,
+      gstAmount: 0,
+      isGstInclusive: true,
+      studentGroups: [],
+      customGroups: [
+        {
+          studentId: 3,
+          items: [
+            {
+              inventoryItemId: 11,
+              quantity: 2,
+              unitPrice: 50,
+              totalPrice: 100,
+            },
+          ],
+        },
+      ],
+    });
+    // pre-check sees the payment unclaimed; the winner lookup after the
+    // CONFLICT sees it linked by the concurrent path
+    deps.payments.findOne
+      .mockResolvedValueOnce({
+        status: PaymentRecordStatus.Completed,
+        amount: 100,
+      })
+      .mockResolvedValueOnce({
+        status: PaymentRecordStatus.Completed,
+        amount: 100,
+        orderId: 500,
+      });
+    deps.orders.createAggregate.mockResolvedValue({
+      toProps: () => ({ id: 99, franchiseId: 'FR-1', franchiseeId: 5 }),
+    });
+    deps.payments.update.mockResolvedValue([0]);
+    const winner = { toProps: () => ({ id: 500 }) };
+    deps.orders.findAggregateById.mockResolvedValue(winner);
+    const service = makeService(deps);
+
+    await expect(
+      service.executeUnified(
+        {
+          customItems: [{ inventoryItemId: 11, quantity: 2 }],
+          paymentRecordId: 10,
+        } as any,
+        'FR-1',
+        5,
+      ),
+    ).resolves.toBe(winner);
+
+    // the duplicate is still discarded before returning the winner
+    expect(deps.orderLines.destroy).toHaveBeenCalledWith({ orderId: 99 });
+    expect(deps.orders.destroy).toHaveBeenCalledWith({ id: 99 });
+    expect(deps.orders.findAggregateById).toHaveBeenCalledWith(500);
+    // the loser publishes nothing — the winning path already did
     expect(deps.outbox.publish).not.toHaveBeenCalled();
   });
 
