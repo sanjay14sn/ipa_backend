@@ -30,7 +30,7 @@ import { AgreementsService } from "@contracting/application/services/agreements.
 import { CreateFranchiseKitOrderDto } from "../dto/create-franchise-kit-order.dto";
 import { InventoryCITrainingLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-ci-training-level-template.repository";
 import { FranchiseePaymentRepository } from "@billing/infrastructure/repositories/franchisee-payment.repository";
-import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
+import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
 import { CITrainingRepository } from "@ci-training/infrastructure/repositories/ci-training.repository";
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
@@ -94,7 +94,8 @@ export class CreateOrderService {
     private readonly programKits: ProgramKitRepository,
     private readonly franchiseProgramKits: FranchiseProgramKitRepository,
     private readonly payments: FranchiseePaymentRepository,
-    private readonly ciInstructors: CourseInstructorRepository,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly ciInstructors: CourseInstructorReader,
     private readonly ciTrainings: CITrainingRepository,
     private readonly ciLevelTemplates: InventoryCITrainingLevelTemplateRepository,
     private readonly streams: StreamRepository,

@@ -51,7 +51,6 @@ describe('CITrainingService.evaluateProgressAndAssign (nextLevelId chain walk)',
       assignments as any, // assignments
       {} as any, // sessions
       instructors as any, // instructors
-      {} as any, // ciRepo
       catalog as any, // catalog
       {} as any, // contracting
       {} as any, // franchiseReads

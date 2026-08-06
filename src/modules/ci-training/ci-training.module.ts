@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { CITrainingRepository } from "./infrastructure/repositories/ci-training.repository";
 import { CITrainingSessionRepository } from "./infrastructure/repositories/ci-training-session.repository";
 import { CITrainingAssignmentRepository } from "./infrastructure/repositories/ci-training-assignment.repository";
@@ -16,10 +17,12 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
 
 @Module({
   imports: [
-    /** Lazy require avoids course-instructor ⇄ ci-training cycle. */
-    forwardRef(
-      () => require("../course-instructor/course-instructor.module").CourseInstructorModule,
-    ),
+    /**
+     * Was a lazy `require()` + forwardRef to dodge the course-instructor ⇄
+     * ci-training cycle. The leaf read module has no imports, so a plain static
+     * import is safe — this is what the ports are for.
+     */
+    CourseInstructorReadModule,
     forwardRef(() => AcademicCatalogModule),
     /** Lazy require avoids contracting ⇄ ci-training cycle. */
     forwardRef(() => require("../contracting/contracting.module").ContractingModule),

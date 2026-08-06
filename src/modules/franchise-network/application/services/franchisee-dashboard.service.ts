@@ -1,6 +1,6 @@
-import { Injectable } from "@nestjs/common";
+import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
+import { Inject, Injectable } from "@nestjs/common";
 import { StudentsReadFacade } from "@students/application/facades/students-read.facade";
-import { CourseInstructorReadFacade } from "@course-instructor/application/services/course-instructor-read.facade";
 import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
 
 /**
@@ -12,7 +12,8 @@ import { OrderRepository } from "@order-management/infrastructure/repositories/o
 export class FranchiseeDashboardService {
   constructor(
     private readonly students: StudentsReadFacade,
-    private readonly courseInstructors: CourseInstructorReadFacade,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly courseInstructors: CourseInstructorReader,
     private readonly orders: OrderRepository,
   ) {}
 

@@ -11,8 +11,7 @@ import {
 import { ErrorException } from '@shared/errors/error-exception';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
 import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
-import { CourseInstructorReadFacade } from '@course-instructor/application/services/course-instructor-read.facade';
-import { CourseInstructorRepository } from '@course-instructor/infrastructure/repositories/course-instructor.repository';
+import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
 import { FranchiseNetworkReadFacade } from '@franchise-network/application/services/franchise-network-read.facade';
 import { ReceivablesReadFacade } from '@receivables/application/services/receivables-read.facade';
 import { CITrainingAssignmentRepository } from '../../infrastructure/repositories/ci-training-assignment.repository';
@@ -42,8 +41,8 @@ export class CITrainingService {
     private readonly trainings: CITrainingRepository,
     private readonly assignments: CITrainingAssignmentRepository,
     private readonly sessions: CITrainingSessionRepository,
-    private readonly instructors: CourseInstructorReadFacade,
-    private readonly ciRepo: CourseInstructorRepository,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly instructors: CourseInstructorReader,
     private readonly catalog: AcademicCatalogReadFacade,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,

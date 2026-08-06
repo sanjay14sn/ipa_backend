@@ -4,7 +4,7 @@ import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { FranchiseNetworkService } from "@franchise-network/application/services/franchise-network.service";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
-import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
+import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
 import { CITrainingRepository } from "@ci-training/infrastructure/repositories/ci-training.repository";
 import { InventoryCITrainingLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-ci-training-level-template.repository";
 import { InventoryLevelTemplateRepository } from "@inventory-management/infrastructure/repositories/inventory-level-template.repository";
@@ -24,7 +24,8 @@ export class OrderPricingService {
     private readonly franchiseNetwork: FranchiseNetworkService,
     private readonly levels: LevelRepository,
     private readonly students: StudentRepository,
-    private readonly instructors: CourseInstructorRepository,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly instructors: CourseInstructorReader,
     private readonly ciTrainings: CITrainingRepository,
     private readonly ciLevelTemplates: InventoryCITrainingLevelTemplateRepository,
     private readonly levelTemplates: InventoryLevelTemplateRepository,

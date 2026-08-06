@@ -65,7 +65,6 @@ describe('CITrainingService.adminForceSetCompletion', () => {
       assignments as any,
       {} as any, // sessions
       instructors as any,
-      {} as any, // ciRepo
       catalog as any,
       {} as any, // contracting
       franchiseReads as any,

@@ -1,5 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
+import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { AgreementRepository } from "./infrastructure/repositories/agreement.repository";
 import { AgreementSignatureAuditRepository } from "./infrastructure/repositories/agreement-signature-audit.repository";
 import { AgreementSignatureAuditService } from "./application/services/agreement-signature-audit.service";
@@ -42,6 +43,8 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     forwardRef(() => ReceivablesModule),
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => CourseInstructorModule),
+    // Leaf: supplies COURSE_INSTRUCTOR_READER without a module edge.
+    CourseInstructorReadModule,
   ],
   controllers: [
     ContractingAdminAuthController,

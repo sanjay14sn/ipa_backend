@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { FranchiseRepository } from "./infrastructure/repositories/franchise.repository";
 import { ProgramRequestRepository } from "./infrastructure/repositories/program-request.repository";
 import { AdminRepository } from "../platform-admin/infrastructure/repositories/admin.repository";
@@ -39,6 +40,14 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => ReceivablesModule),
     forwardRef(() => require("../billing/billing.module").BillingModule),
+    /** Leaf: supplies COURSE_INSTRUCTOR_READER with no module edge. */
+    CourseInstructorReadModule,
+    /**
+     * Still needed for COMMANDS: AdminSetupService calls CIService to create
+     * instructors during franchise setup. A read port cannot replace a command
+     * dependency — that requires either moving the orchestration or eventing it,
+     * which is the remaining work on this cycle.
+     */
     forwardRef(
       () =>
         require("../course-instructor/course-instructor.module")

@@ -14,7 +14,7 @@ import {
 import { CiTerms } from "../../domain/value-objects/agreement-terms";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
-import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
+import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
 import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { AgreementsService } from "./agreements.service";
 
@@ -101,7 +101,8 @@ export class CiAgreementViewService {
     private readonly agreements: AgreementsService,
     private readonly franchiseRepo: FranchiseRepository,
     private readonly franchiseeRepo: FranchiseeRepository,
-    private readonly instructorRepo: CourseInstructorRepository,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly instructorRepo: CourseInstructorReader,
     @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}

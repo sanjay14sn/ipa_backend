@@ -6,6 +6,7 @@ import { StudentsModule } from "@students/students.module";
 import { BillingModule } from "@billing/billing.module";
 import { ContractingModule } from "@contracting/contracting.module";
 import { CourseInstructorModule } from "@course-instructor/course-instructor.module";
+import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { CITrainingModule } from "@ci-training/ci-training.module";
 import { OrderManagementSharedController } from "./controllers/shared.controller";
 import { OrderManagementFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
@@ -60,6 +61,8 @@ import { RefundOrderPaymentService } from "./application/services/refund-order-p
     forwardRef(() => BillingModule),
     forwardRef(() => ContractingModule),
     forwardRef(() => CourseInstructorModule),
+    // Leaf: supplies COURSE_INSTRUCTOR_READER without a module edge.
+    CourseInstructorReadModule,
     forwardRef(() => CITrainingModule),
   ],
   controllers: [
