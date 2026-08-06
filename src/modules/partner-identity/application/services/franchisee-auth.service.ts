@@ -20,14 +20,15 @@ import {
 } from "@infra/auth/session-cookies.helper";
 import { LoginFranchiseeDto } from "../dto/login-franchisee.dto";
 import { ChangeFranchiseePasswordDto } from "../dto/change-franchisee-password.dto";
-import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { FranchiseStatus } from "@shared/enums/domain.enums";
 
 @Injectable()
 export class FranchiseeAuthService {
   constructor(
     private readonly franchiseeRepo: FranchiseeRepository,
-    private readonly franchiseRepo: FranchiseRepository,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseRepo: FranchiseReader,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     @Inject(SESSION_STORE) private readonly sessions: SessionStore,

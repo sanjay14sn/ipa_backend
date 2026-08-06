@@ -4,7 +4,8 @@ import { FranchiseeAuthService } from "./application/services/franchisee-auth.se
 import { FranchiseeService } from "./application/services/franchisee.service";
 import { FranchiseeSignatureService } from "./application/services/franchisee-signature.service";
 import { SignatureSanitizerService } from "./application/services/signature-sanitizer.service";
-import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
+import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
+import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
 import { IssueFranchiseeCredentialsListener } from "./application/listeners/issue-franchisee-credentials.listener";
 import { IssueCourseInstructorCredentialsListener } from "./application/listeners/issue-course-instructor-credentials.listener";
 import { PartnerIdentityPublicController } from "./controllers/public.controller";
@@ -17,6 +18,16 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
 
 @Module({
   imports: [
+    // Leaf read module — no forwardRef needed, and no cycle: it imports nothing.
+    // FranchiseeService and FranchiseeAuthService inject FRANCHISE_READER from it.
+    FranchiseNetworkReadModule,
+    // Still required for ONE thing: PartnerIdentityFranchiseeAuthController
+    // injects FranchiseNetworkReadFacade for franchiseContextForFranchisee,
+    // which composes franchise + contracting agreements + catalog programs. That
+    // is a cross-context read composition, so it cannot live in a leaf module.
+    // Relocating those compositions out of the domain modules is what finally
+    // removes this import — and with it the partner-identity ⇄ franchise-network
+    // cycle.
     forwardRef(() => FranchiseNetworkModule),
     forwardRef(() => CourseInstructorModule),
   ],

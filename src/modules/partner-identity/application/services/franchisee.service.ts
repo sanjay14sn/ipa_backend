@@ -3,7 +3,7 @@ import * as bcrypt from "bcrypt";
 import { randomBytes } from "crypto";
 import type { Transaction } from "@sequelize/core";
 import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
-import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { ErrorException } from "@shared/errors/error-exception";
 import { FranchiseStatus } from "@shared/enums/domain.enums";
 import { EventPublisher } from "@shared/events/event-publisher";
@@ -20,7 +20,8 @@ export class FranchiseeService {
 
   constructor(
     private readonly repo: FranchiseeRepository,
-    private readonly franchiseRepo: FranchiseRepository,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseRepo: FranchiseReader,
     private readonly events: EventPublisher,
     @Inject(SESSION_STORE) private readonly sessions: SessionStore,
   ) {}

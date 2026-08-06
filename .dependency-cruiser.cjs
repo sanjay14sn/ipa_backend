@@ -39,7 +39,12 @@ module.exports = {
       from: { path: 'src/modules/([^/]+)/' },
       to: {
         path: 'src/modules/(?!$1)([^/]+)/',
-        pathNot: 'src/modules/[^/]+/(index|index-contracts)\\.ts$',
+        // Three public entry points, all of them leaves:
+        //   index-contracts.ts     — Symbol tokens + interfaces, imports nothing
+        //   *-read.module.ts       — a Nest module with `imports: []`
+        //   index.ts               — the barrel (safe only for the composition root)
+        pathNot:
+          'src/modules/[^/]+/(index|index-contracts|[a-z-]+-read\\.module)\\.ts$',
         dependencyTypesNot: ['type-only'],
       },
     },
@@ -107,6 +112,10 @@ module.exports = {
           '\\.d\\.ts$',
           '(^|/)(jest|eslint|dependency-cruiser)\\.config\\.(js|cjs|mjs|ts)$',
           '^src/main\\.ts$',
+          // A module's public surface is allowed to have no internal importer —
+          // that is what makes it a surface. Consumers migrate onto it in the
+          // port phase.
+          'src/modules/[^/]+/(index|index-contracts)\\.ts$',
         ],
       },
       to: {},

@@ -48,7 +48,10 @@ function cruise(): { totalCruised: number; error: number; violations: Violation[
  * structure pass lowers them. Do not raise a number to make a build green.
  */
 const BUDGET: Record<string, number> = {
-  'no-cross-module-internals': 401,
+  // Encapsulation. Falls as consumers move onto ports. Note this is a DIFFERENT
+  // measure from no-circular below: routing an import through a public surface
+  // improves encapsulation without necessarily reducing coupling, so watch both.
+  'no-cross-module-internals': 399,
   'no-circular': 104,
   'platform-does-not-reach-into-modules': 10,
   'no-orphan-modules': 0,
