@@ -200,7 +200,7 @@ export class AgreementsService {
     };
   }
 
-  // ── cross-context reads (via ContractingReadFacade) ───────────────────────
+  // ── cross-context reads (now served by ContractingReadAdapter) ────────────
 
   /** True when an open (live or draft) FRANCHISE/PROGRAM agreement covers the pair. */
   async hasActiveAgreementForProgram(

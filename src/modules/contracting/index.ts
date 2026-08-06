@@ -12,4 +12,3 @@
  * removes the need for forwardRef).
  */
 export { ContractingModule } from './contracting.module';
-export { ContractingReadFacade } from './application/services/contracting-read.facade';

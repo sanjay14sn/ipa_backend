@@ -25,7 +25,6 @@ import { AgreementDetailViewService } from "./application/services/agreement-det
 import { AgreementScheduleBDataService } from "./application/services/agreement-schedule-b-data.service";
 import { AgreementContentResolverService } from "./application/services/agreement-content-resolver.service";
 import { AgreementScheduleBPdfService } from "./application/services/agreement-schedule-b-pdf.service";
-import { ContractingReadFacade } from "./application/services/contracting-read.facade";
 import { IssueCiAgreementListener } from "./application/listeners/issue-ci-agreement.listener";
 import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
 import { RecordSignedPdfHashListener } from "./application/listeners/record-signed-pdf-hash.listener";
@@ -70,7 +69,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     AgreementScheduleBDataService,
     AgreementContentResolverService,
     AgreementScheduleBPdfService,
-    ContractingReadFacade,
     IssueCiAgreementListener,
     FranchiseApprovedListener,
     RecordSignedPdfHashListener,
@@ -87,7 +85,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     AgreementDetailViewService,
     AgreementScheduleBDataService,
     AgreementScheduleBPdfService,
-    ContractingReadFacade,
   ],
 })
 export class ContractingModule {}

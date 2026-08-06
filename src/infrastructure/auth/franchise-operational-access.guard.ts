@@ -8,7 +8,10 @@ import {
 import { ModuleRef } from "@nestjs/core";
 import { AgreementStatus } from "@shared/enums/domain.enums";
 import type { FranchiseeJwtPayload } from "./auth.types";
-import { ContractingReadFacade } from "../../modules/contracting/application/services/contracting-read.facade";
+import {
+  CONTRACTING_READER,
+  type ContractingReader,
+} from "@contracting/index-contracts";
 
 /**
  * Gates franchisee-facing operational endpoints (orders, students, CI, …)
@@ -37,18 +40,29 @@ import { ContractingReadFacade } from "../../modules/contracting/application/ser
  */
 @Injectable()
 export class FranchiseOperationalAccessGuard implements CanActivate {
-  private contracting: ContractingReadFacade | undefined;
+  private contracting: ContractingReader | undefined;
 
   constructor(private readonly moduleRef: ModuleRef) {}
 
-  private getContractingFacade() {
+  /**
+   * Resolved lazily by TOKEN rather than by concrete class.
+   *
+   * This guard is applied from many modules, so it cannot take a constructor
+   * dependency that only some of them import. What changed is WHAT it resolves:
+   * it used to reach for ContractingReadFacade — an application service, i.e.
+   * infrastructure importing a business module's internals. Now it resolves the
+   * CONTRACTING_READER token, whose contract lives in an import-free leaf. The
+   * layering inversion is gone even though the lookup stays lazy.
+   */
+  private getContractingReader() {
     if (this.contracting !== undefined) {
       return this.contracting;
     }
     try {
-      this.contracting = this.moduleRef.get(ContractingReadFacade, {
-        strict: false,
-      });
+      this.contracting = this.moduleRef.get<ContractingReader>(
+        CONTRACTING_READER,
+        { strict: false },
+      );
     } catch {
       // Leave `undefined` so the next request retries the resolve — a
       // transient failure must not be cached for the process lifetime.
@@ -65,7 +79,7 @@ export class FranchiseOperationalAccessGuard implements CanActivate {
       return true;
     }
 
-    const contracting = this.getContractingFacade();
+    const contracting = this.getContractingReader();
     if (!contracting) {
       throw new ServiceUnavailableException(
         "Operational access check unavailable",

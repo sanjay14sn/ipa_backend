@@ -54,7 +54,7 @@ const BUDGET: Record<string, number> = {
   'no-cross-module-internals': 280,
   // RUNTIME cycles only — type-only edges are excluded, see the rule comment.
   'no-circular': 44,
-  'platform-does-not-reach-into-modules': 10,
+  'platform-does-not-reach-into-modules': 9,
   'no-orphan-modules': 0,
 };
 
