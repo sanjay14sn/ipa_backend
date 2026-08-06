@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Op } from "@sequelize/core";
 import { CITrainingLevelRepository } from "../../infrastructure/repositories/ci-training-level.repository";
 import { LevelRepository } from "../../infrastructure/repositories/level.repository";
+import { ProgramRepository } from "../../infrastructure/repositories/program.repository";
 import { ProgramService } from "./program.service";
 import { StreamService } from "./stream.service";
 import { LevelService } from "./level.service";
@@ -14,6 +15,9 @@ export class AcademicCatalogReadFacade {
     private readonly programsService: ProgramService,
     private readonly streamsService: StreamService,
     private readonly levelsService: LevelService,
+    // Appended last: 63 specs construct services positionally, so new
+    // dependencies go on the end, never inserted.
+    private readonly programs: ProgramRepository,
   ) {}
 
   async findTrainingLevelsByProgram(programId: number) {
@@ -74,5 +78,18 @@ export class AcademicCatalogReadFacade {
 
   findLevelsByStream(streamId: number) {
     return this.levelsService.levelFindByStream(streamId);
+  }
+
+  /**
+   * Bulk program read. Absorbed from the retired OperationsReadFacade, which was
+   * a pass-through wrapper around this context and students — it hid contracting's
+   * real dependencies and created a cycle to satisfy them.
+   */
+  findProgramsByIds(ids: number[]) {
+    return this.programs.findByIds([...new Set(ids)]);
+  }
+
+  programExists(id: number) {
+    return this.programs.exists(id);
   }
 }

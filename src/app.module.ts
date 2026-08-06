@@ -17,7 +17,6 @@ import { FranchiseNetworkModule } from './modules/franchise-network/franchise-ne
 import { ContractingModule } from './modules/contracting/contracting.module';
 import { CommunicationsModule } from './modules/communications/communications.module';
 import { BillingModule } from './modules/billing/billing.module';
-import { OperationsModule } from './modules/operations/operations.module';
 import { CourseInstructorModule } from './modules/course-instructor/course-instructor.module';
 import { CITrainingModule } from './modules/ci-training/ci-training.module';
 import { InventoryManagementModule } from './modules/inventory-management/inventory-management.module';
@@ -53,7 +52,6 @@ import { CertificationModule } from './modules/certification/certification.modul
     BillingModule,
     CourseInstructorModule,
     CITrainingModule,
-    OperationsModule,
     InventoryManagementModule,
     ProcurementModule,
     OrderManagementModule,

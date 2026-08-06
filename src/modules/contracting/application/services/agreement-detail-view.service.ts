@@ -5,7 +5,7 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { BillingReadFacade } from "../../../billing/application/services/billing-read.facade";
 import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
 import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
-import { OperationsReadFacade } from "../../../operations/application/services/operations-read.facade";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
 import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.service";
 
@@ -20,8 +20,8 @@ export class AgreementDetailViewService {
     private readonly franchises: FranchiseNetworkReadFacade,
     @Inject(forwardRef(() => PartnerIdentityReadFacade))
     private readonly franchisees: PartnerIdentityReadFacade,
-    @Inject(forwardRef(() => OperationsReadFacade))
-    private readonly operations: OperationsReadFacade,
+    @Inject(forwardRef(() => AcademicCatalogReadFacade))
+    private readonly catalog: AcademicCatalogReadFacade,
     @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}
@@ -65,7 +65,7 @@ export class AgreementDetailViewService {
 
     const [summaries, programs] = await Promise.all([
       this.receivables.getCompactSummariesForAgreementIds(agreementIds),
-      this.operations.findProgramsByIds(programIds),
+      this.catalog.findProgramsByIds(programIds),
     ]);
 
     const programMap = new Map(programs.map((p) => [p.id, p]));
@@ -106,15 +106,15 @@ export class AgreementDetailViewService {
   private async buildProgram(programId: number | null) {
     if (programId == null) return null;
 
-    const base = await this.operations.findProgramById(programId);
-    const streams = await this.operations.findStreamsByProgram(programId);
+    const base = await this.catalog.findProgramById(programId);
+    const streams = await this.catalog.findStreamsByProgram(programId);
 
     const streamsWithLevels = await Promise.all(
       streams
         .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
         .map(async (stream) => ({
           ...stream,
-          levels: (await this.operations.findLevelsByStream(stream.id)).sort(
+          levels: (await this.catalog.findLevelsByStream(stream.id)).sort(
             (a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0),
           ),
         })),

@@ -3,7 +3,7 @@ import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreem
 import type { AgreementScheduleBView } from "../dto/agreement-schedule-b-view.dto";
 import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
 import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
-import { OperationsReadFacade } from "../../../operations/application/services/operations-read.facade";
+import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 
 const FRANCHISOR_SIGNATORY_NAME = "Ms. SHAARADA K SRIRAM";
 const FRANCHISOR_PRESENCE_WITNESS_NAME = "Ms. TARUNA";
@@ -42,8 +42,8 @@ export class AgreementScheduleBDataService {
     private readonly franchises: FranchiseNetworkReadFacade,
     @Inject(forwardRef(() => PartnerIdentityReadFacade))
     private readonly franchisees: PartnerIdentityReadFacade,
-    @Inject(forwardRef(() => OperationsReadFacade))
-    private readonly operations: OperationsReadFacade,
+    @Inject(forwardRef(() => AcademicCatalogReadFacade))
+    private readonly catalog: AcademicCatalogReadFacade,
   ) {}
 
   private async getRoyaltyDurationsMonths(
@@ -53,7 +53,7 @@ export class AgreementScheduleBDataService {
       return { l1: DEFAULT_L1_MONTHS, l2: DEFAULT_L2_MONTHS };
     }
 
-    const streams = await this.operations.findStreamsByProgram(programId);
+    const streams = await this.catalog.findStreamsByProgram(programId);
     if (!streams.length) {
       return { l1: DEFAULT_L1_MONTHS, l2: DEFAULT_L2_MONTHS };
     }
@@ -62,7 +62,7 @@ export class AgreementScheduleBDataService {
     let l2: number | null = null;
 
     for (const stream of streams) {
-      const levels = (await this.operations.findLevelsByStream(stream.id)).sort(
+      const levels = (await this.catalog.findLevelsByStream(stream.id)).sort(
         (a, b) => a.displayOrder - b.displayOrder,
       );
       if (l1 == null) {

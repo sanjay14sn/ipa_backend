@@ -33,8 +33,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
   imports: [
     forwardRef(() => BillingModule),
     forwardRef(() => FranchiseNetworkModule),
-    /** Lazy require breaks operations ⇄ contracting cycle (undefined `AcademicCatalogModule` / `OperationsModule`). */
-    forwardRef(() => require("../operations/operations.module").OperationsModule),
     /** Program agreement templates live in academic-catalog; lazy require avoids static cycles. */
     forwardRef(
       () =>

@@ -10,13 +10,12 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@shared/(.*)$': '<rootDir>/src/shared-kernel/$1',
     '^@infra/(.*)$': '<rootDir>/src/infrastructure/$1',
-    '^@config/(.*)$': '<rootDir>/src/config/$1',
     '^@modules/(.*)$': '<rootDir>/src/modules/$1',
     '^@model-pool$': '<rootDir>/src/infrastructure/database/model-pool.ts',
     '^@academic-catalog/(.*)$':
       '<rootDir>/src/modules/academic-catalog/$1',
     '^@billing/(.*)$': '<rootDir>/src/modules/billing/$1',
-    '^@commerce/(.*)$': '<rootDir>/src/modules/commerce/$1',
+    '^@bulk-import/(.*)$': '<rootDir>/src/modules/bulk-import/$1',
     '^@communications/(.*)$': '<rootDir>/src/modules/communications/$1',
     '^@contracting/(.*)$': '<rootDir>/src/modules/contracting/$1',
     '^@course-instructor/(.*)$':
@@ -25,11 +24,8 @@ module.exports = {
     '^@fulfillment/(.*)$': '<rootDir>/src/modules/fulfillment/$1',
     '^@franchise-network/(.*)$':
       '<rootDir>/src/modules/franchise-network/$1',
-    '^@franchise-onboarding/(.*)$':
-      '<rootDir>/src/modules/franchise-onboarding/$1',
     '^@inventory-management/(.*)$':
       '<rootDir>/src/modules/inventory-management/$1',
-    '^@operations/(.*)$': '<rootDir>/src/modules/operations/$1',
     '^@order-management/(.*)$':
       '<rootDir>/src/modules/order-management/$1',
     '^@receivables/(.*)$': '<rootDir>/src/modules/receivables/$1',
