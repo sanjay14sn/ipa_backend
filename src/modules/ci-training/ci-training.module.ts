@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
@@ -26,7 +27,8 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
     /** Lazy require avoids contracting ⇄ ci-training cycle. */
-    forwardRef(() => require("../contracting/contracting.module").ContractingModule),
+    /** Leaf: CONTRACTING_READER, no module edge. */
+    ContractingReadModule,
     /** Leaf: FRANCHISE_READER, no module edge. */
     FranchiseNetworkReadModule,
     forwardRef(() => BillingModule),

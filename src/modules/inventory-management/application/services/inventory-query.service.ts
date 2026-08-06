@@ -12,7 +12,7 @@ import { TransactionService } from "@infra/database/transaction.service";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { ProgramRepository } from "@academic-catalog/infrastructure/repositories/program.repository";
 import { CITrainingLevelService } from "@academic-catalog/application/services/ci-training-level.service";
-import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
 import { InventoryItemRepository } from "../../infrastructure/repositories/inventory-item.repository";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
@@ -44,9 +44,7 @@ export class InventoryQueryService {
     private readonly programRepo: ProgramRepository,
     private readonly levelRepo: LevelRepository,
     private readonly ciTrainingLevels: CITrainingLevelService,
-    private readonly franchiseRepo: FranchiseRepository,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly contracting: ContractingReadFacade,
+    private readonly franchiseRepo: FranchiseRepository,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
     private readonly inventoryItems: InventoryItemRepository,
     private readonly inventoryBalances: InventoryBalanceRepository,
     private readonly levelTemplates: InventoryLevelTemplateRepository,

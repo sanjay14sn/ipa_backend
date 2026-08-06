@@ -21,7 +21,7 @@ import { StudentRepository } from "@students/infrastructure/repositories/student
 import { StudentLevelProgressionRepository } from "@students/infrastructure/repositories/student-level-progression.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { BillingReadFacade } from "@billing/application/services/billing-read.facade";
-import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { OrderRepository } from "../../infrastructure/repositories/order.repository";
 import { OrderLineRepository } from "../../infrastructure/repositories/order-line.repository";
 import { ShipmentReadRepository } from "../../infrastructure/repositories/shipment-read.repository";
@@ -75,9 +75,7 @@ export class OrderQueryService {
     private readonly dispatchItems: DispatchOrderItemRepository,
     private readonly levels: LevelRepository,
     private readonly progressions: StudentLevelProgressionRepository,
-    private readonly billingReadFacade: BillingReadFacade,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly contracting: ContractingReadFacade,
+    private readonly billingReadFacade: BillingReadFacade,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
   ) {}
 
   private async loadEnrichedDispatchByOrderIds(

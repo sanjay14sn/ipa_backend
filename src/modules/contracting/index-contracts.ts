@@ -1,4 +1,5 @@
 import {
+  AgreementKind,
   AgreementStatus,
   CiOperationalStatus,
 } from "@shared/enums/domain.enums";
@@ -58,8 +59,54 @@ export function isCiAgreementCurrentlyValid(
   return asOf <= latest.expiresAt;
 }
 
-/** The flat agreement wire shape other contexts consume. */
-export type AgreementRecord = Record<string, unknown>;
+/**
+ * The flat agreement wire shape other contexts consume.
+ *
+ * Declared explicitly rather than inferred from AgreementMapper, because this
+ * file must not import contracting internals. The adapter returns the mapper's
+ * output WITHOUT a cast, so if the two ever diverge the compiler says so —
+ * that is the anti-drift check.
+ */
+export interface AgreementRecord {
+  id: number;
+  kind: AgreementKind;
+  origin: string;
+  status: AgreementStatus;
+  franchiseId: string;
+  franchiseeId: number;
+  programId: number | null;
+  courseInstructorId: number | null;
+  supersedesId: number | null;
+  title: string | null;
+  notes: string | null;
+  metadata: unknown;
+  contentTemplateId: number | null;
+  terms: unknown;
+  tenure: number | null;
+  activatedAt: Date | null;
+  expiresAt: Date | null;
+  // legacy flat term fields (FE + cross-context prop reads)
+  franchiseFee: number | null;
+  monthlyFee: number | null;
+  materialCost: number | null;
+  kitCost: number | null;
+  royalty: number | null;
+  ciShare: number | null;
+  franchiseShare: number | null;
+  gstFranchiseFee: boolean | null;
+  gstRoyalty: boolean | null;
+  gstMaterialCost: boolean | null;
+  installment: boolean | null;
+  installmentMonths: number | null;
+  downPayment: number | null;
+  trainingPlan: unknown;
+  // derived signing facts
+  signed: boolean;
+  fullySigned: boolean;
+  franchiseeSignedAt: Date | null;
+  dateOfSigning: Date | null;
+  signatories: unknown[];
+}
 
 export interface ContractingReader {
   // ── current-agreement resolvers ───────────────────────────────────────────
@@ -127,7 +174,7 @@ export interface ContractingReader {
     programId: number,
   ): Promise<AgreementRecord | null>;
   countValidAgreementsForFranchise(franchiseId: string): Promise<number>;
-  countOperationalFranchises(): Promise<number>;
+  countOperationalFranchises(franchiseIds?: string[]): Promise<number>;
 
   // ── course-instructor standing ────────────────────────────────────────────
   isCourseInstructorCurrentlyValid(

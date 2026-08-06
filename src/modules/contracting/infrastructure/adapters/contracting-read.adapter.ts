@@ -33,9 +33,12 @@ export class ContractingReadAdapter implements ContractingReader {
 
   /** The stable flat wire shape (terms spread + derived signing facts). */
   private plain(props: Parameters<typeof AgreementEntity.reconstitute>[0]) {
-    return AgreementMapper.toPlain(
+// No cast: this is the anti-drift check. If the mapper output stops
+    // satisfying AgreementRecord, the compiler fails here.
+    const record: AgreementRecord = AgreementMapper.toPlain(
       AgreementEntity.reconstitute(props),
-    ) as AgreementRecord;
+    );
+    return record;
   }
 
   // ── current-agreement resolvers ─────────────────────────────────────────────
@@ -217,8 +220,10 @@ export class ContractingReadAdapter implements ContractingReader {
     return this.agreements.countActiveForFranchise(franchiseId);
   }
 
-  countOperationalFranchises(): Promise<number> {
-    return this.agreements.countDistinctFranchisesWithActiveAgreement();
+  countOperationalFranchises(franchiseIds?: string[]): Promise<number> {
+    return this.agreements.countDistinctFranchisesWithActiveAgreement(
+      franchiseIds,
+    );
   }
 
   // ── course-instructor standing ──────────────────────────────────────────────

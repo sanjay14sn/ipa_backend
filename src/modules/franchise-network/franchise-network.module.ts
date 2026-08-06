@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { StudentsReadModule } from "@students/students-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
@@ -39,6 +40,8 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
  */
 @Module({
   imports: [
+    /** Leaf: CONTRACTING_READER, no module edge. */
+    ContractingReadModule,
     forwardRef(() => ContractingModule),
     PartnerIdentityReadModule,
     /** Still needed for COMMANDS: AdminSetupService provisions franchisees. */

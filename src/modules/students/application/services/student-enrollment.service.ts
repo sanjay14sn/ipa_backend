@@ -14,7 +14,7 @@ import { StudentLevelProgressionService } from "./student-level-progression.serv
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
-import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { buildStudentCode } from "@shared/ids/entity-codes";
 import { CounterRepository } from "@shared/ids/counter.repository";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
@@ -27,9 +27,7 @@ export class StudentEnrollmentService {
     private readonly progression: StudentLevelProgressionService,
     private readonly franchises: FranchiseRepository,
     private readonly levels: LevelRepository,
-    private readonly streamTransitions: StreamTransitionRepository,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly agreements: ContractingReadFacade,
+    private readonly streamTransitions: StreamTransitionRepository,    @Inject(CONTRACTING_READER)    private readonly agreements: ContractingReader,
     @Inject(forwardRef(() => AcademicCatalogReadFacade))
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly counters: CounterRepository,

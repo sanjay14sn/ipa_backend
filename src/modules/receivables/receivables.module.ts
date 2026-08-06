@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { BillingModule } from "../billing/billing.module";
 import { ContractingModule } from "../contracting/contracting.module";
 import { ReceivablePlanService } from "./application/services/receivable-plan.service";
@@ -15,6 +16,8 @@ import { ReceivablesFranchiseeAuthController } from "./controllers/franchisee-au
 
 @Module({
   imports: [
+    /** Leaf: CONTRACTING_READER, no module edge. */
+    ContractingReadModule,
     forwardRef(() => ContractingModule),
     forwardRef(() => BillingModule),
   ],

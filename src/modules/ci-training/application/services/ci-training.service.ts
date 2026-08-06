@@ -10,7 +10,7 @@ import {
 } from '@shared/events/domain-events.classes';
 import { ErrorException } from '@shared/errors/error-exception';
 import { AcademicCatalogReadFacade } from '@academic-catalog/application/services/academic-catalog-read.facade';
-import { ContractingReadFacade } from '@contracting/application/services/contracting-read.facade';
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
 import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { ReceivablesReadFacade } from '@receivables/application/services/receivables-read.facade';
@@ -43,9 +43,7 @@ export class CITrainingService {
     private readonly sessions: CITrainingSessionRepository,
     @Inject(COURSE_INSTRUCTOR_READER)
     private readonly instructors: CourseInstructorReader,
-    private readonly catalog: AcademicCatalogReadFacade,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly contracting: ContractingReadFacade,
+    private readonly catalog: AcademicCatalogReadFacade,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
     @Inject(FRANCHISE_READER)
     private readonly franchiseReads: FranchiseReader,
     @Inject(forwardRef(() => ReceivablesReadFacade))

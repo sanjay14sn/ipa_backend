@@ -1,5 +1,6 @@
 import {
   Body,
+  Inject,
   Controller,
   Get,
   Param,
@@ -27,7 +28,7 @@ import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ErrorException } from "@shared/errors/error-exception";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
-import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { validateCiTrainingPlan } from "@contracting/domain/validators/ci-training-plan.validator";
 import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { CITrainingService } from "../application/services/ci-training.service";
@@ -168,7 +169,8 @@ export class CITrainingAdminAuthController {
   constructor(
     private readonly training: CITrainingService,
     private readonly receivablesReads: ReceivablesReadFacade,
-    private readonly contracting: ContractingReadFacade,
+    @Inject(CONTRACTING_READER)
+    private readonly contracting: ContractingReader,
     private readonly catalog: AcademicCatalogReadFacade,
   ) {}
 

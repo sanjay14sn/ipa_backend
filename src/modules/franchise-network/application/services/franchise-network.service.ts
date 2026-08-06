@@ -7,7 +7,7 @@ import {
   FranchiseStatus,
 } from "@shared/enums/domain.enums";
 import { AgreementsService } from "../../../contracting/application/services/agreements.service";
-import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { ErrorException } from "@shared/errors/error-exception";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import {
@@ -69,9 +69,7 @@ export class FranchiseNetworkService {
   constructor(
     private readonly franchiseRepo: FranchiseRepository,
     @Inject(forwardRef(() => AgreementsService))
-    private readonly agreements: AgreementsService,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly contractingReads: ContractingReadFacade,
+    private readonly agreements: AgreementsService,    @Inject(CONTRACTING_READER)    private readonly contractingReads: ContractingReader,
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly programReadRepo: ProgramReadRepository,
     private readonly franchiseEmitter: FranchiseNetworkEventEmitter,

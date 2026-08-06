@@ -16,7 +16,7 @@ import {
   ReceivablesItemSettledEvent,
   ReceivablesInstallmentReminderRequestedEvent,
 } from "@shared/events/domain-events.classes";
-import { ContractingReadFacade } from "../../../contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { BillingCommandFacade } from "../../../billing/application/facades/billing-command.facade";
 import { calendarDayDiffInTimeZone } from "../../domain/value-objects/receivable-cycle-policy.value-object";
 import {
@@ -48,7 +48,7 @@ import type { Transaction } from "@sequelize/core";
 
 /** The flat agreement record shape returned by the contracting facade. */
 type AgreementRecord = Awaited<
-  ReturnType<ContractingReadFacade["getAgreementById"]>
+  ReturnType<ContractingReader["getAgreementById"]>
 >;
 
 type TrainingPlanRowInput = {
@@ -71,9 +71,7 @@ export class ReceivablePlanService {
 
   constructor(
     private readonly plans: ReceivablePlanRepository,
-    private readonly actions: ReceivableActionRepository,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly contracting: ContractingReadFacade,
+    private readonly actions: ReceivableActionRepository,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
     @Inject(forwardRef(() => BillingCommandFacade))
     private readonly billing: BillingCommandFacade,
     private readonly events: ReceivablesEventEmitter,

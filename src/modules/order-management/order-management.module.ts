@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { AcademicCatalogModule } from "@academic-catalog/academic-catalog.module";
 import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
 import { InventoryManagementModule } from "@inventory-management/inventory-management.module";
@@ -59,6 +60,8 @@ import { RefundOrderPaymentService } from "./application/services/refund-order-p
     InventoryManagementModule,
     StudentsModule,
     forwardRef(() => BillingModule),
+    /** Leaf: CONTRACTING_READER, no module edge. */
+    ContractingReadModule,
     forwardRef(() => ContractingModule),
     forwardRef(() => CourseInstructorModule),
     // Leaf: supplies COURSE_INSTRUCTOR_READER without a module edge.

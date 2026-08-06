@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { ContractingModule } from "../contracting/contracting.module";
@@ -33,7 +34,8 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
 
 @Module({
   imports: [
-    forwardRef(() => ContractingModule),
+    /** Leaf: CONTRACTING_READER, no module edge. */
+    ContractingReadModule,
     // Leaf since bulk-import stopped importing sibling modules for useExisting.
     BulkImportModule,
     /** Leaf read module — catalog reads without a module edge. */

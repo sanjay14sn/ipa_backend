@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AcademicCatalogModule } from "@academic-catalog/academic-catalog.module";
-import { ContractingModule } from "@contracting/contracting.module";
+import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
 import { InventoryManagementAdminAuthController } from "./controllers/admin-auth.controller";
 import { InventoryManagementFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
@@ -34,7 +34,12 @@ import { PurchaseReceiptPostedListener } from "./application/listeners/purchase-
 import { FranchiseApprovedListener } from "./application/listeners/franchise-approved.listener";
 
 @Module({
-  imports: [AcademicCatalogModule, FranchiseNetworkModule, ContractingModule],
+  imports: [
+    AcademicCatalogModule,
+    FranchiseNetworkModule,
+    /** Leaf: CONTRACTING_READER, no module edge. */
+    ContractingReadModule,
+  ],
   controllers: [
     InventoryManagementAdminAuthController,
     InventoryManagementFranchiseeAuthController,

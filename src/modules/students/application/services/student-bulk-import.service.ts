@@ -6,7 +6,7 @@ import {
   BulkPreviewResponse,
   PreviewRow,
 } from "@modules/bulk-import/application/dto/bulk-preview-response.dto";
-import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
+import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
 import { StreamTransitionRepository } from "@academic-catalog/infrastructure/repositories/stream-transition.repository";
@@ -138,9 +138,7 @@ export class StudentBulkImportService {
     private readonly enrollment: StudentEnrollmentService,
     private readonly levelRepo: LevelRepository,
     private readonly streamRepo: StreamRepository,
-    private readonly streamTransitions: StreamTransitionRepository,
-    @Inject(forwardRef(() => ContractingReadFacade))
-    private readonly agreements: ContractingReadFacade,
+    private readonly streamTransitions: StreamTransitionRepository,    @Inject(CONTRACTING_READER)    private readonly agreements: ContractingReader,
   ) {}
 
   /**
