@@ -1,7 +1,7 @@
 import { Inject, Injectable, forwardRef } from "@nestjs/common";
 import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AgreementScheduleBView } from "../dto/agreement-schedule-b-view.dto";
-import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
+import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 
@@ -37,9 +37,7 @@ function formatEffectiveDate(date: string | Date | null | undefined): string {
 
 @Injectable()
 export class AgreementScheduleBDataService {
-  constructor(
-    @Inject(forwardRef(() => FranchiseNetworkReadFacade))
-    private readonly franchises: FranchiseNetworkReadFacade,
+  constructor(    @Inject(FRANCHISE_READER)    private readonly franchises: FranchiseReader,
     @Inject(forwardRef(() => PartnerIdentityReadFacade))
     private readonly franchisees: PartnerIdentityReadFacade,
     @Inject(forwardRef(() => AcademicCatalogReadFacade))

@@ -3,7 +3,7 @@ import { AgreementsService } from "@contracting/application/services/agreements.
 import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { BillingReadFacade } from "../../../billing/application/services/billing-read.facade";
-import { FranchiseNetworkReadFacade } from "../../../franchise-network/application/services/franchise-network-read.facade";
+import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { PartnerIdentityReadFacade } from "../../../partner-identity/application/services/partner-identity-read.facade";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
@@ -15,9 +15,7 @@ export class AgreementDetailViewService {
     private readonly agreements: AgreementsService,
     private readonly scheduleB: AgreementScheduleBDataService,
     @Inject(forwardRef(() => BillingReadFacade))
-    private readonly billing: BillingReadFacade,
-    @Inject(forwardRef(() => FranchiseNetworkReadFacade))
-    private readonly franchises: FranchiseNetworkReadFacade,
+    private readonly billing: BillingReadFacade,    @Inject(FRANCHISE_READER)    private readonly franchises: FranchiseReader,
     @Inject(forwardRef(() => PartnerIdentityReadFacade))
     private readonly franchisees: PartnerIdentityReadFacade,
     @Inject(forwardRef(() => AcademicCatalogReadFacade))

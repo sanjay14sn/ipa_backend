@@ -53,7 +53,37 @@ export interface FranchiseListQuery {
   [key: string]: unknown;
 }
 
+/**
+ * The admin fields the scoping reads need. Declared structurally rather than
+ * importing AdminJwtPayload from the auth layer — this file must stay
+ * import-free (`index-contracts-is-leaf`), and a domain contract has no business
+ * depending on the HTTP auth types anyway.
+ */
+export interface AdminScope {
+  sub: number;
+  adminRole: string;
+}
+
 export interface FranchiseReader {
+  /** Franchises a staff admin may VIEW. `null` = unrestricted (super admin). */
+  listVisibleFranchiseIdsForAdmin(
+    admin?: AdminScope,
+  ): Promise<string[] | null>;
+  /**
+   * Franchises this admin OPERATIONALLY owns — unlike the visibility read, the
+   * super admin is NOT unrestricted here. Use for order/shipping/payment scoping.
+   */
+  listOperationalFranchiseIdsForAdmin(
+    admin?: AdminScope,
+    regionAdminId?: number,
+  ): Promise<string[] | null>;
+  /** The warehouse that fulfills this franchise's orders; falls back to central. */
+  resolveWarehouseLocationIdForFranchise(franchiseId: string): Promise<number>;
+  /** Advisory eager-uniqueness probe; write paths re-check in their transaction. */
+  checkNameAvailability(
+    name: string,
+    opts?: { excludeId?: string; anyStatus?: boolean },
+  ): Promise<{ available: boolean }>;
   findById(id: string): Promise<FranchiseView | null>;
   findByIds(ids: string[]): Promise<FranchiseView[]>;
   findByIdAndAdmin(id: string, adminId: number): Promise<FranchiseView | null>;

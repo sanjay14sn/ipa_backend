@@ -1,9 +1,9 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";
 import { PaymentType } from "@shared/enums/domain.enums";
-import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
+import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 
 /** Full payment detail returned for order detail responses and stored in the payment map. */
 export interface PaymentDetail {
@@ -47,7 +47,8 @@ export interface AgreementLinkedPaymentDetail {
 export class BillingReadFacade {
   constructor(
     private readonly payments: FranchiseePaymentRepository,
-    private readonly franchiseReads: FranchiseNetworkReadFacade,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseReads: FranchiseReader,
   ) {}
 
   findPaymentById(id: number) {

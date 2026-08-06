@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { FranchiseRepository } from "../repositories/franchise.repository";
+import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
 import type {
+  AdminScope,
   FranchiseListQuery,
   FranchiseReader,
   FranchiseView,
@@ -23,7 +25,12 @@ import type {
  */
 @Injectable()
 export class FranchiseReadAdapter implements FranchiseReader {
-  constructor(private readonly franchises: FranchiseRepository) {}
+  constructor(
+    private readonly franchises: FranchiseRepository,
+    // Warehouse resolution walks franchise -> assigned admin. AdminRepository is
+    // itself repository-only, so the read module stays a leaf.
+    private readonly admins: AdminRepository,
+  ) {}
 
   findById(id: string): Promise<FranchiseView | null> {
     return this.franchises.findById(id);
@@ -60,5 +67,58 @@ export class FranchiseReadAdapter implements FranchiseReader {
 
   findAllPaginated(query: FranchiseListQuery): Promise<PaginatedFranchises> {
     return this.franchises.findAllPaginated(query as never);
+  }
+
+  async listVisibleFranchiseIdsForAdmin(
+    admin?: AdminScope,
+  ): Promise<string[] | null> {
+    if (!admin || admin.adminRole === "super") return null;
+    const page = await this.franchises.findAllPaginated(
+      { page: 1, limit: 10_000 } as never,
+      { assignedAdminId: admin.sub },
+    );
+    return page.rows.map((row) => row.id);
+  }
+
+  async listOperationalFranchiseIdsForAdmin(
+    admin?: AdminScope,
+    regionAdminId?: number,
+  ): Promise<string[] | null> {
+    if (!admin) return null;
+    // A super admin may VIEW another region via regionAdminId (read-only).
+    // Ignored for staff, who are always scoped to their own assigned franchises.
+    const targetAdminId =
+      admin.adminRole === "super" && regionAdminId != null
+        ? regionAdminId
+        : admin.sub;
+    const page = await this.franchises.findAllPaginated(
+      { page: 1, limit: 10_000 } as never,
+      { assignedAdminId: targetAdminId },
+    );
+    return page.rows.map((row) => row.id);
+  }
+
+  async resolveWarehouseLocationIdForFranchise(
+    franchiseId: string,
+  ): Promise<number> {
+    const franchise = await this.franchises.findById(franchiseId);
+    const assignedAdminId = franchise?.assignedAdminId ?? null;
+    if (assignedAdminId == null) return 1;
+    const admin = await this.admins.findById(assignedAdminId);
+    return admin?.warehouseLocationId ?? 1;
+  }
+
+  async checkNameAvailability(
+    name: string,
+    opts: { excludeId?: string; anyStatus?: boolean } = {},
+  ): Promise<{ available: boolean }> {
+    const trimmed = name.trim();
+    const existing = opts.anyStatus
+      ? await this.franchises.findByName(trimmed)
+      : await this.franchises.findByNameExcludingRejected(trimmed);
+    return {
+      available:
+        !existing || (opts.excludeId != null && existing.id === opts.excludeId),
+    };
   }
 }

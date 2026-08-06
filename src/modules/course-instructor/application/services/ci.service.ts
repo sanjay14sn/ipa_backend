@@ -18,7 +18,7 @@ import {
 import { CourseInstructorRepository } from "../../infrastructure/repositories/course-instructor.repository";
 import { CourseInstructorMapper } from "../../infrastructure/mappers/course-instructor.mapper";
 import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
-import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
+import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { ContractingReadFacade } from "@contracting/application/services/contracting-read.facade";
 import { CiAgreementViewService } from "@contracting/application/services/ci-agreement-view.service";
 import { CITrainingService } from "@ci-training/application/services/ci-training.service";
@@ -33,7 +33,8 @@ import { AcademicCatalogReadFacade } from "@academic-catalog/application/service
 export class CIService {
   constructor(
     private readonly ciRepo: CourseInstructorRepository,
-    private readonly franchiseReads: FranchiseNetworkReadFacade,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseReads: FranchiseReader,
     private readonly events: EventPublisher,
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,

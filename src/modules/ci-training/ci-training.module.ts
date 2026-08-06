@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { CITrainingRepository } from "./infrastructure/repositories/ci-training.repository";
@@ -9,7 +10,6 @@ import { CITrainingReadFacade } from "./application/services/ci-training-read.fa
 import { CITrainingEventListener } from "./events/ci-training.listener";
 import { CITrainingEventEmitter } from "./events/ci-training.emitter";
 import { CITrainingReceivablesItemSettledListener } from "./events/receivables-item-settled.listener";
-import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { BillingModule } from "../billing/billing.module";
 import { CITrainingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { CITrainingAdminAuthController } from "./controllers/admin-auth.controller";
@@ -27,7 +27,8 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
     AcademicCatalogReadModule,
     /** Lazy require avoids contracting ⇄ ci-training cycle. */
     forwardRef(() => require("../contracting/contracting.module").ContractingModule),
-    forwardRef(() => FranchiseNetworkModule),
+    /** Leaf: FRANCHISE_READER, no module edge. */
+    FranchiseNetworkReadModule,
     forwardRef(() => BillingModule),
     /** Lazy require avoids receivables → contracting ⇄ ci-training cycle. */
     forwardRef(() => require("../receivables/receivables.module").ReceivablesModule),
