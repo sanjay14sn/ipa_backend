@@ -1,7 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common";
-import { AcademicCatalogModule } from "@academic-catalog/academic-catalog.module";
-import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
-import { PartnerIdentityModule } from "@partner-identity/partner-identity.module";
+import { Module } from "@nestjs/common";
 import { ProgramRepository } from "@academic-catalog/infrastructure/repositories/program.repository";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
@@ -21,19 +18,36 @@ import {
   CI_TRAINING_LEVEL_LOOKUP_PORT,
 } from "./application/services/lookup-resolver.service";
 
+/**
+ * CSV lookup resolution. A LEAF: `imports: []`.
+ *
+ * This module used to import four sibling modules (three behind `forwardRef`,
+ * one behind a lazy `require`) for one reason only — `useExisting` needs the
+ * repository classes to already be providers in scope. That single line of
+ * plumbing put bulk-import inside the module cycle with academic-catalog,
+ * course-instructor, franchise-network and partner-identity.
+ *
+ * Providing the seven repositories directly removes all four edges. It is safe
+ * because every repository constructor takes only the global `SEQUELIZE` token
+ * (DatabaseModule is @Global), and repositories are stateless wrappers over the
+ * one shared Sequelize instance — a second instance is behaviour-neutral. Same
+ * rationale as franchise-network-read.module.ts.
+ *
+ * LookupResolverService injects only its own seven port Symbols, so nothing
+ * else here ever needed those modules.
+ */
 @Module({
-  imports: [
-    forwardRef(() => AcademicCatalogModule),
-    forwardRef(() => FranchiseNetworkModule),
-    forwardRef(() => PartnerIdentityModule),
-    forwardRef(
-      () =>
-        require("../course-instructor/course-instructor.module").CourseInstructorModule,
-    ),
-  ],
+  imports: [],
   providers: [
     CsvParserService,
     LookupResolverService,
+    ProgramRepository,
+    LevelRepository,
+    StreamRepository,
+    FranchiseRepository,
+    FranchiseeRepository,
+    CourseInstructorRepository,
+    CITrainingLevelRepository,
     { provide: PROGRAM_LOOKUP_PORT, useExisting: ProgramRepository },
     { provide: LEVEL_LOOKUP_PORT, useExisting: LevelRepository },
     { provide: STREAM_LOOKUP_PORT, useExisting: StreamRepository },

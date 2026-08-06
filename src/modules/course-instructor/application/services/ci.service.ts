@@ -38,8 +38,6 @@ export class CIService {
     @Inject(forwardRef(() => ContractingReadFacade))
     private readonly contracting: ContractingReadFacade,
     private readonly ciAgreements: CiAgreementViewService,
-    @Inject(forwardRef(() => CITrainingService))
-    private readonly ciTraining: CITrainingService,
     private readonly ciTrainingReads: CITrainingReadFacade,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly counters: CounterRepository,

@@ -6,13 +6,11 @@ import { CourseInstructorFranchiseeAuthController } from "./controllers/franchis
 import { CourseInstructorAdminAuthController } from "./controllers/admin-auth.controller";
 import { CISignatureService } from "./application/services/ci-signature.service";
 import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
-import { PartnerIdentityModule } from "@partner-identity/partner-identity.module";
 import { ContractingModule } from "@contracting/contracting.module";
 
 @Module({
   imports: [
     forwardRef(() => FranchiseNetworkModule),
-    forwardRef(() => PartnerIdentityModule),
     forwardRef(() => ContractingModule),
     /** Lazy require avoids ci-training ⇄ course-instructor cycle (undefined `CITrainingModule`). */
     forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),

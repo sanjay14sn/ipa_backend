@@ -32,7 +32,6 @@ describe('CIService.listForFranchise — materialsOrdered derivation', () => {
       {} as any, // events
       contracting as any, // contracting
       {} as any, // ciAgreements
-      {} as any, // ciTraining
       {} as any, // ciTrainingReads
       {} as any, // catalog
       {} as any, // counters

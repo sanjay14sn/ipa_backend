@@ -34,7 +34,8 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
 @Module({
   imports: [
     forwardRef(() => ContractingModule),
-    forwardRef(() => BulkImportModule),
+    // Leaf since bulk-import stopped importing sibling modules for useExisting.
+    BulkImportModule,
     forwardRef(() => AcademicCatalogModule),
     forwardRef(() => PartnerIdentityModule),
   ],
