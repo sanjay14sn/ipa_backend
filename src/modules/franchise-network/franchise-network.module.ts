@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { FranchiseRepository } from "./infrastructure/repositories/franchise.repository";
 import { ProgramRequestRepository } from "./infrastructure/repositories/program-request.repository";
@@ -54,11 +55,8 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
           .CourseInstructorModule,
     ),
     forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
-    forwardRef(
-      () =>
-        require("../academic-catalog/academic-catalog.module")
-          .AcademicCatalogModule,
-    ),
+    /** Leaf read module — catalog reads without a module edge. */
+    AcademicCatalogReadModule,
     forwardRef(() => require("../students/students.module").StudentsModule),
   ],
   controllers: [

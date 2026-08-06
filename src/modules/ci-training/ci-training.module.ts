@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { CITrainingRepository } from "./infrastructure/repositories/ci-training.repository";
 import { CITrainingSessionRepository } from "./infrastructure/repositories/ci-training-session.repository";
@@ -8,7 +9,6 @@ import { CITrainingReadFacade } from "./application/services/ci-training-read.fa
 import { CITrainingEventListener } from "./events/ci-training.listener";
 import { CITrainingEventEmitter } from "./events/ci-training.emitter";
 import { CITrainingReceivablesItemSettledListener } from "./events/receivables-item-settled.listener";
-import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
 import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { BillingModule } from "../billing/billing.module";
 import { CITrainingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
@@ -23,7 +23,8 @@ import { CITrainingCiAuthController } from "./controllers/ci-auth.controller";
      * import is safe — this is what the ports are for.
      */
     CourseInstructorReadModule,
-    forwardRef(() => AcademicCatalogModule),
+    /** Leaf read module — catalog reads without a module edge. */
+    AcademicCatalogReadModule,
     /** Lazy require avoids contracting ⇄ ci-training cycle. */
     forwardRef(() => require("../contracting/contracting.module").ContractingModule),
     forwardRef(() => FranchiseNetworkModule),

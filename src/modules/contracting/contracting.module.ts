@@ -1,4 +1,5 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { AgreementRepository } from "./infrastructure/repositories/agreement.repository";
@@ -34,12 +35,8 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
   imports: [
     forwardRef(() => BillingModule),
     forwardRef(() => FranchiseNetworkModule),
-    /** Program agreement templates live in academic-catalog; lazy require avoids static cycles. */
-    forwardRef(
-      () =>
-        require("../academic-catalog/academic-catalog.module")
-          .AcademicCatalogModule,
-    ),
+    /** Leaf read module — catalog reads without a module edge. */
+    AcademicCatalogReadModule,
     forwardRef(() => ReceivablesModule),
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => CourseInstructorModule),

@@ -1,5 +1,5 @@
-import { Module, forwardRef } from "@nestjs/common";
-import { StudentsModule } from "../students/students.module";
+import { Module } from "@nestjs/common";
+import { StudentRepository } from "@students/infrastructure/repositories/student.repository";
 import { ProgramRepository } from "./infrastructure/repositories/program.repository";
 import { StreamRepository } from "./infrastructure/repositories/stream.repository";
 import { LevelRepository } from "./infrastructure/repositories/level.repository";
@@ -20,13 +20,17 @@ import { ProgramAgreementTemplateService } from "./application/services/program-
 import { ProgramAgreementTemplateReadFacade } from "./application/services/program-agreement-template-read.facade";
 
 @Module({
-  imports: [forwardRef(() => StudentsModule)],
+  imports: [],
   controllers: [
     AcademicCatalogPublicController,
     AcademicCatalogAdminAuthController,
     AcademicCatalogBothAuthController,
   ],
   providers: [
+    // LevelService.deleteLevel checks for orphaned students. Provided directly
+    // (ctor needs only the global SEQUELIZE token) instead of importing
+    // StudentsModule, which formed the academic-catalog <-> students cycle.
+    StudentRepository,
     ProgramRepository,
     StreamRepository,
     LevelRepository,
