@@ -13,6 +13,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { resolveProjectRoot } from './infrastructure/paths/project-root';
 import { createUploadsAuthMiddleware } from './infrastructure/auth/uploads-auth.middleware';
+import { UploadsOwnershipResolver } from './infrastructure/auth/uploads-ownership.resolver';
 import { SESSION_STORE, SessionStore } from './infrastructure/auth/session-store';
 
 async function bootstrap() {
@@ -75,6 +76,7 @@ async function bootstrap() {
       jwt: app.get(JwtService),
       config: app.get(ConfigService),
       sessions: app.get<SessionStore>(SESSION_STORE),
+      ownership: new UploadsOwnershipResolver(),
     }),
   );
   app.useStaticAssets(uploadsPath, {
@@ -101,6 +103,11 @@ async function bootstrap() {
   );
   app.useGlobalFilters(new HttpExceptionFilter());
   app.useGlobalInterceptors(new ResponseInterceptor());
+
+  // `pm2 reload` sends SIGTERM. Without this Nest never runs its shutdown
+  // hooks, so in-flight requests are dropped and a @nestjs/schedule cron or an
+  // outbox relay pass can be killed mid-transaction on every deploy.
+  app.enableShutdownHooks();
 
   const port = process.env.PORT ?? 5500;
   await app.listen(port);

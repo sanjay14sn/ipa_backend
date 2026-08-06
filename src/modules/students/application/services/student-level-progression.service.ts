@@ -146,6 +146,7 @@ export class StudentLevelProgressionService {
       ? await this.certTemplates.findActiveByIds(templateIds)
       : [];
 
+    let historicalPdfPath: string | null = null;
     for (const template of templates) {
       const pdfBytes = await this.buildPdfBytesForTemplate(row, student, template);
       if (!pdfBytes) continue;
@@ -180,6 +181,21 @@ export class StudentLevelProgressionService {
         createdBy,
         updatedBy: null,
       } as any);
+      historicalPdfPath ??= pdfRelPath;
+    }
+
+    // Match the parent to the children just minted. The row was created NONE
+    // above because the pool size isn't known until here; leaving it NONE while
+    // children sit at ISSUED is the same parent/child drift that breaks the
+    // lifecycle anchor for transfer-in students. An empty pool legitimately
+    // issues nothing, and NONE is the correct terminal state for that case.
+    if (historicalPdfPath) {
+      await this.repo.setCertificateIssued(
+        row.id,
+        historicalPdfPath,
+        createdBy,
+        completedAtDate,
+      );
     }
 
     return this.repo.findById(row.id);
@@ -188,15 +204,41 @@ export class StudentLevelProgressionService {
   async updateMarksAndStatus(
     progressionId: number,
     dto: {
+      studentId: number;
       status?: StudentLevelProgressionStatus;
       marks?: number | null;
       updatedBy: number;
     },
   ) {
-    const row = await this.repo.findById(progressionId);
+    // Scoped by student: the caller's franchise ownership is checked against
+    // :studentId, so addressing the progression by id alone would let any
+    // franchisee mutate any student's marks in the system.
+    const row = await this.repo.findByIdForStudent(progressionId, dto.studentId);
     if (!row) throw new ErrorException("NOT_FOUND", "Progression not found");
+
+    if (dto.marks != null) {
+      const level = await this.levels.findById(row.levelId);
+      const totalMarks = (level as any)?.totalMarks;
+      if (totalMarks != null && dto.marks > totalMarks) {
+        throw new ErrorException(
+          "BAD_REQUEST",
+          `marks cannot exceed level's totalMarks (${totalMarks})`,
+        );
+      }
+    }
+
     const newStatus =
       dto.status ?? (row.status as StudentLevelProgressionStatus);
+
+    // A completed level is terminal for this row — the student has already been
+    // advanced onto the next progression, so reopening it would desynchronise
+    // the two. The certificate workflow owns the COMPLETED transition itself.
+    if (row.status === "COMPLETED" && newStatus !== "COMPLETED") {
+      throw new ErrorException(
+        "INVALID_STATE",
+        "A completed progression cannot be reopened",
+      );
+    }
     const completedAt =
       newStatus === "COMPLETED" && row.status !== "COMPLETED"
         ? new Date()
@@ -220,6 +262,60 @@ export class StudentLevelProgressionService {
   }
 
   // ── Certificate workflow ────────────────────────────────────────────────────
+
+  /**
+   * Orders progression ids so lower levels are approved first.
+   *
+   * Approving out of order costs a level: approving L2 before L1 for a student
+   * standing at L1 skips L2's advance (they are not there yet), and L1's
+   * advance then leaves them at L2 with an already-issued L2 certificate and no
+   * way forward. Ids the lookup does not resolve keep their original relative
+   * position at the end so nothing is silently dropped.
+   */
+  async sortProgressionIdsByLevelOrder(ids: number[]): Promise<number[]> {
+    if (ids.length < 2) return ids;
+    const rows = await this.repo.findByIdsWithLevelAndInstructor(ids);
+    const orderById = new Map<number, number>();
+    for (const row of rows) {
+      const displayOrder = (row as any).level?.displayOrder;
+      if (displayOrder != null) orderById.set(row.id, Number(displayOrder));
+    }
+    return [...ids].sort((a, b) => {
+      const oa = orderById.get(a);
+      const ob = orderById.get(b);
+      if (oa == null && ob == null) return 0;
+      if (oa == null) return 1;
+      if (ob == null) return -1;
+      return oa - ob;
+    });
+  }
+
+  /**
+   * Which of `levelIds` have at least one ACTIVE certificate template attached.
+   *
+   * A request against a level with no usable pool used to flip the parent
+   * progression to PENDING and then mint zero child certificates: the request
+   * showed as succeeded, appeared in no admin queue, blocked the student from
+   * re-requesting, and could never be approved. Callers use this to reject the
+   * request before writing anything.
+   *
+   * Checks `isActive`, not just attachment — a pool of only-inactive templates
+   * produces children that can never be issued, which fails later and louder
+   * but for the same reason.
+   */
+  async findLevelsWithActiveTemplates(
+    levelIds: number[],
+  ): Promise<Set<number>> {
+    const usable = new Set<number>();
+    for (const levelId of [...new Set(levelIds)]) {
+      const attached = await this.certTemplateLevels.findByLevelId(levelId);
+      const templateIds = attached.map((a) => a.certificateTemplateId);
+      if (!templateIds.length) continue;
+      const active = await this.certTemplates.findActiveByIds(templateIds);
+      if (active.length) usable.add(levelId);
+    }
+    return usable;
+  }
 
   listCertificatesForFranchise(franchiseId: string, query: ListQueryDto) {
     return this.slcRepo.listCertificatesForFranchise(franchiseId, query);
@@ -293,9 +389,23 @@ export class StudentLevelProgressionService {
     const childEntries: PendingCertificateEntry[] = [];
     for (const e of entries) {
       const templateIds = templatesByLevel.get(e.levelId) ?? [];
-      if (!templateIds.length) continue;
+      if (!templateIds.length) {
+        // Callers screen this out via findLevelsWithActiveTemplates, so
+        // reaching here means the pool was emptied between the check and the
+        // write. Warn rather than dropping silently — the parent row is already
+        // PENDING at this point and would strand.
+        this.log.warn(
+          `No certificate templates for level ${e.levelId}; student ${e.studentId} left without child certificates`,
+        );
+        continue;
+      }
       const prog = await this.repo.findByStudentAndLevel(e.studentId, e.levelId);
-      if (!prog) continue;
+      if (!prog) {
+        this.log.warn(
+          `No progression row for student ${e.studentId} at level ${e.levelId}; skipped`,
+        );
+        continue;
+      }
       for (const templateId of templateIds) {
         childEntries.push({
           progressionId: prog.id,
@@ -336,6 +446,7 @@ export class StudentLevelProgressionService {
     }
 
     const issued: IssuedCertificateInfo[] = [];
+    let firstIssuedPdfPath: string | null = null;
     for (const cert of pending) {
       const template =
         (cert as any).template ??
@@ -355,6 +466,7 @@ export class StudentLevelProgressionService {
       fs.writeFileSync(absPath, pdfBytes);
 
       await this.slcRepo.setCertificateIssued(cert.id, pdfRelPath, adminId);
+      firstIssuedPdfPath ??= pdfRelPath;
       issued.push({
         certificateId: cert.id,
         templateName: (template as any).name ?? "",
@@ -368,6 +480,25 @@ export class StudentLevelProgressionService {
         "No certificates could be issued (templates inactive or render failed)",
       );
     }
+
+    // Roll the outcome up onto the parent progression. Certificates live on the
+    // child rows, but `certificateStatus`/`completedAt` on the parent is what
+    // anchors every downstream date: the lifecycle deadline
+    // (StudentRepository.getLatestIssuedCompletionMap), the inter-level cooldown
+    // (getCertificateCompletionWindows) and the eligibility query all filter on
+    // ISSUED. Without this write they see no completions at all and fall back to
+    // dateOfJoining, which invalidates students who are progressing normally.
+    //
+    // Gated on issuance succeeding, not on every child reaching ISSUED: an
+    // inactive template or a render failure leaves a child PENDING forever, and
+    // requiring all of them would reintroduce the same stall in a narrower case.
+    // Reaching here already means the level is complete — the student advances
+    // on the next line.
+    await this.repo.setCertificateIssued(
+      progressionId,
+      firstIssuedPdfPath as string,
+      adminId,
+    );
 
     // Level completion is per-progression — advance the student once.
     await this.advanceStudentAfterCertificate(
@@ -418,6 +549,22 @@ export class StudentLevelProgressionService {
       );
     }
     await this.slcRepo.setCertificateRejected(certId, reason, adminId);
+
+    // Reject is per-certificate, so the parent only flips once the whole pool is
+    // settled and nothing was issued. Keeping the parent in step is what revives
+    // the "rejected certificate re-enters the invalidation window" rule —
+    // findLifecycleInvalidationCandidates selects on ('NONE','REJECTED'), so a
+    // parent stuck at PENDING is invisible to it.
+    const siblings = await this.slcRepo.findByProgressionId(cert.progressionId);
+    const settled = siblings.every((c) => c.certificateStatus === "REJECTED");
+    if (settled) {
+      await this.repo.setCertificateRejected(
+        cert.progressionId,
+        reason,
+        adminId,
+      );
+    }
+
     return this.slcRepo.findById(certId);
   }
 
@@ -460,6 +607,18 @@ export class StudentLevelProgressionService {
     // Direct lookup via the denormalized chain — covers both same-stream
     // progression and cross-stream transitions in one read. `null` means
     // the student has reached the terminal level of their pathway.
+    // Only advance from where the student actually stands. Approvals are not
+    // ordered — a rejected-then-re-approved lower level, or a bulk approve
+    // processing ids out of order, would otherwise walk the student BACKWARDS
+    // and mint a duplicate progression for a level they already passed.
+    const student = await this.studentsFacade.findById(studentId);
+    if (student && Number(student.levelId) !== Number(completedLevelId)) {
+      this.log.warn(
+        `Skipping advance for student ${studentId}: certificate approved for level ${completedLevelId} but student is at ${student.levelId}`,
+      );
+      return;
+    }
+
     const completedLevel = await this.levels.findById(completedLevelId);
     if (!completedLevel?.nextLevelId) {
       await this.studentRepo.markCompleted(studentId, adminId);

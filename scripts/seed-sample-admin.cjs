@@ -23,6 +23,28 @@ const SAMPLE = {
 };
 
 async function main() {
+  // This script does not just create — if an `admin` row already exists it
+  // OVERWRITES that account's password with the sample one. Pointed at a
+  // production .env (which it reads from the ambient environment) that is an
+  // instant full compromise, so refuse outright and require an explicit
+  // override for anything that is not clearly a dev database.
+  if (process.env.NODE_ENV === 'production') {
+    console.error(
+      '[seed:admin] REFUSING to run with NODE_ENV=production. ' +
+        'This script sets a known password on the super-admin account.',
+    );
+    process.exit(1);
+  }
+  if (!process.argv.includes('--force')) {
+    console.error(
+      `[seed:admin] REFUSING to run without --force.\n` +
+        `  Target: ${process.env.DB_NAME || 'ipa_new'} @ ${process.env.DB_HOST || 'localhost'}\n` +
+        `  This sets admin "${SAMPLE.name}" to the sample password, overwriting any existing one.\n` +
+        `  Re-run with --force if that is genuinely what you want.`,
+    );
+    process.exit(1);
+  }
+
   const client = new Client({
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),

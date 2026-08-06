@@ -17,6 +17,7 @@ import {
 } from "@nestjs/common";
 import type { Response } from "express";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { SIGNATURE_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
 import type { Request } from "express";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
@@ -136,7 +137,7 @@ export class ContractingFranchiseeAuthController {
    * to `Valid`.
    */
   @Post(":id/sign")
-  @UseInterceptors(FileInterceptor("signature"))
+  @UseInterceptors(FileInterceptor("signature", SIGNATURE_UPLOAD_LIMITS))
   sign(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,
@@ -179,7 +180,7 @@ export class ContractingFranchiseeAuthController {
    * Used when an agreement was created by admin and the signature was never captured.
    */
   @Patch(":id/signature")
-  @UseInterceptors(FileInterceptor("signature"))
+  @UseInterceptors(FileInterceptor("signature", SIGNATURE_UPLOAD_LIMITS))
   async updateSignature(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,

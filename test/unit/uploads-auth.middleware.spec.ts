@@ -25,12 +25,17 @@ function makeRes() {
   return res;
 }
 
+/** Ownership is exercised in its own describe block; default to allow here. */
+const allowAll = { canRead: jest.fn().mockResolvedValue(true) } as any;
+
 async function run(
   cookies: Record<string, string>,
   sessions: any = new InMemorySessionStore(),
+  ownership: any = allowAll,
+  reqPath = '/certificates/progression-1-template-1.pdf',
 ) {
-  const mw = createUploadsAuthMiddleware({ jwt, config, sessions });
-  const req: any = { cookies };
+  const mw = createUploadsAuthMiddleware({ jwt, config, sessions, ownership });
+  const req: any = { cookies, path: reqPath };
   const res = makeRes();
   const next = jest.fn();
   await mw(req, res, next);
@@ -62,10 +67,11 @@ describe('uploads auth middleware (I1)', () => {
       jwt,
       config,
       sessions: new InMemorySessionStore(),
+      ownership: allowAll,
     });
     const res = makeRes();
     const next = jest.fn();
-    await mw({} as any, res, next);
+    await mw({ path: '/certificates/x.pdf' } as any, res, next);
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(401);
   });
@@ -181,5 +187,97 @@ describe('uploads auth middleware (I1)', () => {
 
     expect(next).toHaveBeenCalledTimes(1);
     expect(res.status).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * A live session used to be sufficient, so any franchisee could read another
+ * franchise's certificates, signed agreements and delivery challans by guessing
+ * a filename — certificate paths are two sequential integers.
+ */
+describe('uploads ownership authorization', () => {
+  it('serves an artifact the caller owns', async () => {
+    const sessions = new InMemorySessionStore();
+    const token = await liveSession('franchisee', sessions);
+    const ownership = { canRead: jest.fn().mockResolvedValue(true) };
+
+    const { next } = await run({ franchiseeSession: token }, sessions, ownership);
+
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 404 for another tenant's artifact, not 403", async () => {
+    const sessions = new InMemorySessionStore();
+    const token = await liveSession('franchisee', sessions);
+    const ownership = { canRead: jest.fn().mockResolvedValue(false) };
+
+    const { res, next } = await run(
+      { franchiseeSession: token },
+      sessions,
+      ownership,
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    // 403 would confirm the file exists and re-open the enumeration oracle.
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('passes the normalised path and session principal to the resolver', async () => {
+    const sessions = new InMemorySessionStore();
+    const token = await liveSession('franchisee', sessions);
+    const ownership = { canRead: jest.fn().mockResolvedValue(true) };
+
+    await run(
+      { franchiseeSession: token },
+      sessions,
+      ownership,
+      '/delivery-challans/12-1699999999999.pdf',
+    );
+
+    expect(ownership.canRead).toHaveBeenCalledWith(
+      expect.objectContaining({ realm: 'franchisee', sub: 7 }),
+      'delivery-challans/12-1699999999999.pdf',
+    );
+  });
+
+  it.each([
+    '/../.env',
+    '/certificates/../../.env',
+    '/certificates/%2e%2e/%2e%2e/.env',
+  ])('rejects traversal attempt %s before any lookup', async (badPath) => {
+    const sessions = new InMemorySessionStore();
+    const token = await liveSession('franchisee', sessions);
+    const ownership = { canRead: jest.fn().mockResolvedValue(true) };
+
+    const { res, next } = await run(
+      { franchiseeSession: token },
+      sessions,
+      ownership,
+      badPath,
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(404);
+    // Ownership is resolved BY path, so traversal must be refused before the
+    // lookup — otherwise one path is authorized and another is served.
+    expect(ownership.canRead).not.toHaveBeenCalled();
+  });
+
+  it('fails CLOSED with 503 when the ownership probe throws', async () => {
+    const sessions = new InMemorySessionStore();
+    const token = await liveSession('franchisee', sessions);
+    const ownership = {
+      canRead: jest.fn().mockRejectedValue(new Error('db down')),
+    };
+
+    const { res, next } = await run(
+      { franchiseeSession: token },
+      sessions,
+      ownership,
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(503);
   });
 });

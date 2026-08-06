@@ -33,7 +33,29 @@ export class ShipmentAggregate {
     return new ShipmentAggregate({ ...this.props, id });
   }
 
+  /**
+   * Terminal states admit no further transitions. Guarded on every mutator
+   * because delivery decrements real inventory: a CANCELLED shipment has
+   * already released its stock, so allowing CANCELLED -> DELIVERED
+   * double-counted the release against a second decrement.
+   */
+  private assertNotTerminal(action: string) {
+    if (this.props.status === ShipmentStatus.CANCELLED) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        `A cancelled shipment cannot be ${action}`,
+      );
+    }
+    if (this.props.status === ShipmentStatus.DELIVERED) {
+      throw new ErrorException(
+        "INVALID_STATE",
+        `A delivered shipment cannot be ${action}`,
+      );
+    }
+  }
+
   verify(verifiedBy: string) {
+    this.assertNotTerminal("re-verified");
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.VERIFIED,
@@ -49,6 +71,7 @@ export class ShipmentAggregate {
         "Shipment is already shipped",
       );
     }
+    this.assertNotTerminal("shipped");
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.SHIPPED,
@@ -66,6 +89,7 @@ export class ShipmentAggregate {
         "Shipment is already delivered",
       );
     }
+    this.assertNotTerminal("delivered");
     return new ShipmentAggregate({
       ...this.props,
       status: ShipmentStatus.DELIVERED,

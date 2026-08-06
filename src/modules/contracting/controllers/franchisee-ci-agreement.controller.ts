@@ -10,6 +10,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { SIGNATURE_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
@@ -49,7 +50,7 @@ export class ContractingFranchiseeCiAgreementController {
 
   /** Franchisee countersign — completes the CI set, auto-activating the agreement. */
   @Post(":id/sign-franchisee")
-  @UseInterceptors(FileInterceptor("signature"))
+  @UseInterceptors(FileInterceptor("signature", SIGNATURE_UPLOAD_LIMITS))
   signFranchisee(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: FranchiseeJwtPayload,

@@ -166,6 +166,7 @@ function makeDeps(input: {
     franchiseKit as any,
     franchiseReads as any,
     agreements as any,
+    { run: async (fn: any) => fn({}) } as any, // transactions
   );
 
   return {
@@ -359,6 +360,9 @@ describe('CreateOrderService.executeFranchiseKitReorder', () => {
         status: PaymentRecordStatus.Completed,
       },
       { orderId: 99 },
+      // Third arg carries the enclosing transaction; this path runs outside
+      // one, so it is undefined.
+      undefined,
     );
     expect(deps.outbox.publish).toHaveBeenCalledTimes(1);
   });

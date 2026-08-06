@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { SIGNATURE_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
 import { CourseInstructorJwtGuard } from "@infra/auth/course-instructor-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { CourseInstructorJwtPayload } from "@infra/auth/auth.types";
@@ -39,7 +40,7 @@ export class ContractingCiAuthController {
   }
 
   @Post(":id/sign")
-  @UseInterceptors(FileInterceptor("signature"))
+  @UseInterceptors(FileInterceptor("signature", SIGNATURE_UPLOAD_LIMITS))
   sign(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: CourseInstructorJwtPayload,
@@ -74,7 +75,7 @@ export class ContractingCiAuthController {
    * Used when an agreement was created by admin and the CI signature was never captured.
    */
   @Patch(":id/signature")
-  @UseInterceptors(FileInterceptor("signature"))
+  @UseInterceptors(FileInterceptor("signature", SIGNATURE_UPLOAD_LIMITS))
   async updateSignature(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() user: CourseInstructorJwtPayload,

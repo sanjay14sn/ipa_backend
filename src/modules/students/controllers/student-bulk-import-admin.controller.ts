@@ -10,6 +10,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { DOCUMENT_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
 import type { Response } from "express";
 import { Type } from "class-transformer";
 import {
@@ -209,7 +210,7 @@ export class StudentBulkImportAdminController {
   constructor(private readonly bulk: StudentBulkImportService) {}
 
   @Post("preview")
-  @UseInterceptors(FileInterceptor("file"))
+  @UseInterceptors(FileInterceptor("file", DOCUMENT_UPLOAD_LIMITS))
   async preview(@UploadedFile() file: BulkImportUploadFile) {
     this.assertCsvFile(file);
     return this.bulk.preview(file.buffer);

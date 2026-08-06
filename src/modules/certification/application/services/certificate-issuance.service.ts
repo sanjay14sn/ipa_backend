@@ -14,6 +14,8 @@ import { StudentsReadFacade } from "@students/application/facades/students-read.
 import { TransactionService } from "@infra/database/transaction.service";
 
 const NOT_ELIGIBLE_MESSAGE = "Student not eligible for certificate request";
+const NO_TEMPLATE_MESSAGE =
+  "No active certificate template is configured for this level";
 
 export interface BulkCertificateRequestResult {
   succeeded: number[];
@@ -146,15 +148,41 @@ export class CertificateIssuanceService {
       return { succeeded: [], failed: marksFailed };
     }
 
+    // 3c. A level with no usable certificate template can never produce a
+    // certificate. Requesting one used to flip the progression to PENDING and
+    // mint zero children, which reported success while leaving the student
+    // stuck: invisible to every admin queue, blocked from re-requesting, and
+    // un-approvable. Reject before the write instead.
+    const usableLevels = await this.progression.findLevelsWithActiveTemplates(
+      eligibleGroups.map((g) => g.levelId),
+    );
+    const failed = [...marksFailed];
+    const writableGroups = eligibleGroups.filter((group) => {
+      if (usableLevels.has(group.levelId)) return true;
+      for (const s of group.students) {
+        failed.push({
+          studentId: s.studentId,
+          error: NO_TEMPLATE_MESSAGE,
+        });
+      }
+      return false;
+    });
+
+    if (!writableGroups.length) {
+      return { succeeded: [], failed };
+    }
+
     // 4. Persist eligible groups in a single transaction
     await this.tx.run(async (transaction) =>
-      this.progression.bulkRequestCertificate(franchiseeId, franchiseId, { groups: eligibleGroups }, {
+      this.progression.bulkRequestCertificate(franchiseeId, franchiseId, { groups: writableGroups }, {
         transaction,
       }),
     );
 
-    const succeeded = eligibleGroups.flatMap((g) => g.students.map((s) => s.studentId));
-    return { succeeded, failed: marksFailed };
+    // Derived from what was actually written, not from the input — reporting
+    // the request back optimistically is what hid the stranding.
+    const succeeded = writableGroups.flatMap((g) => g.students.map((s) => s.studentId));
+    return { succeeded, failed };
   }
 
   approveCertificate(id: number, adminId: number, targetOrderId?: number) {
@@ -179,7 +207,11 @@ export class CertificateIssuanceService {
   }> {
     const succeeded: number[] = [];
     const failed: Array<{ certificateId: number; error: string }> = [];
-    for (const id of ids) {
+    // Lowest level first. In raw client order a higher level can be approved
+    // while the student still stands below it, which forfeits that level's
+    // advance and strands them a level short.
+    const ordered = await this.progression.sortProgressionIdsByLevelOrder(ids);
+    for (const id of ordered) {
       try {
         await this.approveCertificate(id, adminId);
         succeeded.push(id);

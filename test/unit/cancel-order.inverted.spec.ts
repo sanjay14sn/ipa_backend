@@ -155,7 +155,9 @@ describe('CancelOrderService inverted ordering (F2)', () => {
         orderId: 42,
         franchiseeId: 5,
         reason: 'admin_cancelled_order',
-        requirePayment: true,
+        // A PAID order with no payment row (admin-marked-paid) must still be
+        // cancellable — requiring one rolled the whole cancellation back.
+        requirePayment: false,
         transaction: FAKE_T,
       }),
     );
@@ -260,7 +262,9 @@ describe('CancelOrderService inverted ordering (F2)', () => {
       expect.objectContaining({
         franchiseeId: 5,
         reason: 'franchisee_cancelled_order',
-        requirePayment: true,
+        // A PAID order with no payment row (admin-marked-paid) must still be
+        // cancellable — requiring one rolled the whole cancellation back.
+        requirePayment: false,
       }),
     );
   });

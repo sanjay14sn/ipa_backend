@@ -55,11 +55,13 @@ export class StudentProgressionController {
     @Param("progressionId", ParseIntPipe) progressionId: number,
     @Body() dto: UpdateProgressionDto,
   ) {
-    await this.enrollmentService.findByIdForFranchise(
+    const student = await this.enrollmentService.findByIdForFranchise(
       studentId,
       user.franchiseId,
     );
+    if (!student) throw new StudentNotFoundError();
     return this.progressionService.updateMarksAndStatus(progressionId, {
+      studentId,
       status: dto.status,
       marks: dto.marks,
       updatedBy: user.sub,

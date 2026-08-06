@@ -102,6 +102,17 @@ export type SignResult = {
  * unique indexes); the repository translates 23505 into
  * AgreementScopeConflictError.
  */
+/**
+ * Copy of `terms` with `trainingPlan` removed. Used when renewing a CI
+ * agreement so the successor does not regenerate a fee plan for levels the
+ * instructor already paid.
+ */
+function stripTrainingPlan(terms: unknown): any {
+  if (!terms || typeof terms !== "object") return terms;
+  const { trainingPlan: _dropped, ...rest } = terms as Record<string, unknown>;
+  return rest;
+}
+
 export class AgreementEntity {
   private constructor(private readonly props: AgreementProps) {
     if (
@@ -323,7 +334,13 @@ export class AgreementEntity {
         status: AgreementStatus.Active,
         supersedesId: p.id,
         metadata: { ...(p.metadata ?? {}), ...renewalMeta },
-        terms: input.terms ?? p.terms,
+        // A CI renewal must NOT inherit trainingPlan. Issuing an agreement
+        // builds a sequential training-fee plan from terms.trainingPlan, and
+        // that guard only checks for an existing plan on the SAME agreementId —
+        // so a renewal regenerated the full plan and re-billed every level the
+        // instructor had already paid for. Unsettled levels carry forward via
+        // the plan's own `carry` policy, which is the intended mechanism.
+        terms: input.terms ?? stripTrainingPlan(p.terms),
         tenure: input.tenure,
         activatedAt: effective,
         expiresAt: addMonths(effective, input.tenure),

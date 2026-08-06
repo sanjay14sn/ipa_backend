@@ -9,6 +9,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { SIGNATURE_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
 import { Response } from "express";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
@@ -64,7 +65,7 @@ export class PartnerIdentityFranchiseeAuthController {
   }
 
   @Post("me/signature")
-  @UseInterceptors(FileInterceptor("signature"))
+  @UseInterceptors(FileInterceptor("signature", SIGNATURE_UPLOAD_LIMITS))
   async replaceSignature(
     @CurrentUser() user: FranchiseeJwtPayload,
     @UploadedFile() file?: UploadedSignatureBuffer,

@@ -3,7 +3,6 @@ import { OnEvent } from "@nestjs/event-emitter";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { PaymentCapturedEvent } from "@shared/events/domain-events.classes";
 import { PaymentType } from "@shared/enums/domain.enums";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
 import { MarkOrderPaidService } from "../services/mark-order-paid.service";
 import { CompleteOrphanOrderPaymentService } from "../services/complete-orphan-order-payment.service";
 
@@ -19,18 +18,18 @@ export class PaymentCapturedListener {
   constructor(
     private readonly markOrderPaid: MarkOrderPaidService,
     private readonly completeOrphan: CompleteOrphanOrderPaymentService,
-    private readonly idempotency: EventIdempotencyRepository,
   ) {}
 
   @OnEvent(DomainEvent.PAYMENT_CAPTURED, { async: true, suppressErrors: false })
   async handle(event: PaymentCapturedEvent) {
     if (event.paymentType !== PaymentType.ORDER_PAYMENT) return;
     if (event.orderId != null) {
+      // No tombstone written here: nothing ever read this key back, so it only
+      // grew the table while implying a guard that did not exist. Replay safety
+      // comes from MarkOrderPaidService's already-PAID branch and from
+      // AllocatePaidOrderService, which records its tombstone inside the same
+      // transaction as the balance writes.
       await this.markOrderPaid.execute(event.orderId);
-      await this.idempotency.recordOnce(
-        `${DomainEvent.PAYMENT_CAPTURED}:order-paid`,
-        String(event.paymentId),
-      );
       return;
     }
     await this.completeOrphan.execute(event.paymentId);

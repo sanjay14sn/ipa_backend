@@ -1,4 +1,6 @@
 import { forwardRef, Inject, Injectable } from "@nestjs/common";
+import { Transaction } from "@sequelize/core";
+import { TransactionService } from "@infra/database/transaction.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { ErrorException } from "@shared/errors/error-exception";
 import { InventoryCategory } from "@shared/enums/inventory-category.enum";
@@ -37,6 +39,25 @@ import { FranchiseNetworkReadFacade } from "@franchise-network/application/servi
 import { studentIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
 
 /** Pick the most-common programId (MODE) from a list, deterministic tiebreak on lowest id. */
+/**
+ * Half a paisa. The captured amount comes back as DECIMAL(10,2) from the
+ * database while the order total is recomputed in JS floats, so a payment that
+ * is exactly correct can still land a hair short after the round-trip.
+ */
+const PAISE_EPSILON = 0.005;
+
+/**
+ * True when the captured amount does not cover the order total.
+ *
+ * Compared with a tolerance rather than `<` because an unrounded float total
+ * (…5600000000002) against a correct DECIMAL payment produced a spurious
+ * BAD_REQUEST — and that code is in DETERMINISTIC_REJECTION_CODES, so orphan
+ * recovery refunded the customer instead of creating their order.
+ */
+function isUnderpaid(capturedAmount: unknown, orderTotal: number): boolean {
+  return Number(capturedAmount ?? 0) < orderTotal - PAISE_EPSILON;
+}
+
 function pickDominantProgramId(
   programIds: ReadonlyArray<number | null | undefined>,
 ): number | null {
@@ -83,6 +104,7 @@ export class CreateOrderService {
     private readonly franchiseReads: FranchiseNetworkReadFacade,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
+    private readonly transactions: TransactionService,
   ) {}
 
   private async getSelectedProgramKits(
@@ -329,9 +351,8 @@ export class CreateOrderService {
           "Payment is not in a completed state",
         );
       }
-      const capturedAmount = Number(payment.amount ?? 0);
       const orderAmount = Number(preview.totalAmount ?? 0);
-      if (capturedAmount < orderAmount) {
+      if (isUnderpaid(payment.amount, orderAmount)) {
         throw new ErrorException(
           "BAD_REQUEST",
           "Payment amount does not match the order total",
@@ -715,7 +736,7 @@ export class CreateOrderService {
         const existing = await this.orders.findAggregateById(payment.orderId);
         if (existing) return existing;
       }
-      if (Number(payment.amount ?? 0) < totalAmount) {
+      if (isUnderpaid(payment.amount, totalAmount)) {
         throw new ErrorException(
           "BAD_REQUEST",
           "Payment amount does not match the order total",
@@ -744,76 +765,93 @@ export class CreateOrderService {
       JSON.stringify(preview),
     ) as Record<string, unknown>;
 
-    const created = await this.orders.createAggregate(
-      OrderAggregate.create({
-        referenceId: `ORD-${Date.now()}`,
-        franchiseId,
-        franchiseeId,
-        programId,
-        orderType,
-        paymentStatus,
-        status: OrderLifecycleStatus.ACTIVE,
-        allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
-        fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
-        totalAmount,
-        subtotalAmount: Number((preview as any).subtotalAmount ?? totalAmount),
-        gstAmount: Number((preview as any).gstAmount ?? 0),
-        isGstInclusive:
-          (preview as any).isGstInclusive ??
-          Number((preview as any).gstAmount ?? 0) === 0,
-        notes: dto.notes?.trim() || null,
-        invoicePreview: invoicePreviewSnapshot,
-        createdBy: franchiseeId,
-        lines: persistedLines,
-      }),
-    );
+    // Order creation, the payment claim and the ORDER_PAID publish are one
+    // atomic unit. Committing the order first and claiming afterwards left a
+    // window where a crash produced a committed PAID order with no linked
+    // payment and no ORDER_PAID — it would never allocate, and the orphan
+    // reconciler would then build a SECOND order for the same payment because
+    // the first is invisible to it. Rolling back also removes the need for the
+    // compensating deletes that previously ran here, which were themselves two
+    // non-transactional statements.
+    let lostClaim = false;
+    const created = await this.transactions.run(async (t) => {
+      const order = await this.orders.createAggregate(
+        OrderAggregate.create({
+          referenceId: `ORD-${Date.now()}`,
+          franchiseId,
+          franchiseeId,
+          programId,
+          orderType,
+          paymentStatus,
+          status: OrderLifecycleStatus.ACTIVE,
+          allocationStatus: OrderAllocationStatus.PENDING_ALLOCATION,
+          fulfillmentStatus: OrderFulfillmentStatus.PENDING_ALLOCATION,
+          totalAmount,
+          subtotalAmount: Number((preview as any).subtotalAmount ?? totalAmount),
+          gstAmount: Number((preview as any).gstAmount ?? 0),
+          isGstInclusive:
+            (preview as any).isGstInclusive ??
+            Number((preview as any).gstAmount ?? 0) === 0,
+          notes: dto.notes?.trim() || null,
+          invoicePreview: invoicePreviewSnapshot,
+          createdBy: franchiseeId,
+          lines: persistedLines,
+        }),
+        { transaction: t },
+      );
 
-    if (
-      (paymentStatus === OrderPaymentStatus.FREE ||
-        paymentStatus === OrderPaymentStatus.PAID) &&
-      created
-    ) {
-      const props = created.toProps();
+      if (
+        (paymentStatus === OrderPaymentStatus.FREE ||
+          paymentStatus === OrderPaymentStatus.PAID) &&
+        order
+      ) {
+        const props = order.toProps();
 
-      if (dto.paymentRecordId != null) {
-        try {
-          await this._applyPaymentRecord(dto.paymentRecordId, franchiseeId, props.id!);
-        } catch (e) {
-          if (e instanceof ErrorException && e.code === "CONFLICT") {
-            // Lost the payment claim — discard the never-published order so a
-            // duplicate ACTIVE order can't linger without a linked payment
-            // (mirrors the franchise-kit dispatch claim cleanup).
-            await this.orderLines.destroy({ orderId: props.id! } as any);
-            await this.orders.destroy({ id: props.id! } as any);
-            // The concurrent claimer's order is the authoritative result for
-            // this payment — return it instead of failing the caller. Its
-            // side effects (publish, materials-ordered) already ran there.
-            const winner = await this.payments.findOne({
-              id: dto.paymentRecordId,
+        if (dto.paymentRecordId != null) {
+          try {
+            await this._applyPaymentRecord(
+              dto.paymentRecordId,
               franchiseeId,
-            } as any);
-            if (winner?.orderId != null) {
-              const existing = await this.orders.findAggregateById(
-                winner.orderId,
-              );
-              if (existing) return existing;
+              props.id!,
+              t,
+            );
+          } catch (e) {
+            if (e instanceof ErrorException && e.code === "CONFLICT") {
+              // Lost the claim race. Roll the whole thing back and resolve the
+              // winner outside the transaction — its side effects already ran.
+              lostClaim = true;
             }
+            throw e;
           }
-          throw e;
+        }
+        await this._publishOrderPaid(props, t);
+
+        if (studentMeta) {
+          await this.progressions.setMaterialsOrdered(
+            studentMeta.studentIds,
+            studentMeta.levelIds,
+          );
+        }
+        if (eligibleTrainingIds.length > 0) {
+          await this.ciTrainings.markMaterialsOrdered(eligibleTrainingIds);
         }
       }
-      await this._publishOrderPaid(props);
 
-      if (studentMeta) {
-        await this.progressions.setMaterialsOrdered(
-          studentMeta.studentIds,
-          studentMeta.levelIds,
-        );
+      return order;
+    }).catch(async (e) => {
+      if (!lostClaim) throw e;
+      // The concurrent claimer's order is the authoritative result for this
+      // payment — return it rather than failing the caller.
+      const winner = await this.payments.findOne({
+        id: dto.paymentRecordId!,
+        franchiseeId,
+      } as any);
+      if (winner?.orderId != null) {
+        const existing = await this.orders.findAggregateById(winner.orderId);
+        if (existing) return existing;
       }
-      if (eligibleTrainingIds.length > 0) {
-        await this.ciTrainings.markMaterialsOrdered(eligibleTrainingIds);
-      }
-    }
+      throw e;
+    });
 
     return created;
   }
@@ -1619,7 +1657,7 @@ export class CreateOrderService {
           "Payment is not in a completed state",
         );
       }
-      if (Number(payment.amount ?? 0) < totalAmount) {
+      if (isUnderpaid(payment.amount, totalAmount)) {
         throw new ErrorException(
           "BAD_REQUEST",
           "Payment amount does not match the order total",
@@ -1693,20 +1731,23 @@ export class CreateOrderService {
     return created;
   }
 
-  private async _publishOrderPaid(props: {
-    id?: number | null;
-    franchiseId: string;
-    franchiseeId: number;
-    lines: Array<{ id?: number | null; inventoryItemId: number; quantity: number }>;
-  }) {
+  private async _publishOrderPaid(
+    props: {
+      id?: number | null;
+      franchiseId: string;
+      franchiseeId: number;
+      lines: Array<{ id?: number | null; inventoryItemId: number; quantity: number }>;
+    },
+    transaction?: Transaction,
+  ) {
     const locationId =
       await this.franchiseReads.resolveWarehouseLocationIdForFranchise(
         props.franchiseId,
       );
     // Persist the resolved allocation location (F29) so delivery decrements
-    // the same warehouse the allocation reserves at. Plain write — the
-    // immediate FREE/PAID publish paths run after their creation commits.
-    await this.orders.setAllocationLocation(props.id!, locationId);
+    // the same warehouse the allocation reserves at. Joins the caller's
+    // transaction when the creation path supplies one.
+    await this.orders.setAllocationLocation(props.id!, locationId, transaction);
     await this.outbox.publish({
       eventName: DomainEvent.ORDER_MANAGEMENT_ORDER_PAID,
       aggregateName: "order",
@@ -1724,6 +1765,7 @@ export class CreateOrderService {
         })),
         locationId,
       ) as any,
+      transaction,
     });
   }
 
@@ -1731,6 +1773,7 @@ export class CreateOrderService {
     paymentRecordId: number,
     franchiseeId: number,
     orderId: number,
+    transaction?: Transaction,
   ) {
     // status=Completed in the WHERE: a late client retry must never attach an
     // order to a payment that has since been refunded (or is otherwise not in
@@ -1743,6 +1786,7 @@ export class CreateOrderService {
         status: PaymentRecordStatus.Completed,
       } as any,
       { orderId } as any,
+      transaction ? ({ transaction } as any) : undefined,
     );
     if (updatedRows === 0) {
       throw new ErrorException(

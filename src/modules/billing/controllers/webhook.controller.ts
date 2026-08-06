@@ -9,7 +9,7 @@ import {
 import type { RawBodyRequest } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
-import { validateWebhookSignature } from "razorpay/dist/utils/razorpay-utils";
+import * as crypto from "crypto";
 import { ErrorException } from "@shared/errors/error-exception";
 import { PaymentService } from "../application/services/payment.service";
 
@@ -59,9 +59,21 @@ export class BillingWebhookController {
       );
     }
 
+    // Computed here rather than via the SDK's validateWebhookSignature, which
+    // compares with `===` and leaks a timing signal. The project's own
+    // RazorpayGateway.verifySignature already uses timingSafeEqual; this keeps
+    // the webhook path consistent with it.
     let valid = false;
     try {
-      valid = validateWebhookSignature(rawBody, signature, secret);
+      const expected = crypto
+        .createHmac("sha256", secret)
+        .update(rawBody)
+        .digest("hex");
+      const expectedBuf = Buffer.from(expected, "hex");
+      const providedBuf = Buffer.from(signature, "hex");
+      valid =
+        expectedBuf.length === providedBuf.length &&
+        crypto.timingSafeEqual(expectedBuf, providedBuf);
     } catch {
       valid = false;
     }

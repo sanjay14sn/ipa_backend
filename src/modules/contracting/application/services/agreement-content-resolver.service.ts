@@ -2,9 +2,13 @@ import { Injectable } from "@nestjs/common";
 import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AgreementContent } from "@shared/types/agreement-content";
 import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.service";
+// Single source of truth for the rate AND the rounding. This file used to
+// hardcode 0.18 and round GST to whole rupees while billing charged the
+// paise-rounded figure, so the signed agreement could state a number the
+// franchisee was never actually charged.
+import { GST_RATE, applyGstToFranchiseFee } from "@billing/application/services/gst.util";
 
-const GST_RATE = 0.18;
-const GST_RATE_LABEL = "18% GST";
+const GST_RATE_LABEL = `${Math.round(GST_RATE * 100)}% GST`;
 
 // Franchisor (constant) details for the parties/testimonium blocks.
 const FRANCHISOR_NAME = "IDEAL PLAY ABACUS INDIA PVT LTD.";
@@ -39,10 +43,10 @@ function formatMoney(value: number): string {
 
 function buildGstClause(fee: number, gstInclusive: boolean): string {
   if (!fee || fee <= 0) return "";
-  if (gstInclusive) return "(inclusive of 18% GST)";
-  const gst = Math.round(fee * GST_RATE);
-  const total = fee + gst;
-  return `plus ${GST_RATE_LABEL} (₹${formatMoney(gst)} extra, ₹${formatMoney(total)} total payable)`;
+  if (gstInclusive) return `(inclusive of ${GST_RATE_LABEL})`;
+  // Same helper billing charges with, so the clause and the invoice agree.
+  const { gst, payable } = applyGstToFranchiseFee(fee, false);
+  return `plus ${GST_RATE_LABEL} (₹${formatMoney(gst)} extra, ₹${formatMoney(payable)} total payable)`;
 }
 
 /** Replace `{token}` occurrences from a flat, pre-formatted string dictionary. Unknown tokens are left intact. */

@@ -46,14 +46,31 @@ Grafana is available on port `3001`. Loki is available internally at
 
 ## PM2 Log Setup
 
+The filenames below are load-bearing: promtail scrapes the globs
+`/var/log/ipa/ipa-back*.log` and `/var/log/ipa/ipa-front*.log`
+(`promtail-config.yml:18,48`). A name that does not match those globs produces
+an **empty Loki with no error** — the stack comes up healthy and simply never
+ships a line.
+
 ```bash
 mkdir -p /var/log/ipa
-pm2 start dist/main.js --name ipa-backend --log /var/log/ipa/backend.log
-pm2 start npm --name ipa-frontend -- start -- --hostname 127.0.0.1 --port 3000 --log /var/log/ipa/frontend.log
+pm2 start dist/main.js --name ipa-backend --log /var/log/ipa/ipa-back.log
+pm2 start npm --name ipa-frontend -- start -- --hostname 127.0.0.1 --port 3000 --log /var/log/ipa/ipa-front.log
 ```
 
-If you use systemd instead of PM2, write stdout/stderr JSON logs to equivalent
-files under `/var/log/ipa`.
+Verify the glob actually matched before walking away:
+
+```bash
+ls -l /var/log/ipa/ipa-back*.log
+# then, in Grafana Explore: {app="ipa-backend"} should return lines
+```
+
+If you use systemd instead of PM2, write stdout/stderr JSON logs to files under
+`/var/log/ipa` matching the same two globs.
+
+> `promtail.yml` is a second, unused variant that expects
+> `/var/log/ipa/backend/*.log` (a subdirectory). `docker-compose.yml` mounts
+> `promtail-config.yml`, so that is the one in force.
 
 ## Useful Loki Queries
 

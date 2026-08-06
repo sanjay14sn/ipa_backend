@@ -18,17 +18,6 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Validate required secrets
-        run: |
-          missing=""
-          [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ] && missing="$missing SSH_PRIVATE_KEY"
-          [ -z "${{ secrets.SSH_HOST }}"        ] && missing="$missing SSH_HOST"
-          [ -z "${{ secrets.SSH_USER }}"        ] && missing="$missing SSH_USER"
-          if [ -n "$missing" ]; then
-            echo "::error::Missing required secrets:$missing"
-            exit 1
-          fi
-
       - name: Install dependencies
         run: npm ci
 
@@ -38,8 +27,10 @@ jobs:
       - name: Build
         run: npm run build
 
-      # - name: Unit tests
-      #   run: npm run test:unit
+      # Deliberately not `npm run test:e2e` — that config needs a live Postgres
+      # and runs sequelize.sync({ force: true }). The unit config needs neither.
+      - name: Unit tests
+        run: npm run test:unit
 
   deploy:
     runs-on: ubuntu-latest
@@ -70,3 +61,22 @@ jobs:
         run: |
           ssh -o ConnectTimeout=30 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} \
             "set -e; source ~/.nvm/nvm.sh; cd /home/ashwin/ipa/ipa-back && git pull origin main && npm ci && npm run build && npm run migrate && pm2 reload ipa-back"
+
+      # `pm2 reload` returning 0 only means pm2 accepted the command, not that
+      # the app came back up. Without this a deploy that boots straight into a
+      # crash loop reports success.
+      - name: Verify the app came back up
+        run: |
+          ssh -o ConnectTimeout=30 ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} '
+            set -e
+            for i in $(seq 1 15); do
+              if curl -fsS --max-time 5 http://127.0.0.1:5500/health > /dev/null; then
+                echo "Health check passed after ${i} attempt(s)"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "::error::Health check failed after reload — the app did not come back up"
+            pm2 logs ipa-back --lines 50 --nostream || true
+            exit 1
+          '

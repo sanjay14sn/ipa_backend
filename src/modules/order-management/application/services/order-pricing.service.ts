@@ -14,6 +14,9 @@ import { InventoryItemRepository } from "@inventory-management/infrastructure/re
 import { StreamRepository } from "@academic-catalog/infrastructure/repositories/stream.repository";
 import { FranchiseKitService } from "@inventory-management/application/services/franchise-kit.service";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
+// Shared with billing and the agreement PDF so a GST_RATE change cannot
+// desynchronise order lines from contract fees.
+import { GST_RATE } from "@billing/application/services/gst.util";
 
 @Injectable()
 export class OrderPricingService {
@@ -194,14 +197,14 @@ export class OrderPricingService {
       // Royalty: gstRoyalty=false → add 18% surcharge; gstRoyalty=true → already inclusive.
       const royaltyNet = Number(terms.royalty ?? 0) * durationInMonths;
       const royaltyGst =
-        terms.gstRoyalty === false ? roundPaise(royaltyNet * 0.18) : 0;
+        terms.gstRoyalty === false ? roundPaise(royaltyNet * GST_RATE) : 0;
       const royalty = roundPaise(royaltyNet + royaltyGst);
 
       // Material cost: gstMaterialCost=false → add 18% surcharge for materials only.
       const materialCostNet = Number(terms.materialCost ?? 0);
       const materialCostGst =
         terms.gstMaterialCost === false
-          ? roundPaise(materialCostNet * 0.18)
+          ? roundPaise(materialCostNet * GST_RATE)
           : 0;
       const materialCost = roundPaise(materialCostNet + materialCostGst);
 
@@ -713,7 +716,7 @@ export class OrderPricingService {
       // Royalty: gstRoyalty=false → 18% surcharge; gstRoyalty=true → already inclusive.
       const royaltyNet = Number(terms.royalty ?? 0) * durationInMonths;
       const royaltyGstUnit =
-        terms.gstRoyalty === false ? roundPaiseKit(royaltyNet * 0.18) : 0;
+        terms.gstRoyalty === false ? roundPaiseKit(royaltyNet * GST_RATE) : 0;
       const royalty = roundPaiseKit(royaltyNet + royaltyGstUnit);
 
       // Kit cost: NEVER attracts GST per business rule. (Bug fix: prior code
@@ -953,13 +956,21 @@ export class OrderPricingService {
       0,
     );
     const gstAmount = roundPaiseTotal(studentGst + kitGst);
-    const subtotalAmount = roundPaiseTotal(totalAmount - gstAmount);
+    // Round the total the same way as the two figures beside it. It is
+    // accumulated by repeated `+=` above, so it carries binary-float dust
+    // (…5600000000002) while the persisted payment is DECIMAL(10,2). The
+    // create-order guard compares `payment.amount < totalAmount`, so unrounded
+    // dust rejects a payment that is exactly correct — and that rejection code
+    // is deterministic, so orphan recovery refunds the customer instead of
+    // creating their order.
+    const roundedTotal = roundPaiseTotal(totalAmount);
+    const subtotalAmount = roundPaiseTotal(roundedTotal - gstAmount);
     const isGstInclusive = gstAmount === 0;
 
     return {
       franchiseId,
       lines: [],
-      totalAmount,
+      totalAmount: roundedTotal,
       subtotalAmount,
       gstAmount,
       isGstInclusive,

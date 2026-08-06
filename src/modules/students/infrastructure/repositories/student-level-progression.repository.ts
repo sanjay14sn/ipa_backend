@@ -46,6 +46,19 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     return this.findOne({ studentId, levelId } as any);
   }
 
+  /**
+   * Ownership-scoped lookup: folds the owning student into the WHERE so a
+   * progression id from another student cannot be addressed even when the
+   * caller legitimately owns `studentId`. Mirrors
+   * StudentRepository.findLifecycleRowForFranchise.
+   */
+  async findByIdForStudent(
+    id: number,
+    studentId: number,
+  ): Promise<StudentLevelProgression | null> {
+    return this.findOne({ id, studentId } as any);
+  }
+
   async findAllByStudent(
     studentId: number,
   ): Promise<StudentLevelProgression[]> {

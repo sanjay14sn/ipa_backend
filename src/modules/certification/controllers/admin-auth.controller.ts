@@ -15,6 +15,7 @@ import {
 } from "@nestjs/common";
 import type { Response } from "express";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { DOCUMENT_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
 import { AdminJwtGuard } from "../../../infrastructure/auth/admin-jwt.guard";
 import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator";
 import type { AdminJwtPayload } from "../../../infrastructure/auth/auth.types";
@@ -190,7 +191,7 @@ export class CertificationAdminController {
   }
 
   @Post("template/upload")
-  @UseInterceptors(FileInterceptor("file"))
+  @UseInterceptors(FileInterceptor("file", DOCUMENT_UPLOAD_LIMITS))
   uploadTemplate(
     @CurrentUser() admin: AdminJwtPayload,
     @Body("programId") programId: string,

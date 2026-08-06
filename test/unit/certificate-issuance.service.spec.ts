@@ -8,6 +8,11 @@ describe('CertificateIssuanceService', () => {
       listCertificatesForAdmin: jest.fn().mockResolvedValue(['admin-cert']),
       listCertificateSummariesForAdmin: jest.fn().mockResolvedValue(['summary']),
       bulkRequestCertificate: jest.fn().mockResolvedValue({ id: 101 }),
+      // Levels 5 and 6 carry a usable template pool; the request path refuses
+      // to write for any level that does not.
+      findLevelsWithActiveTemplates: jest
+        .fn()
+        .mockImplementation(async (levelIds: number[]) => new Set(levelIds)),
       approveCertificate: jest.fn().mockResolvedValue({ id: 101, status: 'Issued' }),
       buildCertificatePdfBuffer: jest
         .fn()

@@ -46,6 +46,11 @@ describe('bulk loops carry failure reasons (F19)', () => {
     function makeService(approveImpl: (id: number) => Promise<unknown>) {
       const progression = {
         approveCertificate: jest.fn((id: number) => approveImpl(id)),
+        // Approvals run lowest-level-first; identity here keeps the assertions
+        // about ordering of results unchanged.
+        sortProgressionIdsByLevelOrder: jest.fn(
+          async (ids: number[]) => ids,
+        ),
       };
       return new CertificateIssuanceService(
         progression as any,

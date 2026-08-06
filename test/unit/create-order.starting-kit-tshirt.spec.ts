@@ -73,6 +73,7 @@ function buildService(input: {
     {} as any, // franchiseKit
     {} as any, // franchiseReads
     {} as any, // agreements
+    { run: async (fn: any) => fn({}) } as any, // transactions
   );
   return service;
 }

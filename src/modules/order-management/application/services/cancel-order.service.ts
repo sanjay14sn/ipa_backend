@@ -146,9 +146,21 @@ export class CancelOrderService {
             orderId,
             franchiseeId: opts.owner?.franchiseeId ?? props.franchiseeId,
             reason: opts.refundReason,
-            requirePayment: isPaid,
+            // Not `isPaid`. An order marked paid by an admin carries no
+            // payment row at all, so requiring one threw INVALID_STATE inside
+            // this transaction and rolled the whole cancellation back — those
+            // orders could never be cancelled. A missing payment means there
+            // is nothing to refund, not that cancellation must fail.
+            requirePayment: false,
             transaction: t,
           });
+          if (isPaid && begin.kind === "skip") {
+            // Still worth surfacing: it is also what a lost payment link looks
+            // like, and that is a reconciliation problem rather than a no-op.
+            this.logger.warn(
+              `Order ${orderId} is PAID but has no completed payment record; cancelled without a refund`,
+            );
+          }
         }
 
         const cancelledProps = cancelled.toProps();

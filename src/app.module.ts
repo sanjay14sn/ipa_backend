@@ -10,6 +10,7 @@ import { DatabaseModule } from './infrastructure/database/database.module';
 import { AuthInfrastructureModule } from './infrastructure/auth/auth.module';
 import { MailModule } from './infrastructure/mail/mail.module';
 import { RedisModule } from './infrastructure/cache/redis.module';
+import { HealthModule } from './infrastructure/health/health.module';
 import { SharedKernelModule } from './shared-kernel/shared-kernel.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { FranchiseNetworkModule } from './modules/franchise-network/franchise-network.module';
@@ -41,6 +42,7 @@ import { CertificationModule } from './modules/certification/certification.modul
     }),
     DatabaseModule,
     RedisModule,
+    HealthModule,
     AuthInfrastructureModule,
     SharedKernelModule,
     MailModule,

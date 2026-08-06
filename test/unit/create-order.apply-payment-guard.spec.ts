@@ -63,6 +63,8 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.franchiseKit as any,
     d.franchiseReads as any,
     d.agreements as any,
+    // Order creation + payment claim + publish run as one transaction.
+    { run: async (fn: any) => fn({}) } as any,
   );
 }
 
@@ -95,7 +97,7 @@ describe('CreateOrderService payment-record claim guard', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 
-  it('executeUnified destroys the just-created order lines + order on a claim CONFLICT, then rethrows when no winner order exists', async () => {
+  it('executeUnified rolls back the order on a claim CONFLICT, then rethrows when no winner order exists', async () => {
     const deps = makeDeps();
     deps.pricing.previewUnified.mockResolvedValue({
       totalAmount: 100,
@@ -140,9 +142,11 @@ describe('CreateOrderService payment-record claim guard', () => {
       ),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
 
-    // cleanup mirrors the franchise-kit claim path: lines first, then order
-    expect(deps.orderLines.destroy).toHaveBeenCalledWith({ orderId: 99 });
-    expect(deps.orders.destroy).toHaveBeenCalledWith({ id: 99 });
+    // Creation and the claim share one transaction, so losing the claim rolls
+    // the order back. The old compensating deletes were themselves two
+    // non-transactional statements that could half-apply.
+    expect(deps.orderLines.destroy).not.toHaveBeenCalled();
+    expect(deps.orders.destroy).not.toHaveBeenCalled();
     // the discarded order is never published
     expect(deps.outbox.publish).not.toHaveBeenCalled();
   });
@@ -250,9 +254,9 @@ describe('CreateOrderService payment-record claim guard', () => {
       ),
     ).resolves.toBe(winner);
 
-    // the duplicate is still discarded before returning the winner
-    expect(deps.orderLines.destroy).toHaveBeenCalledWith({ orderId: 99 });
-    expect(deps.orders.destroy).toHaveBeenCalledWith({ id: 99 });
+    // the duplicate is discarded by the rollback, not by compensating deletes
+    expect(deps.orderLines.destroy).not.toHaveBeenCalled();
+    expect(deps.orders.destroy).not.toHaveBeenCalled();
     expect(deps.orders.findAggregateById).toHaveBeenCalledWith(500);
     // the loser publishes nothing — the winning path already did
     expect(deps.outbox.publish).not.toHaveBeenCalled();

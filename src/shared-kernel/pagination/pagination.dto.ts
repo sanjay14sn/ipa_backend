@@ -4,9 +4,13 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Max,
   Min,
 } from 'class-validator';
 import { Type, Transform } from 'class-transformer';
+
+/** Hard ceiling on any client-supplied page size. See MAX_PAGE_LIMIT usage. */
+export const MAX_PAGE_LIMIT = 100;
 
 export class PaginationQueryDto {
   @IsOptional()
@@ -15,10 +19,16 @@ export class PaginationQueryDto {
   @Min(1)
   page?: number = 1;
 
+  /**
+   * Capped: unbounded, `?limit=100000000` pulled an entire table into Node
+   * memory. The repository clamps too, so a caller constructing the query
+   * object directly cannot bypass the DTO.
+   */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(MAX_PAGE_LIMIT)
   limit?: number = 20;
 }
 
