@@ -126,6 +126,35 @@ If a use case seems to require raw SQL, stop and propose a repository/ORM-based 
 
 Follow the existing layout under `src/`. A **bounded context** = one folder under `src/modules/<context-name>/`. **Cross-context business signals** go through **domain events** (`@nestjs/event-emitter`), not ad-hoc coupling in controllers.
 
+## Module boundaries are machine-checked
+
+`.dependency-cruiser.cjs` defines the rules; `test/architecture.spec.ts` runs them
+inside `npm run test:unit`, which CI runs. This is not advisory.
+
+- A module may import another module's **`index.ts` / `index-contracts.ts` only** —
+  never its `domain/`, `application/`, `infrastructure/` or `controllers/`.
+  **Type-only imports are exempt**, so a Sequelize model may name a sibling
+  model's type (TypeScript erases it; no runtime coupling).
+- `shared-kernel/` and `index-contracts.ts` are **leaves** — they import nothing
+  from modules. Enforced at `error`; keep it that way. The leaf property of
+  `index-contracts.ts` is exactly what lets an implementation implement a port
+  without importing the module root, which is what removes `forwardRef`.
+- `infrastructure/` and `shared-kernel/` must not reach into business modules.
+  `model-pool.ts` is the one sanctioned exception.
+
+**Legacy violations are budgeted, not exempted.** `test/architecture.spec.ts`
+holds a per-rule ceiling and the set of known cyclic module pairs. Fixing is
+always green; regressing is always red. **Lower a budget when you fix something;
+never raise one to make a build pass.** Run `npm run check:ddd-structure` to see
+the current violations.
+
+Two traps worth knowing:
+- dependency-cruiser substitutes `$1` **textually** and does not support `\1`
+  backreferences. A `(?!\1)` in a rule matches nothing and reports a triumphant
+  zero. That is why the spec asserts `totalCruised` before asserting any count.
+- New constructor dependencies go at the **end** of the parameter list — 63 spec
+  files construct services positionally.
+
 ## Layer Map
 
 | Layer | Location | Responsibility |
