@@ -1,8 +1,8 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { ContractingModule } from "../contracting/contracting.module";
 import { BulkImportModule } from "../bulk-import/bulk-import.module";
-import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentLevelCertificateRepository } from "./infrastructure/repositories/student-level-certificate.repository";
@@ -38,7 +38,8 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     BulkImportModule,
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
-    forwardRef(() => PartnerIdentityModule),
+    /** Leaf: FranchiseeRepository only — no command dependency. */
+    PartnerIdentityReadModule,
   ],
   controllers: [
     StudentFranchiseeController,

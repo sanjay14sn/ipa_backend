@@ -1,4 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
+import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
+import { StudentsReadModule } from "@students/students-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { FranchiseRepository } from "./infrastructure/repositories/franchise.repository";
@@ -38,6 +40,8 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
 @Module({
   imports: [
     forwardRef(() => ContractingModule),
+    PartnerIdentityReadModule,
+    /** Still needed for COMMANDS: AdminSetupService provisions franchisees. */
     forwardRef(() => PartnerIdentityModule),
     forwardRef(() => ReceivablesModule),
     forwardRef(() => require("../billing/billing.module").BillingModule),
@@ -57,7 +61,8 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
     forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
-    forwardRef(() => require("../students/students.module").StudentsModule),
+    /** Leaf: StudentsReadFacade.getDashboardCounts only. */
+    StudentsReadModule,
   ],
   controllers: [
     FranchiseNetworkPublicController,
