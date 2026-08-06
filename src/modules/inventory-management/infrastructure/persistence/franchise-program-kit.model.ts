@@ -15,8 +15,8 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import { ProgramKit } from "./program-kit.model";
 
 @Table({
@@ -55,14 +55,14 @@ export class FranchiseProgramKit extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @AllowNull(true)
   declare agreementId: number | null;
 
-  @BelongsTo(() => Agreement, { foreignKey: "agreementId" })
+  @BelongsTo((s) => s.models.getOrThrow<Agreement>("Agreement"), { foreignKey: "agreementId" })
   declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.INTEGER)

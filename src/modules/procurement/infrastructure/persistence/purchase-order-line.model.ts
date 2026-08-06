@@ -15,7 +15,7 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { PurchaseOrder } from "./purchase-order.model";
-import { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
+import type { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
 
 @Table({ tableName: "purchase_order_lines", timestamps: true })
 export class PurchaseOrderLine extends Model<
@@ -50,6 +50,6 @@ export class PurchaseOrderLine extends Model<
   @BelongsTo(() => PurchaseOrder, { foreignKey: "purchaseOrderId" })
   declare purchaseOrder?: NonAttribute<PurchaseOrder | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
+  @BelongsTo((s) => s.models.getOrThrow<InventoryItem>("InventoryItem"), { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 }

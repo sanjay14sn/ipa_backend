@@ -18,11 +18,11 @@ import {
 import { Stream } from "./stream.model";
 import { Level } from "./level.model";
 import { StreamTransition } from "./stream-transition.model";
-import { Student } from "../../../students/infrastructure/persistence/student.model";
-import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
-import { CertificateTemplate } from "../../../certification/infrastructure/persistence/certificate-template.model";
+import type { Student } from "../../../students/infrastructure/persistence/student.model";
+import type { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import type { CertificateTemplate } from "../../../certification/infrastructure/persistence/certificate-template.model";
 import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
-import { ProgramKit } from "@inventory-management/infrastructure/persistence/program-kit.model";
+import type { ProgramKit } from "@inventory-management/infrastructure/persistence/program-kit.model";
 
 @Table({ tableName: "program", timestamps: true })
 export class Program extends Model<
@@ -64,23 +64,21 @@ export class Program extends Model<
   @HasMany(() => StreamTransition, { foreignKey: "programId" })
   declare streamTransitions?: NonAttribute<StreamTransition[]>;
 
-  @HasMany(() => Student, { foreignKey: "programId" })
+  @HasMany((s) => s.models.getOrThrow<Student>("Student"), { foreignKey: "programId" })
   declare students?: NonAttribute<Student[]>;
 
-  @HasMany(() => CourseInstructor, { foreignKey: "programId" })
+  @HasMany((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "programId" })
   declare instructors?: NonAttribute<CourseInstructor[]>;
 
-  @HasMany(() => CertificateTemplate, { foreignKey: "programId" })
+  @HasMany((s) => s.models.getOrThrow<CertificateTemplate>("CertificateTemplate"), { foreignKey: "programId" })
   declare certificateTemplates?: NonAttribute<CertificateTemplate[]>;
 
   @HasMany(
-    () =>
-      require("../../../contracting/infrastructure/persistence/agreement.model")
-        .Agreement,
+    (s) => s.models.getOrThrow<Agreement>("Agreement"),
     { foreignKey: "programId" },
   )
   declare agreements?: NonAttribute<Agreement[]>;
 
-  @HasMany(() => ProgramKit, { foreignKey: "programId" })
+  @HasMany((s) => s.models.getOrThrow<ProgramKit>("ProgramKit"), { foreignKey: "programId" })
   declare programKits?: NonAttribute<ProgramKit[]>;
 }

@@ -37,7 +37,7 @@ export class ReceivableAction extends Model<
   })
   declare plan: NonAttribute<ReceivablePlan | null>;
 
-  @BelongsTo(() => require("./receivable-item.model").ReceivableItem, {
+  @BelongsTo((s) => s.models.getOrThrow<ReceivableItem>("ReceivableItem"), {
     foreignKey: "itemId",
     inverse: { as: "actions", type: "hasMany" },
   })

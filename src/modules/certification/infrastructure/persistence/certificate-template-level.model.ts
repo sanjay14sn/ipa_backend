@@ -13,7 +13,7 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import type { Level } from "@academic-catalog/infrastructure/persistence/level.model";
 import { CertificateTemplate } from "./certificate-template.model";
 
 /**
@@ -45,7 +45,7 @@ export class CertificateTemplateLevel extends Model<
   @Attribute(DataTypes.INTEGER)
   declare createdBy: number | null;
 
-  @BelongsTo(() => Level, { foreignKey: "levelId" })
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
   @BelongsTo(() => CertificateTemplate, { foreignKey: "certificateTemplateId" })

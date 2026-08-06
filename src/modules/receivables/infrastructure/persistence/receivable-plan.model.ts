@@ -36,9 +36,7 @@ export class ReceivablePlan extends Model<
   declare id: number;
 
   @BelongsTo(
-    () =>
-      require("../../../contracting/infrastructure/persistence/agreement.model")
-        .Agreement,
+    (s) => s.models.getOrThrow<Agreement>("Agreement"),
     { foreignKey: "agreementId" },
   )
   declare agreement: NonAttribute<Agreement | null>;
@@ -77,7 +75,7 @@ export class ReceivablePlan extends Model<
   @Attribute(DataTypes.DATE)
   declare completedAt: Date | null;
 
-  @HasMany(() => require("./receivable-item.model").ReceivableItem, {
+  @HasMany((s) => s.models.getOrThrow<ReceivableItem>("ReceivableItem"), {
     foreignKey: "planId",
   })
   declare items: NonAttribute<ReceivableItem[] | null>;

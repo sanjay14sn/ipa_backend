@@ -17,10 +17,10 @@ import {
 import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
 import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
-import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
-import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
-import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
-import { Student } from "../../../students/infrastructure/persistence/student.model";
+import type { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import type { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
+import type { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import type { Student } from "../../../students/infrastructure/persistence/student.model";
 
 @Table({ tableName: "franchise", timestamps: true })
 export class Franchise extends Model<
@@ -82,9 +82,7 @@ export class Franchise extends Model<
   declare franchiseeId: number;
 
   @BelongsTo(
-    () =>
-      require("../../../partner-identity/infrastructure/persistence/franchisee.model")
-        .Franchisee,
+    (s) => s.models.getOrThrow<Franchisee>("Franchisee"),
     { foreignKey: "franchiseeId" },
   )
   declare franchisee?: NonAttribute<Franchisee | null>;
@@ -114,22 +112,20 @@ export class Franchise extends Model<
   declare assignedByAdminId: number | null;
 
   @HasMany(
-    () =>
-      require("../../../contracting/infrastructure/persistence/agreement.model")
-        .Agreement,
+    (s) => s.models.getOrThrow<Agreement>("Agreement"),
     { foreignKey: "franchiseId" },
   )
   declare agreements?: NonAttribute<Agreement[]>;
 
-  @HasMany(() => OrderRecord, { foreignKey: "franchiseId" })
+  @HasMany((s) => s.models.getOrThrow<OrderRecord>("OrderRecord"), { foreignKey: "franchiseId" })
   declare orders?: NonAttribute<OrderRecord[]>;
 
-  @HasMany(() => ShipmentRecord, { foreignKey: "franchiseId" })
+  @HasMany((s) => s.models.getOrThrow<ShipmentRecord>("ShipmentRecord"), { foreignKey: "franchiseId" })
   declare shipments?: NonAttribute<ShipmentRecord[]>;
 
-  @HasMany(() => CourseInstructor, { foreignKey: "franchiseId" })
+  @HasMany((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "franchiseId" })
   declare instructors?: NonAttribute<CourseInstructor[]>;
 
-  @HasMany(() => Student, { foreignKey: "franchiseId" })
+  @HasMany((s) => s.models.getOrThrow<Student>("Student"), { foreignKey: "franchiseId" })
   declare students?: NonAttribute<Student[]>;
 }

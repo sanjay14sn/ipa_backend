@@ -23,10 +23,10 @@ import { InventoryBalance } from "./inventory-balance.model";
 import { InventoryReservation } from "./inventory-reservation.model";
 import { InventoryLevelTemplate } from "./inventory-level-template.model";
 import { ProgramKit } from "./program-kit.model";
-import { SupplierItemTerm } from "@procurement/infrastructure/persistence/supplier-item-term.model";
-import { PurchaseOrderLine } from "@procurement/infrastructure/persistence/purchase-order-line.model";
-import { PurchaseReceiptLine } from "@procurement/infrastructure/persistence/purchase-receipt-line.model";
-import { OrderLineRecord } from "@order-management/infrastructure/persistence/order-line.model";
+import type { SupplierItemTerm } from "@procurement/infrastructure/persistence/supplier-item-term.model";
+import type { PurchaseOrderLine } from "@procurement/infrastructure/persistence/purchase-order-line.model";
+import type { PurchaseReceiptLine } from "@procurement/infrastructure/persistence/purchase-receipt-line.model";
+import type { OrderLineRecord } from "@order-management/infrastructure/persistence/order-line.model";
 
 @Table({ tableName: "inventory_items", timestamps: true })
 export class InventoryItem extends Model<
@@ -108,15 +108,15 @@ export class InventoryItem extends Model<
   })
   declare programKits?: NonAttribute<ProgramKit[]>;
 
-  @HasMany(() => SupplierItemTerm, { foreignKey: "inventoryItemId" })
+  @HasMany((s) => s.models.getOrThrow<SupplierItemTerm>("SupplierItemTerm"), { foreignKey: "inventoryItemId" })
   declare supplierTerms?: NonAttribute<SupplierItemTerm[]>;
 
-  @HasMany(() => PurchaseOrderLine, { foreignKey: "inventoryItemId" })
+  @HasMany((s) => s.models.getOrThrow<PurchaseOrderLine>("PurchaseOrderLine"), { foreignKey: "inventoryItemId" })
   declare purchaseOrderLines?: NonAttribute<PurchaseOrderLine[]>;
 
-  @HasMany(() => PurchaseReceiptLine, { foreignKey: "inventoryItemId" })
+  @HasMany((s) => s.models.getOrThrow<PurchaseReceiptLine>("PurchaseReceiptLine"), { foreignKey: "inventoryItemId" })
   declare purchaseReceiptLines?: NonAttribute<PurchaseReceiptLine[]>;
 
-  @HasMany(() => OrderLineRecord, { foreignKey: "inventoryItemId" })
+  @HasMany((s) => s.models.getOrThrow<OrderLineRecord>("OrderLineRecord"), { foreignKey: "inventoryItemId" })
   declare orderLines?: NonAttribute<OrderLineRecord[]>;
 }

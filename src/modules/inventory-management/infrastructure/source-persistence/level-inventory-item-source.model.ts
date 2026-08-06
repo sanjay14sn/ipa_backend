@@ -14,7 +14,7 @@ import {
   BelongsTo,
   AllowNull,
 } from "@sequelize/core/decorators-legacy";
-import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import type { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
 import { InventorySourceRecord } from "./inventory-source.model";
 
 @Table({
@@ -49,7 +49,7 @@ export class LevelInventoryItemSourceRecord extends Model<
   @NotNull
   declare levelId: number;
 
-  @BelongsTo(() => Level, {
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), {
     foreignKey: {
       name: "levelId",
       onDelete: "CASCADE",

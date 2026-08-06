@@ -15,9 +15,9 @@ import {
 } from "@sequelize/core/decorators-legacy";
 import { ProgramRequestStatus } from "@shared/enums/domain.enums";
 import { Franchise } from "./franchise.model";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
-import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
-import { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
 
 @Table({ tableName: "program_requests", timestamps: true })
 export class ProgramRequest extends Model<
@@ -40,14 +40,14 @@ export class ProgramRequest extends Model<
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchisee>("Franchisee"), { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.STRING)
@@ -57,7 +57,7 @@ export class ProgramRequest extends Model<
   @Attribute(DataTypes.INTEGER)
   declare agreementId: number | null;
 
-  @BelongsTo(() => Agreement, { foreignKey: "agreementId" })
+  @BelongsTo((s) => s.models.getOrThrow<Agreement>("Agreement"), { foreignKey: "agreementId" })
   declare agreement?: NonAttribute<Agreement | null>;
 
   @Attribute(DataTypes.DATE)

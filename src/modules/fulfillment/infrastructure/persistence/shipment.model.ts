@@ -16,9 +16,9 @@ import {
   Unique,
 } from "@sequelize/core/decorators-legacy";
 import { ShipmentStatus } from "@shared/enums/domain.enums";
-import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 
 @Table({ tableName: "shipments", timestamps: true })
 export class ShipmentRecord extends Model<
@@ -35,21 +35,21 @@ export class ShipmentRecord extends Model<
   @NotNull
   declare orderId: number;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
+  @BelongsTo((s) => s.models.getOrThrow<OrderRecord>("OrderRecord"), { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
   @Attribute(DataTypes.STRING)
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchisee>("Franchisee"), { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.STRING)

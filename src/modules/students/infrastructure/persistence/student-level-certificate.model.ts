@@ -20,9 +20,9 @@ import {
   type CertificateDispatchStatus,
 } from "./student-level-progression.model";
 import { Student } from "./student.model";
-import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
-import { CourseInstructor } from "../../../course-instructor/infrastructure/persistence/course-instructor.model";
-import { CertificateTemplate } from "../../../certification/infrastructure/persistence/certificate-template.model";
+import type { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import type { CourseInstructor } from "../../../course-instructor/infrastructure/persistence/course-instructor.model";
+import type { CertificateTemplate } from "../../../certification/infrastructure/persistence/certificate-template.model";
 
 /**
  * One issued certificate, child of a StudentLevelProgression. A progression has
@@ -102,15 +102,15 @@ export class StudentLevelCertificate extends Model<
   @BelongsTo(() => StudentLevelProgression, { foreignKey: "progressionId" })
   declare progression?: NonAttribute<StudentLevelProgression | null>;
 
-  @BelongsTo(() => CertificateTemplate, { foreignKey: "certificateTemplateId" })
+  @BelongsTo((s) => s.models.getOrThrow<CertificateTemplate>("CertificateTemplate"), { foreignKey: "certificateTemplateId" })
   declare template?: NonAttribute<CertificateTemplate | null>;
 
   @BelongsTo(() => Student, { foreignKey: "studentId" })
   declare student?: NonAttribute<Student | null>;
 
-  @BelongsTo(() => Level, { foreignKey: "levelId" })
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
+  @BelongsTo((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }

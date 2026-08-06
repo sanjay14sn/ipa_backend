@@ -13,7 +13,7 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import type { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import { CITraining } from "./ci-training.model";
 import { CITrainingSession } from "./ci-training-session.model";
 
@@ -92,6 +92,6 @@ export class CITrainingAssignment extends Model<
   @BelongsTo(() => CITrainingSession, { foreignKey: "sessionId" })
   declare session?: NonAttribute<CITrainingSession | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
+  @BelongsTo((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }

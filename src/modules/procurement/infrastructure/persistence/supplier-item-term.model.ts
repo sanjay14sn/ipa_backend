@@ -15,7 +15,7 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { ProcurementSupplier } from "./supplier.model";
-import { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
+import type { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
 
 @Table({ tableName: "supplier_item_terms", timestamps: true })
 export class SupplierItemTerm extends Model<
@@ -64,6 +64,6 @@ export class SupplierItemTerm extends Model<
   @BelongsTo(() => ProcurementSupplier, { foreignKey: "supplierId" })
   declare supplier?: NonAttribute<ProcurementSupplier | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
+  @BelongsTo((s) => s.models.getOrThrow<InventoryItem>("InventoryItem"), { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 }

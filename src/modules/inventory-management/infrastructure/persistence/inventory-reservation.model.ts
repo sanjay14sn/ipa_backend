@@ -14,8 +14,8 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
-import { OrderLineRecord } from "@order-management/infrastructure/persistence/order-line.model";
+import type { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import type { OrderLineRecord } from "@order-management/infrastructure/persistence/order-line.model";
 import { InventoryItem } from "./inventory-item.model";
 import { InventoryLocation } from "./inventory-location.model";
 
@@ -52,10 +52,10 @@ export class InventoryReservation extends Model<
   @Attribute(DataTypes.DATE)
   declare releasedAt: Date | null;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
+  @BelongsTo((s) => s.models.getOrThrow<OrderRecord>("OrderRecord"), { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
-  @BelongsTo(() => OrderLineRecord, { foreignKey: "orderItemId" })
+  @BelongsTo((s) => s.models.getOrThrow<OrderLineRecord>("OrderLineRecord"), { foreignKey: "orderItemId" })
   declare orderItem?: NonAttribute<OrderLineRecord | null>;
 
   @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })

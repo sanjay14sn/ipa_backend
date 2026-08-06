@@ -44,7 +44,7 @@ export class AgreementSignatory extends Model<
   @NotNull
   declare agreementId: number;
 
-  @BelongsTo(() => require("./agreement.model").Agreement, {
+  @BelongsTo((s) => s.models.getOrThrow<Agreement>("Agreement"), {
     foreignKey: "agreementId",
   })
   declare agreement?: NonAttribute<Agreement | null>;

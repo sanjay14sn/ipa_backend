@@ -24,14 +24,14 @@ import {
   OrderPaymentStatus,
   OrderType,
 } from "@shared/enums/domain.enums";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import { OrderLineRecord } from "./order-line.model";
 import { DispatchOrderItemRecord } from "./dispatch-order-item.model";
-import { InventoryReservation } from "@inventory-management/infrastructure/persistence/inventory-reservation.model";
-import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
-import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
+import type { InventoryReservation } from "@inventory-management/infrastructure/persistence/inventory-reservation.model";
+import type { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import type { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
 
 @Table({ tableName: "orders", timestamps: true })
 export class OrderRecord extends Model<
@@ -52,21 +52,21 @@ export class OrderRecord extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;
 
-  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchisee>("Franchisee"), { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   /** Program this order belongs to. Nullable for legacy rows that pre-date program scoping. */
   @Attribute(DataTypes.INTEGER)
   declare programId: number | null;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.STRING)
@@ -142,12 +142,12 @@ export class OrderRecord extends Model<
   @HasMany(() => DispatchOrderItemRecord, { foreignKey: "orderId" })
   declare dispatchItems?: NonAttribute<DispatchOrderItemRecord[]>;
 
-  @HasMany(() => InventoryReservation, { foreignKey: "orderId" })
+  @HasMany((s) => s.models.getOrThrow<InventoryReservation>("InventoryReservation"), { foreignKey: "orderId" })
   declare reservations?: NonAttribute<InventoryReservation[]>;
 
-  @HasMany(() => FranchiseePayment, { foreignKey: "orderId" })
+  @HasMany((s) => s.models.getOrThrow<FranchiseePayment>("FranchiseePayment"), { foreignKey: "orderId" })
   declare payments?: NonAttribute<FranchiseePayment[]>;
 
-  @HasOne(() => ShipmentRecord, { foreignKey: "orderId" })
+  @HasOne((s) => s.models.getOrThrow<ShipmentRecord>("ShipmentRecord"), { foreignKey: "orderId" })
   declare shipment?: NonAttribute<ShipmentRecord | null>;
 }

@@ -14,7 +14,7 @@ import {
   Table,
   Default,
 } from "@sequelize/core/decorators-legacy";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 
 @Table({ tableName: "certificate_template", timestamps: true })
 export class CertificateTemplate extends Model<
@@ -30,7 +30,7 @@ export class CertificateTemplate extends Model<
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   /** Admin-facing label for this template within the program's pool. */

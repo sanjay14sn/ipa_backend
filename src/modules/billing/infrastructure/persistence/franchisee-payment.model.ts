@@ -19,12 +19,12 @@ import {
   PaymentType,
   PaymentRecordStatus,
 } from "@shared/enums/domain.enums";
-import { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
 import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
-import { ReceivableItem } from "@receivables/infrastructure/persistence/receivable-item.model";
-import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import type { ReceivableItem } from "@receivables/infrastructure/persistence/receivable-item.model";
+import type { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 
 @Table({ tableName: "franchisee_payments", timestamps: true })
 export class FranchiseePayment extends Model<
@@ -44,19 +44,19 @@ export class FranchiseePayment extends Model<
   @NotNull
   declare payerType: PaymentPayerType;
 
-  @BelongsTo(() => Franchisee, { foreignKey: "franchiseeId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchisee>("Franchisee"), { foreignKey: "franchiseeId" })
   declare franchisee?: NonAttribute<Franchisee | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare courseInstructorId: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: "courseInstructorId" })
+  @BelongsTo((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "courseInstructorId" })
   declare courseInstructor?: NonAttribute<CourseInstructor | null>;
 
   @Attribute(DataTypes.STRING)
   declare franchiseId: string | null;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.STRING)
@@ -66,16 +66,14 @@ export class FranchiseePayment extends Model<
   @Attribute(DataTypes.INTEGER)
   declare orderId: number | null;
 
-  @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
+  @BelongsTo((s) => s.models.getOrThrow<OrderRecord>("OrderRecord"), { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
   @Attribute(DataTypes.INTEGER)
   declare agreementId: number | null;
 
   @BelongsTo(
-    () =>
-      require("../../../contracting/infrastructure/persistence/agreement.model")
-        .Agreement,
+    (s) => s.models.getOrThrow<Agreement>("Agreement"),
     { foreignKey: "agreementId" },
   )
   declare agreement?: NonAttribute<Agreement | null>;
@@ -83,7 +81,7 @@ export class FranchiseePayment extends Model<
   @Attribute(DataTypes.INTEGER)
   declare receivableItemId: number | null;
 
-  @BelongsTo(() => ReceivableItem, { foreignKey: "receivableItemId" })
+  @BelongsTo((s) => s.models.getOrThrow<ReceivableItem>("ReceivableItem"), { foreignKey: "receivableItemId" })
   declare receivableItem?: NonAttribute<ReceivableItem | null>;
 
   @Attribute(DataTypes.STRING)

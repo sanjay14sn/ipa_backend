@@ -16,10 +16,10 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { OrderRecord } from "./order.model";
-import { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
-import { Student } from "@students/infrastructure/persistence/student.model";
-import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
-import { InventoryReservation } from "@inventory-management/infrastructure/persistence/inventory-reservation.model";
+import type { InventoryItem } from "@inventory-management/infrastructure/persistence/inventory-item.model";
+import type { Student } from "@students/infrastructure/persistence/student.model";
+import type { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import type { InventoryReservation } from "@inventory-management/infrastructure/persistence/inventory-reservation.model";
 
 @Table({ tableName: "order_items", timestamps: true })
 export class OrderLineRecord extends Model<
@@ -86,15 +86,15 @@ export class OrderLineRecord extends Model<
   @BelongsTo(() => OrderRecord, { foreignKey: "orderId" })
   declare order?: NonAttribute<OrderRecord | null>;
 
-  @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })
+  @BelongsTo((s) => s.models.getOrThrow<InventoryItem>("InventoryItem"), { foreignKey: "inventoryItemId" })
   declare inventoryItem?: NonAttribute<InventoryItem | null>;
 
-  @BelongsTo(() => Student, { foreignKey: "studentId" })
+  @BelongsTo((s) => s.models.getOrThrow<Student>("Student"), { foreignKey: "studentId" })
   declare student?: NonAttribute<Student | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
+  @BelongsTo((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 
-  @HasMany(() => InventoryReservation, { foreignKey: "orderItemId" })
+  @HasMany((s) => s.models.getOrThrow<InventoryReservation>("InventoryReservation"), { foreignKey: "orderItemId" })
   declare reservations?: NonAttribute<InventoryReservation[]>;
 }

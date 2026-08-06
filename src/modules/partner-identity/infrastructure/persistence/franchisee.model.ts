@@ -18,9 +18,9 @@ import {
 } from "@sequelize/core/decorators-legacy";
 import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import type { Agreement } from "@contracting/infrastructure/persistence/agreement.model";
-import { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
-import { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
-import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import type { OrderRecord } from "@order-management/infrastructure/persistence/order.model";
+import type { ShipmentRecord } from "@fulfillment/infrastructure/persistence/shipment.model";
+import type { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
 @Table({ tableName: "franchisee", timestamps: true })
 export class Franchisee extends Model<
   InferAttributes<Franchisee>,
@@ -91,27 +91,23 @@ export class Franchisee extends Model<
   declare franchiseeSignature: string | null;
 
   @HasMany(
-    () =>
-      require("../../../franchise-network/infrastructure/persistence/franchise.model")
-        .Franchise,
+    (s) => s.models.getOrThrow<Franchise>("Franchise"),
     { foreignKey: "franchiseeId" },
   )
   declare franchises?: NonAttribute<Franchise[]>;
 
   @HasMany(
-    () =>
-      require("../../../contracting/infrastructure/persistence/agreement.model")
-        .Agreement,
+    (s) => s.models.getOrThrow<Agreement>("Agreement"),
     { foreignKey: "franchiseeId" },
   )
   declare agreements?: NonAttribute<Agreement[]>;
 
-  @HasMany(() => OrderRecord, { foreignKey: "franchiseeId" })
+  @HasMany((s) => s.models.getOrThrow<OrderRecord>("OrderRecord"), { foreignKey: "franchiseeId" })
   declare orders?: NonAttribute<OrderRecord[]>;
 
-  @HasMany(() => ShipmentRecord, { foreignKey: "franchiseeId" })
+  @HasMany((s) => s.models.getOrThrow<ShipmentRecord>("ShipmentRecord"), { foreignKey: "franchiseeId" })
   declare shipments?: NonAttribute<ShipmentRecord[]>;
 
-  @HasMany(() => FranchiseePayment, { foreignKey: "franchiseeId" })
+  @HasMany((s) => s.models.getOrThrow<FranchiseePayment>("FranchiseePayment"), { foreignKey: "franchiseeId" })
   declare payments?: NonAttribute<FranchiseePayment[]>;
 }

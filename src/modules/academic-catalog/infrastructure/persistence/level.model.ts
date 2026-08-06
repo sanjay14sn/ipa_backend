@@ -17,9 +17,9 @@ import {
 } from "@sequelize/core/decorators-legacy";
 import { Program } from "./program.model";
 import { Stream } from "./stream.model";
-import { Student } from "@students/infrastructure/persistence/student.model";
-import { InventoryLevelTemplate } from "@inventory-management/infrastructure/persistence/inventory-level-template.model";
-import { LevelInventoryItemSourceRecord } from "@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model";
+import type { Student } from "@students/infrastructure/persistence/student.model";
+import type { InventoryLevelTemplate } from "@inventory-management/infrastructure/persistence/inventory-level-template.model";
+import type { LevelInventoryItemSourceRecord } from "@inventory-management/infrastructure/source-persistence/level-inventory-item-source.model";
 import { CITrainingLevel } from "./ci-training-level.model";
 
 @Table({
@@ -100,13 +100,13 @@ export class Level extends Model<
   @BelongsTo(() => CITrainingLevel, { foreignKey: "ciTrainingLevelId" })
   declare ciTrainingLevel?: NonAttribute<CITrainingLevel | null>;
 
-  @HasMany(() => Student, { foreignKey: "levelId" })
+  @HasMany((s) => s.models.getOrThrow<Student>("Student"), { foreignKey: "levelId" })
   declare students?: NonAttribute<Student[]>;
 
-  @HasMany(() => InventoryLevelTemplate, { foreignKey: "levelId" })
+  @HasMany((s) => s.models.getOrThrow<InventoryLevelTemplate>("InventoryLevelTemplate"), { foreignKey: "levelId" })
   declare inventoryTemplates?: NonAttribute<InventoryLevelTemplate[]>;
 
-  @HasMany(() => LevelInventoryItemSourceRecord, {
+  @HasMany((s) => s.models.getOrThrow<LevelInventoryItemSourceRecord>("LevelInventoryItemSourceRecord"), {
     foreignKey: {
       name: "levelId",
       onDelete: "CASCADE",

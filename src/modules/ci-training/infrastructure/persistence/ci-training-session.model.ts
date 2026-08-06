@@ -15,7 +15,7 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
+import type { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
 import { CITrainingAssignment } from "./ci-training-assignment.model";
 
 @Table({
@@ -67,7 +67,7 @@ export class CITrainingSession extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @BelongsTo(() => CITrainingLevel, { foreignKey: "trainingLevelId" })
+  @BelongsTo((s) => s.models.getOrThrow<CITrainingLevel>("CITrainingLevel"), { foreignKey: "trainingLevelId" })
   declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
 
   @HasMany(() => CITrainingAssignment, { foreignKey: "sessionId" })

@@ -15,7 +15,7 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { ReceivablePlan } from "./receivable-plan.model";
-import { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
+import type { FranchiseePayment } from "@billing/infrastructure/persistence/franchisee-payment.model";
 import { ReceivableAction } from "./receivable-action.model";
 
 @Table({ tableName: "receivable_items", timestamps: true })
@@ -87,7 +87,7 @@ export class ReceivableItem extends Model<
   @Attribute(DataTypes.STRING)
   declare waiveReason: string | null;
 
-  @BelongsTo(() => FranchiseePayment, { foreignKey: "paymentId" })
+  @BelongsTo((s) => s.models.getOrThrow<FranchiseePayment>("FranchiseePayment"), { foreignKey: "paymentId" })
   declare payment: NonAttribute<FranchiseePayment | null>;
 
   @Attribute(DataTypes.BOOLEAN)

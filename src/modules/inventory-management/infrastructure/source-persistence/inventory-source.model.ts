@@ -16,8 +16,8 @@ import {
   BelongsTo,
   HasMany,
 } from "@sequelize/core/decorators-legacy";
-import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import { LevelInventoryItemSourceRecord } from "./level-inventory-item-source.model";
 
 @Table({ tableName: "inventory", timestamps: true })
@@ -51,10 +51,10 @@ export class InventorySourceRecord extends Model<
   @Attribute(DataTypes.INTEGER)
   declare programId: number | null;
 
-  @BelongsTo(() => Level, { foreignKey: "levelId" })
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.DECIMAL(10, 2))

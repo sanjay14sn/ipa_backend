@@ -51,8 +51,9 @@ const BUDGET: Record<string, number> = {
   // Encapsulation. Falls as consumers move onto ports. Note this is a DIFFERENT
   // measure from no-circular below: routing an import through a public surface
   // improves encapsulation without necessarily reducing coupling, so watch both.
-  'no-cross-module-internals': 392,
-  'no-circular': 103,
+  'no-cross-module-internals': 309,
+  // RUNTIME cycles only — type-only edges are excluded, see the rule comment.
+  'no-circular': 62,
   'platform-does-not-reach-into-modules': 10,
   'no-orphan-modules': 0,
 };
@@ -63,28 +64,35 @@ const BUDGET: Record<string, number> = {
  * ADDED to this list.
  */
 const KNOWN_CYCLE_PAIRS = new Set([
-  'academic-catalog<->bulk-import', 'academic-catalog<->certification',
-  'academic-catalog<->ci-training', 'academic-catalog<->contracting',
-  'academic-catalog<->course-instructor', 'academic-catalog<->inventory-management',
-  'academic-catalog<->order-management', 'academic-catalog<->students',
-  'billing<->ci-training', 'billing<->contracting', 'billing<->course-instructor',
-  'billing<->franchise-network', 'billing<->order-management',
-  'billing<->partner-identity', 'billing<->receivables',
+  'academic-catalog<->bulk-import', 'academic-catalog<->ci-training',
+  'academic-catalog<->contracting', 'academic-catalog<->students',
+  'billing<->ci-training', 'billing<->contracting',
+  'billing<->franchise-network', 'billing<->receivables',
   'bulk-import<->course-instructor', 'bulk-import<->franchise-network',
   'bulk-import<->partner-identity', 'ci-training<->contracting',
-  'ci-training<->course-instructor', 'ci-training<->franchise-network',
-  'ci-training<->receivables', 'contracting<->course-instructor',
-  'contracting<->franchise-network', 'contracting<->partner-identity',
-  'contracting<->receivables', 'course-instructor<->franchise-network',
-  'course-instructor<->order-management', 'course-instructor<->partner-identity',
-  'franchise-network<->fulfillment', 'franchise-network<->inventory-management',
-  'franchise-network<->order-management', 'franchise-network<->partner-identity',
-  'franchise-network<->receivables', 'franchise-network<->students',
-  'fulfillment<->order-management', 'fulfillment<->partner-identity',
-  'inventory-management<->order-management', 'inventory-management<->procurement',
-  'order-management<->partner-identity', 'order-management<->students',
-  'partner-identity<->students',
+  'ci-training<->franchise-network', 'ci-training<->receivables',
+  'contracting<->course-instructor', 'contracting<->franchise-network',
+  'contracting<->partner-identity', 'contracting<->receivables',
+  'course-instructor<->franchise-network', 'course-instructor<->partner-identity',
+  'franchise-network<->partner-identity', 'franchise-network<->receivables',
+  'franchise-network<->students', 'partner-identity<->students',
 ]);
+
+/**
+ * Closed by the type-only association conversion (2026-08-06): 18 pairs whose
+ * only remaining link was Sequelize `@BelongsTo`/`@HasMany` wiring —
+ * academic-catalog<->certification, <->course-instructor,
+ * <->inventory-management, <->order-management; billing<->course-instructor,
+ * <->order-management, <->partner-identity; ci-training<->course-instructor;
+ * course-instructor<->order-management; franchise-network<->fulfillment,
+ * <->inventory-management, <->order-management;
+ * fulfillment<->order-management, <->partner-identity;
+ * inventory-management<->order-management, <->procurement;
+ * order-management<->partner-identity, <->students.
+ *
+ * The 24 above all have a real code edge and need the orchestration moved or
+ * evented — more ports will not close them.
+ */
 
 const moduleOf = (p: string): string | null => {
   const m = /^src\/modules\/([^/]+)\//.exec(p);

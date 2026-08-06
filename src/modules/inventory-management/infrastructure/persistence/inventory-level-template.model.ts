@@ -13,7 +13,7 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import type { Level } from "@academic-catalog/infrastructure/persistence/level.model";
 import { InventoryItem } from "./inventory-item.model";
 
 @Table({ tableName: "inventory_level_templates", timestamps: true })
@@ -38,7 +38,7 @@ export class InventoryLevelTemplate extends Model<
   @NotNull
   declare defaultQuantity: number;
 
-  @BelongsTo(() => Level, { foreignKey: "levelId" })
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
   @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })

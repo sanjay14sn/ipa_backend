@@ -66,10 +66,15 @@ module.exports = {
     },
     {
       name: 'no-circular',
-      comment: 'Import cycles are what forwardRef and lazy require() paper over.',
+      comment:
+        'Import cycles are what forwardRef and lazy require() paper over. ' +
+        'Type-only edges are excluded because TypeScript erases them: they ' +
+        'produce no require() at runtime and therefore cannot cause the TDZ ' +
+        'crashes this rule exists to prevent. A type-level cycle between two ' +
+        'model files is harmless; a runtime one is not.',
       severity: 'warn',
       from: {},
-      to: { circular: true },
+      to: { circular: true, dependencyTypesNot: ['type-only'] },
     },
 
     // ── already clean: enforced hard ──────────────────────────────────────────

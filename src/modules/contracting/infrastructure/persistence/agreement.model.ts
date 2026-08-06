@@ -25,7 +25,7 @@ import type { Franchise } from "@franchise-network/infrastructure/persistence/fr
 import type { Franchisee } from "@partner-identity/infrastructure/persistence/franchisee.model";
 import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import type { ReceivablePlan } from "@receivables/infrastructure/persistence/receivable-plan.model";
-import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
+import type { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import type { AgreementSignatory } from "./agreement-signatory.model";
 
 /**
@@ -64,9 +64,7 @@ export class Agreement extends Model<
   declare franchiseId: string;
 
   @BelongsTo(
-    () =>
-      require("../../../franchise-network/infrastructure/persistence/franchise.model")
-        .Franchise,
+    (s) => s.models.getOrThrow<Franchise>("Franchise"),
     { foreignKey: "franchiseId" },
   )
   declare franchise?: NonAttribute<Franchise | null>;
@@ -76,9 +74,7 @@ export class Agreement extends Model<
   declare franchiseeId: number;
 
   @BelongsTo(
-    () =>
-      require("../../../partner-identity/infrastructure/persistence/franchisee.model")
-        .Franchisee,
+    (s) => s.models.getOrThrow<Franchisee>("Franchisee"),
     { foreignKey: "franchiseeId" },
   )
   declare franchisee?: NonAttribute<Franchisee | null>;
@@ -88,9 +84,7 @@ export class Agreement extends Model<
   declare programId: number | null;
 
   @BelongsTo(
-    () =>
-      require("../../../academic-catalog/infrastructure/persistence/program.model")
-        .Program,
+    (s) => s.models.getOrThrow<Program>("Program"),
     { foreignKey: "programId" },
   )
   declare program?: NonAttribute<Program | null>;
@@ -99,7 +93,7 @@ export class Agreement extends Model<
   @Attribute(DataTypes.INTEGER)
   declare courseInstructorId: number | null;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: "courseInstructorId" })
+  @BelongsTo((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "courseInstructorId" })
   declare courseInstructor?: NonAttribute<CourseInstructor | null>;
 
   /** Predecessor agreement this row replaces (renewal / supersession chain). */
@@ -171,7 +165,7 @@ export class Agreement extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
-  @HasMany(() => require("./agreement-signatory.model").AgreementSignatory, {
+  @HasMany((s) => s.models.getOrThrow<AgreementSignatory>("AgreementSignatory"), {
     foreignKey: "agreementId",
   })
   declare signatories?: NonAttribute<AgreementSignatory[]>;

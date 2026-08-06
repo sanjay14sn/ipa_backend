@@ -15,7 +15,7 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import { FranchiseKitItem } from "./franchise-kit-item.model";
 
 @Table({
@@ -50,7 +50,7 @@ export class FranchiseKitSelection extends Model<
   @NotNull
   declare franchiseId: string;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
   @Attribute(DataTypes.INTEGER)

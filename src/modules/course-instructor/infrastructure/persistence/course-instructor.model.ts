@@ -17,9 +17,9 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { CiStatus } from "../../../../shared-kernel/enums/domain.enums";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
-import { CITraining } from "@ci-training/infrastructure/persistence/ci-training.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { CITraining } from "@ci-training/infrastructure/persistence/ci-training.model";
 
 @Table({ tableName: "course_instructor", timestamps: true })
 export class CourseInstructor extends Model<
@@ -109,12 +109,12 @@ export class CourseInstructor extends Model<
   @Attribute(DataTypes.STRING)
   declare ciSignature: string | null;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
-  @HasMany(() => CITraining, { foreignKey: "instructorId" })
+  @HasMany((s) => s.models.getOrThrow<CITraining>("CITraining"), { foreignKey: "instructorId" })
   declare trainings?: NonAttribute<CITraining[]>;
 }

@@ -16,9 +16,9 @@ import {
   Unique,
 } from "@sequelize/core/decorators-legacy";
 import { StudentStatus } from "@students/domain/entities/student.entity";
-import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
-import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { Level } from "@academic-catalog/infrastructure/persistence/level.model";
 
 @Table({ tableName: "students", timestamps: true })
 export class Student extends Model<
@@ -146,12 +146,12 @@ export class Student extends Model<
   @Default(false)
   declare materialsOrdered?: boolean;
 
-  @BelongsTo(() => Franchise, { foreignKey: "franchiseId" })
+  @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
-  @BelongsTo(() => Level, { foreignKey: "levelId" })
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 }

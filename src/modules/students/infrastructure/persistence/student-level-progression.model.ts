@@ -15,8 +15,8 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { Student } from "./student.model";
-import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
-import { CourseInstructor } from "../../../course-instructor/infrastructure/persistence/course-instructor.model";
+import type { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
+import type { CourseInstructor } from "../../../course-instructor/infrastructure/persistence/course-instructor.model";
 
 export type StudentLevelProgressionStatus =
   | "ENROLLED"
@@ -135,9 +135,9 @@ export class StudentLevelProgression extends Model<
   @BelongsTo(() => Student, { foreignKey: "studentId" })
   declare student?: NonAttribute<Student | null>;
 
-  @BelongsTo(() => Level, { foreignKey: "levelId" })
+  @BelongsTo((s) => s.models.getOrThrow<Level>("Level"), { foreignKey: "levelId" })
   declare level?: NonAttribute<Level | null>;
 
-  @BelongsTo(() => CourseInstructor, { foreignKey: "instructorId" })
+  @BelongsTo((s) => s.models.getOrThrow<CourseInstructor>("CourseInstructor"), { foreignKey: "instructorId" })
   declare instructor?: NonAttribute<CourseInstructor | null>;
 }

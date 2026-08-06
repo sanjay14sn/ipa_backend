@@ -14,7 +14,7 @@ import {
   Table,
 } from "@sequelize/core/decorators-legacy";
 import { InventoryItem } from "./inventory-item.model";
-import { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
+import type { CITrainingLevel } from "@academic-catalog/infrastructure/persistence/ci-training-level.model";
 
 @Table({
   tableName: "inventory_ci_training_level_templates",
@@ -48,7 +48,7 @@ export class InventoryCITrainingLevelTemplate extends Model<
   @NotNull
   declare defaultQuantity: number;
 
-  @BelongsTo(() => CITrainingLevel, { foreignKey: "ciTrainingLevelId" })
+  @BelongsTo((s) => s.models.getOrThrow<CITrainingLevel>("CITrainingLevel"), { foreignKey: "ciTrainingLevelId" })
   declare trainingLevel?: NonAttribute<CITrainingLevel | null>;
 
   @BelongsTo(() => InventoryItem, { foreignKey: "inventoryItemId" })

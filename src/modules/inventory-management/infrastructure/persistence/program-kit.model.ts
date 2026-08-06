@@ -15,7 +15,7 @@ import {
   PrimaryKey,
   Table,
 } from "@sequelize/core/decorators-legacy";
-import { Program } from "@academic-catalog/infrastructure/persistence/program.model";
+import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import { InventoryItem } from "./inventory-item.model";
 import { FranchiseProgramKit } from "./franchise-program-kit.model";
 
@@ -51,7 +51,7 @@ export class ProgramKit extends Model<
   @NotNull
   declare programId: number;
 
-  @BelongsTo(() => Program, { foreignKey: "programId" })
+  @BelongsTo((s) => s.models.getOrThrow<Program>("Program"), { foreignKey: "programId" })
   declare program?: NonAttribute<Program | null>;
 
   @Attribute(DataTypes.INTEGER)
