@@ -16,7 +16,7 @@ import { FranchiseKitService } from "@inventory-management/application/services/
 import { AgreementsService } from "@contracting/application/services/agreements.service";
 // Shared with billing and the agreement PDF so a GST_RATE change cannot
 // desynchronise order lines from contract fees.
-import { GST_RATE } from "@billing/application/services/gst.util";
+import { GST_RATE } from "@shared/money/gst.util";
 
 @Injectable()
 export class OrderPricingService {

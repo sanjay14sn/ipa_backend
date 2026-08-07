@@ -25,7 +25,7 @@ import { CounterRepository } from "@shared/ids/counter.repository";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
 import { CiTerms } from "@contracting/domain/value-objects/agreement-terms";
-import { applyGstToFranchiseFee } from "@billing/application/services/gst.util";
+import { applyGstToFranchiseFee } from "@shared/money/gst.util";
 import { BillingCommandFacade } from "@billing/application/facades/billing-command.facade";
 import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { PartnerIdentityReadFacade } from "@partner-identity/application/services/partner-identity-read.facade";

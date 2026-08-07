@@ -31,7 +31,7 @@ import {
   RECEIVABLES_READER,
   type ReceivablesReader,
 } from "@receivables/index-contracts";
-import { applyGstToFranchiseFee } from "./gst.util";
+import { applyGstToFranchiseFee } from "@shared/money/gst.util";
 import type { FranchiseePayment } from "../../infrastructure/persistence/franchisee-payment.model";
 
 @Injectable()

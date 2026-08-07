@@ -6,7 +6,7 @@ import { AgreementScheduleBDataService } from "./agreement-schedule-b-data.servi
 // hardcode 0.18 and round GST to whole rupees while billing charged the
 // paise-rounded figure, so the signed agreement could state a number the
 // franchisee was never actually charged.
-import { GST_RATE, applyGstToFranchiseFee } from "@billing/application/services/gst.util";
+import { GST_RATE, applyGstToFranchiseFee } from "@shared/money/gst.util";
 
 const GST_RATE_LABEL = `${Math.round(GST_RATE * 100)}% GST`;
 

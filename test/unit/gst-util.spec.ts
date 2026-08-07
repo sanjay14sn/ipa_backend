@@ -1,7 +1,7 @@
 import {
   applyGstToFranchiseFee,
   GST_RATE,
-} from "@billing/application/services/gst.util";
+} from "@shared/money/gst.util";
 
 describe("applyGstToFranchiseFee", () => {
   it("treats `inclusive=true` as already containing GST (no surcharge)", () => {

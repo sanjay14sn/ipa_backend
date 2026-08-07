@@ -19,7 +19,7 @@ import {
   ReceivableItemEntity,
   ReceivableItemProps,
 } from "./receivable-item.entity";
-import { applyGstToFranchiseFee } from "@billing/application/services/gst.util";
+import { applyGstToFranchiseFee } from "@shared/money/gst.util";
 
 export interface ReceivablePlanProps {
   id: number;
