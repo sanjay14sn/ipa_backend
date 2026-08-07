@@ -193,6 +193,65 @@ describe('architecture boundaries', () => {
   });
 });
 
+/**
+ * Two long tails from the rating report that are too large to big-bang and too
+ * easy to grow silently. Neither is a rule — they are ceilings that only ever
+ * come down, so a burn-down is always green and a regression is always red.
+ *
+ * Deliberately NOT dependency-cruiser rules: both are about what a call looks
+ * like, not about who imports whom.
+ */
+const TAIL_BUDGET = {
+  /**
+   * `.findAll()` with no limit/offset/pagination within the call. Every one is
+   * a query that grows with the table — fine at 200 rows, an outage at 200k.
+   */
+  unboundedFindAll: 176,
+  /**
+   * `new ErrorException('CODE', ...)` at the call site rather than a typed
+   * error class. The typed-class pattern took (52 classes now), but the inline
+   * tail has not shrunk, and inline codes are what make error handling
+   * untypeable and inconsistent across contexts.
+   */
+  inlineErrorException: 407,
+};
+
+describe('code-shape tails', () => {
+  const srcFiles = (): string[] => {
+    const out: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith('.ts')) out.push(p);
+      }
+    };
+    walk(join(ROOT, 'src'));
+    return out;
+  };
+
+  it('does not grow unbounded findAll calls', () => {
+    let count = 0;
+    for (const f of srcFiles()) {
+      const s = readFileSync(f, 'utf8');
+      for (const m of s.matchAll(/\.findAll\(/g)) {
+        const window = s.slice(m.index!, m.index! + 400);
+        if (!/\blimit\b|\boffset\b|paginate/.test(window)) count++;
+      }
+    }
+    expect(count).toBeLessThanOrEqual(TAIL_BUDGET.unboundedFindAll);
+  });
+
+  it('does not grow inline ErrorException call sites', () => {
+    let count = 0;
+    for (const f of srcFiles()) {
+      count += (readFileSync(f, 'utf8').match(/new ErrorException\(/g) ?? [])
+        .length;
+    }
+    expect(count).toBeLessThanOrEqual(TAIL_BUDGET.inlineErrorException);
+  });
+});
+
 describe('nest module graph', () => {
   /**
    * Zero, and it stays zero.
