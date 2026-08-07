@@ -2,7 +2,6 @@ import { Module, forwardRef } from "@nestjs/common";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
-import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
 import { AgreementRepository } from "./infrastructure/repositories/agreement.repository";
 import { AgreementSignatureAuditRepository } from "./infrastructure/repositories/agreement-signature-audit.repository";
@@ -43,7 +42,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     PartnerIdentityReadModule,
     /** Still needed for COMMANDS: signature capture writes franchisee rows. */
     forwardRef(() => PartnerIdentityModule),
-    forwardRef(() => CourseInstructorModule),
     // Leaf: supplies COURSE_INSTRUCTOR_READER without a module edge.
     CourseInstructorReadModule,
   ],

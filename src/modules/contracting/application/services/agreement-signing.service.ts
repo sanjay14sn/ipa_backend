@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   AgreementKind,
   AgreementSignatoryRole,
@@ -15,7 +15,10 @@ import { AgreementMapper } from "../../infrastructure/mappers/agreement.mapper";
 import { AgreementLifecycleEvent, AgreementSignedEvent } from "@shared/events/domain-events.classes";
 import { SubmitAgreementSignatureInput } from "../dto/agreements-service.inputs";
 import { FranchiseeSignatureService } from "../../../partner-identity/application/services/franchisee-signature.service";
-import { CISignatureService } from "../../../course-instructor/application/services/ci-signature.service";
+import {
+  COURSE_INSTRUCTOR_SIGNATURE,
+  type CourseInstructorSignaturePort,
+} from "@course-instructor/index-contracts";
 import { FranchiseePaymentRepository } from "../../../billing/infrastructure/repositories/franchisee-payment.repository";
 import { AgreementEntity } from "../../domain/entities/agreement.entity";
 
@@ -33,7 +36,8 @@ export class AgreementSigningService {
     private readonly agreementRepo: AgreementRepository,
     private readonly transactions: TransactionService,
     private readonly franchiseeSignature: FranchiseeSignatureService,
-    private readonly ciSignature: CISignatureService,
+    @Inject(COURSE_INSTRUCTOR_SIGNATURE)
+    private readonly ciSignature: CourseInstructorSignaturePort,
     private readonly signatureAudit: AgreementSignatureAuditService,
     private readonly franchiseePaymentRepo: FranchiseePaymentRepository,
     private readonly emitter: AgreementsEventEmitter,

@@ -2,10 +2,15 @@ import { Module } from "@nestjs/common";
 import { CourseInstructorRepository } from "./infrastructure/repositories/course-instructor.repository";
 import { CourseInstructorReadAdapter } from "./infrastructure/adapters/course-instructor-read.adapter";
 import { CourseInstructorReadFacade } from "./application/services/course-instructor-read.facade";
-import { COURSE_INSTRUCTOR_READER } from "./index-contracts";
+import { CISignatureService } from "./application/services/ci-signature.service";
+import {
+  COURSE_INSTRUCTOR_READER,
+  COURSE_INSTRUCTOR_SIGNATURE,
+} from "./index-contracts";
 
 /**
- * Read-only surface of the course-instructor context.
+ * The course-instructor context's dependency-free port surface: the reads, plus
+ * one narrow signature write (see index-contracts for why it belongs here).
  *
  * `imports: []` — a leaf in the Nest graph, so any context may import it,
  * including ones course-instructor itself depends on. See
@@ -21,7 +26,14 @@ import { COURSE_INSTRUCTOR_READER } from "./index-contracts";
     // leaf too. Most of the others inject services and cannot — which is why the
     // adapter above exists at all.
     CourseInstructorReadFacade,
+    // Repository-only, so it satisfies the leaf constraint. See index-contracts.
+    CISignatureService,
+    { provide: COURSE_INSTRUCTOR_SIGNATURE, useExisting: CISignatureService },
   ],
-  exports: [COURSE_INSTRUCTOR_READER, CourseInstructorReadFacade],
+  exports: [
+    COURSE_INSTRUCTOR_READER,
+    COURSE_INSTRUCTOR_SIGNATURE,
+    CourseInstructorReadFacade,
+  ],
 })
 export class CourseInstructorReadModule {}

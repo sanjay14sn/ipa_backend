@@ -7,6 +7,13 @@
  *
  * Read-only and narrow: the three methods other contexts actually call.
  *
+ * One narrow WRITE port lives here too — signature capture. The rule that makes
+ * a leaf work is not "reads only", it is "the provider needs nothing but global
+ * tokens", and the signature service needs only this context's repository. It is
+ * here because agreement signing (in contracting) must stamp the instructor's
+ * signature, and dragging the whole CourseInstructorModule in for that was the
+ * last thing keeping contracting and course-instructor mutually imported.
+ *
  * NOT covered here, deliberately: partner-identity writes to `password` and
  * `credentialsIssuedAt` on this context's rows (course-instructor-auth.service,
  * issue-course-instructor-credentials.listener). Those are writes into another
@@ -42,4 +49,20 @@ export interface CourseInstructorReader {
   findByIds(ids: number[]): Promise<CourseInstructorView[]>;
   findByEmail(email: string): Promise<CourseInstructorView | null>;
   getCounts(franchiseId: string): Promise<CourseInstructorCounts>;
+}
+
+export const COURSE_INSTRUCTOR_SIGNATURE = Symbol('COURSE_INSTRUCTOR_SIGNATURE');
+
+/** Signature capture for the agreement-signing flow. See the note above. */
+export interface CourseInstructorSignaturePort {
+  /**
+   * Resolve the signature path to stamp on an agreement: the stored one when it
+   * is still fetchable and no new upload was given, otherwise the upload (which
+   * is persisted first). Throws SIGNATURE_REQUIRED when neither is available.
+   */
+  resolveOrCaptureSignature(
+    instructorId: number,
+    uploadedPath?: string,
+  ): Promise<string>;
+  replaceSignature(instructorId: number, uploadedPath: string): Promise<void>;
 }
