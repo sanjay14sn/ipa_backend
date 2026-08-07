@@ -13,7 +13,6 @@ import { AgreementSwitcherService } from "./application/services/agreement-switc
 import { CiAgreementViewService } from "./application/services/ci-agreement-view.service";
 import { AgreementsEventEmitter } from "./events/agreements.emitter";
 import { BillingModule } from "../billing/billing.module";
-import { FranchiseNetworkModule } from "../franchise-network/franchise-network.module";
 import { ReceivablesModule } from "../receivables/receivables.module";
 import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { ContractingAdminAuthController } from "./controllers/admin-auth.controller";
@@ -38,7 +37,6 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     /** Leaf: FRANCHISE_READER, no module edge. */
     FranchiseNetworkReadModule,
     /** Still needed: FranchiseRepository + ProgramRequestService reads. */
-    forwardRef(() => FranchiseNetworkModule),
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
     forwardRef(() => ReceivablesModule),

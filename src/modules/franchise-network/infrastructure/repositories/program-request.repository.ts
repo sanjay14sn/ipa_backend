@@ -54,6 +54,25 @@ export class ProgramRequestRepository extends BaseRepository<
     } as any);
   }
 
+  /**
+   * Pending requests for a franchise that have no agreement yet — the agreement
+   * switcher's "still waiting" list. Filters in SQL and eager-loads `program`
+   * because the switcher labels each row with the program name.
+   */
+  async findPendingWithoutAgreementByFranchise(
+    franchiseId: string,
+  ): Promise<ProgramRequest[]> {
+    return this.findAll({
+      where: {
+        franchiseId,
+        status: ProgramRequestStatus.Pending,
+        agreementId: null,
+      } as any,
+      include: [programInclude],
+      order: [["requestedAt", "DESC"]],
+    } as any);
+  }
+
   async findByFranchisee(franchiseeId: number): Promise<ProgramRequest[]> {
     return this.findAll({
       where: { franchiseeId } as any,

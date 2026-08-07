@@ -12,7 +12,10 @@ import {
   AgreementProps,
 } from "../../domain/entities/agreement.entity";
 import { CiTerms } from "../../domain/value-objects/agreement-terms";
-import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+} from "@franchise-network/index-contracts";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { COURSE_INSTRUCTOR_READER, type CourseInstructorReader } from "@course-instructor/index-contracts";
 import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
@@ -99,7 +102,8 @@ export class CiAgreementViewService {
   constructor(
     private readonly agreementRepo: AgreementRepository,
     private readonly agreements: AgreementsService,
-    private readonly franchiseRepo: FranchiseRepository,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseRepo: FranchiseReader,
     private readonly franchiseeRepo: FranchiseeRepository,
     @Inject(COURSE_INSTRUCTOR_READER)
     private readonly instructorRepo: CourseInstructorReader,

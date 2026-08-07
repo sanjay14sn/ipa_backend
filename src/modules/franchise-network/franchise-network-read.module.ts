@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { FranchiseRepository } from "./infrastructure/repositories/franchise.repository";
 import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
+import { ProgramRequestRepository } from "./infrastructure/repositories/program-request.repository";
 import { FranchiseReadAdapter } from "./infrastructure/adapters/franchise-read.adapter";
 import { FRANCHISE_READER } from "./index-contracts";
 
@@ -31,6 +32,7 @@ import { FRANCHISE_READER } from "./index-contracts";
   providers: [
     FranchiseRepository,
     AdminRepository,
+    ProgramRequestRepository,
     FranchiseReadAdapter,
     { provide: FRANCHISE_READER, useExisting: FranchiseReadAdapter },
   ],

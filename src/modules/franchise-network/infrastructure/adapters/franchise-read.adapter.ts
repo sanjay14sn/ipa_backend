@@ -1,8 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { FranchiseRepository } from "../repositories/franchise.repository";
 import { AdminRepository } from "@platform-admin/infrastructure/repositories/admin.repository";
+import { ProgramRequestRepository } from "../repositories/program-request.repository";
 import type {
   AdminScope,
+  PendingProgramRequestView,
   FranchiseListQuery,
   FranchiseReader,
   FranchiseView,
@@ -30,6 +32,7 @@ export class FranchiseReadAdapter implements FranchiseReader {
     // Warehouse resolution walks franchise -> assigned admin. AdminRepository is
     // itself repository-only, so the read module stays a leaf.
     private readonly admins: AdminRepository,
+    private readonly programRequests: ProgramRequestRepository,
   ) {}
 
   findById(id: string): Promise<FranchiseView | null> {
@@ -67,6 +70,24 @@ export class FranchiseReadAdapter implements FranchiseReader {
 
   findAllPaginated(query: FranchiseListQuery): Promise<PaginatedFranchises> {
     return this.franchises.findAllPaginated(query as never);
+  }
+
+  async listPendingProgramRequestsForFranchise(
+    franchiseId: string,
+  ): Promise<PendingProgramRequestView[]> {
+    const rows =
+      await this.programRequests.findPendingWithoutAgreementByFranchise(
+        franchiseId,
+      );
+    return rows.map((row) => ({
+      id: row.id,
+      franchiseId: row.franchiseId,
+      programId: row.programId,
+      franchiseeId: row.franchiseeId,
+      status: row.status,
+      requestedAt: row.requestedAt,
+      program: row.program ? { name: row.program.name } : null,
+    }));
   }
 
   async listVisibleFranchiseIdsForAdmin(

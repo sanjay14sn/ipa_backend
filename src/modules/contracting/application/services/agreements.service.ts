@@ -12,7 +12,10 @@ import {
   AgreementStatus,
   UnpaidItemsPolicy,
 } from "@shared/enums/domain.enums";
-import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+} from "@franchise-network/index-contracts";
 import { TransactionService } from "@infra/database/transaction.service";
 import { ErrorException } from "@shared/errors/error-exception";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -58,7 +61,8 @@ import {
 export class AgreementsService {
   constructor(
     private readonly agreementRepo: AgreementRepository,
-    private readonly franchiseRepo: FranchiseRepository,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseRepo: FranchiseReader,
     private readonly agreementsEmitter: AgreementsEventEmitter,
     private readonly transactions: TransactionService,
     private readonly agreementTemplates: ProgramAgreementTemplateReadFacade,
@@ -146,12 +150,9 @@ export class AgreementsService {
   async getVisibleFranchiseIdsForAdmin(
     admin?: AdminJwtPayload,
   ): Promise<string[] | null> {
-    if (!admin || this.isSuperAdmin(admin)) return null;
-    const page = await this.franchiseRepo.findAllPaginated(
-      { page: 1, limit: 10_000 },
-      { assignedAdminId: admin.sub },
-    );
-    return page.rows.map((franchise) => franchise.id);
+    // Delegated: the port already owns this scoping rule, and having it in two
+    // places is how the two would drift.
+    return this.franchiseRepo.listVisibleFranchiseIdsForAdmin(admin);
   }
 
   private async assertAdminCanAccessFranchise(

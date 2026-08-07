@@ -3,8 +3,10 @@ import { AgreementKind, AgreementStatus } from "@shared/enums/domain.enums";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ErrorException } from "@shared/errors/error-exception";
 import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
-import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
-import { ProgramRequestService } from "../../../franchise-network/application/services/program-request.service";
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+} from "@franchise-network/index-contracts";
 import {
   SwitcherLifecycleStatus,
   toLifecycleStatus,
@@ -50,9 +52,8 @@ export type AgreementSwitcherItem = {
 export class AgreementSwitcherService {
   constructor(
     private readonly agreementRepo: AgreementRepository,
-    private readonly franchiseRepo: FranchiseRepository,
-    @Inject(forwardRef(() => ProgramRequestService))
-    private readonly programRequests: ProgramRequestService,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseRepo: FranchiseReader,
   ) {}
 
   /** Franchisee variant: scoped to the caller's franchisee id as well as the franchise id. */
@@ -87,7 +88,7 @@ export class AgreementSwitcherService {
   ): Promise<AgreementSwitcherItem[]> {
     const [agreements, pendingRequests] = await Promise.all([
       this.agreementRepo.findAllForFranchiseSwitcher(franchiseId, franchiseeId),
-      this.programRequests.listPendingWithoutAgreementForFranchise(franchiseId),
+      this.franchiseRepo.listPendingProgramRequestsForFranchise(franchiseId),
     ]);
 
     const agreementItems: AgreementSwitcherItem[] = agreements

@@ -195,25 +195,6 @@ export class ProgramRequestService {
     return rows.map((row) => toRow(row, agreementStatusById));
   }
 
-  /**
-   * For the agreement switcher: program requests that don't yet have an
-   * agreement (i.e. `Pending` state). Once approved, the request gets an
-   * `agreementId` and the switcher reads the agreement row instead — so this
-   * method intentionally filters out anything past `Pending`.
-   */
-  async listPendingWithoutAgreementForFranchise(
-    franchiseId: string,
-  ): Promise<ProgramRequestRow[]> {
-    const rows = await this.programRequestRepo.findByFranchise(franchiseId);
-    return rows
-      .filter(
-        (row) =>
-          row.status === ProgramRequestStatus.Pending &&
-          row.agreementId == null,
-      )
-      .map((row) => toRow(row));
-  }
-
   async listForAdmin(
     admin: AdminJwtPayload,
     params?: { status?: ProgramRequestStatus; franchiseId?: string },

@@ -64,7 +64,27 @@ export interface AdminScope {
   adminRole: string;
 }
 
+/** A pending program request with no agreement yet — the switcher's "still waiting" list. */
+export interface PendingProgramRequestView {
+  id: number;
+  franchiseId: string;
+  programId: number;
+  franchiseeId: number;
+  status: string;
+  requestedAt: Date;
+  /** Eager-loaded for the switcher's label. */
+  program?: { name: string } | null;
+}
+
 export interface FranchiseReader {
+  /**
+   * Program requests for this franchise that are still PENDING and have no
+   * agreement attached. Read-only; the request lifecycle stays in
+   * franchise-network.
+   */
+  listPendingProgramRequestsForFranchise(
+    franchiseId: string,
+  ): Promise<PendingProgramRequestView[]>;
   /** Franchises a staff admin may VIEW. `null` = unrestricted (super admin). */
   listVisibleFranchiseIdsForAdmin(
     admin?: AdminScope,
