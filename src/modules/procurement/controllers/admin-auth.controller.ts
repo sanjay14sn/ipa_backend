@@ -24,6 +24,10 @@ import { PostPurchaseReceiptService } from "../application/services/post-purchas
 import { ConfirmPurchaseOrderService } from "../application/services/confirm-purchase-order.service";
 import { CancelPurchaseOrderService } from "../application/services/cancel-purchase-order.service";
 import { ProcurementQueryService } from "../application/services/procurement-query.service";
+import {
+  CreateSupplierOrderAliasDto,
+  ReceiveSupplierOrderAliasDto,
+} from "../application/dto/supplier-order-alias.dto";
 
 @Controller("admin/procurement")
 @UseGuards(AdminJwtGuard)
@@ -82,12 +86,7 @@ export class ProcurementAdminAuthController {
   @Post("supplier-order")
   createPurchaseOrderAlias(
     @CurrentUser() admin: AdminJwtPayload,
-    @Body()
-    body: {
-      supplierId: number;
-      referenceNo?: string;
-      lines: { inventoryId: number; orderedQty: number; unitCost: number }[];
-    },
+    @Body() body: CreateSupplierOrderAliasDto,
   ) {
     return this.createPurchaseOrder.execute(
       {
@@ -160,7 +159,7 @@ export class ProcurementAdminAuthController {
   receivePurchaseOrderAlias(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
-    @Body() body?: { lines?: { itemId: number; receivedQty: number }[] },
+    @Body() body?: ReceiveSupplierOrderAliasDto,
   ) {
     return this.postPurchaseReceipt.execute(id, admin.sub, {
       lines: (body?.lines ?? []).map((line) => ({

@@ -19,6 +19,11 @@ import { buildStudentCode } from "@shared/ids/entity-codes";
 import { CounterRepository } from "@shared/ids/counter.repository";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { TransactionService } from "@infra/database/transaction.service";
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+} from "@franchise-network/index-contracts";
+import type { AdminJwtPayload } from "@infra/auth/auth.types";
 
 @Injectable()
 export class StudentEnrollmentService {
@@ -31,6 +36,8 @@ export class StudentEnrollmentService {
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly counters: CounterRepository,
     private readonly transactions: TransactionService,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseReads: FranchiseReader,
   ) {}
 
   async listByFranchise(
@@ -47,8 +54,13 @@ export class StudentEnrollmentService {
   }
 
   /** Admin list rows carry the enrolment agreement id + its current status. */
-  async listForAdmin(query: ListQueryDto = {}) {
-    const page = await this.repo.listForAdmin(query);
+  async listForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
+    // Staff admins see only the franchises assigned to them; super admins are
+    // unrestricted (the port returns null for those).
+    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(
+      admin as never,
+    );
+    const page = await this.repo.listForAdmin(query, visible);
     const agreementIds = Array.from(
       new Set(
         page.rows
@@ -73,8 +85,27 @@ export class StudentEnrollmentService {
     };
   }
 
-  findById(id: number) {
-    return this.repo.findById(id);
+  /**
+   * Admin single-student read. Scoped: a staff admin may only see students in a
+   * franchise assigned to them. Super admins are unrestricted.
+   */
+  async findById(id: number, admin?: AdminJwtPayload) {
+    const row = await this.repo.findById(id);
+    if (!row) throw new StudentNotFoundError();
+    await this.assertAdminCanSee(row.franchiseId, admin);
+    return row;
+  }
+
+  /** Shared scope check for the admin-facing single-record reads. */
+  private async assertAdminCanSee(
+    franchiseId: string,
+    admin?: AdminJwtPayload,
+  ): Promise<void> {
+    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(
+      admin as never,
+    );
+    if (visible == null) return;
+    if (!visible.includes(franchiseId)) throw new ErrorException("FORBIDDEN");
   }
 
   async findByIdForFranchise(id: number, franchiseId: string) {

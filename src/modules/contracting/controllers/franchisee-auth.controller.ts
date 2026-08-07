@@ -36,6 +36,7 @@ import {
   type SignatureSanitizerPort,
   type UploadedSignatureBuffer,
 } from "@partner-identity/index-contracts";
+import { SignAgreementDto } from "../application/dto/sign-agreement.dto";
 
 @Controller("agreement")
 @UseGuards(FranchiseeJwtGuard)
@@ -146,17 +147,10 @@ export class ContractingFranchiseeAuthController {
     @CurrentUser() user: FranchiseeJwtPayload,
     @Req() req: Request,
     @UploadedFile() file?: UploadedSignatureBuffer,
-    @Body()
-    body?: {
-      useExisting?: boolean | string;
-      signatureMethod?: "drawn" | "typed";
-      consentVersion?: string;
-    },
+    @Body() body?: SignAgreementDto,
   ) {
-    // Frontend may send `useExisting` as a form-data string ('true') or
-    // boolean — normalize both.
-    const useExisting =
-      body?.useExisting === true || body?.useExisting === "true";
+    // Normalised by the DTO's @Transform (form-data sends 'true' as a string).
+    const useExisting = body?.useExisting === true;
 
     let uploadedPath: string | undefined;
     if (file?.buffer?.length) {

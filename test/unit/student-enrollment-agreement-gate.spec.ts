@@ -50,6 +50,7 @@ function makeService(overrides: {
     catalog as any,
     counters as any,
     transactions as any,
+    { listVisibleFranchiseIdsForAdmin: async () => null } as any,
   );
   return { service, repo, agreements };
 }

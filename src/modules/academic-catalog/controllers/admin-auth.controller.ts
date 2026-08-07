@@ -40,6 +40,7 @@ import {
   CheckProgramNameDto,
   CheckStreamTransitionDto,
 } from "../application/dto/check-catalog-availability.dto";
+import { SetCiTrainingStudentLevelsDto } from "../application/dto/set-ci-training-student-levels.dto";
 
 @Controller("catalog")
 @UseGuards(AdminJwtGuard)
@@ -213,7 +214,7 @@ export class AcademicCatalogAdminAuthController {
   @UseGuards(SuperAdminGuard)
   setCiTrainingLevelStudentLevels(
     @Param("id", ParseIntPipe) id: number,
-    @Body() dto: { levelIds: number[]; programId: number },
+    @Body() dto: SetCiTrainingStudentLevelsDto,
   ) {
     return this.ciTrainingLevels.setStudentLevelMappings(
       id,

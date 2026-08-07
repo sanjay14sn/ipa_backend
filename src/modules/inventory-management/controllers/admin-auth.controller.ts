@@ -35,6 +35,7 @@ import { CreateInventoryItemService } from "../application/services/create-inven
 import { UpdateInventoryItemService } from "../application/services/update-inventory-item.service";
 import { ApplyStockAdjustmentService } from "../application/services/apply-stock-adjustment.service";
 import { InventoryQueryService } from "../application/services/inventory-query.service";
+import { AssignLevelItemDto } from "../application/dto/assign-level-item.dto";
 
 @Controller()
 export class InventoryManagementAdminAuthController {
@@ -120,7 +121,7 @@ export class InventoryManagementAdminAuthController {
   @UseGuards(AdminJwtGuard)
   async assignLevelItem(
     @Param("levelId", ParseIntPipe) levelId: number,
-    @Body() body: { inventoryId: number; defaultQuantity?: number },
+    @Body() body: AssignLevelItemDto,
   ) {
     await this.queries.replaceLevelTemplate(
       levelId,

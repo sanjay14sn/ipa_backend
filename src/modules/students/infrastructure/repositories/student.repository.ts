@@ -113,10 +113,23 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return result;
   }
 
-  listForAdmin(query: ListQueryDto) {
+  /**
+   * @param visibleFranchiseIds `null` = unrestricted (super admin). An array
+   * restricts the result to those franchises; an EMPTY array must therefore
+   * match nothing, not everything.
+   */
+  listForAdmin(query: ListQueryDto, visibleFranchiseIds?: string[] | null) {
     const staticWhere: Record<string, unknown> = {};
     const fid = (query as any).franchiseId?.trim();
     if (fid) staticWhere.franchiseId = fid;
+    if (visibleFranchiseIds != null) {
+      // Intersect with any explicit filter so a staff admin cannot widen their
+      // own scope by passing ?franchiseId= for a franchise they cannot see.
+      const allowed = fid
+        ? visibleFranchiseIds.filter((id) => id === fid)
+        : visibleFranchiseIds;
+      staticWhere.franchiseId = { [Op.in]: allowed };
+    }
 
     const extraWhere: Record<string, unknown> = {};
     const statusVal = (query as any).status?.trim().toLowerCase() as StudentStatus | "all" | undefined;

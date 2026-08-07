@@ -30,6 +30,11 @@ import { RejectCertificateDto } from "../application/dto/reject-certificate.dto"
 import { SetCertificateTemplateDto } from "../application/dto/set-certificate-template.dto";
 import { CertificateLevelService } from "../application/services/certificate-level.service";
 import { BulkAssignLevelCertificateDto } from "../application/dto/bulk-assign-level-certificate.dto";
+import {
+  CertificateIdsDto,
+  ConfirmBulkDispatchDto,
+  OptionalCertificateIdsDto,
+} from "../application/dto/certificate-ids.dto";
 
 @Controller("admin/certification")
 @UseGuards(AdminJwtGuard)
@@ -81,7 +86,7 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-approve")
   bulkApproveCertificates(
-    @Body() dto: { ids: number[] },
+    @Body() dto: CertificateIdsDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.issuance.bulkApproveCertificates(dto.ids ?? [], admin.sub);
@@ -110,7 +115,7 @@ export class CertificationAdminController {
    * Pure read; used by the modal's step-2 summary preview.
    */
   @Post("certificates/dispatch-eligible/classify")
-  classifyForApproveAndDispatch(@Body() dto: { ids: number[] }) {
+  classifyForApproveAndDispatch(@Body() dto: CertificateIdsDto) {
     return this.dispatch.classifyForApproveAndDispatch(dto.ids ?? []);
   }
 
@@ -121,7 +126,7 @@ export class CertificationAdminController {
    */
   @Post("certificates/approve-and-dispatch/approve")
   approveSubsetForDispatch(
-    @Body() dto: { ids: number[] },
+    @Body() dto: CertificateIdsDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.dispatch.approveSubset(dto.ids ?? [], admin.sub);
@@ -134,7 +139,7 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-dispatch/preview")
   async previewBulkDispatch(
-    @Body() dto: { ids?: number[] },
+    @Body() dto: OptionalCertificateIdsDto,
     @Res() res: Response,
   ) {
     const bytes = await this.dispatch.previewMergedPdf(dto.ids ?? []);
@@ -154,7 +159,7 @@ export class CertificationAdminController {
    */
   @Post("certificates/bulk-dispatch/confirm")
   confirmBulkDispatch(
-    @Body() dto: { ids?: number[]; orderId?: number },
+    @Body() dto: ConfirmBulkDispatchDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.dispatch.confirmDispatch(dto.ids ?? [], admin.sub, dto.orderId);

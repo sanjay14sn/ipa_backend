@@ -19,6 +19,7 @@ import { StudentEnrollmentService } from "../application/services/student-enroll
 import { StudentIdCardService } from "../application/services/student-id-card.service";
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
 import { UpdateStudentDto } from "../application/dto/update-student.dto";
+import { BulkDispatchIdCardsDto } from "../application/dto/bulk-dispatch-id-cards.dto";
 
 class LifecycleDateDto {
   @IsDateString()
@@ -34,8 +35,8 @@ export class StudentAdminController {
   ) {}
 
   @Get()
-  list(@Query() query: ListQueryDto) {
-    return this.enrollment.listForAdmin(query);
+  list(@Query() query: ListQueryDto, @CurrentUser() user: AdminJwtPayload) {
+    return this.enrollment.listForAdmin(query, user);
   }
 
   @Get("lifecycle")
@@ -72,8 +73,11 @@ export class StudentAdminController {
   }
 
   @Get(":id")
-  one(@Param("id", ParseIntPipe) id: number) {
-    return this.enrollment.findById(id);
+  one(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: AdminJwtPayload,
+  ) {
+    return this.enrollment.findById(id, user);
   }
 
   @Patch(":id")
@@ -97,7 +101,7 @@ export class IdCardAdminController {
   }
 
   @Post("bulk-dispatch")
-  bulkDispatchIdCards(@Body() dto: { studentIds: number[]; orderId?: number }) {
+  bulkDispatchIdCards(@Body() dto: BulkDispatchIdCardsDto) {
     return this.idCard.bulkDispatchIdCards(dto.studentIds ?? [], dto.orderId);
   }
 

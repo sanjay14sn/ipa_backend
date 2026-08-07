@@ -92,6 +92,17 @@ async function bootstrap() {
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
+      // Reject unknown properties instead of silently stripping them. Safe to
+      // turn on only now that every @Body() has a real DTO class — until this
+      // pass, eleven handlers took inline object types, which class-validator
+      // sees as having NO declared properties, so this would have rejected
+      // every field they were sent.
+      //
+      // NOTE: this is the one behaviour change in this pass that a client can
+      // notice — a request carrying an extra field now gets 400 where it used
+      // to get a 200 with the field dropped. Smoke-test the signing and
+      // payment flows on staging before shipping.
+      forbidNonWhitelisted: true,
       transform: true,
       exceptionFactory: (errors) => {
         const messages = errors?.flatMap((err) =>

@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ContractingReadModule } from "@contracting/contracting-read.module";
+import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { ContractingModule } from "../contracting/contracting.module";
@@ -42,6 +43,8 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     AcademicCatalogReadModule,
     /** Leaf: FranchiseeRepository only — no command dependency. */
     PartnerIdentityReadModule,
+    /** Leaf: FRANCHISE_READER, for staff-admin franchise scoping. */
+    FranchiseNetworkReadModule,
   ],
   controllers: [
     StudentFranchiseeController,
