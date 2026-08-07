@@ -1,4 +1,4 @@
-import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common";
+import { Injectable, Logger, Inject } from "@nestjs/common";
 import { Transaction } from "@sequelize/core";
 import { TransactionService } from "@infra/database/transaction.service";
 import { FranchiseePaymentRepository } from "../../infrastructure/repositories/franchisee-payment.repository";

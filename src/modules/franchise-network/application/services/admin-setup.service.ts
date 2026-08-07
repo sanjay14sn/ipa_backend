@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Transaction } from "@sequelize/core";
 import { TransactionService } from "@infra/database/transaction.service";
 import { EventPublisher } from "@shared/events/event-publisher";
@@ -83,15 +83,10 @@ export class AdminSetupService {
     private readonly partnerIdentityReads: PartnerIdentityReadFacade,
     @Inject(FRANCHISEE_PROVISIONING)
     private readonly franchisees: FranchiseeProvisioningPort,
-    @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivablesReads: ReceivablesReadFacade,
-    @Inject(forwardRef(() => BillingCommandFacade))
     private readonly billingCommands: BillingCommandFacade,
-    @Inject(forwardRef(() => CIService))
     private readonly ciService: CIService,
-    @Inject(forwardRef(() => CITrainingService))
     private readonly ciTraining: CITrainingService,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly transactions: TransactionService,

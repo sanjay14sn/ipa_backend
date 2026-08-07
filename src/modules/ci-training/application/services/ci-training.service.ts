@@ -1,4 +1,4 @@
-import { Injectable, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, Inject } from '@nestjs/common';
 import { Op } from '@sequelize/core';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AdminJwtPayload, FranchiseeJwtPayload } from '@infra/auth/auth.types';
@@ -46,7 +46,6 @@ export class CITrainingService {
     private readonly catalog: AcademicCatalogReadFacade,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
     @Inject(FRANCHISE_READER)
     private readonly franchiseReads: FranchiseReader,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivablesReads: ReceivablesReadFacade,
     private readonly transactions: TransactionService,
     /** Appended last so positional construction in older specs stays valid. */

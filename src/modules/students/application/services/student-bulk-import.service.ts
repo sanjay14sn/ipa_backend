@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { CsvParserService } from "@modules/bulk-import/application/services/csv-parser.service";
 import { LookupResolverService } from "@modules/bulk-import/application/services/lookup-resolver.service";
 import {

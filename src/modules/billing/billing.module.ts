@@ -1,7 +1,6 @@
-import { Module, forwardRef } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
-import { ContractingModule } from "../contracting/contracting.module";
 import { ReceivablesReadModule } from "@receivables/receivables-read.module";
 import { BillingCommandFacade } from "./application/facades/billing-command.facade";
 import { BillingReadFacade } from "./application/services/billing-read.facade";

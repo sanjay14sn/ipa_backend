@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { randomBytes } from "crypto";
 import * as bcrypt from "bcrypt";
 import type { Transaction } from "@sequelize/core";
@@ -63,7 +63,6 @@ export class FranchiseApplicationService {
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly transactionService: TransactionService,
     private readonly adminRepo: AdminRepository,
-    @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
     private readonly outbox: OutboxPublisherService,
     @Inject(SESSION_STORE)

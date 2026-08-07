@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   AgreementKind,
   AgreementSignatoryRole,
@@ -107,7 +107,6 @@ export class CiAgreementViewService {
     private readonly franchiseeRepo: FranchiseeRepository,
     @Inject(COURSE_INSTRUCTOR_READER)
     private readonly instructorRepo: CourseInstructorReader,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}
 

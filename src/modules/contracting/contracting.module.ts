@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
@@ -31,12 +31,12 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
 
 @Module({
   imports: [
-    forwardRef(() => BillingModule),
+    BillingModule,
     /** Leaf: FRANCHISE_READER, no module edge. */
     FranchiseNetworkReadModule,
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
-    forwardRef(() => ReceivablesModule),
+    ReceivablesModule,
     /** Leaf: franchisee reads plus the signature/sanitizer ports. */
     PartnerIdentityReadModule,
     // Leaf: supplies COURSE_INSTRUCTOR_READER without a module edge.

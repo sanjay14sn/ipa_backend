@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-read.module";
 import { StudentsReadModule } from "@students/students-read.module";
@@ -32,34 +32,23 @@ import {
 } from "./controllers/admin-setup.controller";
 import { ProgramRequestFranchiseeController } from "./controllers/program-request-franchisee.controller";
 import { ProgramRequestAdminController } from "./controllers/program-request-admin.controller";
+import { BillingModule } from "../billing/billing.module";
+import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
+import { CITrainingModule } from "../ci-training/ci-training.module";
 
-/**
- * The lazy `require()` imports below break CommonJS TDZ cycles (undefined
- * Nest module imports when both module files statically require each other).
- */
 @Module({
   imports: [
     /** Leaf: CONTRACTING_READER, no module edge. */
     ContractingReadModule,
-    forwardRef(() => ContractingModule),
+    ContractingModule,
     PartnerIdentityReadModule,
     /** Still needed for COMMANDS: AdminSetupService provisions franchisees. */
-    forwardRef(() => ReceivablesModule),
-    forwardRef(() => require("../billing/billing.module").BillingModule),
+    ReceivablesModule,
+    BillingModule,
     /** Leaf: supplies COURSE_INSTRUCTOR_READER with no module edge. */
     CourseInstructorReadModule,
-    /**
-     * Still needed for COMMANDS: AdminSetupService calls CIService to create
-     * instructors during franchise setup. A read port cannot replace a command
-     * dependency — that requires either moving the orchestration or eventing it,
-     * which is the remaining work on this cycle.
-     */
-    forwardRef(
-      () =>
-        require("../course-instructor/course-instructor.module")
-          .CourseInstructorModule,
-    ),
-    forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
+    CourseInstructorModule,
+    CITrainingModule,
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
     /** Leaf: StudentsReadFacade.getDashboardCounts only. */

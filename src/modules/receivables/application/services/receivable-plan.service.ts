@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger, forwardRef } from "@nestjs/common";
+import { Injectable, Inject, Logger } from "@nestjs/common";
 import { addMonths } from "date-fns";
 import { TransactionService } from "@infra/database/transaction.service";
 import {
@@ -77,7 +77,6 @@ export class ReceivablePlanService {
   constructor(
     private readonly plans: ReceivablePlanRepository,
     private readonly actions: ReceivableActionRepository,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
-    @Inject(forwardRef(() => BillingCommandFacade))
     private readonly billing: BillingCommandFacade,
     private readonly events: ReceivablesEventEmitter,
     private readonly transactions: TransactionService,

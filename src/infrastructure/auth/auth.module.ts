@@ -1,4 +1,4 @@
-import { Global, Module, forwardRef } from "@nestjs/common";
+import { Global, Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { FranchiseeJwtGuard } from "./franchisee-jwt.guard";
@@ -18,8 +18,8 @@ import { PartnerIdentityModule } from "../../modules/partner-identity/partner-id
 @Global()
 @Module({
   imports: [
-    forwardRef(() => PlatformAdminModule),
-    forwardRef(() => PartnerIdentityModule),
+    PlatformAdminModule,
+    PartnerIdentityModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -56,8 +56,8 @@ import { PartnerIdentityModule } from "../../modules/partner-identity/partner-id
     SuperAdminGuard,
     AdminOrFranchiseeJwtGuard,
     CourseInstructorJwtGuard,
-    forwardRef(() => PlatformAdminModule),
-    forwardRef(() => PartnerIdentityModule),
+    PlatformAdminModule,
+    PartnerIdentityModule,
   ],
 })
 export class AuthInfrastructureModule {}

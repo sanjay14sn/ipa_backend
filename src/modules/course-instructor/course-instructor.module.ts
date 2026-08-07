@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
@@ -9,6 +9,7 @@ import { CourseInstructorFranchiseeAuthController } from "./controllers/franchis
 import { CourseInstructorAdminAuthController } from "./controllers/admin-auth.controller";
 import { CISignatureService } from "./application/services/ci-signature.service";
 import { ContractingModule } from "@contracting/contracting.module";
+import { CITrainingModule } from "../ci-training/ci-training.module";
 
 @Module({
   imports: [
@@ -22,9 +23,8 @@ import { ContractingModule } from "@contracting/contracting.module";
      * in a leaf. Extracting those composers out of the domain modules is what
      * finally removes this edge.
      */
-    forwardRef(() => ContractingModule),
-    /** Lazy require avoids ci-training ⇄ course-instructor cycle (undefined `CITrainingModule`). */
-    forwardRef(() => require("../ci-training/ci-training.module").CITrainingModule),
+    ContractingModule,
+    CITrainingModule,
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
   ],

@@ -1,4 +1,4 @@
-import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { Injectable, Inject } from "@nestjs/common";
 import { ErrorException } from "@shared/errors/error-exception";
 import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { FranchiseNetworkService } from "@franchise-network/application/services/franchise-network.service";
@@ -34,7 +34,6 @@ export class OrderPricingService {
     private readonly inventoryItems: InventoryItemRepository,
     private readonly streams: StreamRepository,
     private readonly franchiseKit: FranchiseKitService,
-    @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
   ) {}
 

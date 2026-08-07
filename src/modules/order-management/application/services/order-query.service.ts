@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Op, literal } from "@sequelize/core";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ErrorException } from "@shared/errors/error-exception";

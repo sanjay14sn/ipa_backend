@@ -16,8 +16,17 @@ export default tseslint.config(
         "warn",
         { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
       ],
-      "@typescript-eslint/no-require-imports": "off",
+      // Re-enabled: the lazy require() calls this was disabled for were all
+      // cycle workarounds, and the module graph is now acyclic.
+      "@typescript-eslint/no-require-imports": "error",
     },
+  },
+  {
+    // Specs use require('fs') so jest.spyOn patches the same module instance the
+    // code under test holds. The ban above exists to stop cycle workarounds in
+    // src/, which is where it still applies.
+    files: ["test/**/*.ts"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
   },
   {
     ignores: ["dist/**", "node_modules/**", "coverage/**", "jest.config.js"],

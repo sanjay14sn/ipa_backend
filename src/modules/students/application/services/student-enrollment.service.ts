@@ -1,5 +1,5 @@
 // ipa-new/src/modules/students/application/services/student-enrollment.service.ts
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import { StudentMapper } from "../../infrastructure/mappers/student.mapper";
 import { StudentNotFoundError } from "../../students.errors";
@@ -28,7 +28,6 @@ export class StudentEnrollmentService {
     private readonly franchises: FranchiseRepository,
     private readonly levels: LevelRepository,
     private readonly streamTransitions: StreamTransitionRepository,    @Inject(CONTRACTING_READER)    private readonly agreements: ContractingReader,
-    @Inject(forwardRef(() => AcademicCatalogReadFacade))
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly counters: CounterRepository,
     private readonly transactions: TransactionService,

@@ -1,5 +1,5 @@
 import { TransactionService } from "@infra/database/transaction.service";
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { ProgramRequestRepository } from "../../infrastructure/repositories/program-request.repository";
 import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
 import { ProgramRequestEntity } from "../../domain/entities/program-request.entity";
@@ -112,7 +112,6 @@ export class ProgramRequestService {
   constructor(
     private readonly programRequestRepo: ProgramRequestRepository,
     private readonly franchiseRepo: FranchiseRepository,
-    @Inject(forwardRef(() => AgreementsService))
     private readonly agreementsService: AgreementsService,
     private readonly transactions: TransactionService,
   ) {}

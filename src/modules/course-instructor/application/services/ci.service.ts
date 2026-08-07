@@ -1,4 +1,4 @@
-import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { Injectable, Inject } from "@nestjs/common";
 import { Op } from "@sequelize/core";
 import type { Transaction } from "@sequelize/core";
 import * as bcrypt from "bcrypt";

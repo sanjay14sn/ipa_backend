@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { AgreementsService } from "@contracting/application/services/agreements.service";
 import type { AgreementRecord } from "@contracting/infrastructure/mappers/agreement.mapper";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -14,13 +14,9 @@ export class AgreementDetailViewService {
   constructor(
     private readonly agreements: AgreementsService,
     private readonly scheduleB: AgreementScheduleBDataService,
-    @Inject(forwardRef(() => BillingReadFacade))
     private readonly billing: BillingReadFacade,    @Inject(FRANCHISE_READER)    private readonly franchises: FranchiseReader,
-    @Inject(forwardRef(() => PartnerIdentityReadFacade))
     private readonly franchisees: PartnerIdentityReadFacade,
-    @Inject(forwardRef(() => AcademicCatalogReadFacade))
     private readonly catalog: AcademicCatalogReadFacade,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}
 

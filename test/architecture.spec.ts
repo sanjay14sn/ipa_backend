@@ -1,5 +1,6 @@
 import { execFileSync } from 'child_process';
-import { join } from 'path';
+import { readFileSync, readdirSync } from 'fs';
+import { join, relative } from 'path';
 
 /**
  * The architecture boundary gate.
@@ -51,9 +52,10 @@ const BUDGET: Record<string, number> = {
   // Encapsulation. Falls as consumers move onto ports. Note this is a DIFFERENT
   // measure from no-circular below: routing an import through a public surface
   // improves encapsulation without necessarily reducing coupling, so watch both.
-  'no-cross-module-internals': 268,
+  'no-cross-module-internals': 262,
   // RUNTIME cycles only — type-only edges are excluded, see the rule comment.
-  'no-circular': 39,
+  // Every survivor is now WITHIN a single module; none cross a module boundary.
+  'no-circular': 29,
   'platform-does-not-reach-into-modules': 9,
   'no-orphan-modules': 0,
 };
@@ -72,11 +74,79 @@ const BUDGET: Record<string, number> = {
  * `no-circular` above is the monotone signal. This count is the secondary one.
  * The snapshot below is documentation of the current shape, not an assertion.
  */
-const MAX_CYCLIC_PAIRS = 10;
+const MAX_CYCLIC_PAIRS = 0;
 const moduleOf = (p: string): string | null => {
   const m = /^src\/modules\/([^/]+)\//.exec(p);
   return m ? m[1] : null;
 };
+
+/**
+ * The Nest module graph, read from the `imports:` array of every `*.module.ts`.
+ *
+ * Deliberately separate from dependency-cruiser's file-level `no-circular`.
+ * A file cycle is a code-smell; a MODULE cycle is a boot hazard — it is the
+ * thing that forces `forwardRef`, and when it goes wrong Nest fails at runtime
+ * with "the module at index [n] is undefined", which no type-check catches.
+ * The two measures disagree often enough to be worth tracking apart: the file
+ * graph still has 29 cycles, all of them inside a single module.
+ */
+function moduleGraph(): {
+  edges: Map<string, Set<string>>;
+  nameOf: Map<string, string>;
+} {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.module.ts')) files.push(p);
+    }
+  };
+  walk(join(ROOT, 'src'));
+
+  const declaredIn = new Map<string, string>();
+  const source = new Map<string, string>();
+  for (const f of files) {
+    const s = readFileSync(f, 'utf8');
+    source.set(f, s);
+    for (const m of s.matchAll(/export class (\w+Module)/g)) {
+      declaredIn.set(m[1], f);
+    }
+  }
+
+  // Two traps here, both of which produced a wrong answer while this was written:
+  //  - Slice from `@Module(`, not from the first `imports:` in the file. Several
+  //    leaf modules document themselves with "A LEAF: `imports: []`" in the
+  //    docblock, and reading that comment reports every one of them as having no
+  //    edges — i.e. a graph that looks acyclic because it is nearly empty.
+  //  - Bracket-match the block; a regex to the next `]` runs `imports: []`
+  //    straight into the providers array and invents edges that do not exist.
+  const importsBlock = (s: string): string => {
+    const decorator = s.indexOf('@Module(');
+    if (decorator === -1) return '';
+    const i = s.indexOf('imports:', decorator);
+    if (i === -1) return '';
+    const j = s.indexOf('[', i);
+    let depth = 0;
+    for (let k = j; k < s.length; k++) {
+      if (s[k] === '[') depth++;
+      else if (s[k] === ']' && --depth === 0) return s.slice(j + 1, k);
+    }
+    return '';
+  };
+
+  const edges = new Map<string, Set<string>>();
+  for (const f of files) {
+    const targets = new Set<string>();
+    for (const m of importsBlock(source.get(f)!).matchAll(/(\w+Module)/g)) {
+      const t = declaredIn.get(m[1]);
+      if (t && t !== f) targets.add(t);
+    }
+    edges.set(f, targets);
+  }
+  const nameOf = new Map([...declaredIn].map(([n, f]) => [f, n]));
+  return { edges, nameOf };
+}
 
 describe('architecture boundaries', () => {
   let summary: ReturnType<typeof cruise>;
@@ -118,9 +188,99 @@ describe('architecture boundaries', () => {
       if (a && b && a !== b) found.add([a, b].sort().join('<->'));
     }
     // Failure message lists them, so a regression is diagnosable without a rerun.
-    expect({ count: found.size, pairs: [...found].sort() }).toMatchObject({
-      count: expect.any(Number),
-    });
+    expect([...found].sort()).toEqual([]);
     expect(found.size).toBeLessThanOrEqual(MAX_CYCLIC_PAIRS);
+  });
+});
+
+describe('nest module graph', () => {
+  /**
+   * Zero, and it stays zero.
+   *
+   * This is a hard assertion rather than a budget because there is no longer
+   * anything to burn down — every cross-context dependency goes through a leaf
+   * (`*-read.module.ts` + `index-contracts.ts`), and a leaf has `imports: []`,
+   * so it cannot close a loop. A new cycle here means someone reached for a
+   * module root where a port belonged.
+   */
+  it('is acyclic', () => {
+    const { edges, nameOf } = moduleGraph();
+    const cycles: string[] = [];
+    const visit = (start: string, node: string, path: string[]) => {
+      for (const next of edges.get(node) ?? []) {
+        if (next === start && path.length >= 2) {
+          cycles.push(path.map((f) => nameOf.get(f) ?? f).join(' -> '));
+        } else if (!path.includes(next) && path.length < 8) {
+          visit(start, next, [...path, next]);
+        }
+      }
+    };
+    for (const f of edges.keys()) visit(f, f, [f]);
+    expect(cycles).toEqual([]);
+  });
+
+  /**
+   * `forwardRef` is the symptom, module cycles are the disease. With the graph
+   * acyclic, every one of the 86 that this codebase carried is gone. Keeping the
+   * count at zero is what stops the next cycle being papered over instead of
+   * fixed — if you genuinely need one, delete this test and say why.
+   */
+  it('needs no forwardRef', () => {
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (e.name.endsWith('.ts')) {
+          if (/\bforwardRef\s*\(/.test(readFileSync(p, 'utf8'))) {
+            offenders.push(relative(ROOT, p));
+          }
+        }
+      }
+    };
+    walk(join(ROOT, 'src'));
+    expect(offenders).toEqual([]);
+  });
+
+  /**
+   * The property the whole design rests on: a read module can be imported from
+   * any direction without closing a loop, which is what lets a context read from
+   * a context that reads from it.
+   *
+   * Stated as "read modules import only read modules" rather than the stricter
+   * "imports: []" because one of them legitimately is not a leaf —
+   * ReceivablesReadModule imports ContractingReadModule, since parties resolve
+   * through the agreement. That is safe: a graph of read modules that only ever
+   * points at other read modules still cannot reach a module root, so the two
+   * assertions below (closed subgraph + acyclic) are together the real invariant.
+   */
+  it('keeps the read-module subgraph closed and acyclic', () => {
+    const { edges, nameOf } = moduleGraph();
+    const isRead = (f: string) => f.endsWith('-read.module.ts');
+
+    const escapes: string[] = [];
+    for (const [f, targets] of edges) {
+      if (!isRead(f)) continue;
+      for (const t of targets) {
+        if (!isRead(t)) {
+          escapes.push(`${nameOf.get(f) ?? f} imports ${nameOf.get(t) ?? t}`);
+        }
+      }
+    }
+    expect(escapes).toEqual([]);
+
+    const cycles: string[] = [];
+    const visit = (start: string, node: string, path: string[]) => {
+      for (const next of edges.get(node) ?? []) {
+        if (!isRead(next)) continue;
+        if (next === start && path.length >= 2) {
+          cycles.push(path.map((f) => nameOf.get(f) ?? f).join(' -> '));
+        } else if (!path.includes(next) && path.length < 8) {
+          visit(start, next, [...path, next]);
+        }
+      }
+    };
+    for (const f of edges.keys()) if (isRead(f)) visit(f, f, [f]);
+    expect(cycles).toEqual([]);
   });
 });

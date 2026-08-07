@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { AgreementKind, AgreementStatus } from "@shared/enums/domain.enums";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ErrorException } from "@shared/errors/error-exception";

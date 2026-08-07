@@ -1,4 +1,4 @@
-import { Inject, Injectable, forwardRef } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Transaction } from "@sequelize/core";
 import { AgreementRepository } from "../../infrastructure/repositories/agreement.repository";
 import {
@@ -68,7 +68,6 @@ export class AgreementsService {
     private readonly agreementTemplates: ProgramAgreementTemplateReadFacade,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly contentResolver: AgreementContentResolverService,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}
 

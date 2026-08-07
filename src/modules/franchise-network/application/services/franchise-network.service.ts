@@ -1,4 +1,4 @@
-import { Injectable, Inject, forwardRef } from "@nestjs/common";
+import { Injectable, Inject } from "@nestjs/common";
 import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
 import { FranchiseEntity } from "../../domain/entities/franchise.entity";
 import {
@@ -68,14 +68,12 @@ function toFranchiseePublic(fe: {
 export class FranchiseNetworkService {
   constructor(
     private readonly franchiseRepo: FranchiseRepository,
-    @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,    @Inject(CONTRACTING_READER)    private readonly contractingReads: ContractingReader,
     private readonly franchiseeRepo: FranchiseeRepository,
     private readonly programReadRepo: ProgramReadRepository,
     private readonly franchiseEmitter: FranchiseNetworkEventEmitter,
     private readonly transactionService: TransactionService,
     private readonly domainEvents: EventPublisher,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
     private readonly receivables: ReceivablesReadFacade,
   ) {}
 

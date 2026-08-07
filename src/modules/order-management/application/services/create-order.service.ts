@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Transaction } from "@sequelize/core";
 import { TransactionService } from "@infra/database/transaction.service";
 import { DomainEvent } from "@shared/events/domain-events.enum";
@@ -103,7 +103,6 @@ export class CreateOrderService {
     private readonly franchiseNetwork: FranchiseNetworkService,
     private readonly franchiseKit: FranchiseKitService,
     private readonly franchiseReads: FranchiseNetworkReadFacade,
-    @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
     private readonly transactions: TransactionService,
   ) {}

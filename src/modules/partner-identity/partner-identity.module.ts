@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common";
+import { Module } from "@nestjs/common";
 import { FranchiseeRepository } from "./infrastructure/repositories/franchisee.repository";
 import { FranchiseeAuthService } from "./application/services/franchisee-auth.service";
 import { FranchiseeService } from "./application/services/franchisee.service";
@@ -28,8 +28,8 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
     // Relocating those compositions out of the domain modules is what finally
     // removes this import — and with it the partner-identity ⇄ franchise-network
     // cycle.
-    forwardRef(() => FranchiseNetworkModule),
-    forwardRef(() => CourseInstructorModule),
+    FranchiseNetworkModule,
+    CourseInstructorModule,
   ],
   controllers: [
     PartnerIdentityPublicController,
