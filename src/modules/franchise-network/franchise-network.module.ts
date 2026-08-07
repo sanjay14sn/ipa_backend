@@ -18,7 +18,6 @@ import { ProgramRequestService } from "./application/services/program-request.se
 import { FranchiseNetworkEventEmitter } from "./events/franchise-network.emitter";
 import { AgreementActivatedListener } from "./application/listeners/agreement-activated.listener";
 import { ContractingModule } from "../contracting/contracting.module";
-import { PartnerIdentityModule } from "../partner-identity/partner-identity.module";
 import { ReceivablesModule } from "../receivables/receivables.module";
 import { FranchiseNetworkPublicController } from "./controllers/public.controller";
 import {
@@ -45,7 +44,6 @@ import { ProgramRequestAdminController } from "./controllers/program-request-adm
     forwardRef(() => ContractingModule),
     PartnerIdentityReadModule,
     /** Still needed for COMMANDS: AdminSetupService provisions franchisees. */
-    forwardRef(() => PartnerIdentityModule),
     forwardRef(() => ReceivablesModule),
     forwardRef(() => require("../billing/billing.module").BillingModule),
     /** Leaf: supplies COURSE_INSTRUCTOR_READER with no module edge. */

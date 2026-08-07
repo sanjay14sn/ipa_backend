@@ -29,7 +29,10 @@ import { applyGstToFranchiseFee } from "@billing/application/services/gst.util";
 import { BillingCommandFacade } from "@billing/application/facades/billing-command.facade";
 import { ReceivablesReadFacade } from "@receivables/application/services/receivables-read.facade";
 import { PartnerIdentityReadFacade } from "@partner-identity/application/services/partner-identity-read.facade";
-import { FranchiseeService } from "@partner-identity/application/services/franchisee.service";
+import {
+  FRANCHISEE_PROVISIONING,
+  type FranchiseeProvisioningPort,
+} from "@partner-identity/index-contracts";
 import { CIService } from "@course-instructor/application/services/ci.service";
 import { CITrainingService } from "@ci-training/application/services/ci-training.service";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
@@ -78,7 +81,8 @@ export class AdminSetupService {
     private readonly programReads: ProgramReadRepository,
     private readonly adminRepo: AdminRepository,
     private readonly partnerIdentityReads: PartnerIdentityReadFacade,
-    private readonly franchisees: FranchiseeService,
+    @Inject(FRANCHISEE_PROVISIONING)
+    private readonly franchisees: FranchiseeProvisioningPort,
     @Inject(forwardRef(() => AgreementsService))
     private readonly agreements: AgreementsService,
     @Inject(forwardRef(() => ReceivablesReadFacade))

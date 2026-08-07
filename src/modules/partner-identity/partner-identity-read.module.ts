@@ -1,9 +1,14 @@
 import { Module } from "@nestjs/common";
 import { FranchiseeRepository } from "./infrastructure/repositories/franchisee.repository";
 import { PartnerIdentityReadFacade } from "./application/services/partner-identity-read.facade";
+import { FranchiseeProvisioningAdapter } from "./infrastructure/adapters/franchisee-provisioning.adapter";
+import { FRANCHISEE_PROVISIONING } from "./index-contracts";
 
 /**
- * Read-only surface of partner-identity. A LEAF: `imports: []`.
+ * Partner-identity's dependency-free port surface. A LEAF: `imports: []`.
+ *
+ * Mostly reads, plus one narrow write (franchisee provisioning, behind
+ * FRANCHISEE_PROVISIONING) — see index-contracts.ts for why it belongs here.
  *
  * PartnerIdentityReadFacade was already repository-only, so it needs no adapter —
  * it just needed a module that does not drag the rest of partner-identity along.
@@ -14,7 +19,19 @@ import { PartnerIdentityReadFacade } from "./application/services/partner-identi
  */
 @Module({
   imports: [],
-  providers: [FranchiseeRepository, PartnerIdentityReadFacade],
-  exports: [FranchiseeRepository, PartnerIdentityReadFacade],
+  providers: [
+    FranchiseeRepository,
+    PartnerIdentityReadFacade,
+    FranchiseeProvisioningAdapter,
+    {
+      provide: FRANCHISEE_PROVISIONING,
+      useExisting: FranchiseeProvisioningAdapter,
+    },
+  ],
+  exports: [
+    FranchiseeRepository,
+    PartnerIdentityReadFacade,
+    FRANCHISEE_PROVISIONING,
+  ],
 })
 export class PartnerIdentityReadModule {}
