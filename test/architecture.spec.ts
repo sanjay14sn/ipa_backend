@@ -51,7 +51,7 @@ const BUDGET: Record<string, number> = {
   // Encapsulation. Falls as consumers move onto ports. Note this is a DIFFERENT
   // measure from no-circular below: routing an import through a public surface
   // improves encapsulation without necessarily reducing coupling, so watch both.
-  'no-cross-module-internals': 280,
+  'no-cross-module-internals': 279,
   // RUNTIME cycles only — type-only edges are excluded, see the rule comment.
   'no-circular': 44,
   'platform-does-not-reach-into-modules': 9,

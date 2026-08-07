@@ -1,7 +1,6 @@
 import { Module, forwardRef } from "@nestjs/common";
 import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { BillingModule } from "../billing/billing.module";
-import { ContractingModule } from "../contracting/contracting.module";
 import { ReceivablePlanService } from "./application/services/receivable-plan.service";
 import { ReceivablesReadFacade } from "./application/services/receivables-read.facade";
 import { ReceivablesEventEmitter } from "./application/services/receivables.emitter";
@@ -18,7 +17,6 @@ import { ReceivablesFranchiseeAuthController } from "./controllers/franchisee-au
   imports: [
     /** Leaf: CONTRACTING_READER, no module edge. */
     ContractingReadModule,
-    forwardRef(() => ContractingModule),
     forwardRef(() => BillingModule),
   ],
   controllers: [
