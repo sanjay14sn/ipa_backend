@@ -332,6 +332,13 @@ export class FranchiseePaymentRepository extends BaseRepository<
           attributes: ["id", "referenceId"],
           required: false,
         },
+        {
+          // association-name include: a runtime CourseInstructor model import
+          // here would cross the module boundary (type-only imports are exempt)
+          association: "courseInstructor",
+          attributes: ["id", "name"],
+          required: false,
+        },
       ],
       order: [[sortField, sortOrder]],
       limit,
