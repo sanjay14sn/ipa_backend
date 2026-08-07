@@ -51,9 +51,9 @@ const BUDGET: Record<string, number> = {
   // Encapsulation. Falls as consumers move onto ports. Note this is a DIFFERENT
   // measure from no-circular below: routing an import through a public surface
   // improves encapsulation without necessarily reducing coupling, so watch both.
-  'no-cross-module-internals': 279,
+  'no-cross-module-internals': 277,
   // RUNTIME cycles only — type-only edges are excluded, see the rule comment.
-  'no-circular': 44,
+  'no-circular': 42,
   'platform-does-not-reach-into-modules': 9,
   'no-orphan-modules': 0,
 };
@@ -72,7 +72,7 @@ const BUDGET: Record<string, number> = {
  * `no-circular` above is the monotone signal. This count is the secondary one.
  * The snapshot below is documentation of the current shape, not an assertion.
  */
-const MAX_CYCLIC_PAIRS = 14;
+const MAX_CYCLIC_PAIRS = 13;
 const moduleOf = (p: string): string | null => {
   const m = /^src\/modules\/([^/]+)\//.exec(p);
   return m ? m[1] : null;

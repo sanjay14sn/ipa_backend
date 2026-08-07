@@ -20,6 +20,11 @@ import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-c
 import { BillingCommandFacade } from "../../../billing/application/facades/billing-command.facade";
 import { calendarDayDiffInTimeZone } from "../../domain/value-objects/receivable-cycle-policy.value-object";
 import {
+  buildAgreementPaymentSummary,
+  money,
+  toSummaryItem,
+} from "../../domain/services/agreement-payment-summary";
+import {
   CarriedItemInput,
   ReceivablePlanAggregate,
   ReceivablePlanProps,
@@ -78,9 +83,6 @@ export class ReceivablePlanService {
     private readonly transactions: TransactionService,
   ) {}
 
-  private money(amount: number) {
-    return Number(Number(amount).toFixed(2));
-  }
 
   /** Parties resolve through the agreement — the plan carries only agreementId. */
   private async agreementFor(agreementId: number): Promise<AgreementRecord> {
@@ -115,157 +117,7 @@ export class ReceivablePlanService {
 
   // ── summaries ──────────────────────────────────────────────────────────────
 
-  private toSummaryItem(
-    item: ReturnType<ReceivablePlanAggregate["toProps"]>["items"][number],
-  ): ReceivableSummaryItemDto {
-    return {
-      receivableItemId: item.id,
-      label: item.label,
-      kind: item.kind,
-      sequenceNumber: item.sequenceNumber,
-      // `amount` kept on the wire = pre-GST principal (billing re-applies GST).
-      amount: Number(item.principalAmount),
-      principalAmount: Number(item.principalAmount),
-      gstAmount: Number(item.gstAmount),
-      payableAmount: Number(item.payableAmount),
-      isGstInclusive: Boolean(item.isGstInclusive),
-      status: item.status,
-      dueAt: item.dueAt,
-      paidAt: item.paidAt,
-      paymentId: item.paymentId,
-      waivedAt: item.waivedAt ?? null,
-      waivedBy: item.waivedBy ?? null,
-      waiveReason: item.waiveReason ?? null,
-      isInitialPayable: item.isInitialPayable,
-      sortOrder: item.sortOrder,
-      metadata: item.metadata ?? null,
-    };
-  }
 
-  private buildAgreementPaymentSummary(
-    plan: ReceivablePlanAggregate | null,
-    party: { franchiseId: string; franchiseeId: number | null },
-  ): ReceivableInstallmentSummaryDto | null {
-    if (!plan) return null;
-    const props = plan.toProps();
-    const initial = plan.initialPayableItem();
-    const items = props.items
-      .slice()
-      .filter((item) => item.status !== "cancelled")
-      .sort((left, right) => left.sortOrder - right.sortOrder)
-      .map((item) => this.toSummaryItem(item));
-    const paidItems = items.filter((item) => item.paidAt);
-    const unpaidItems = items.filter(
-      (item) => !item.paidAt && item.status !== "waived",
-    );
-    const overdueItems = unpaidItems.filter(
-      (item) => item.status === "overdue",
-    );
-    const nextDue = unpaidItems
-      .filter((item) => item.dueAt)
-      .sort((left, right) => {
-        const leftAt = left.dueAt?.getTime() ?? 0;
-        const rightAt = right.dueAt?.getTime() ?? 0;
-        return leftAt - rightAt;
-      })[0];
-    const downPayment =
-      items.find((item) => item.kind === "down-payment") ?? null;
-    const installments = items.filter(
-      (item) => item.kind !== "down-payment",
-    );
-    const initialProps = initial?.toProps();
-    const initialPayableItem =
-      initialProps == null ? null : this.toSummaryItem(initialProps);
-    const paidAmount = this.money(
-      paidItems.reduce((sum, item) => sum + Number(item.amount), 0),
-    );
-    const outstandingAmount = this.money(
-      unpaidItems.reduce((sum, item) => sum + Number(item.amount), 0),
-    );
-    const overdueAmount = this.money(
-      overdueItems.reduce((sum, item) => sum + Number(item.amount), 0),
-    );
-    const downPaymentAmount = this.money(Number(downPayment?.amount ?? 0));
-    const installmentPrincipal = this.money(
-      installments.reduce((sum, item) => sum + Number(item.amount), 0),
-    );
-    const principal = this.money(downPaymentAmount + installmentPrincipal);
-
-    const gstAmount = this.money(
-      items.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
-    );
-    const payableAmount = this.money(
-      items.reduce(
-        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
-        0,
-      ),
-    );
-    const gstPaidAmount = this.money(
-      paidItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
-    );
-    const payablePaidAmount = this.money(
-      paidItems.reduce(
-        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
-        0,
-      ),
-    );
-    const gstOutstandingAmount = this.money(
-      unpaidItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
-    );
-    const payableOutstandingAmount = this.money(
-      unpaidItems.reduce(
-        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
-        0,
-      ),
-    );
-    const gstOverdueAmount = this.money(
-      overdueItems.reduce((sum, item) => sum + Number(item.gstAmount ?? 0), 0),
-    );
-    const payableOverdueAmount = this.money(
-      overdueItems.reduce(
-        (sum, item) => sum + Number(item.payableAmount ?? item.amount),
-        0,
-      ),
-    );
-
-    return {
-      planId: props.id,
-      agreementId: props.agreementId,
-      franchiseId: party.franchiseId,
-      franchiseeId: party.franchiseeId,
-      standing: props.standing,
-      scheduleMode: props.scheduleMode,
-      holdReason: props.holdReason,
-      cycleDay: props.cycleDay,
-      shortMonthThresholdDays: props.shortMonthThresholdDays,
-      anchorPaidAt: props.anchorPaidAt,
-      principal,
-      totals: {
-        principal,
-        downPayment: downPaymentAmount,
-        installmentPrincipal,
-        paidAmount,
-        outstandingAmount,
-        overdueAmount,
-        installmentCount: installments.length,
-        paidItemCount: paidItems.length,
-        outstandingItemCount: unpaidItems.length,
-        gstAmount,
-        payableAmount,
-        gstPaidAmount,
-        payablePaidAmount,
-        gstOutstandingAmount,
-        payableOutstandingAmount,
-        gstOverdueAmount,
-        payableOverdueAmount,
-      },
-      initialPayableItem,
-      nextDueItem: nextDue ?? null,
-      downPayment,
-      installments,
-      items,
-    };
-  }
 
   private buildCompactSummary(
     summary: ReceivableInstallmentSummaryDto | null,
@@ -1153,7 +1005,7 @@ export class ReceivablePlanService {
     if (!plan) return this.buildFranchiseeSummary(null);
     const agreement = await this.agreementFor(agreementId);
     return this.buildFranchiseeSummary(
-      this.buildAgreementPaymentSummary(plan, {
+      buildAgreementPaymentSummary(plan, {
         franchiseId: agreement.franchiseId,
         franchiseeId: agreement.franchiseeId ?? null,
       }),
@@ -1170,7 +1022,7 @@ export class ReceivablePlanService {
     );
     if (!plan) return null;
     const agreement = await this.agreementFor(agreementId);
-    return this.buildAgreementPaymentSummary(plan, {
+    return buildAgreementPaymentSummary(plan, {
       franchiseId: agreement.franchiseId,
       franchiseeId: agreement.franchiseeId ?? null,
     });
@@ -1180,7 +1032,7 @@ export class ReceivablePlanService {
     const plan = await this.plans.findByAgreementId(agreementId);
     if (!plan) return null;
     const agreement = await this.agreementFor(agreementId);
-    return this.buildAgreementPaymentSummary(plan, {
+    return buildAgreementPaymentSummary(plan, {
       franchiseId: agreement.franchiseId,
       franchiseeId: agreement.franchiseeId ?? null,
     });
@@ -1197,7 +1049,7 @@ export class ReceivablePlanService {
     if (!plan) return this.buildCompactSummary(null);
     const agreement = await this.agreementFor(agreementId);
     return this.buildCompactSummary(
-      this.buildAgreementPaymentSummary(plan, {
+      buildAgreementPaymentSummary(plan, {
         franchiseId: agreement.franchiseId,
         franchiseeId: agreement.franchiseeId ?? null,
       }),
@@ -1213,7 +1065,7 @@ export class ReceivablePlanService {
       return {
         plan,
         agreement,
-        summary: this.buildAgreementPaymentSummary(plan, {
+        summary: buildAgreementPaymentSummary(plan, {
           franchiseId: agreement?.franchiseId ?? "",
           franchiseeId: agreement?.franchiseeId ?? null,
         }),

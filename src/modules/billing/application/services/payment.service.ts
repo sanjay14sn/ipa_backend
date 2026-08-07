@@ -27,7 +27,10 @@ import {
 } from "@shared/events/domain-events.classes";
 import { BillingEventEmitter } from "../../events/billing.emitter";
 import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
-import { ReceivablesReadFacade } from "../../../receivables/application/services/receivables-read.facade";
+import {
+  RECEIVABLES_READER,
+  type ReceivablesReader,
+} from "@receivables/index-contracts";
 import { applyGstToFranchiseFee } from "./gst.util";
 import type { FranchiseePayment } from "../../infrastructure/persistence/franchisee-payment.model";
 
@@ -36,9 +39,7 @@ export class PaymentService {
   private readonly logger = new Logger(PaymentService.name);
 
   constructor(
-    private readonly payments: FranchiseePaymentRepository,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,
-    @Inject(forwardRef(() => ReceivablesReadFacade))
-    private readonly receivables: ReceivablesReadFacade,
+    private readonly payments: FranchiseePaymentRepository,    @Inject(CONTRACTING_READER)    private readonly contracting: ContractingReader,    @Inject(RECEIVABLES_READER)    private readonly receivables: ReceivablesReader,
     private readonly gateway: RazorpayGateway,
     private readonly billingEmitter: BillingEventEmitter,
     private readonly transactions: TransactionService,

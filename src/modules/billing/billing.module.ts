@@ -2,7 +2,7 @@ import { Module, forwardRef } from "@nestjs/common";
 import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { ContractingModule } from "../contracting/contracting.module";
-import { ReceivablesModule } from "../receivables/receivables.module";
+import { ReceivablesReadModule } from "@receivables/receivables-read.module";
 import { BillingCommandFacade } from "./application/facades/billing-command.facade";
 import { BillingReadFacade } from "./application/services/billing-read.facade";
 import { BillingAdminAuthController } from "./controllers/admin-auth.controller";
@@ -21,7 +21,9 @@ import { PaymentReconcilerService } from "./application/services/payment-reconci
     ContractingReadModule,
     /** Leaf: FRANCHISE_READER, no module edge. */
     FranchiseNetworkReadModule,
-    forwardRef(() => ReceivablesModule),
+    /** Leaf: RECEIVABLES_READER, no module edge. Receivables commands billing
+     * back for manual payment recording, so this must not be a mutual import. */
+    ReceivablesReadModule,
   ],
   controllers: [
     BillingAdminAuthController,
