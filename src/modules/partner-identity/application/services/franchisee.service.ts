@@ -58,8 +58,9 @@ export class FranchiseeService {
    * insert. Creates the identity with a temp password inside the caller's
    * transaction and returns the plaintext so the ORCHESTRATOR can emit the
    * credentials email post-commit (the plaintext must never persist in an
-   * outbox row). `mustChangePassword: true` forces a rotation on first login;
-   * `credentialsIssuedAt: null` arms the issue-credentials listener guard.
+   * outbox row). The issued password is final — there is no self-service
+   * rotation; `credentialsIssuedAt: null` arms the issue-credentials listener
+   * guard.
    */
   /** Profile without franchise-network aggregate; compose in controller. */
   async meProfile(franchiseeId: number) {
@@ -188,15 +189,16 @@ export class FranchiseeService {
       {
         password,
         credentialsIssuedAt: new Date(),
-        mustChangePassword: true,
+        // The resent password is final — the portal has no rotation flow.
+        mustChangePassword: false,
       } as any,
     );
 
     // S2: this route is the documented recovery valve for a lost or
     // compromised franchisee login, so an admin reaching for it is often
     // trying to lock someone out. Rotating the hash alone did not do that —
-    // an established session survives until the absolute JWT cap. The
-    // self-service changePassword flow already revokes; match it.
+    // an established session survives until the absolute JWT cap. Revoking
+    // here is the only way the old password stops working immediately.
     try {
       await this.sessions.revokeAllFor(
         sessionPrincipal("franchisee", franchisee.id),
@@ -216,7 +218,6 @@ export class FranchiseeService {
         franchisee.name,
         franchisee.email,
         plainPassword,
-        true,
       ),
     );
 

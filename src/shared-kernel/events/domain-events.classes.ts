@@ -76,7 +76,6 @@ export class FranchiseeCredentialsIssuedEvent {
     readonly franchiseeName: string,
     readonly franchiseeEmail: string,
     readonly plainPassword: string,
-    readonly mustChangePassword: boolean,
   ) {}
 }
 
@@ -159,7 +158,6 @@ export class CourseInstructorCredentialsIssuedEvent {
     readonly instructorCode: string,
     readonly email: string | null,
     readonly plainPassword: string,
-    readonly mustChangePassword: boolean,
   ) {}
 }
 

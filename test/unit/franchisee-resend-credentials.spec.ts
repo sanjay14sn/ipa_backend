@@ -33,7 +33,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
 const superAdmin = { sub: 1, adminRole: 'super' } as any;
 
 describe('FranchiseeService.adminResendCredentials', () => {
-  it('regenerates a temp password and publishes FRANCHISEE_CREDENTIALS_ISSUED bare with mustChangePassword=true', async () => {
+  it('regenerates the password and publishes FRANCHISEE_CREDENTIALS_ISSUED bare', async () => {
     const deps = makeDeps({
       id: 'FR-1',
       status: FranchiseStatus.Approved,
@@ -46,12 +46,13 @@ describe('FranchiseeService.adminResendCredentials', () => {
 
     expect(result).toEqual({ ok: true });
 
-    // password regenerated: bcrypt hash + issued stamp + forced change
+    // password regenerated: bcrypt hash + issued stamp. The reissued password
+    // is final — there is no self-service rotation to force.
     expect(deps.repo.update).toHaveBeenCalledTimes(1);
     const [where, patch] = deps.repo.update.mock.calls[0];
     expect(where).toEqual({ id: 42 });
     expect(patch.credentialsIssuedAt).toBeInstanceOf(Date);
-    expect(patch.mustChangePassword).toBe(true);
+    expect(patch.mustChangePassword).toBe(false);
 
     // published via the bare EventPublisher (plaintext never rides the outbox)
     expect(deps.events.publish).toHaveBeenCalledTimes(1);
@@ -62,7 +63,6 @@ describe('FranchiseeService.adminResendCredentials', () => {
       franchiseeId: 42,
       franchiseeName: 'Jane Doe',
       franchiseeEmail: 'jane@example.com',
-      mustChangePassword: true,
     });
     // the emailed plaintext matches the stored hash
     expect(bcrypt.compareSync(payload.plainPassword, patch.password)).toBe(

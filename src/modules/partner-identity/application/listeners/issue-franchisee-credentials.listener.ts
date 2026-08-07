@@ -48,7 +48,8 @@ export class IssueFranchiseeCredentialsListener {
       {
         password,
         credentialsIssuedAt: issuedAt,
-        mustChangePassword: true,
+        // The issued password is final — the portal has no rotation flow.
+        mustChangePassword: false,
       } as any,
     );
 
@@ -60,7 +61,6 @@ export class IssueFranchiseeCredentialsListener {
         franchisee.name,
         franchisee.email,
         plainPassword,
-        true,
       ),
     );
   }

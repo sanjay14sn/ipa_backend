@@ -367,9 +367,9 @@ export const NOTIFICATION_CATALOG: Record<
 <p>Your CI portal access has been enabled.</p>
 <p><strong>Instructor code:</strong> ${event.instructorCode}<br/>
 <strong>Email:</strong> ${to}<br/>
-<strong>Temporary password:</strong> ${event.plainPassword}</p>
+<strong>Password:</strong> ${event.plainPassword}</p>
 <p><a href="${ctx.ciLoginUrl}">Log in to the CI portal</a></p>
-<p>Please change your password after first login.</p>
+<p>Please keep these credentials safe. If you lose them, contact your administrator to have new credentials issued.</p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();
       return [
@@ -533,10 +533,10 @@ export const NOTIFICATION_CATALOG: Record<
 <p>Dear ${event.franchiseeName},</p>
 <p>Your agreement is ready and your franchisee portal access has been enabled.</p>
 <p><strong>Email:</strong> ${to}<br/>
-<strong>Temporary password:</strong> ${event.plainPassword}</p>
+<strong>Password:</strong> ${event.plainPassword}</p>
 <p><a href="${ctx.loginUrl}">Log in to the franchisee portal</a></p>
 <p>Please review and sign your agreement first. Payment will be available after signing.</p>
-<p>Please change your password after first login.</p>
+<p>Please keep these credentials safe. If you lose them, contact your administrator to have new credentials issued.</p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();
       return [

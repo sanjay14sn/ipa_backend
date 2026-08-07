@@ -79,7 +79,6 @@ describe('CIService.adminResendCredentialsEmail (un-gated, F30)', () => {
       instructorId: 9,
       instructorCode: 'CI-9',
       email: 'ci@example.com',
-      mustChangePassword: true,
     });
   });
 

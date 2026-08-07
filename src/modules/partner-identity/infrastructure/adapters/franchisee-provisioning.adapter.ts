@@ -66,7 +66,8 @@ export class FranchiseeProvisioningAdapter implements FranchiseeProvisioningPort
         reference: input.reference?.trim() || null,
         password: passwordHash,
         credentialsIssuedAt: null,
-        mustChangePassword: true,
+        // The issued password is final — the portal has no rotation flow.
+        mustChangePassword: false,
       } as any,
       { transaction: t },
     );

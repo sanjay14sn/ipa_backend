@@ -187,9 +187,9 @@ export class AdminService {
       try {
         await this.sessions.revokeAllFor(sessionPrincipal("admin", id));
       } catch (error) {
-        // Best-effort, matching the self-service change-password flows: the
-        // update itself has committed and must not be rolled back by a store
-        // blip. Loud, because the sessions are still live.
+        // Best-effort, matching the credential-reissue flows: the update
+        // itself has committed and must not be rolled back by a store blip.
+        // Loud, because the sessions are still live.
         this.logger.error(
           `Failed to revoke sessions for admin ${id} after ${
             deactivated ? "deactivation" : "password reset"

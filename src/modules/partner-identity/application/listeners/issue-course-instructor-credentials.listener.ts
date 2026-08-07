@@ -46,7 +46,6 @@ export class IssueCourseInstructorCredentialsListener {
         event.instructorCode,
         event.email,
         plainPassword,
-        true,
       ),
     );
   }

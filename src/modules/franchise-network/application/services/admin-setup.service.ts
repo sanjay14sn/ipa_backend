@@ -209,7 +209,6 @@ export class AdminSetupService {
           fe.name,
           fe.email,
           fe.plainPassword,
-          true,
         );
       }
 
@@ -941,7 +940,6 @@ export class AdminSetupService {
         instructorCode,
         email,
         created.plainPassword,
-        true,
       );
 
       pendingApprovedEvent = new CourseInstructorApprovedEvent(

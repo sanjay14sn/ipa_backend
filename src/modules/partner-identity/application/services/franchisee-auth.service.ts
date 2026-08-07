@@ -19,7 +19,6 @@ import {
   writeSessionCookie,
 } from "@infra/auth/session-cookies.helper";
 import { LoginFranchiseeDto } from "../dto/login-franchisee.dto";
-import { ChangeFranchiseePasswordDto } from "../dto/change-franchisee-password.dto";
 import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { FranchiseStatus } from "@shared/enums/domain.enums";
 
@@ -103,9 +102,9 @@ export class FranchiseeAuthService {
       );
     }
 
-    // Legacy stamp only. This must NOT clear `mustChangePassword` — the flag
-    // is set when temp credentials are issued and is cleared exclusively by
-    // an actual password change (changePassword below).
+    // Legacy stamp only: mark that the account has logged in against issued
+    // credentials. The admin-issued password is final — there is no
+    // self-service rotation to reconcile here.
     await this.franchiseeRepo.update(
       { id: franchisee.id } as any,
       {
@@ -144,49 +143,7 @@ export class FranchiseeAuthService {
       franchiseeId: franchisee.id,
       franchiseId: franchise.id,
       role: "franchisee",
-      // FE gate: force the change-password dialog while the account is still
-      // on an issued temporary password.
-      mustChangePassword: !!franchisee.mustChangePassword,
     };
-  }
-
-  async changePassword(
-    user: FranchiseeJwtPayload,
-    dto: ChangeFranchiseePasswordDto,
-    res: Response,
-  ) {
-    const franchisee = await this.franchiseeRepo.findById(user.sub);
-    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
-    const ok = await bcrypt.compare(
-      dto.currentPassword,
-      franchisee.password ?? "",
-    );
-    if (!ok) {
-      throw new ErrorException("INVALID_CREDENTIALS", "Invalid credentials");
-    }
-    const password = await bcrypt.hash(dto.newPassword, 10);
-    await this.franchiseeRepo.update(
-      { id: franchisee.id } as any,
-      {
-        password,
-        mustChangePassword: false,
-      } as any,
-    );
-    // Kill every session that was opened with the old password (other
-    // devices/browsers), then re-establish this one so the caller continues
-    // seamlessly on a fresh cookie.
-    try {
-      await this.sessions.revokeAllFor(
-        sessionPrincipal("franchisee", user.sub),
-      );
-    } catch {
-      /* Best-effort: the password change itself already succeeded. */
-    }
-    await this.establishSession(
-      { sub: user.sub, franchiseId: user.franchiseId, role: "franchisee" },
-      res,
-    );
-    return { ok: true };
   }
 
   /**

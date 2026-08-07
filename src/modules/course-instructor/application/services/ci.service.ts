@@ -387,7 +387,6 @@ export class CIService {
         ci.instructorCode,
         email,
         plainPassword,
-        true,
       ),
     );
 
