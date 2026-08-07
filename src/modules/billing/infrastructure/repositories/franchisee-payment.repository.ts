@@ -22,7 +22,27 @@ export interface FranchisePaymentSummaryRow {
   totalCompleted: number;
   totalPending: number;
   totalAmount: number;
+  /** `totalAmount` split by what was paid for. Buckets are disjoint. */
+  franchiseFeeAmount: number;
+  ciTrainingAmount: number;
+  orderAmount: number;
 }
+
+/**
+ * The three collection buckets the admin franchise view splits money into.
+ * Agreement-side fees (initial / program / renewal) all read as "franchise
+ * fee" to an admin; the remaining type (SUBSCRIPTION) is in no bucket and
+ * surfaces as the unallocated remainder of `totalAmount`.
+ */
+const SUMMARY_AMOUNT_BUCKETS = {
+  franchiseFeeAmount: [
+    PaymentType.FRANCHISE_FEE,
+    PaymentType.PROGRAM_FEE,
+    PaymentType.RENEWAL_FEE,
+  ],
+  ciTrainingAmount: [PaymentType.CI_TRAINING_FEE],
+  orderAmount: [PaymentType.ORDER_PAYMENT],
+} as const;
 
 type CreateInput = Omit<
   FranchiseePaymentProps,
@@ -439,6 +459,24 @@ export class FranchiseePaymentRepository extends BaseRepository<
           ),
           "totalAmount",
         ],
+        ...Object.entries(SUMMARY_AMOUNT_BUCKETS).map(
+          ([alias, types]) =>
+            [
+              fn(
+                "COALESCE",
+                fn(
+                  "SUM",
+                  literal(
+                    `CASE WHEN "FranchiseePayment"."status" = '${PaymentRecordStatus.Completed}' AND "FranchiseePayment"."type" IN (${types
+                      .map((t) => `'${t}'`)
+                      .join(", ")}) THEN "FranchiseePayment"."amount" ELSE NULL END`,
+                  ),
+                ),
+                literal("0"),
+              ),
+              alias,
+            ] as const,
+        ),
       ],
       include: commonInclude as any,
       where: where as any,
@@ -472,6 +510,9 @@ export class FranchiseePaymentRepository extends BaseRepository<
         totalCompleted: Number(raw.totalCompleted ?? 0),
         totalPending: Number(raw.totalPending ?? 0),
         totalAmount: Number(raw.totalAmount ?? 0),
+        franchiseFeeAmount: Number(raw.franchiseFeeAmount ?? 0),
+        ciTrainingAmount: Number(raw.ciTrainingAmount ?? 0),
+        orderAmount: Number(raw.orderAmount ?? 0),
       };
     });
 
