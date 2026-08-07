@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Inject,
   Param,
   ParseIntPipe,
   Post,
@@ -19,9 +20,10 @@ import { AgreementSignatoryRole } from "@shared/enums/domain.enums";
 import { AgreementSigningService } from "../application/services/agreement-signing.service";
 import { CiAgreementViewService } from "../application/services/ci-agreement-view.service";
 import {
-  SignatureSanitizerService,
-  UploadedSignatureBuffer,
-} from "../../partner-identity/application/services/signature-sanitizer.service";
+  SIGNATURE_SANITIZER,
+  type SignatureSanitizerPort,
+  type UploadedSignatureBuffer,
+} from "@partner-identity/index-contracts";
 
 @Controller("contracting/ci-agreements")
 @UseGuards(FranchiseeJwtGuard)
@@ -29,7 +31,8 @@ export class ContractingFranchiseeCiAgreementController {
   constructor(
     private readonly ciViews: CiAgreementViewService,
     private readonly signing: AgreementSigningService,
-    private readonly signatureSanitizer: SignatureSanitizerService,
+    @Inject(SIGNATURE_SANITIZER)
+    private readonly signatureSanitizer: SignatureSanitizerPort,
   ) {}
 
   @Get()

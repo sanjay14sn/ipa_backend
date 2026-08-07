@@ -14,7 +14,10 @@ import { AgreementSignatureAuditService } from "./agreement-signature-audit.serv
 import { AgreementMapper } from "../../infrastructure/mappers/agreement.mapper";
 import { AgreementLifecycleEvent, AgreementSignedEvent } from "@shared/events/domain-events.classes";
 import { SubmitAgreementSignatureInput } from "../dto/agreements-service.inputs";
-import { FranchiseeSignatureService } from "../../../partner-identity/application/services/franchisee-signature.service";
+import {
+  FRANCHISEE_SIGNATURE,
+  type FranchiseeSignaturePort,
+} from "@partner-identity/index-contracts";
 import {
   COURSE_INSTRUCTOR_SIGNATURE,
   type CourseInstructorSignaturePort,
@@ -35,7 +38,8 @@ export class AgreementSigningService {
   constructor(
     private readonly agreementRepo: AgreementRepository,
     private readonly transactions: TransactionService,
-    private readonly franchiseeSignature: FranchiseeSignatureService,
+    @Inject(FRANCHISEE_SIGNATURE)
+    private readonly franchiseeSignature: FranchiseeSignaturePort,
     @Inject(COURSE_INSTRUCTOR_SIGNATURE)
     private readonly ciSignature: CourseInstructorSignaturePort,
     private readonly signatureAudit: AgreementSignatureAuditService,

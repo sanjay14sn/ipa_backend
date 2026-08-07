@@ -4,6 +4,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Inject,
   Param,
   ParseIntPipe,
   Patch,
@@ -31,9 +32,10 @@ import { AgreementSigningService } from "../application/services/agreement-signi
 import { AgreementSwitcherService } from "../application/services/agreement-switcher.service";
 import { ReceivablesReadFacade } from "../../receivables/application/services/receivables-read.facade";
 import {
-  SignatureSanitizerService,
-  UploadedSignatureBuffer,
-} from "../../partner-identity/application/services/signature-sanitizer.service";
+  SIGNATURE_SANITIZER,
+  type SignatureSanitizerPort,
+  type UploadedSignatureBuffer,
+} from "@partner-identity/index-contracts";
 
 @Controller("agreement")
 @UseGuards(FranchiseeJwtGuard)
@@ -43,7 +45,8 @@ export class ContractingFranchiseeAuthController {
     private readonly signing: AgreementSigningService,
     private readonly detailView: AgreementDetailViewService,
     private readonly switcher: AgreementSwitcherService,
-    private readonly signatureSanitizer: SignatureSanitizerService,
+    @Inject(SIGNATURE_SANITIZER)
+    private readonly signatureSanitizer: SignatureSanitizerPort,
     private readonly scheduleB: AgreementScheduleBPdfService,
     private readonly receivables: ReceivablesReadFacade,
   ) {}

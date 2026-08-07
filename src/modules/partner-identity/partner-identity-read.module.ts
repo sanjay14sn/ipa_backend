@@ -2,7 +2,13 @@ import { Module } from "@nestjs/common";
 import { FranchiseeRepository } from "./infrastructure/repositories/franchisee.repository";
 import { PartnerIdentityReadFacade } from "./application/services/partner-identity-read.facade";
 import { FranchiseeProvisioningAdapter } from "./infrastructure/adapters/franchisee-provisioning.adapter";
-import { FRANCHISEE_PROVISIONING } from "./index-contracts";
+import { FranchiseeSignatureService } from "./application/services/franchisee-signature.service";
+import { SignatureSanitizerService } from "./application/services/signature-sanitizer.service";
+import {
+  FRANCHISEE_PROVISIONING,
+  FRANCHISEE_SIGNATURE,
+  SIGNATURE_SANITIZER,
+} from "./index-contracts";
 
 /**
  * Partner-identity's dependency-free port surface. A LEAF: `imports: []`.
@@ -27,11 +33,18 @@ import { FRANCHISEE_PROVISIONING } from "./index-contracts";
       provide: FRANCHISEE_PROVISIONING,
       useExisting: FranchiseeProvisioningAdapter,
     },
+    // Repository-only / dependency-free, so both satisfy the leaf constraint.
+    FranchiseeSignatureService,
+    { provide: FRANCHISEE_SIGNATURE, useExisting: FranchiseeSignatureService },
+    SignatureSanitizerService,
+    { provide: SIGNATURE_SANITIZER, useExisting: SignatureSanitizerService },
   ],
   exports: [
     FranchiseeRepository,
     PartnerIdentityReadFacade,
     FRANCHISEE_PROVISIONING,
+    FRANCHISEE_SIGNATURE,
+    SIGNATURE_SANITIZER,
   ],
 })
 export class PartnerIdentityReadModule {}
