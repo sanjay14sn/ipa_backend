@@ -142,18 +142,41 @@ inside `npm run test:unit`, which CI runs. This is not advisory.
 - `infrastructure/` and `shared-kernel/` must not reach into business modules.
   `model-pool.ts` is the one sanctioned exception.
 
-**Legacy violations are budgeted, not exempted.** `test/architecture.spec.ts`
-holds a per-rule ceiling and the set of known cyclic module pairs. Fixing is
-always green; regressing is always red. **Lower a budget when you fix something;
-never raise one to make a build pass.** Run `npm run check:ddd-structure` to see
-the current violations.
+**Four things are now hard assertions, not budgets** (`test/architecture.spec.ts`):
+the Nest module graph is **acyclic**; **no file uses `forwardRef`**; read modules
+import only other read modules and that subgraph is acyclic; and there are **zero
+cyclic module pairs**. If you need a `forwardRef`, you have introduced a module
+cycle — reach for a port instead. Adding a cross-context dependency means adding
+a method to the owning context's `index-contracts.ts` and serving it from that
+context's `*-read.module.ts`, not importing the module root.
 
-Two traps worth knowing:
+A port is viable whenever the provider needs **nothing but globally-available
+tokens** (repositories qualify: their ctors are `@Inject("SEQUELIZE")` plus
+`@Global()` services). That test — not "is it a read?" — is what decides. Three
+narrow WRITES ride on leaves for exactly this reason: `COURSE_INSTRUCTOR_SIGNATURE`,
+`FRANCHISEE_SIGNATURE`, `FRANCHISEE_PROVISIONING`.
+
+**Remaining legacy violations are budgeted, not exempted.** The spec holds a
+per-rule ceiling. Fixing is always green; regressing is always red. **Lower a
+budget when you fix something; never raise one to make a build pass.** Run
+`npm run check:ddd-structure` to see the current violations. The surviving
+`no-circular` cycles are all *within* a single module — none cross a boundary.
+
+Traps worth knowing:
 - dependency-cruiser substitutes `$1` **textually** and does not support `\1`
   backreferences. A `(?!\1)` in a rule matches nothing and reports a triumphant
   zero. That is why the spec asserts `totalCruised` before asserting any count.
 - New constructor dependencies go at the **end** of the parameter list — 63 spec
   files construct services positionally.
+- Parsing a `*.module.ts` for its `imports:` array: slice from `@Module(`, not
+  from the first `imports:` in the file. Leaf modules document themselves with
+  ``A LEAF: `imports: []` `` in the docblock, and reading the comment yields an
+  almost edgeless graph that looks triumphantly acyclic. Then bracket-match —
+  a regex to the next `]` runs `imports: []` into the providers array.
+- `index.ts` must not re-export `index-contracts.ts`. The barrel loads the
+  module root; a consumer wanting only the contract would drag it in, and that
+  is a TDZ crash at import time, not a theoretical concern. Import the leaves
+  directly: `@x/index-contracts` and `@x/x-read.module`.
 
 ## Layer Map
 
