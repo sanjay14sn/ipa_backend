@@ -9,7 +9,7 @@ import {
   normalizeFranchiseGeo,
   pin3FromPincode,
   state2FromNormalized,
-} from '@shared/ids/franchise-geo-ids';
+} from '@franchise-network/domain/services/franchise-geo-ids';
 
 const fixedUuid = '11111111-2222-7222-8222-333333333333';
 

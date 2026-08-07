@@ -3,7 +3,7 @@ import { OnEvent } from "@nestjs/event-emitter";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { AgreementLifecycleEvent } from "@shared/events/domain-events.classes";
 import { AgreementKind } from "@shared/enums/domain.enums";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { FranchiseNetworkService } from "../services/franchise-network.service";
 
 /**

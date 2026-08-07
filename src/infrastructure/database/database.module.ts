@@ -2,8 +2,8 @@ import { Global, Logger, Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { createSequelizeInstance } from "./sequelize.factory";
 import { TransactionService } from "./transaction.service";
-import { EventIdempotencyRepository } from "../../shared-kernel/repository/event-idempotency.repository";
-import { OutboxEventRepository } from "../../shared-kernel/repository/outbox-event.repository";
+import { EventIdempotencyRepository } from "../../shared-kernel/events/event-idempotency.repository";
+import { OutboxEventRepository } from "../../shared-kernel/events/outbox-event.repository";
 import { CounterRepository } from "../../shared-kernel/ids/counter.repository";
 import { allModels } from "./model-pool";
 

@@ -9,7 +9,7 @@ import {
   AgreementDraftReadyEvent,
   FranchiseeCredentialsIssuedEvent,
 } from "@shared/events/domain-events.classes";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 
 @Injectable()
 export class IssueFranchiseeCredentialsListener {

@@ -5,7 +5,7 @@ import {
   ProcurementPurchaseReceiptPostedEvent,
 } from "@shared/events/domain-events.classes";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { TransactionService } from "@infra/database/transaction.service";
 import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";

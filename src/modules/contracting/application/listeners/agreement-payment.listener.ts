@@ -6,7 +6,7 @@ import {
   ReceivablesInitialPayableCollectedEvent,
 } from "@shared/events/domain-events.classes";
 import { PaymentType } from "@shared/enums/domain.enums";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { AgreementsService } from "../services/agreements.service";
 
 const FEE_TYPES: PaymentType[] = [

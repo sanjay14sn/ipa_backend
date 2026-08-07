@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Transaction } from '@sequelize/core';
 import { OutboxEventStatus } from '../enums/domain.enums';
-import { OutboxEventRepository } from '../repository/outbox-event.repository';
+import { OutboxEventRepository } from '../events/outbox-event.repository';
 import { OutboxEvent } from './outbox-event.model';
 
 export type PublishOutboxEventInput = {

@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { AgreementLifecycleEvent } from "@shared/events/domain-events.classes";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { ReceivablePlanService } from "../services/receivable-plan.service";
 
 /**

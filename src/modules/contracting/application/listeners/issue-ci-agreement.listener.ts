@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import { CourseInstructorApprovedEvent } from "@shared/events/domain-events.classes";
-import { EventIdempotencyRepository } from "@shared/repository/event-idempotency.repository";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { AgreementsService } from "../services/agreements.service";
 
 @Injectable()

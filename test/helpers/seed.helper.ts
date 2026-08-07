@@ -16,7 +16,7 @@ import {
 import {
   generateFranchiseId,
   normalizeFranchiseGeo,
-} from '@shared/ids/franchise-geo-ids';
+} from '@franchise-network/domain/services/franchise-geo-ids';
 import { CITrainingLevel } from '@academic-catalog/infrastructure/persistence/ci-training-level.model';
 
 const hash = (p: string) => bcrypt.hashSync(p, 4);

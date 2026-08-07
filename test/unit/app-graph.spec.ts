@@ -18,8 +18,8 @@ import { PostgresDialect } from '@sequelize/postgres';
 import { AppModule } from '@/app.module';
 import { DatabaseModule } from '@infra/database/database.module';
 import { TransactionService } from '@infra/database/transaction.service';
-import { EventIdempotencyRepository } from '@shared/repository/event-idempotency.repository';
-import { OutboxEventRepository } from '@shared/repository/outbox-event.repository';
+import { EventIdempotencyRepository } from '@shared/events/event-idempotency.repository';
+import { OutboxEventRepository } from '@shared/events/outbox-event.repository';
 import { CounterRepository } from '@shared/ids/counter.repository';
 import { allModels } from '@infra/database/model-pool';
 

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { OutboxEventRepository } from '../repository/outbox-event.repository';
+import { OutboxEventRepository } from '../events/outbox-event.repository';
 import { DomainEvent } from './domain-events.enum';
 import { OutboxEventExhaustedEvent } from './domain-events.classes';
 import { OutboxEvent } from './outbox-event.model';

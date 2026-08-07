@@ -1,4 +1,4 @@
-import { EventIdempotencyRepository } from '@shared/repository/event-idempotency.repository';
+import { EventIdempotencyRepository } from '@shared/events/event-idempotency.repository';
 import { EventIdempotencyRecord } from '@shared/events/event-idempotency-record.model';
 
 describe('EventIdempotencyRepository', () => {

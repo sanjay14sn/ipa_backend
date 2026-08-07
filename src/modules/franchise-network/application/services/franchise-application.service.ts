@@ -10,7 +10,7 @@ import { FranchiseStatus, FranchiseType } from "@shared/enums/domain.enums";
 import {
   generateFranchiseId,
   normalizeFranchiseGeo,
-} from "@shared/ids/franchise-geo-ids";
+} from "../../domain/services/franchise-geo-ids";
 import { ErrorException } from "@shared/errors/error-exception";
 import { TransactionService } from "@infra/database/transaction.service";
 import { sessionPrincipal } from "@infra/auth/session";
