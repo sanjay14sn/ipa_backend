@@ -1,8 +1,12 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { MailService } from "@infra/mail/mail.service";
 import { NotificationRecipientType } from "@shared/enums/domain.enums";
 import { FranchiseeRepository } from "@partner-identity/infrastructure/repositories/franchisee.repository";
+import {
+  COURSE_INSTRUCTOR_READER,
+  type CourseInstructorReader,
+} from "@course-instructor/index-contracts";
 import {
   EmailBuildContext,
   EmailRecipientRef,
@@ -28,6 +32,8 @@ export class NotificationDispatchService {
     private readonly mail: MailService,
     private readonly config: ConfigService,
     private readonly franchisees: FranchiseeRepository,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly courseInstructors: CourseInstructorReader,
   ) {}
 
   async dispatch(type: NotificationType, payload: unknown): Promise<void> {
@@ -128,6 +134,13 @@ export class NotificationDispatchService {
     if ("to" in recipient) {
       const to = recipient.to?.trim();
       return to ? to : null;
+    }
+    if ("courseInstructorId" in recipient) {
+      const instructor = await this.courseInstructors.findById(
+        recipient.courseInstructorId,
+      );
+      const email = instructor?.email?.trim();
+      return email ? email : null;
     }
     const franchisee = await this.franchisees.findById(recipient.franchiseeId);
     const raw = franchisee?.get({ plain: true }) as

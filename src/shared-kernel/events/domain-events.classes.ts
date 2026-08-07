@@ -113,6 +113,39 @@ export class AgreementLifecycleEvent {
   ) {}
 }
 
+/**
+ * T-minus advance warning for a lapsing agreement window. Deliberately NOT an
+ * AgreementLifecycleEvent: nothing changed state, and the copy needs the expiry
+ * date plus the remaining-day count, which the lifecycle payload has no room
+ * for (and which would be meaningless on the other six lifecycle event names).
+ */
+export class AgreementExpiringSoonEvent {
+  constructor(
+    readonly agreementId: number,
+    readonly kind: AgreementKind,
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly programId: number | null,
+    readonly courseInstructorId: number | null,
+    /**
+     * ISO-8601 instant as a STRING, not a Date — deliberately.
+     *
+     * `OutboxPublisherService.publish` dispatches the caller's ORIGINAL object
+     * inline, but `OutboxRelayService` re-emits `row.payload` — the JSONB copy —
+     * on every redelivery, where a Date has already rehydrated as a string. A
+     * Date-typed field would therefore have a DIFFERENT SHAPE on retry than on
+     * first delivery, and any consumer calling a Date method would throw only
+     * on the retry path. A string round-trips through JSON as itself, which
+     * removes the whole failure class instead of defending against it.
+     */
+    readonly expiresAt: string,
+    /** Calendar days (IST) from the run instant to expiry. Copy renders THIS. */
+    readonly daysRemaining: number,
+    /** Which reminder rung fired (30 | 7) — observability and subject flavour only. */
+    readonly thresholdDays: number,
+  ) {}
+}
+
 export class AgreementSignedEvent {
   constructor(
     readonly agreementId: number,
@@ -524,6 +557,64 @@ export class IdCardIssuedEvent {
     readonly franchiseeId: number,
     readonly programId: number,
     readonly targetOrderId?: number,
+  ) {}
+}
+
+/**
+ * One student row inside a lifecycle digest.
+ *
+ * Every date here is a pre-formatted `YYYY-MM-DD` STRING, never a Date — see the
+ * note on AgreementExpiringSoonEvent.expiresAt for why (the outbox relay
+ * redelivers the JSONB copy, so Date fields change shape on retry).
+ * `StudentLifecycleService.calculateDeadline` already returns that exact shape,
+ * so the string costs nothing here.
+ */
+export class StudentLifecycleDigestRow {
+  constructor(
+    readonly studentId: number,
+    readonly name: string,
+    readonly rollNo: string,
+    readonly levelName: string,
+    /** `YYYY-MM-DD` — the certificate deadline. */
+    readonly deadline: string,
+    /**
+     * Calendar days (IST) from the run day to the deadline; negative once past.
+     * Copy renders THIS, never the digest's `threshold` — after a downtime gap a
+     * student first seen at 12 days claims the T-30 rung, and saying "30 days"
+     * would be wrong.
+     */
+    readonly daysRemaining: number,
+  ) {}
+}
+
+/**
+ * Daily per-franchisee digest of students approaching their certificate
+ * deadline. Self-contained by design: the notification catalog is a pure
+ * function of the payload and cannot perform lookups.
+ */
+export class StudentLifecycleExpiringSoonEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly franchiseName: string,
+    /** Which reminder rung fired (30 | 7). */
+    readonly threshold: number,
+    /** `YYYY-MM-DD` — the run's calendar day in IST. */
+    readonly runDate: string,
+    readonly students: StudentLifecycleDigestRow[],
+  ) {}
+}
+
+/** Daily per-franchisee digest of students deactivated for a missed deadline. */
+export class StudentLifecycleInvalidatedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseeId: number,
+    readonly franchiseName: string,
+    readonly reason: string,
+    /** `YYYY-MM-DD` — the run's calendar day in IST. */
+    readonly runDate: string,
+    readonly students: StudentLifecycleDigestRow[],
   ) {}
 }
 

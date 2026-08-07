@@ -1,6 +1,7 @@
 import { NotificationRecipientType } from "@shared/enums/domain.enums";
 import {
   AgreementDraftReadyEvent,
+  AgreementExpiringSoonEvent,
   AgreementLifecycleEvent,
   AgreementSignedEvent,
   CertificateIssuedEvent,
@@ -26,6 +27,9 @@ import {
   ReceivablesInstallmentOverdueEvent,
   ReceivablesInstallmentReminderRequestedEvent,
   ReceivablesItemSettledEvent,
+  StudentLifecycleDigestRow,
+  StudentLifecycleExpiringSoonEvent,
+  StudentLifecycleInvalidatedEvent,
 } from "@shared/events/domain-events.classes";
 import { NotificationType } from "./notification-types";
 
@@ -53,10 +57,14 @@ export type InAppTarget =
     };
 
 /**
- * Email recipient: either a literal address carried by the event, or a
- * franchisee id the dispatcher resolves to an address (repository lookup).
+ * Email recipient: a literal address carried by the event, or an id the
+ * dispatcher resolves to an address (franchisee via repository, course
+ * instructor via the COURSE_INSTRUCTOR_READER port).
  */
-export type EmailRecipientRef = { to: string } | { franchiseeId: number };
+export type EmailRecipientRef =
+  | { to: string }
+  | { franchiseeId: number }
+  | { courseInstructorId: number };
 
 export interface EmailAttachment {
   filename: string;
@@ -106,6 +114,58 @@ const courseInstructor = (recipientId: number): InAppTarget => ({
 });
 
 const ALL_ADMINS: InAppTarget[] = [{ audience: "all-admins" }];
+
+const IST_DATE = {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Kolkata",
+} as const;
+
+/**
+ * `'2026-09-30T00:00:00Z' | Date` → `'30 Sep 2026'`.
+ *
+ * Accepts BOTH because outbox payloads change shape between delivery paths:
+ * `OutboxPublisherService` dispatches the caller's original object inline, while
+ * `OutboxRelayService` re-emits the JSONB copy on retry, where a Date has
+ * rehydrated as a string. Calling a Date method directly on a payload field
+ * therefore works inline and throws on every redelivery — and because
+ * `buildEmail` runs OUTSIDE the dispatcher's per-message try/catch, that throw
+ * escapes to `safeDispatch`, gets logged, and the mail is silently lost.
+ */
+const formatDate = (value: string | Date): string =>
+  new Date(value).toLocaleDateString("en-IN", IST_DATE);
+
+/** A date-only `YYYY-MM-DD` string → `'30 Sep 2026'`, anchored in UTC. */
+const formatDateOnly = (value: string): string =>
+  new Date(`${value.slice(0, 10)}T00:00:00.000Z`).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+/** `'today'` / `'tomorrow'` / `'in 30 days'` — never `'in 0 days'`. */
+const horizon = (days: number): string =>
+  days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+
+/** `'6 students'` / `'1 student'`. */
+const plural = (count: number, noun: string): string =>
+  `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** `<ul>` of `Name (Roll) — Level — due 22 Jun 2026 (in 7 days)`. */
+const studentDeadlineList = (rows: StudentLifecycleDigestRow[]): string =>
+  `<ul>${rows
+    .map((s) => {
+      const when =
+        s.daysRemaining < 0
+          ? " (overdue)"
+          : s.daysRemaining === 0
+            ? " (due today)"
+            : ` (${horizon(s.daysRemaining)})`;
+      return `<li><strong>${s.name}</strong> (${s.rollNo}) — ${s.levelName} — due ${formatDateOnly(s.deadline)}${when}</li>`;
+    })
+    .join("")}</ul>`;
 
 /**
  * The single communications catalog: type → channels, recipients and content.
@@ -400,9 +460,121 @@ export const NOTIFICATION_CATALOG: Record<
     }),
   },
 
+  /** FRANCHISE/PROGRAM advance warning (T-30 / T-7): franchisee + admins. */
+  [NotificationType.AGREEMENT_EXPIRING_SOON]: {
+    channels: { inApp: true, email: true },
+    recipients: (event: AgreementExpiringSoonEvent) => [
+      franchisee(event.franchiseeId),
+      ...ALL_ADMINS,
+    ],
+    build: (event: AgreementExpiringSoonEvent, recipientType) => {
+      const metadata = {
+        agreementId: event.agreementId,
+        franchiseId: event.franchiseId,
+        expiresAt: event.expiresAt,
+        daysRemaining: event.daysRemaining,
+        thresholdDays: event.thresholdDays,
+        ...(event.programId != null ? { programId: event.programId } : {}),
+      };
+      // Copy always renders daysRemaining, never thresholdDays: after a downtime
+      // gap a row 12 days out can claim the T-30 rung, and "30 days" would lie.
+      const on = formatDate(event.expiresAt);
+      if (recipientType === NotificationRecipientType.franchisee) {
+        return {
+          title: `Agreement expires ${horizon(event.daysRemaining)}`,
+          body: `Your franchise agreement expires on ${on}. Renew before then to keep operational access.`,
+          action: { label: "View agreement", href: "/franchisee/agreement" },
+          metadata,
+        };
+      }
+      return {
+        title: "Agreement expiring soon",
+        body: `Agreement #${event.agreementId} for franchise ${event.franchiseId} expires on ${on} (${horizon(event.daysRemaining)}).`,
+        action: {
+          label: "View agreements",
+          href: "/admin/franchise?tab=agreements",
+        },
+        metadata,
+      };
+    },
+    buildEmail: (event: AgreementExpiringSoonEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const on = formatDate(event.expiresAt);
+      const html = `
+<p>Dear Franchisee,</p>
+<p>Your franchise agreement <strong>#${event.agreementId}</strong> for ${event.franchiseId} expires on <strong>${on}</strong> — that is ${horizon(event.daysRemaining)}.</p>
+<p>Renew before the expiry date to avoid an interruption to your operational access.</p>
+<p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: `Your franchise agreement expires ${horizon(event.daysRemaining)}`,
+          html,
+        },
+      ];
+    },
+  },
+
+  /** CI advance warning: reaches the instructor directly, plus admins in-app. */
+  [NotificationType.CI_AGREEMENT_EXPIRING_SOON]: {
+    channels: { inApp: true, email: true },
+    recipients: (event: AgreementExpiringSoonEvent) =>
+      event.courseInstructorId != null
+        ? [courseInstructor(event.courseInstructorId), ...ALL_ADMINS]
+        : [...ALL_ADMINS],
+    build: (event: AgreementExpiringSoonEvent, recipientType) => {
+      const metadata = {
+        ciAgreementId: event.agreementId,
+        courseInstructorId: event.courseInstructorId,
+        franchiseId: event.franchiseId,
+        expiresAt: event.expiresAt,
+        daysRemaining: event.daysRemaining,
+        thresholdDays: event.thresholdDays,
+      };
+      const on = formatDate(event.expiresAt);
+      // Branch on courseInstructor, never on admin: the catalog contract is that
+      // an omitted recipientType keeps the admin copy.
+      if (recipientType === NotificationRecipientType.courseInstructor) {
+        return {
+          title: `Your agreement expires ${horizon(event.daysRemaining)}`,
+          body: `Your course instructor agreement expires on ${on}. Contact your franchise to arrange renewal.`,
+          action: { label: "View agreement", href: "/ci/agreement" },
+          metadata,
+        };
+      }
+      return {
+        title: "CI agreement expiring soon",
+        body: `CI agreement #${event.agreementId} for instructor #${event.courseInstructorId} expires on ${on} (${horizon(event.daysRemaining)}).`,
+        action: { label: "View CI agreements", href: "/admin/ci-agreements" },
+        metadata,
+      };
+    },
+    buildEmail: (event: AgreementExpiringSoonEvent, ctx) => {
+      if (event.courseInstructorId == null) return [];
+      const year = new Date().getFullYear();
+      const on = formatDate(event.expiresAt);
+      const html = `
+<p>Dear Course Instructor,</p>
+<p>Your course instructor agreement <strong>#${event.agreementId}</strong> expires on <strong>${on}</strong> — that is ${horizon(event.daysRemaining)}.</p>
+<p>Please contact your franchise to arrange a renewal before then.</p>
+<p><a href="${ctx.ciLoginUrl}">Log in to the CI portal</a></p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { courseInstructorId: event.courseInstructorId },
+          subject: `Your Ideal Play Abacus agreement expires ${horizon(event.daysRemaining)}`,
+          html,
+        },
+      ];
+    },
+  },
+
   /** FRANCHISE/PROGRAM expiry: recipient-aware copy, franchisee + admins. */
   [NotificationType.AGREEMENT_EXPIRED]: {
-    channels: { inApp: true, email: false },
+    channels: { inApp: true, email: true },
     recipients: (event: AgreementLifecycleEvent) => [
       franchisee(event.franchiseeId),
       ...ALL_ADMINS,
@@ -434,24 +606,85 @@ export const NOTIFICATION_CATALOG: Record<
         metadata,
       };
     },
+    /**
+     * The lifecycle payload carries no expiresAt, so this mail cannot name the
+     * date — and it should not: "has expired" needs none, and adding the field to
+     * AgreementLifecycleEvent would make it meaningless on the other six event
+     * names that share the class.
+     */
+    buildEmail: (event: AgreementLifecycleEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const html = `
+<p>Dear Franchisee,</p>
+<p>Your franchise agreement <strong>#${event.agreementId}</strong> for ${event.franchiseId} has expired.</p>
+<p>Renew now to restore operational access.</p>
+<p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: "Your franchise agreement has expired",
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.CI_AGREEMENT_EXPIRED]: {
-    channels: { inApp: true, email: false },
-    recipients: () => ALL_ADMINS,
-    build: (event: AgreementLifecycleEvent) => ({
-      title: "CI agreement expired",
-      body:
-        event.agreementId && event.courseInstructorId
-          ? `CI agreement #${event.agreementId} for instructor #${event.courseInstructorId} has expired.`
-          : "A course instructor agreement has expired.",
-      action: { label: "View CI agreements", href: "/admin/ci-agreements" },
-      metadata: {
-        ciAgreementId: event.agreementId,
-        courseInstructorId: event.courseInstructorId,
-        franchiseId: event.franchiseId,
-      },
-    }),
+    channels: { inApp: true, email: true },
+    // Null guard is load-bearing, not defensive: the catalog spec asserts
+    // `recipients({})` is admin-only.
+    recipients: (event: AgreementLifecycleEvent) =>
+      event.courseInstructorId != null
+        ? [courseInstructor(event.courseInstructorId), ...ALL_ADMINS]
+        : [...ALL_ADMINS],
+    build: (event: AgreementLifecycleEvent, recipientType) =>
+      recipientType === NotificationRecipientType.courseInstructor
+        ? {
+            title: "Your agreement has expired",
+            body: "Your course instructor agreement has expired. Contact your franchise to arrange renewal.",
+            action: { label: "View agreement", href: "/ci/agreement" },
+            metadata: {
+              ciAgreementId: event.agreementId,
+              courseInstructorId: event.courseInstructorId,
+              franchiseId: event.franchiseId,
+            },
+          }
+        : {
+            title: "CI agreement expired",
+            body:
+              event.agreementId && event.courseInstructorId
+                ? `CI agreement #${event.agreementId} for instructor #${event.courseInstructorId} has expired.`
+                : "A course instructor agreement has expired.",
+            action: {
+              label: "View CI agreements",
+              href: "/admin/ci-agreements",
+            },
+            metadata: {
+              ciAgreementId: event.agreementId,
+              courseInstructorId: event.courseInstructorId,
+              franchiseId: event.franchiseId,
+            },
+          },
+    buildEmail: (event: AgreementLifecycleEvent, ctx) => {
+      if (event.courseInstructorId == null) return [];
+      const year = new Date().getFullYear();
+      const html = `
+<p>Dear Course Instructor,</p>
+<p>Your course instructor agreement <strong>#${event.agreementId}</strong> has expired.</p>
+<p>Please contact your franchise to arrange a renewal.</p>
+<p><a href="${ctx.ciLoginUrl}">Log in to the CI portal</a></p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { courseInstructorId: event.courseInstructorId },
+          subject: "Your Ideal Play Abacus agreement has expired",
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.SHIPMENT_CREATED]: {
@@ -600,12 +833,11 @@ export const NOTIFICATION_CATALOG: Record<
   [NotificationType.INSTALLMENT_OVERDUE]: {
     channels: { inApp: false, email: true },
     buildEmail: (event: ReceivablesInstallmentOverdueEvent, ctx) => {
-      const dueDate = event.dueAt.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        timeZone: "Asia/Kolkata",
-      });
+      // Via formatDate, not `event.dueAt.toLocaleDateString(...)`: on the outbox
+      // relay path dueAt is an ISO string, and calling a Date method on it threw
+      // here — outside the dispatcher's per-message try/catch — so the retry
+      // silently dropped the mail instead of delivering it.
+      const dueDate = formatDate(event.dueAt);
       const html = `
 <p>Your ${event.label} for franchise ${event.franchiseId} is overdue.</p>
 <p><strong>Due date:</strong> ${dueDate}<br/>
@@ -691,6 +923,113 @@ export const NOTIFICATION_CATALOG: Record<
           : {}),
       },
     }),
+  },
+
+  /**
+   * Per-franchisee digest of students approaching their certificate deadline.
+   * Franchisee only — no admin copy: these fan out per franchise, so ALL_ADMINS
+   * would drop one admin row per franchise every morning. Admins already see
+   * AT_RISK via the lifecycle list.
+   */
+  [NotificationType.STUDENTS_EXPIRING_SOON]: {
+    channels: { inApp: true, email: true },
+    recipients: (event: StudentLifecycleExpiringSoonEvent) => [
+      franchisee(event.franchiseeId),
+    ],
+    build: (event: StudentLifecycleExpiringSoonEvent) => {
+      const rows: StudentLifecycleDigestRow[] = event.students ?? [];
+      const count = rows.length;
+      const names = rows.slice(0, 3).map((s) => s.name).join(", ");
+      const preview = count > 3 ? `${names} and ${count - 3} more` : names;
+      return {
+        title:
+          count > 1
+            ? `${count} students approaching their certificate deadline`
+            : "A student is approaching their certificate deadline",
+        body: `${preview} — a certificate must be issued before the deadline or the student is deactivated.`,
+        action: { label: "View students", href: "/franchisee/students" },
+        metadata: {
+          franchiseId: event.franchiseId,
+          threshold: event.threshold,
+          studentIds: rows.map((s) => s.studentId),
+        },
+      };
+    },
+    buildEmail: (event: StudentLifecycleExpiringSoonEvent, ctx) => {
+      const rows: StudentLifecycleDigestRow[] = event.students ?? [];
+      if (!rows.length) return [];
+      const year = new Date().getFullYear();
+      const count = rows.length;
+      const html = `
+<p>Dear Franchisee,</p>
+<p>${count > 1 ? `${plural(count, "student")} at` : "One student at"} <strong>${event.franchiseName}</strong> ${count > 1 ? "are" : "is"} approaching the certificate deadline for their current level.</p>
+${studentDeadlineList(rows)}
+<p>If a certificate is not issued by the deadline, the student is automatically deactivated.</p>
+<p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject:
+            count > 1
+              ? `${count} students approaching their certificate deadline`
+              : `Certificate deadline approaching - ${rows[0].name}`,
+          html,
+        },
+      ];
+    },
+  },
+
+  /** Per-franchisee digest of students deactivated for a missed deadline. */
+  [NotificationType.STUDENTS_INVALIDATED]: {
+    channels: { inApp: true, email: true },
+    recipients: (event: StudentLifecycleInvalidatedEvent) => [
+      franchisee(event.franchiseeId),
+    ],
+    build: (event: StudentLifecycleInvalidatedEvent) => {
+      const rows: StudentLifecycleDigestRow[] = event.students ?? [];
+      const count = rows.length;
+      const names = rows.slice(0, 3).map((s) => s.name).join(", ");
+      const preview = count > 3 ? `${names} and ${count - 3} more` : names;
+      return {
+        title:
+          count > 1
+            ? `${count} students deactivated`
+            : "A student was deactivated",
+        body: `${preview} — deactivated because the certificate for the current level was not issued before the deadline. Contact Abacus to reactivate.`,
+        action: { label: "View students", href: "/franchisee/students" },
+        metadata: {
+          franchiseId: event.franchiseId,
+          reason: event.reason,
+          studentIds: rows.map((s) => s.studentId),
+        },
+      };
+    },
+    buildEmail: (event: StudentLifecycleInvalidatedEvent, ctx) => {
+      const rows: StudentLifecycleDigestRow[] = event.students ?? [];
+      if (!rows.length) return [];
+      const year = new Date().getFullYear();
+      const count = rows.length;
+      const html = `
+<p>Dear Franchisee,</p>
+<p>${count > 1 ? plural(count, "student") : "One student"} at <strong>${event.franchiseName}</strong> ${count > 1 ? "have" : "has"} been deactivated because the certificate for their current level was not issued before the deadline.</p>
+${studentDeadlineList(rows)}
+<p>Contact Abacus if you need a student reactivated.</p>
+<p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject:
+            count > 1
+              ? `${count} students deactivated - certificate deadline missed`
+              : `${rows[0].name} deactivated - certificate deadline missed`,
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.TRAINING_SESSION_ASSIGNED]: {

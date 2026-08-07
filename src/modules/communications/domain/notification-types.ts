@@ -17,6 +17,14 @@ export enum NotificationType {
   CI_AGREEMENT_ISSUED = "CI_AGREEMENT_ISSUED",
   AGREEMENT_EXPIRED = "AGREEMENT_EXPIRED",
   CI_AGREEMENT_EXPIRED = "CI_AGREEMENT_EXPIRED",
+  /** T-30 / T-7 advance warning for a franchise or program agreement. */
+  AGREEMENT_EXPIRING_SOON = "AGREEMENT_EXPIRING_SOON",
+  /** T-30 / T-7 advance warning for a CI agreement (reaches the instructor). */
+  CI_AGREEMENT_EXPIRING_SOON = "CI_AGREEMENT_EXPIRING_SOON",
+  /** Per-franchisee digest: students approaching their certificate deadline. */
+  STUDENTS_EXPIRING_SOON = "STUDENTS_EXPIRING_SOON",
+  /** Per-franchisee digest: students deactivated for a missed deadline. */
+  STUDENTS_INVALIDATED = "STUDENTS_INVALIDATED",
   SHIPMENT_CREATED = "SHIPMENT_CREATED",
   ORDER_PAID = "ORDER_PAID",
   OUTBOX_EVENT_EXHAUSTED = "OUTBOX_EVENT_EXHAUSTED",

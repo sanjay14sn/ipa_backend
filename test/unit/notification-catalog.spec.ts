@@ -5,6 +5,14 @@ import {
 import { NotificationType } from "../../src/modules/communications/domain/notification-types";
 import { NotificationRecipientType } from "@shared/enums/domain.enums";
 
+/**
+ * en-IN abbreviates September as "Sep" or "Sept" depending on the ICU build, so
+ * assert the shape rather than pinning one spelling. The point of these
+ * assertions is that a date was rendered at all, not which abbreviation ICU
+ * chose; the parity tests below are what pin formatting consistency.
+ */
+const SEP_30_2026 = /30 Sept? 2026/;
+
 describe("notification catalog", () => {
   describe("channel-matrix invariants", () => {
     const allTypes = Object.values(NotificationType);
@@ -222,6 +230,283 @@ describe("notification catalog", () => {
         label: "Open dashboard",
         href: "/admin/dashboard",
       });
+    });
+  });
+
+  describe("expiry advance warnings", () => {
+    const CTX = { loginUrl: "http://portal", ciLoginUrl: "http://ci" };
+    const EXPIRES = "2026-09-30T00:00:00.000Z";
+
+    const soonEvent = (overrides: Record<string, unknown> = {}) => ({
+      agreementId: 21,
+      kind: "FRANCHISE",
+      franchiseId: "FR-1",
+      franchiseeId: 9,
+      programId: null,
+      courseInstructorId: null,
+      expiresAt: EXPIRES,
+      daysRemaining: 30,
+      thresholdDays: 30,
+      ...overrides,
+    });
+
+    it.each([
+      NotificationType.AGREEMENT_EXPIRING_SOON,
+      NotificationType.CI_AGREEMENT_EXPIRING_SOON,
+      NotificationType.AGREEMENT_EXPIRED,
+      NotificationType.CI_AGREEMENT_EXPIRED,
+      NotificationType.STUDENTS_EXPIRING_SOON,
+      NotificationType.STUDENTS_INVALIDATED,
+    ])("%s reaches both channels", (type) => {
+      expect(NOTIFICATION_CATALOG[type].channels).toEqual({
+        inApp: true,
+        email: true,
+      });
+    });
+
+    it("AGREEMENT_EXPIRING_SOON lands each recipient in their own portal", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRING_SOON];
+      const forFranchisee = entry.build!(
+        soonEvent(),
+        NotificationRecipientType.franchisee,
+      );
+      expect(forFranchisee.action?.href).toBe("/franchisee/agreement");
+      expect(forFranchisee.title).toContain("in 30 days");
+
+      const forAdmin = entry.build!(soonEvent(), NotificationRecipientType.admin);
+      expect(forAdmin.action?.href).toBe("/admin/franchise?tab=agreements");
+      expect(forAdmin.body).toContain("#21");
+    });
+
+    it("AGREEMENT_EXPIRING_SOON mails the franchisee by id", () => {
+      const mails = NOTIFICATION_CATALOG[
+        NotificationType.AGREEMENT_EXPIRING_SOON
+      ].buildEmail!(soonEvent(), CTX);
+      expect(mails).toHaveLength(1);
+      expect(mails[0].recipient).toEqual({ franchiseeId: 9 });
+      expect(mails[0].html).toMatch(SEP_30_2026);
+      expect(mails[0].html).toContain(CTX.loginUrl);
+    });
+
+    it("phrases the horizon naturally rather than 'in 0 days'", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRING_SOON];
+      const today = entry.build!(
+        soonEvent({ daysRemaining: 0 }),
+        NotificationRecipientType.franchisee,
+      );
+      expect(today.title).toBe("Agreement expires today");
+      const tomorrow = entry.build!(
+        soonEvent({ daysRemaining: 1 }),
+        NotificationRecipientType.franchisee,
+      );
+      expect(tomorrow.title).toBe("Agreement expires tomorrow");
+    });
+
+    it("CI_AGREEMENT_EXPIRING_SOON reaches the instructor and the admins", () => {
+      const entry =
+        NOTIFICATION_CATALOG[NotificationType.CI_AGREEMENT_EXPIRING_SOON];
+      const event = soonEvent({ kind: "CI", courseInstructorId: 9 });
+
+      expect(entry.recipients!(event)).toEqual([
+        {
+          audience: "user",
+          recipientType: NotificationRecipientType.courseInstructor,
+          recipientId: 9,
+        },
+        { audience: "all-admins" },
+      ]);
+
+      const forCi = entry.build!(event, NotificationRecipientType.courseInstructor);
+      expect(forCi.action?.href).toBe("/ci/agreement");
+
+      const mails = entry.buildEmail!(event, CTX);
+      expect(mails[0].recipient).toEqual({ courseInstructorId: 9 });
+      expect(mails[0].html).toContain(CTX.ciLoginUrl);
+    });
+
+    it("CI_AGREEMENT_EXPIRING_SOON degrades to admin-only without an instructor", () => {
+      const entry =
+        NOTIFICATION_CATALOG[NotificationType.CI_AGREEMENT_EXPIRING_SOON];
+      const event = soonEvent({ kind: "CI", courseInstructorId: null });
+      expect(entry.recipients!(event)).toEqual([{ audience: "all-admins" }]);
+      expect(entry.buildEmail!(event, CTX)).toEqual([]);
+      // Omitted recipientType must still yield the admin copy.
+      expect(entry.build!(event).action?.href).toBe("/admin/ci-agreements");
+    });
+
+    it("CI_AGREEMENT_EXPIRED now also reaches the instructor", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.CI_AGREEMENT_EXPIRED];
+      const event = { agreementId: 21, courseInstructorId: 9, franchiseId: "FR-1" };
+
+      const forCi = entry.build!(
+        event,
+        NotificationRecipientType.courseInstructor,
+      );
+      expect(forCi.action?.href).toBe("/ci/agreement");
+
+      const mails = entry.buildEmail!(event, CTX);
+      expect(mails[0].recipient).toEqual({ courseInstructorId: 9 });
+    });
+
+    it("AGREEMENT_EXPIRED now mails the franchisee", () => {
+      const mails = NOTIFICATION_CATALOG[
+        NotificationType.AGREEMENT_EXPIRED
+      ].buildEmail!({ agreementId: 21, franchiseId: "FR-1", franchiseeId: 9 }, CTX);
+      expect(mails).toHaveLength(1);
+      expect(mails[0].recipient).toEqual({ franchiseeId: 9 });
+      expect(mails[0].subject).toBe("Your franchise agreement has expired");
+    });
+
+    /**
+     * The regression lock for the outbox Date hazard: the inline dispatch path
+     * delivers the caller's original object (real Dates) while the relay
+     * redelivers the JSONB copy (ISO strings). Both must render identically, or
+     * the retry throws inside buildEmail — outside the dispatcher's per-message
+     * try/catch — and the mail is silently lost.
+     */
+    describe("string-vs-Date payload parity", () => {
+      it("AGREEMENT_EXPIRING_SOON renders the same for both shapes", () => {
+        const entry =
+          NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRING_SOON];
+        const asString = entry.buildEmail!(soonEvent(), CTX)[0].html;
+        const asDate = entry.buildEmail!(
+          soonEvent({ expiresAt: new Date(EXPIRES) }),
+          CTX,
+        )[0].html;
+        expect(asString).toBe(asDate);
+      });
+
+      it("INSTALLMENT_OVERDUE survives a rehydrated string dueAt", () => {
+        const entry = NOTIFICATION_CATALOG[NotificationType.INSTALLMENT_OVERDUE];
+        const payload = (dueAt: string | Date) => ({
+          franchiseeId: 9,
+          franchiseId: "FR-1",
+          label: "Installment 2",
+          daysPastDue: 4,
+          dueAt,
+        });
+        // Before the fix this threw: dueAt.toLocaleDateString is not a function.
+        const asString = entry.buildEmail!(payload(EXPIRES), CTX)[0].html;
+        const asDate = entry.buildEmail!(payload(new Date(EXPIRES)), CTX)[0].html;
+        expect(asString).toBe(asDate);
+        expect(asString).toMatch(SEP_30_2026);
+      });
+    });
+  });
+
+  describe("student lifecycle digests", () => {
+    const CTX = { loginUrl: "http://portal", ciLoginUrl: "http://ci" };
+    const student = (id: number, name: string, daysRemaining = 7) => ({
+      studentId: id,
+      name,
+      rollNo: `R-${id}`,
+      levelName: "Level 3",
+      deadline: "2026-09-30",
+      daysRemaining,
+    });
+    const digestEvent = (students: unknown[], overrides = {}) => ({
+      franchiseId: "FR-1",
+      franchiseeId: 9,
+      franchiseName: "Alpha Centre",
+      threshold: 7,
+      runDate: "2026-09-23",
+      students,
+      ...overrides,
+    });
+
+    it("addresses the franchisee only — never fans out to admins", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.STUDENTS_EXPIRING_SOON];
+      expect(entry.recipients!(digestEvent([student(1, "Aarav")]))).toEqual([
+        {
+          audience: "user",
+          recipientType: NotificationRecipientType.franchisee,
+          recipientId: 9,
+        },
+      ]);
+    });
+
+    it("counts students and links to the franchisee roster", () => {
+      const content = NOTIFICATION_CATALOG[
+        NotificationType.STUDENTS_EXPIRING_SOON
+      ].build!(
+        digestEvent([
+          student(1, "Aarav"),
+          student(2, "Diya"),
+          student(3, "Kabir"),
+          student(4, "Meera"),
+        ]),
+      );
+      expect(content.title).toBe(
+        "4 students approaching their certificate deadline",
+      );
+      expect(content.body).toContain("Aarav, Diya, Kabir and 1 more");
+      expect(content.action).toEqual({
+        label: "View students",
+        href: "/franchisee/students",
+      });
+      expect(content.metadata?.studentIds).toEqual([1, 2, 3, 4]);
+    });
+
+    it("uses singular copy for a single student", () => {
+      const content = NOTIFICATION_CATALOG[
+        NotificationType.STUDENTS_EXPIRING_SOON
+      ].build!(digestEvent([student(1, "Aarav")]));
+      expect(content.title).toBe(
+        "A student is approaching their certificate deadline",
+      );
+    });
+
+    it("lists every student with a formatted deadline in ONE email", () => {
+      const mails = NOTIFICATION_CATALOG[
+        NotificationType.STUDENTS_EXPIRING_SOON
+      ].buildEmail!(digestEvent([student(1, "Aarav"), student(2, "Diya")]), CTX);
+
+      expect(mails).toHaveLength(1);
+      expect(mails[0].recipient).toEqual({ franchiseeId: 9 });
+      expect(mails[0].subject).toBe(
+        "2 students approaching their certificate deadline",
+      );
+      expect(mails[0].html).toContain("Aarav");
+      expect(mails[0].html).toContain("Diya");
+      expect(mails[0].html).toMatch(SEP_30_2026);
+      expect(mails[0].html).toContain("Alpha Centre");
+    });
+
+    it("names the student in a single-student subject", () => {
+      const mails = NOTIFICATION_CATALOG[
+        NotificationType.STUDENTS_EXPIRING_SOON
+      ].buildEmail!(digestEvent([student(1, "Aarav")]), CTX);
+      expect(mails[0].subject).toBe("Certificate deadline approaching - Aarav");
+    });
+
+    it("renders overdue rows in the invalidation digest", () => {
+      const mails = NOTIFICATION_CATALOG[
+        NotificationType.STUDENTS_INVALIDATED
+      ].buildEmail!(
+        digestEvent([student(1, "Aarav", -12)], {
+          reason: "CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE",
+        }),
+        CTX,
+      );
+      expect(mails[0].subject).toBe(
+        "Aarav deactivated - certificate deadline missed",
+      );
+      expect(mails[0].html).toContain("(overdue)");
+    });
+
+    it("never emits an email for an empty digest", () => {
+      expect(
+        NOTIFICATION_CATALOG[NotificationType.STUDENTS_EXPIRING_SOON].buildEmail!(
+          digestEvent([]),
+          CTX,
+        ),
+      ).toEqual([]);
+      expect(
+        NOTIFICATION_CATALOG[NotificationType.STUDENTS_INVALIDATED].buildEmail!(
+          digestEvent([]),
+          CTX,
+        ),
+      ).toEqual([]);
     });
   });
 });

@@ -1,5 +1,17 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { TransactionService } from "@infra/database/transaction.service";
+import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
+import {
+  StudentLifecycleDigestRow,
+  StudentLifecycleExpiringSoonEvent,
+  StudentLifecycleInvalidatedEvent,
+} from "@shared/events/domain-events.classes";
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+  type FranchiseView,
+} from "@franchise-network/index-contracts";
 import {
   StudentRepository,
   StudentLifecycleCandidate,
@@ -12,12 +24,24 @@ import {
   StudentLifecycleExtensionInvalidError,
   StudentNotFoundError,
 } from "../../students.errors";
+import { StudentsEventEmitter } from "../../events/students.emitter";
 
 const MISSED_CERTIFICATE_REASON: StudentLifecycleInvalidationReason =
   "CERTIFICATE_NOT_ISSUED_AFTER_LEVEL_DURATION_GRACE";
 // Inactive grace allowed on top of the level's base duration before a missed
 // certificate invalidates the student: one full month (deadline = duration + 1 month).
 const GRACE_MONTHS = 1;
+
+/**
+ * Mirrors the scheduler's cron timezone. A local const rather than an import
+ * from receivables: that would add a cross-module-internals edge for a string,
+ * and `test/architecture.spec.ts` pins that count at a ceiling.
+ */
+const LIFECYCLE_TIME_ZONE = "Asia/Kolkata";
+
+/** Advance-warning rungs, descending. A student fires at the smallest it enters. */
+const REMINDER_THRESHOLD_DAYS = [30, 7] as const;
+const MAX_REMINDER_DAYS = Math.max(...REMINDER_THRESHOLD_DAYS);
 
 export interface StudentLifecycleRunResult {
   success: boolean;
@@ -26,11 +50,27 @@ export interface StudentLifecycleRunResult {
   runAt: Date;
 }
 
+export interface StudentExpiryReminderRunResult {
+  success: boolean;
+  runAt: Date;
+  /** Digest events emitted — one per (threshold, franchise). */
+  digestsEmitted: number;
+  /** Students freshly claimed and therefore included in a digest. */
+  studentsNotified: number;
+}
+
 @Injectable()
 export class StudentLifecycleService {
   private readonly logger = new Logger(StudentLifecycleService.name);
 
-  constructor(private readonly students: StudentRepository) {}
+  constructor(
+    private readonly students: StudentRepository,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseReads: FranchiseReader,
+    private readonly emitter: StudentsEventEmitter,
+    private readonly idempotency: EventIdempotencyRepository,
+    private readonly transactions: TransactionService,
+  ) {}
 
   async runDailyInvalidation(
     runDate = new Date(),
@@ -50,12 +90,272 @@ export class StudentLifecycleService {
     this.logger.log(
       `Invalidated ${studentIds.length} students for missed certificate deadlines`,
     );
+
+    // Post-commit and best-effort: `markLifecycleInvalidated` opens its own
+    // internal transaction and exposes no seam to join, and a notification must
+    // never fail or reverse an authoritative state change that already
+    // committed. At-least-once-after-commit is the right guarantee here; the
+    // idempotency claim inside closes the duplicate side.
+    try {
+      await this.emitInvalidationDigests(due, runDate);
+    } catch (error) {
+      this.logger.error(
+        "Invalidation digest emission failed",
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
     return {
       success: true,
       invalidatedCount: studentIds.length,
       studentIds,
       runAt: new Date(),
     };
+  }
+
+  /**
+   * Daily advance warning (T-30 / T-7) for students approaching their
+   * certificate deadline, as ONE digest per franchisee per rung — a franchise
+   * can hold dozens of students and dozens of emails is spam.
+   *
+   * Exactly-once per (student, threshold, deadline). The deadline is part of the
+   * key on purpose: it is mutable via `lifecycleExtendedUntil`, so an extension
+   * yields a new key and correctly re-arms the reminder against the NEW deadline
+   * with no claim-invalidation logic.
+   */
+  async runExpiryReminderSweep(
+    runDate = new Date(),
+  ): Promise<StudentExpiryReminderRunResult> {
+    const candidates =
+      await this.students.findLifecycleInvalidationCandidates();
+
+    const upcoming = candidates
+      .map((candidate) => {
+        const deadline = this.calculateDeadline(candidate);
+        const daysRemaining = this.daysUntilDeadline(deadline, runDate);
+        return { candidate, deadline, daysRemaining };
+      })
+      .filter(
+        (row) => row.daysRemaining >= 0 && row.daysRemaining <= MAX_REMINDER_DAYS,
+      );
+
+    if (!upcoming.length) {
+      return { success: true, runAt: runDate, digestsEmitted: 0, studentsNotified: 0 };
+    }
+
+    // Resolve franchises BEFORE claiming. Claiming a student whose franchisee
+    // cannot be resolved would burn the key permanently and silence that
+    // student's reminder forever.
+    const franchises = await this.resolveFranchises(
+      upcoming.map((row) => row.candidate),
+    );
+
+    const groups = new Map<
+      string,
+      { threshold: number; franchise: FranchiseView; rows: typeof upcoming }
+    >();
+    for (const row of upcoming) {
+      const threshold = this.resolveThreshold(row.daysRemaining);
+      if (threshold == null) continue;
+      const franchiseId = String(row.candidate.student.franchiseId ?? "");
+      const franchise = franchises.get(franchiseId);
+      if (!franchise || !franchise.franchiseeId) {
+        this.logger.warn(
+          `Skipping student ${row.candidate.student.id}: no franchisee resolved for franchise ${franchiseId}`,
+        );
+        continue;
+      }
+      const key = `${threshold}:${franchiseId}`;
+      const group = groups.get(key);
+      if (group) group.rows.push(row);
+      else groups.set(key, { threshold, franchise, rows: [row] });
+    }
+
+    const runDay = this.runDayLocal(runDate);
+    let digestsEmitted = 0;
+    let studentsNotified = 0;
+
+    for (const group of groups.values()) {
+      try {
+        const claimed = await this.transactions.run(async (transaction) => {
+          const fresh: StudentLifecycleDigestRow[] = [];
+          // Claimed one key at a time on purpose. This is NOT the banned N+1 —
+          // the read is a single batched findByIds above. A multi-key
+          // bulkCreate({ignoreDuplicates}) returns rows only for inserted keys,
+          // so it cannot tell you WHICH of N keys you won, and mis-attributing
+          // claims is far worse than N inserts once a day.
+          for (const row of group.rows) {
+            const isNew = await this.idempotency.recordOnce(
+              `student-expiring-soon:t${group.threshold}:${row.deadline}`,
+              String(row.candidate.student.id),
+              { transaction },
+            );
+            if (isNew) fresh.push(this.buildDigestRow(row));
+          }
+          if (!fresh.length) return null;
+          await this.emitter.emitLifecycleExpiringSoon(
+            new StudentLifecycleExpiringSoonEvent(
+              group.franchise.id,
+              group.franchise.franchiseeId,
+              group.franchise.name,
+              group.threshold,
+              runDay,
+              fresh,
+            ),
+            transaction,
+          );
+          return fresh;
+        });
+        if (claimed) {
+          digestsEmitted += 1;
+          studentsNotified += claimed.length;
+        }
+      } catch (error) {
+        this.logger.error(
+          `Expiry reminder digest failed for franchise ${group.franchise.id}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+
+    this.logger.log(
+      `Sent ${digestsEmitted} student expiry digest(s) covering ${studentsNotified} student(s)`,
+    );
+    return { success: true, runAt: runDate, digestsEmitted, studentsNotified };
+  }
+
+  /** One digest per franchisee listing the students just invalidated. */
+  private async emitInvalidationDigests(
+    due: StudentLifecycleCandidate[],
+    runDate: Date,
+  ): Promise<void> {
+    if (!due.length) return;
+    const runDay = this.runDayLocal(runDate);
+    const franchises = await this.resolveFranchises(due);
+
+    const byFranchise = new Map<
+      string,
+      { franchise: FranchiseView; rows: StudentLifecycleCandidate[] }
+    >();
+    for (const candidate of due) {
+      const franchiseId = String(candidate.student.franchiseId ?? "");
+      const franchise = franchises.get(franchiseId);
+      if (!franchise || !franchise.franchiseeId) continue;
+      const group = byFranchise.get(franchiseId);
+      if (group) group.rows.push(candidate);
+      else byFranchise.set(franchiseId, { franchise, rows: [candidate] });
+    }
+
+    for (const group of byFranchise.values()) {
+      await this.transactions.run(async (transaction) => {
+        const fresh: StudentLifecycleDigestRow[] = [];
+        for (const candidate of group.rows) {
+          const deadline = this.calculateDeadline(candidate);
+          // Keyed by run day, not bare student id: `reactivateLifecycle` can
+          // bring a student back, and a genuine re-invalidation months later
+          // must produce a new digest. Same-day reruns (two pods both running
+          // the bootstrap catch-up) collapse to one.
+          const isNew = await this.idempotency.recordOnce(
+            `student-lifecycle-invalidated:${runDay}`,
+            String(candidate.student.id),
+            { transaction },
+          );
+          if (isNew) {
+            fresh.push(
+              this.buildDigestRow({
+                candidate,
+                deadline,
+                daysRemaining: this.daysUntilDeadline(deadline, runDate),
+              }),
+            );
+          }
+        }
+        if (!fresh.length) return;
+        await this.emitter.emitLifecycleInvalidated(
+          new StudentLifecycleInvalidatedEvent(
+            group.franchise.id,
+            group.franchise.franchiseeId,
+            group.franchise.name,
+            MISSED_CERTIFICATE_REASON,
+            runDay,
+            fresh,
+          ),
+          transaction,
+        );
+      });
+    }
+  }
+
+  /** One batched lookup for every distinct franchise in the candidate set. */
+  private async resolveFranchises(
+    candidates: StudentLifecycleCandidate[],
+  ): Promise<Map<string, FranchiseView>> {
+    const ids = [
+      ...new Set(
+        candidates
+          .map((candidate) => candidate.student.franchiseId)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      ),
+    ];
+    if (!ids.length) return new Map();
+    const franchises = await this.franchiseReads.findByIds(ids);
+    return new Map(franchises.map((franchise) => [franchise.id, franchise]));
+  }
+
+  private buildDigestRow(row: {
+    candidate: StudentLifecycleCandidate;
+    deadline: string;
+    daysRemaining: number;
+  }): StudentLifecycleDigestRow {
+    const student = row.candidate.student as any;
+    return new StudentLifecycleDigestRow(
+      student.id,
+      String(student.name ?? ""),
+      String(student.rollNo ?? ""),
+      String(row.candidate.level?.name ?? ""),
+      row.deadline,
+      row.daysRemaining,
+    );
+  }
+
+  /** The SMALLEST rung this student has entered; null when outside all of them. */
+  private resolveThreshold(daysRemaining: number): number | null {
+    if (daysRemaining < 0) return null;
+    const entered = REMINDER_THRESHOLD_DAYS.filter(
+      (threshold) => daysRemaining <= threshold,
+    ).sort((a, b) => a - b);
+    return entered[0] ?? null;
+  }
+
+  /**
+   * The run's calendar day in the timezone the cron fires in. `en-CA` yields
+   * YYYY-MM-DD.
+   *
+   * NOT `toISOString().slice(0,10)`: at 00:15 IST on a UTC-clocked server that
+   * returns YESTERDAY, which is off-by-one on every day count below.
+   */
+  private runDayLocal(runDate: Date): string {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: LIFECYCLE_TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(runDate);
+  }
+
+  /**
+   * Whole calendar days from the run day to the deadline; negative once past.
+   *
+   * Deliberately separate from `isDeadlineBeforeRunDate`, which compares a
+   * UTC-parsed deadline against LOCAL midnight and survives only because it is a
+   * `<` test. Four specs pin that method's month-boundary behaviour, so it is
+   * left alone; a day *difference* needs the timezone-correct anchor.
+   */
+  private daysUntilDeadline(deadline: string, runDate: Date): number {
+    const due = this.parseDateOnly(deadline).getTime();
+    const today = this.parseDateOnly(this.runDayLocal(runDate)).getTime();
+    return Math.round((due - today) / 86_400_000);
   }
 
   async getLifecycleForFranchiseStudent(

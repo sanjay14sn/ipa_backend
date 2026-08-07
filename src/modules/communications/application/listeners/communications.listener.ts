@@ -8,6 +8,7 @@ import {
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementDraftReadyEvent,
+  AgreementExpiringSoonEvent,
   AgreementLifecycleEvent,
   AgreementSignedEvent,
   CertificateIssuedEvent,
@@ -33,6 +34,8 @@ import {
   ReceivablesInstallmentOverdueEvent,
   ReceivablesInstallmentReminderRequestedEvent,
   ReceivablesItemSettledEvent,
+  StudentLifecycleExpiringSoonEvent,
+  StudentLifecycleInvalidatedEvent,
 } from "@shared/events/domain-events.classes";
 import { NotificationType } from "../../domain/notification-types";
 import { NotificationDispatchService } from "../services/notification-dispatch.service";
@@ -174,6 +177,56 @@ export class CommunicationsEventListener {
     await this.safeDispatch(
       "onAgreementExpired",
       NotificationType.AGREEMENT_EXPIRED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.AGREEMENT_EXPIRING_SOON, {
+    async: true,
+    suppressErrors: false,
+  })
+  async onAgreementExpiringSoon(event: AgreementExpiringSoonEvent) {
+    if (event.kind === AgreementKind.CI) {
+      await this.safeDispatch(
+        "onCiAgreementExpiringSoon",
+        NotificationType.CI_AGREEMENT_EXPIRING_SOON,
+        event,
+      );
+      return;
+    }
+    await this.safeDispatch(
+      "onAgreementExpiringSoon",
+      NotificationType.AGREEMENT_EXPIRING_SOON,
+      event,
+    );
+  }
+
+  // ── Student lifecycle digests ──────────────────────────────────────────
+
+  @OnEvent(DomainEvent.STUDENT_LIFECYCLE_EXPIRING_SOON, {
+    async: true,
+    suppressErrors: false,
+  })
+  async onStudentsExpiringSoon(event: StudentLifecycleExpiringSoonEvent) {
+    // Defensive: the producer suppresses empty digests, but an empty one would
+    // render as "0 students" if it ever got through.
+    if (!event.students?.length) return;
+    await this.safeDispatch(
+      "onStudentsExpiringSoon",
+      NotificationType.STUDENTS_EXPIRING_SOON,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.STUDENT_LIFECYCLE_INVALIDATED, {
+    async: true,
+    suppressErrors: false,
+  })
+  async onStudentsInvalidated(event: StudentLifecycleInvalidatedEvent) {
+    if (!event.students?.length) return;
+    await this.safeDispatch(
+      "onStudentsInvalidated",
+      NotificationType.STUDENTS_INVALIDATED,
       event,
     );
   }

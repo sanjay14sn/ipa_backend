@@ -15,6 +15,7 @@ import { StudentLifecycleService } from "./application/services/student-lifecycl
 import { StudentLifecycleSchedulerService } from "./application/services/student-lifecycle-scheduler.service";
 import { StudentBulkImportService } from "./application/services/student-bulk-import.service";
 import { StudentsReadFacade } from "./application/facades/students-read.facade";
+import { StudentsEventEmitter } from "./events/students.emitter";
 import {
   StudentFranchiseeController,
   IdCardFranchiseeController,
@@ -65,6 +66,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentLifecycleSchedulerService,
     StudentBulkImportService,
     StudentsReadFacade,
+    StudentsEventEmitter,
     FranchiseRepository,
     CertificateTemplateRepository,
     CertificateTemplateLevelRepository,

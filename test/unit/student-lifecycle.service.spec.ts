@@ -42,7 +42,30 @@ describe('StudentLifecycleService', () => {
       extendLifecycle: jest.fn(),
       reactivateLifecycle: jest.fn(),
     };
-    return { service: new StudentLifecycleService(repo as any), repo };
+    // findByIds resolves to [] so every candidate is dropped as unresolvable and
+    // the digest path is a no-op: these fixtures carry no franchiseId, and the
+    // assertions here are about the invalidation contract, not notifications.
+    const franchiseReads = { findByIds: jest.fn().mockResolvedValue([]) };
+    const emitter = {
+      emitLifecycleExpiringSoon: jest.fn().mockResolvedValue(undefined),
+      emitLifecycleInvalidated: jest.fn().mockResolvedValue(undefined),
+    };
+    const idempotency = { recordOnce: jest.fn().mockResolvedValue(true) };
+    const transactions = { run: jest.fn(async (fn: any) => fn({} as any)) };
+    return {
+      service: new StudentLifecycleService(
+        repo as any,
+        franchiseReads as any,
+        emitter as any,
+        idempotency as any,
+        transactions as any,
+      ),
+      repo,
+      franchiseReads,
+      emitter,
+      idempotency,
+      transactions,
+    };
   }
 
   it('invalidates an active student with no certificate after level duration plus grace', async () => {

@@ -46,6 +46,12 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   AGREEMENT_REACTIVATED = 'contracting.agreement-reactivated',
   /** Daily expiry job flipped an agreement (any kind) to EXPIRED (one event per row). */
   AGREEMENT_EXPIRED = 'contracting.agreement-expired',
+  /**
+   * T-minus advance warning from the daily reminder sweep: a live agreement's
+   * window lapses inside a reminder threshold (T-30 / T-7). Nothing changed
+   * state — one event per agreement per threshold, ever.
+   */
+  AGREEMENT_EXPIRING_SOON = 'contracting.agreement-expiring-soon',
   /** A successor replaced this agreement; carries the unpaid-items policy. */
   AGREEMENT_SUPERSEDED = 'contracting.agreement-superseded',
   /** Admin voided the agreement; carries the unpaid-items policy. */
@@ -75,6 +81,18 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
    */
   CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED = 'certification.certificate-dispatch-reverted',
   ID_CARD_ISSUED = 'student.id-card-issued',
+  /**
+   * Daily per-franchisee DIGEST: students whose certificate deadline falls
+   * inside a reminder threshold (T-30 / T-7). One event per (franchise,
+   * threshold) per run carrying EVERY at-risk student — never one per student,
+   * because a franchise can hold dozens.
+   */
+  STUDENT_LIFECYCLE_EXPIRING_SOON = 'student.lifecycle-expiring-soon',
+  /**
+   * Daily per-franchisee DIGEST of students just deactivated for a missed
+   * certificate deadline. One event per franchise per run.
+   */
+  STUDENT_LIFECYCLE_INVALIDATED = 'student.lifecycle-invalidated',
   /**
    * A durable outbox row hit its retry ceiling and was marked EXHAUSTED.
    * Emitted bare by the relay (never through the outbox it alerts about) so

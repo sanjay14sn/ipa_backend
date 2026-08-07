@@ -31,10 +31,36 @@ export class StudentLifecycleSchedulerService
         error instanceof Error ? error.stack : String(error),
       );
     }
+    // Independent of the invalidation result: a reminder failure must neither
+    // hide the invalidation outcome nor block startup. Note this means a deploy
+    // sends digest email at whatever hour it happens; the per-(student,
+    // threshold, deadline) claim caps it at one message ever.
+    try {
+      const reminders = await this.lifecycle.runExpiryReminderSweep(new Date());
+      this.logger.log(
+        `Startup catch-up expiry reminders complete: ${reminders.digestsEmitted} digest(s) sent`,
+      );
+    } catch (error) {
+      this.logger.error(
+        "Startup catch-up expiry reminders failed",
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 
+  /**
+   * Invalidation runs FIRST. The two sets are disjoint by construction
+   * (reminders need `daysRemaining >= 0`, invalidation needs a past deadline),
+   * but the reminder sweep anchors day counts in IST while the untouched
+   * `isDeadlineBeforeRunDate` anchors on local midnight — so at the boundary a
+   * student could be past-deadline to one and `daysRemaining === 0` to the
+   * other. Invalidating first flips those rows to inactive, and the sweep's
+   * fresh candidate load (`status: 'active'`) drops them, so a franchisee can
+   * never receive "due today" and "deactivated" the same morning.
+   */
   @Cron("0 15 0 * * *", { timeZone: RECEIVABLE_TIME_ZONE })
   async processDailyStudentLifecycle() {
     await this.lifecycle.runDailyInvalidation(new Date());
+    await this.lifecycle.runExpiryReminderSweep(new Date());
   }
 }

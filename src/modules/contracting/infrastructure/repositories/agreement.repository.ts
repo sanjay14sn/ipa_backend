@@ -31,6 +31,23 @@ const LIVE_STATUSES = [
   AgreementStatus.Suspended,
 ];
 
+/**
+ * Lean projection for the daily expiry-reminder sweep — exactly the event
+ * payload's field set. A read-only pass has no invariant to enforce, so it must
+ * NOT reconstitute aggregates via findByIdForUpdate: that would take a row lock
+ * per candidate and invite deadlocks against the expiry pass running seconds
+ * earlier in the same cron tick.
+ */
+export type AgreementExpiryReminderRow = {
+  id: number;
+  kind: AgreementKind;
+  franchiseId: string;
+  franchiseeId: number;
+  programId: number | null;
+  courseInstructorId: number | null;
+  expiresAt: Date;
+};
+
 /** Lean projection used for the switcher feed — avoids domain-entity reconstitution. */
 export type SwitcherAgreementRow = {
   agreementId: number;
@@ -925,5 +942,60 @@ export class AgreementRepository
       limit,
     } as any);
     return (rows as Agreement[]).map((r) => r.id);
+  }
+
+  /**
+   * Reminder sweep: live rows whose window lapses inside the reminder horizon.
+   *
+   * `expiresAt > asOf` is load-bearing — a row that already lapsed (one the
+   * expiry pass logged-and-skipped on lock contention) must never be told it is
+   * "expiring soon". Shares LIVE_STATUSES with findExpiryCandidateIds via the
+   * module const rather than re-listing it: the two passes read the same set by
+   * construction, and a divergence would silently remind rows that can never
+   * expire, or skip rows that can.
+   *
+   * No renewal exclusion is needed. AgreementEntity.renewFrom requires an
+   * EXPIRED predecessor for FRANCHISE/PROGRAM, the CI path supersedes a live
+   * predecessor in the same transaction before inserting the successor, and a
+   * successor's own expiresAt stays null until fully signed — so an agreement
+   * with a renewal is never live with a non-null expiresAt. LIVE_STATUSES *is*
+   * the exclusion.
+   *
+   * Keyset pagination by id, matching the expiry pass.
+   */
+  async findExpiryReminderCandidates(
+    asOf: Date,
+    windowEnd: Date,
+    limit: number,
+    afterId?: number,
+  ): Promise<AgreementExpiryReminderRow[]> {
+    const where: Record<string, unknown> = {
+      status: { [Op.in]: LIVE_STATUSES },
+      expiresAt: { [Op.ne]: null, [Op.gt]: asOf, [Op.lte]: windowEnd },
+    };
+    if (afterId != null) where.id = { [Op.gt]: afterId };
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: where as any,
+      attributes: [
+        "id",
+        "kind",
+        "franchiseId",
+        "franchiseeId",
+        "programId",
+        "courseInstructorId",
+        "expiresAt",
+      ],
+      order: [["id", "ASC"]],
+      limit,
+    } as any);
+    return (rows as Agreement[]).map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      franchiseId: r.franchiseId,
+      franchiseeId: r.franchiseeId,
+      programId: r.programId ?? null,
+      courseInstructorId: r.courseInstructorId ?? null,
+      expiresAt: r.expiresAt as Date,
+    }));
   }
 }

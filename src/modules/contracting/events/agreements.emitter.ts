@@ -4,6 +4,7 @@ import { OutboxPublisherService } from "@shared/events/outbox-publisher.service"
 import { DomainEvent } from "@shared/events/domain-events.enum";
 import {
   AgreementDraftReadyEvent,
+  AgreementExpiringSoonEvent,
   AgreementLifecycleEvent,
   AgreementSignedEvent,
 } from "@shared/events/domain-events.classes";
@@ -71,6 +72,26 @@ export class AgreementsEventEmitter {
 
   emitAgreementExpired(event: AgreementLifecycleEvent, transaction?: Transaction) {
     return this.publishLifecycle(DomainEvent.AGREEMENT_EXPIRED, event, transaction);
+  }
+
+  /**
+   * Advance warning. Cannot reuse publishLifecycle — that is typed to
+   * AgreementLifecycleEvent, and this payload is a different shape on purpose.
+   * The threshold rides the correlationId so a relayed row is identifiable as
+   * "the T-7 warning for agreement 42" rather than just "agreement 42".
+   */
+  emitAgreementExpiringSoon(
+    event: AgreementExpiringSoonEvent,
+    transaction?: Transaction,
+  ) {
+    return this.outbox.publish({
+      eventName: DomainEvent.AGREEMENT_EXPIRING_SOON,
+      aggregateName: "agreement",
+      aggregateId: event.agreementId,
+      payload: event as unknown as Record<string, unknown>,
+      correlationId: `${event.agreementId}:expiring-soon:t${event.thresholdDays}`,
+      transaction,
+    });
   }
 
   emitAgreementSuperseded(
