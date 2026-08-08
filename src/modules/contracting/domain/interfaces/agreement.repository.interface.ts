@@ -54,6 +54,8 @@ export interface IAgreementRepository {
   ): Promise<AgreementEntity | null>;
   /** Latest CI agreement regardless of status (operational-status reads). */
   findLatestByInstructor(instructorId: number): Promise<AgreementProps | null>;
+  /** All CI agreements for an instructor, oldest first (renewal history). */
+  findAllByInstructor(instructorId: number): Promise<AgreementProps[]>;
   findLatestByInstructorIds(
     instructorIds: number[],
   ): Promise<Map<number, AgreementProps>>;

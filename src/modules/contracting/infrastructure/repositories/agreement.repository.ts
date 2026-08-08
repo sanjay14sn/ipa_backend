@@ -377,6 +377,23 @@ export class AgreementRepository
     return row ? this.rowToProps(row as Agreement) : null;
   }
 
+  async findAllByInstructor(instructorId: number): Promise<AgreementProps[]> {
+    // Capped newest-first so the live agreement can never fall off the end,
+    // then reversed — callers get the chain oldest-first.
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: {
+        kind: AgreementKind.CI,
+        courseInstructorId: instructorId,
+      } as any,
+      include: [SIGNATORY_INCLUDE],
+      order: [["id", "DESC"]],
+      limit: 100,
+    } as any);
+    return (rows as Agreement[])
+      .reverse()
+      .map((row) => this.rowToProps(row));
+  }
+
   async findLatestByInstructorIds(
     instructorIds: number[],
   ): Promise<Map<number, AgreementProps>> {

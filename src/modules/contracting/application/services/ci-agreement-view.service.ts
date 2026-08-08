@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   AgreementKind,
+  AgreementOrigin,
   AgreementSignatoryRole,
   AgreementStatus,
 } from "@shared/enums/domain.enums";
@@ -44,6 +45,19 @@ type CIAgreementReceivableView = {
   status: "pending" | "paid" | "waived";
 };
 
+/** One agreement in the CI's own chain, oldest first — feeds the portal's summary cards. */
+export interface CIAgreementHistoryEntry {
+  id: number;
+  kind: AgreementKind.CI;
+  origin: AgreementOrigin;
+  status: AgreementStatus;
+  dateOfSigning: Date | null;
+  activatedAt: Date | null;
+  createdAt: Date | null;
+  expiresAt: Date | null;
+  tenure: number | null;
+}
+
 export interface CIAgreementDetailView {
   id: number;
   title: string;
@@ -72,6 +86,8 @@ export interface CIAgreementDetailView {
   ciSigned: boolean;
   franchiseeSigned: boolean;
   metadata: Record<string, unknown> | null;
+  /** Instructor's own read only: full agreement chain, oldest first. */
+  history?: CIAgreementHistoryEntry[];
 }
 
 /** Legacy per-level durations rendered on the CI agreement document (FE contract). */
@@ -183,9 +199,22 @@ export class CiAgreementViewService {
   async getForInstructor(
     instructorId: number,
   ): Promise<CIAgreementDetailView | null> {
-    const props = await this.agreementRepo.findLatestByInstructor(instructorId);
-    if (!props) return null;
-    return this.toDetailView(AgreementEntity.reconstitute(props));
+    const chain = await this.agreementRepo.findAllByInstructor(instructorId);
+    if (chain.length === 0) return null;
+    const latest = chain[chain.length - 1];
+    const view = await this.toDetailView(AgreementEntity.reconstitute(latest));
+    view.history = chain.map((p) => ({
+      id: p.id,
+      kind: AgreementKind.CI,
+      origin: p.origin,
+      status: p.status,
+      dateOfSigning: AgreementEntity.reconstitute(p).dateOfSigning,
+      activatedAt: p.activatedAt,
+      createdAt: p.createdAt ?? null,
+      expiresAt: p.expiresAt,
+      tenure: p.tenure,
+    }));
+    return view;
   }
 
   async getForFranchisee(
