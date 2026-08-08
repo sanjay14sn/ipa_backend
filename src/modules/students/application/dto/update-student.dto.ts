@@ -18,8 +18,8 @@ export class UpdateStudentDto extends OmitType(PartialType(EnrollStudentDto), [
  * reassign level/program/stream, change the date of joining, or flip the
  * student's status. Stream is derived from the student's level, so omitting
  * levelId (and programId) also blocks any stream reassignment. The global
- * ValidationPipe runs with `whitelist: true`, so any of these fields a
- * franchisee sends are stripped from the body before reaching the service.
+ * ValidationPipe runs with `whitelist: true` + `forbidNonWhitelisted: true`,
+ * so a franchisee sending any of these fields gets the request rejected.
  */
 export class UpdateStudentFranchiseDto extends OmitType(UpdateStudentDto, [
   "name",

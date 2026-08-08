@@ -15,6 +15,7 @@ import { FranchiseOperationalAccessGuard } from "@infra/auth/franchise-operation
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { CiListQueryDto } from "../application/dto/ci-list-query.dto";
 import { CIService } from "../application/services/ci.service";
 import { CreateCiApplicationDto } from "../application/dto/create-ci-application.dto";
 import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
@@ -90,7 +91,7 @@ export class CourseInstructorFranchiseeAuthController {
   @Get()
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Query() query: ListQueryDto,
+    @Query() query: CiListQueryDto,
     @Query("programId") programIdRaw?: string,
     @Query("agreementId") agreementIdRaw?: string,
   ) {

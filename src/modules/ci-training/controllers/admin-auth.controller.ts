@@ -320,7 +320,7 @@ export class CITrainingAdminAuthController {
   @Post("assignment/:id/reassign")
   reassign(
     @Param("id", ParseIntPipe) assignmentId: number,
-    @Body() dto: Pick<ReassignSessionDto, "targetSessionId">,
+    @Body() dto: ReassignSessionDto,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.training.reassignAssignment({

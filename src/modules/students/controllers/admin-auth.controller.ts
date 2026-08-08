@@ -106,7 +106,7 @@ export class IdCardAdminController {
   }
 
   @Get()
-  list(@Query() query: ListQueryDto & { status?: string }) {
+  list(@Query() query: ListQueryDto) {
     const { status, ...rest } = query;
     if (!status?.trim()) {
       throw new BadRequestException(

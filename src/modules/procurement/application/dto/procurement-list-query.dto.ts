@@ -25,6 +25,11 @@ export class ProcurementListQueryDto extends ListQueryDto {
   @IsBoolean()
   preferred?: boolean;
 
+  /** Regional warehouse scope; parsed by the handlers' individual @Query binding. */
+  @IsOptional()
+  @IsString()
+  regionLocationId?: string;
+
   @IsOptional()
   @IsString()
   fromDate?: string;

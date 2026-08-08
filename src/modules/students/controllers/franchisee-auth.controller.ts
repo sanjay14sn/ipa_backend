@@ -19,6 +19,7 @@ import { StudentIdCardService } from "../application/services/student-id-card.se
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
 import { EnrollStudentDto } from "../application/dto/enroll-student.dto";
 import { UpdateStudentFranchiseDto } from "../application/dto/update-student.dto";
+import { StudentListQueryDto } from "../application/dto/student-list-query.dto";
 import { RequestIdCardDto } from "../application/dto/request-id-card.dto";
 
 @Controller("student")
@@ -50,7 +51,7 @@ export class StudentFranchiseeController {
   @Get()
   list(
     @CurrentUser() user: FranchiseeJwtPayload,
-    @Query() query: ListQueryDto,
+    @Query() query: StudentListQueryDto,
     @Query("programId") programIdRaw?: string,
     @Query("agreementId") agreementIdRaw?: string,
   ) {

@@ -28,6 +28,7 @@ import {
 import { CertificateDispatchService } from "../application/services/certificate-dispatch.service";
 import { RejectCertificateDto } from "../application/dto/reject-certificate.dto";
 import { SetCertificateTemplateDto } from "../application/dto/set-certificate-template.dto";
+import { UpdateCertificateTemplateDto } from "../application/dto/update-certificate-template.dto";
 import { CertificateLevelService } from "../application/services/certificate-level.service";
 import { BulkAssignLevelCertificateDto } from "../application/dto/bulk-assign-level-certificate.dto";
 import {
@@ -224,7 +225,7 @@ export class CertificationAdminController {
   updateTemplate(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
-    @Body() dto: Partial<SetCertificateTemplateDto>,
+    @Body() dto: UpdateCertificateTemplateDto,
   ) {
     return this.templateService.updateTemplate(id, admin.sub, dto);
   }
