@@ -11,19 +11,32 @@ type SendMailOptions = {
   attachments?: Attachment[];
 };
 
+/**
+ * Every outbound mail is copied here so the team has a real inbox archive —
+ * the Resend dashboard is not somewhere you can search or reply from.
+ * Override with MAIL_ARCHIVE_BCC; set it empty to switch the copy off.
+ */
+const DEFAULT_ARCHIVE_BCC = 'contact@playabacusindia.com';
+
 @Injectable()
 export class MailService {
   private resend: Resend;
   private readonly apiKey: string;
+  private readonly archiveBcc: string;
   private readonly log = new Logger(MailService.name);
 
   constructor(private readonly config: ConfigService) {
     this.apiKey = this.config.get<string>('RESEND_API_KEY') ?? '';
     this.resend = new Resend(this.apiKey);
+    this.archiveBcc = (
+      this.config.get<string>('MAIL_ARCHIVE_BCC') ?? DEFAULT_ARCHIVE_BCC
+    ).trim();
     this.log.log(
       `MailService initialized with ${
         this.apiKey ? 'configured' : 'missing'
-      } Resend credentials`,
+      } Resend credentials${
+        this.archiveBcc ? ` | archive copy: ${this.archiveBcc}` : ''
+      }`,
     );
   }
 
@@ -53,11 +66,20 @@ export class MailService {
         : Buffer.from(a.content).toString('base64'),
     }));
 
+    // BCC rather than a second send: the copy lands in the archive inbox in one
+    // API call, and the recipient never sees the internal address in their
+    // headers. Skipped when the archive IS the recipient, so it never duplicates.
+    const bcc =
+      this.archiveBcc && this.archiveBcc.toLowerCase() !== to.trim().toLowerCase()
+        ? this.archiveBcc
+        : undefined;
+
     const { data, error } = await this.resend.emails.send({
       from,
       to,
       subject,
       html,
+      ...(bcc ? { bcc } : {}),
       ...(attachments?.length ? { attachments } : {}),
     });
 
