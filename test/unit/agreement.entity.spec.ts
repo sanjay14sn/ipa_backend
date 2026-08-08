@@ -343,14 +343,74 @@ describe('AgreementEntity.voidAgreement', () => {
 });
 
 describe('AgreementEntity.renewFrom — FRANCHISE/PROGRAM', () => {
-  it('requires an EXPIRED predecessor', () => {
+  it.each([
+    AgreementStatus.Draft,
+    AgreementStatus.Void,
+    AgreementStatus.Superseded,
+    AgreementStatus.Approved,
+  ])('refuses to renew a %s predecessor', (status) => {
     expect(() =>
-      AgreementEntity.renewFrom(reconstitutedFranchise(), {
+      AgreementEntity.renewFrom(reconstitutedFranchise({ status }), {
         terms: franchiseTerms({ franchiseFee: 5000 }),
         tenure: 12,
         unpaidItemsPolicy: 'carry',
       }),
     ).toThrow(AgreementNotRenewableError);
+  });
+
+  /**
+   * Early renewal: an admin can prepare the next agreement while the current one
+   * is still running, so it is ready the day the term ends. It parks in DRAFT
+   * because uq_agreements_current permits only one APPROVED/ACTIVE/SUSPENDED row
+   * per scope — DRAFT is outside that index.
+   */
+  it.each([AgreementStatus.Active, AgreementStatus.Suspended])(
+    'schedules a DRAFT renewal against a live (%s) predecessor',
+    (status) => {
+      const renewal = AgreementEntity.renewFrom(
+        reconstitutedFranchise({ status }),
+        {
+          terms: franchiseTerms({ franchiseFee: 5000 }),
+          tenure: 12,
+          unpaidItemsPolicy: 'carry',
+          createdBy: 1,
+        },
+      );
+
+      const props = renewal.toProps();
+      expect(props.status).toBe(AgreementStatus.Draft);
+      expect(props.origin).toBe(AgreementOrigin.RENEWAL);
+      expect(props.supersedesId).toBe(50);
+      expect(renewal.isScheduledRenewal).toBe(true);
+    },
+  );
+
+  it('promotes a scheduled renewal to APPROVED once the predecessor lapses', () => {
+    const scheduled = AgreementEntity.renewFrom(
+      reconstitutedFranchise({ status: AgreementStatus.Active }),
+      {
+        terms: franchiseTerms({ franchiseFee: 5000 }),
+        tenure: 12,
+        unpaidItemsPolicy: 'carry',
+        createdBy: 1,
+      },
+    );
+
+    const approved = scheduled.approve(1);
+
+    expect(approved.toProps().status).toBe(AgreementStatus.Approved);
+    expect(approved.toProps().supersedesId).toBe(50);
+    expect(approved.isScheduledRenewal).toBe(false);
+  });
+
+  it('does not mark an onboarding draft as a scheduled renewal', () => {
+    const draft = AgreementEntity.createDraft({
+      franchiseId: 'FR-1',
+      franchiseeId: 7,
+      programId: null,
+      title: 'Onboarding',
+    });
+    expect(draft.isScheduledRenewal).toBe(false);
   });
 
   it('returns a fresh APPROVED RENEWAL row chained to the predecessor with the policy on metadata', () => {

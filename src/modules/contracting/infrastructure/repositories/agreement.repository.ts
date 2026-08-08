@@ -15,6 +15,7 @@ import {
 import { ErrorException } from "@shared/errors/error-exception";
 import {
   AgreementKind,
+  AgreementOrigin,
   AgreementStatus,
 } from "@shared/enums/domain.enums";
 import { AgreementScopeConflictError } from "../../contracting.errors";
@@ -942,6 +943,29 @@ export class AgreementRepository
       limit,
     } as any);
     return (rows as Agreement[]).map((r) => r.id);
+  }
+
+  /**
+   * The renewal parked in DRAFT against this predecessor, if an admin prepared
+   * one early. At most one exists — the renewal service refuses to create a
+   * second — and the expiry pass promotes it to APPROVED when the predecessor
+   * lapses.
+   */
+  async findScheduledRenewalId(
+    predecessorId: number,
+    options?: TxOptions,
+  ): Promise<number | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        supersedesId: predecessorId,
+        status: AgreementStatus.Draft,
+        origin: AgreementOrigin.RENEWAL,
+      } as any,
+      attributes: ["id"],
+      order: [["id", "ASC"]],
+      ...(options?.transaction ? { transaction: options.transaction } : {}),
+    } as any);
+    return (row as Agreement | null)?.id ?? null;
   }
 
   /**

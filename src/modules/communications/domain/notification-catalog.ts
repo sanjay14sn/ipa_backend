@@ -482,14 +482,16 @@ export const NOTIFICATION_CATALOG: Record<
       if (recipientType === NotificationRecipientType.franchisee) {
         return {
           title: `Agreement expires ${horizon(event.daysRemaining)}`,
-          body: `Your franchise agreement expires on ${on}. Renew before then to keep operational access.`,
+          // Renewal is issued by Ideal Play Abacus, not self-service — so this
+          // asks them to get in touch rather than implying a button exists.
+          body: `Your agreement for ${event.franchiseName} expires on ${on}. Please contact Ideal Play Abacus to arrange your renewal.`,
           action: { label: "View agreement", href: "/franchisee/agreement" },
           metadata,
         };
       }
       return {
         title: "Agreement expiring soon",
-        body: `Agreement #${event.agreementId} for franchise ${event.franchiseId} expires on ${on} (${horizon(event.daysRemaining)}).`,
+        body: `Agreement #${event.agreementId} for ${event.franchiseName} expires on ${on} (${horizon(event.daysRemaining)}). Issue the renewal now so it is ready the day this one lapses.`,
         action: {
           label: "View agreements",
           href: "/admin/franchise?tab=agreements",
@@ -500,11 +502,14 @@ export const NOTIFICATION_CATALOG: Record<
     buildEmail: (event: AgreementExpiringSoonEvent, ctx) => {
       const year = new Date().getFullYear();
       const on = formatDate(event.expiresAt);
+      // No agreement id and no franchise UUID: this is a customer-facing letter.
       const html = `
 <p>Dear Franchisee,</p>
-<p>Your franchise agreement <strong>#${event.agreementId}</strong> for ${event.franchiseId} expires on <strong>${on}</strong> — that is ${horizon(event.daysRemaining)}.</p>
-<p>Renew before the expiry date to avoid an interruption to your operational access.</p>
+<p>This is a reminder that your Ideal Play Abacus franchise agreement for <strong>${event.franchiseName}</strong> is due to expire on <strong>${on}</strong>, ${horizon(event.daysRemaining)}.</p>
+<p>To continue operating without interruption, your agreement needs to be renewed before this date. Renewals are prepared and issued by the Ideal Play Abacus team, so please get in touch with us to begin the process.</p>
+<p>Once we have issued your renewal, it will appear in your franchisee portal for you to review, sign and pay.</p>
 <p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
+<p>Thank you for being part of Ideal Play Abacus.</p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();
       return [
@@ -539,7 +544,7 @@ export const NOTIFICATION_CATALOG: Record<
       if (recipientType === NotificationRecipientType.courseInstructor) {
         return {
           title: `Your agreement expires ${horizon(event.daysRemaining)}`,
-          body: `Your course instructor agreement expires on ${on}. Contact your franchise to arrange renewal.`,
+          body: `Your course instructor agreement expires on ${on}. Contact Ideal Play Abacus to arrange your renewal.`,
           action: { label: "View agreement", href: "/ci/agreement" },
           metadata,
         };
@@ -557,9 +562,10 @@ export const NOTIFICATION_CATALOG: Record<
       const on = formatDate(event.expiresAt);
       const html = `
 <p>Dear Course Instructor,</p>
-<p>Your course instructor agreement <strong>#${event.agreementId}</strong> expires on <strong>${on}</strong> — that is ${horizon(event.daysRemaining)}.</p>
-<p>Please contact your franchise to arrange a renewal before then.</p>
+<p>This is a reminder that your Ideal Play Abacus course instructor agreement is due to expire on <strong>${on}</strong>, ${horizon(event.daysRemaining)}.</p>
+<p>To continue teaching without interruption, please contact Ideal Play Abacus to arrange your renewal before this date.</p>
 <p><a href="${ctx.ciLoginUrl}">Log in to the CI portal</a></p>
+<p>Thank you for being part of Ideal Play Abacus.</p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();
       return [
@@ -588,7 +594,7 @@ export const NOTIFICATION_CATALOG: Record<
       if (recipientType === NotificationRecipientType.franchisee) {
         return {
           title: "Agreement expired",
-          body: "Your franchise agreement has expired. Renew to restore operational access.",
+          body: "Your franchise agreement has expired. Renewals are issued by Ideal Play Abacus — please contact us to restore operational access.",
           action: { label: "View agreement", href: "/franchisee/agreement" },
           metadata,
         };
@@ -616,8 +622,8 @@ export const NOTIFICATION_CATALOG: Record<
       const year = new Date().getFullYear();
       const html = `
 <p>Dear Franchisee,</p>
-<p>Your franchise agreement <strong>#${event.agreementId}</strong> for ${event.franchiseId} has expired.</p>
-<p>Renew now to restore operational access.</p>
+<p>Your Ideal Play Abacus franchise agreement has now expired, and operational access has been paused until it is renewed.</p>
+<p>Renewals are prepared and issued by the Ideal Play Abacus team. Please contact us and we will issue your renewal — once we have, it will appear in your franchisee portal for you to review, sign and pay.</p>
 <p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();
@@ -643,7 +649,7 @@ export const NOTIFICATION_CATALOG: Record<
       recipientType === NotificationRecipientType.courseInstructor
         ? {
             title: "Your agreement has expired",
-            body: "Your course instructor agreement has expired. Contact your franchise to arrange renewal.",
+            body: "Your course instructor agreement has expired. Contact Ideal Play Abacus to arrange your renewal.",
             action: { label: "View agreement", href: "/ci/agreement" },
             metadata: {
               ciAgreementId: event.agreementId,
@@ -672,8 +678,8 @@ export const NOTIFICATION_CATALOG: Record<
       const year = new Date().getFullYear();
       const html = `
 <p>Dear Course Instructor,</p>
-<p>Your course instructor agreement <strong>#${event.agreementId}</strong> has expired.</p>
-<p>Please contact your franchise to arrange a renewal.</p>
+<p>Your Ideal Play Abacus course instructor agreement has now expired.</p>
+<p>Please contact Ideal Play Abacus to arrange your renewal.</p>
 <p><a href="${ctx.ciLoginUrl}">Log in to the CI portal</a></p>
 <p>&copy; ${year} Ideal Play Abacus</p>
     `.trim();

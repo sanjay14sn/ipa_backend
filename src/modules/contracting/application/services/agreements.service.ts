@@ -800,6 +800,19 @@ export class AgreementsService {
           "Use the CI renewal endpoint for CI agreements",
         );
       }
+      // DRAFT sits outside uq_agreements_current, so the database cannot stop a
+      // second scheduled renewal being parked against the same predecessor —
+      // and two would race at promotion time. Guard it here, under the
+      // predecessor's row lock taken above.
+      const existingRenewalId =
+        await this.agreementRepo.findScheduledRenewalId(agreementId, {
+          transaction: t,
+        });
+      if (existingRenewalId != null) {
+        throw new AgreementNotRenewableError(
+          `A renewal (#${existingRenewalId}) is already scheduled for this agreement`,
+        );
+      }
       const contentTemplateId = await this.lockedTemplateIdFor(
         prev.programId,
         AgreementOrigin.RENEWAL,
@@ -817,13 +830,20 @@ export class AgreementsService {
         transaction: t,
       });
       const sp = saved.toProps();
-      await this.agreementsEmitter.emitAgreementIssued(
-        this.lifecycleEvent(sp, {
-          unpaidItemsPolicy: dto.unpaidItemsPolicy,
-          cancelReason: dto.cancelReason ?? null,
-        }),
-        t,
-      );
+      // A scheduled renewal is parked in DRAFT while the predecessor runs out
+      // its term, so it is NOT yet issued. Emitting here would have receivables
+      // build a payable plan immediately and bill the franchisee for a period
+      // they have already paid for. AgreementExpiryService raises ISSUED when
+      // it promotes the draft, which is the moment it becomes real.
+      if (!saved.isScheduledRenewal) {
+        await this.agreementsEmitter.emitAgreementIssued(
+          this.lifecycleEvent(sp, {
+            unpaidItemsPolicy: dto.unpaidItemsPolicy,
+            cancelReason: dto.cancelReason ?? null,
+          }),
+          t,
+        );
+      }
       return sp;
     });
     return this.plainFromProps(savedProps);

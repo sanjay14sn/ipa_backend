@@ -237,13 +237,17 @@ describe("notification catalog", () => {
     const CTX = { loginUrl: "http://portal", ciLoginUrl: "http://ci" };
     const EXPIRES = "2026-09-30T00:00:00.000Z";
 
+    // A realistic franchiseId: it is a UUID in production, which is exactly what
+    // must never appear in franchisee-facing copy.
+    const FRANCHISE_UUID = "019fdb19-9333-7b5a-8bd6-4855c0069321";
     const soonEvent = (overrides: Record<string, unknown> = {}) => ({
       agreementId: 21,
       kind: "FRANCHISE",
-      franchiseId: "FR-1",
+      franchiseId: FRANCHISE_UUID,
       franchiseeId: 9,
       programId: null,
       courseInstructorId: null,
+      franchiseName: "Alpha Centre",
       expiresAt: EXPIRES,
       daysRemaining: 30,
       thresholdDays: 30,
@@ -286,6 +290,56 @@ describe("notification catalog", () => {
       expect(mails[0].recipient).toEqual({ franchiseeId: 9 });
       expect(mails[0].html).toMatch(SEP_30_2026);
       expect(mails[0].html).toContain(CTX.loginUrl);
+    });
+
+    /**
+     * Customer-facing copy must read like a letter, not a database row. The
+     * franchise UUID and the internal agreement number both leaked into the
+     * first version of this mail.
+     */
+    it("keeps internal identifiers out of franchisee-facing copy", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRING_SOON];
+      const html = entry.buildEmail!(soonEvent(), CTX)[0].html;
+      expect(html).toContain("Alpha Centre");
+      expect(html).not.toContain(FRANCHISE_UUID);
+      expect(html).not.toContain("#21");
+
+      const inApp = entry.build!(
+        soonEvent(),
+        NotificationRecipientType.franchisee,
+      );
+      expect(inApp.body).toContain("Alpha Centre");
+      expect(inApp.body).not.toContain(FRANCHISE_UUID);
+      expect(inApp.body).not.toContain("#21");
+    });
+
+    it("tells the franchisee to contact Abacus, since renewal is admin-issued", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRING_SOON];
+      expect(entry.buildEmail!(soonEvent(), CTX)[0].html).toContain(
+        "issued by the Ideal Play Abacus team",
+      );
+      expect(
+        entry.build!(soonEvent(), NotificationRecipientType.franchisee).body,
+      ).toContain("contact Ideal Play Abacus");
+    });
+
+    it("still gives admins the identifiers they work from", () => {
+      const forAdmin = NOTIFICATION_CATALOG[
+        NotificationType.AGREEMENT_EXPIRING_SOON
+      ].build!(soonEvent(), NotificationRecipientType.admin);
+      expect(forAdmin.body).toContain("#21");
+      expect(forAdmin.body).toContain("Alpha Centre");
+      // Nudges the admin to prepare the renewal early — the whole point of T-30.
+      expect(forAdmin.body).toContain("Issue the renewal now");
+    });
+
+    it("AGREEMENT_EXPIRED copy points at Abacus rather than a self-serve button", () => {
+      const html = NOTIFICATION_CATALOG[
+        NotificationType.AGREEMENT_EXPIRED
+      ].buildEmail!({ agreementId: 21, franchiseId: FRANCHISE_UUID, franchiseeId: 9 }, CTX)[0].html;
+      expect(html).not.toContain(FRANCHISE_UUID);
+      expect(html).not.toContain("#21");
+      expect(html).toContain("issued by the Ideal Play Abacus team");
     });
 
     it("phrases the horizon naturally rather than 'in 0 days'", () => {

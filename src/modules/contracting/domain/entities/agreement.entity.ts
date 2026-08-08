@@ -359,9 +359,11 @@ export class AgreementEntity {
       });
     }
 
-    if (p.status !== AgreementStatus.Expired) {
+    const scheduled =
+      p.status === AgreementStatus.Active || p.status === AgreementStatus.Suspended;
+    if (p.status !== AgreementStatus.Expired && !scheduled) {
       throw new AgreementNotRenewableError(
-        `Cannot renew a ${p.kind} agreement in status ${p.status} — void it first for early renewal`,
+        `Cannot renew a ${p.kind} agreement in status ${p.status}`,
       );
     }
     if (!input.terms) {
@@ -369,7 +371,7 @@ export class AgreementEntity {
     }
     AgreementEntity.assertTermsMatchKind(p.kind, input.terms);
 
-    return AgreementEntity.createApproved({
+    const approved = AgreementEntity.createApproved({
       kind: p.kind,
       origin: AgreementOrigin.RENEWAL,
       franchiseId: p.franchiseId,
@@ -383,6 +385,34 @@ export class AgreementEntity {
       tenure: input.tenure,
       createdBy: input.createdBy ?? null,
     });
+
+    if (!scheduled) return approved;
+
+    // EARLY (scheduled) renewal: the predecessor is still live, so the renewal
+    // must not occupy the scope yet — `uq_agreements_current` allows only ONE
+    // row per (franchiseId, programId, kind) in APPROVED/ACTIVE/SUSPENDED.
+    // DRAFT sits outside that index, so a scheduled renewal can be prepared
+    // today and parked. `AgreementExpiryService` promotes it with `approve()`
+    // the moment the predecessor lapses, which is when the franchisee may sign
+    // and pay. This is what lets an admin set up a renewal BEFORE expiry
+    // instead of waiting for the window to close.
+    return new AgreementEntity({
+      ...approved.toProps(),
+      status: AgreementStatus.Draft,
+    });
+  }
+
+  /**
+   * True when this row is a renewal parked in DRAFT waiting for its predecessor
+   * to lapse. Distinguishes it from an onboarding draft, which has no
+   * predecessor.
+   */
+  get isScheduledRenewal(): boolean {
+    return (
+      this.props.status === AgreementStatus.Draft &&
+      this.props.origin === AgreementOrigin.RENEWAL &&
+      this.props.supersedesId != null
+    );
   }
 
   private static assertTermsMatchKind(

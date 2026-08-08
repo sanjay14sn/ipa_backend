@@ -1,8 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AgreementExpiringSoonEvent } from '@shared/events/domain-events.classes';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 import { EventIdempotencyRepository } from '@shared/events/event-idempotency.repository';
 import { TransactionService } from '@infra/database/transaction.service';
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+} from '@franchise-network/index-contracts';
 import {
   AgreementExpiryReminderRow,
   AgreementRepository,
@@ -42,6 +46,8 @@ export class AgreementExpiryReminderService {
     private readonly emitter: AgreementsEventEmitter,
     private readonly transactions: TransactionService,
     private readonly idempotency: EventIdempotencyRepository,
+    @Inject(FRANCHISE_READER)
+    private readonly franchises: FranchiseReader,
   ) {}
 
   async runDailyReminders(
@@ -63,9 +69,13 @@ export class AgreementExpiryReminderService {
       if (!rows.length) break;
       afterId = rows[rows.length - 1].id;
 
+      // One batched lookup per page — the copy needs the franchise NAME, never
+      // the UUID.
+      const names = await this.resolveFranchiseNames(rows);
+
       for (const row of rows) {
         try {
-          const fired = await this.remindOne(row, asOf);
+          const fired = await this.remindOne(row, asOf, names);
           if (fired != null) remindersSent += 1;
         } catch (e) {
           this.logger.error(
@@ -93,9 +103,20 @@ export class AgreementExpiryReminderService {
    * (The receivables reminder precedent claims then emits *outside* a
    * transaction. That is the weaker pattern; the divergence is deliberate.)
    */
+  /** franchiseId → display name, batched (never one lookup per agreement). */
+  private async resolveFranchiseNames(
+    rows: AgreementExpiryReminderRow[],
+  ): Promise<Map<string, string>> {
+    const ids = [...new Set(rows.map((r) => r.franchiseId).filter(Boolean))];
+    if (!ids.length) return new Map();
+    const franchises = await this.franchises.findByIds(ids);
+    return new Map(franchises.map((f) => [f.id, f.name]));
+  }
+
   private async remindOne(
     row: AgreementExpiryReminderRow,
     asOf: Date,
+    names: Map<string, string>,
   ): Promise<number | null> {
     const daysRemaining = calendarDaysUntil(row.expiresAt, asOf);
     // Defensive: the repository's `expiresAt > asOf` bound already excludes
@@ -130,6 +151,7 @@ export class AgreementExpiryReminderService {
           row.franchiseeId,
           row.programId,
           row.courseInstructorId,
+          names.get(row.franchiseId) ?? 'your franchise',
           row.expiresAt.toISOString(),
           daysRemaining,
           thresholdDays,

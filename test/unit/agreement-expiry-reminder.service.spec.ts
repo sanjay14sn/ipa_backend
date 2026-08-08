@@ -62,13 +62,26 @@ function makeDeps(rows: AgreementExpiryReminderRow[], freshKeys?: string[]) {
       freshKeys ? freshKeys.includes(eventType) : true,
     ),
   };
+  const franchises = {
+    findByIds: jest.fn(async (ids: string[]) =>
+      ids.map((id) => ({ id, name: `Centre ${id}`, franchiseeId: 1 })),
+    ),
+  };
   const service = new AgreementExpiryReminderService(
     agreementRepo as any,
     emitter as any,
     transactions as any,
     idempotency as any,
+    franchises as any,
   );
-  return { service, agreementRepo, emitter, transactions, idempotency };
+  return {
+    service,
+    agreementRepo,
+    emitter,
+    transactions,
+    idempotency,
+    franchises,
+  };
 }
 
 /** The payload passed to the Nth emit call. */
@@ -177,6 +190,26 @@ describe('AgreementExpiryReminderService', () => {
       const event = emitted(emitter);
       expect(typeof event.expiresAt).toBe('string');
       expect(event.expiresAt).toBe(daysOut(30).toISOString());
+    });
+
+    it('resolves the franchise NAME so copy never shows a UUID', async () => {
+      const { service, emitter, franchises } = makeDeps([makeRow(1, 30)]);
+
+      await service.runDailyReminders(AS_OF);
+
+      // One batched lookup for the page, not one per agreement.
+      expect(franchises.findByIds).toHaveBeenCalledTimes(1);
+      expect(emitted(emitter).franchiseName).toBe('Centre FR-1');
+    });
+
+    it('falls back to neutral wording when the franchise cannot be resolved', async () => {
+      const { service, emitter, franchises } = makeDeps([makeRow(1, 30)]);
+      franchises.findByIds.mockResolvedValue([]);
+
+      await service.runDailyReminders(AS_OF);
+
+      // Must never leak the raw id into copy as a fallback.
+      expect(emitted(emitter).franchiseName).toBe('your franchise');
     });
 
     it('carries the CI discriminator so the listener can branch', async () => {

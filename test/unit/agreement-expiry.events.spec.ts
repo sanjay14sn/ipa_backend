@@ -77,9 +77,13 @@ function makeDeps(entitiesById: Map<number, AgreementEntity>) {
       async (id: number) => entitiesById.get(id) ?? null,
     ),
     save: jest.fn(async (entity: AgreementEntity) => entity),
+    // No admin prepared an early renewal in these fixtures; the promotion path
+    // has its own spec.
+    findScheduledRenewalId: jest.fn().mockResolvedValue(null),
   };
   const emitter = {
     emitAgreementExpired: jest.fn().mockResolvedValue(undefined),
+    emitAgreementIssued: jest.fn().mockResolvedValue(undefined),
   };
   const transactions = {
     run: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(TX)),

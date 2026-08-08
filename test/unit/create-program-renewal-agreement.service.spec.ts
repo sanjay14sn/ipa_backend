@@ -102,6 +102,7 @@ function makeService(over: { predecessor?: AgreementProps | null } = {}) {
       .mockImplementation(async (entity: AgreementEntity) =>
         AgreementEntity.reconstitute({ ...entity.toProps(), id: 100 }),
       ),
+    findScheduledRenewalId: jest.fn().mockResolvedValue(null),
   };
   const franchiseRepo = { findById: jest.fn(), findAllPaginated: jest.fn() };
   const agreementsEmitter = {
@@ -188,9 +189,9 @@ describe("AgreementsService.renewAgreement", () => {
     expect(result.status).toBe(AgreementStatus.Approved);
   });
 
-  it("rejects renewal of a predecessor that is not EXPIRED (void it first for early renewal)", async () => {
+  it("rejects renewal of a predecessor in a non-renewable status", async () => {
     const { service, agreementRepo, agreementsEmitter } = makeService({
-      predecessor: predecessorProps({ status: AgreementStatus.Active }),
+      predecessor: predecessorProps({ status: AgreementStatus.Void }),
     });
 
     await expect(
@@ -198,6 +199,38 @@ describe("AgreementsService.renewAgreement", () => {
     ).rejects.toBeInstanceOf(AgreementNotRenewableError);
     expect(agreementRepo.createAgreement).not.toHaveBeenCalled();
     expect(agreementsEmitter.emitAgreementIssued).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The point of early renewal: an admin who knows the term ends tomorrow can
+   * prepare the next agreement today. It is parked in DRAFT and must NOT raise
+   * ISSUED yet — that event is what receivables turns into a payable plan, and
+   * raising it while the predecessor is still live would bill the franchisee
+   * for a period they have already paid for.
+   */
+  it("schedules a DRAFT renewal against a live predecessor without issuing it", async () => {
+    const { service, agreementRepo, agreementsEmitter } = makeService({
+      predecessor: predecessorProps({ status: AgreementStatus.Active }),
+    });
+
+    const result = await service.renewAgreement(50, 1, dto as any);
+
+    expect(result.status).toBe(AgreementStatus.Draft);
+    expect(result.supersedesId).toBe(50);
+    expect(agreementRepo.createAgreement).toHaveBeenCalled();
+    expect(agreementsEmitter.emitAgreementIssued).not.toHaveBeenCalled();
+  });
+
+  it("refuses a second scheduled renewal for the same predecessor", async () => {
+    const { service, agreementRepo } = makeService({
+      predecessor: predecessorProps({ status: AgreementStatus.Active }),
+    });
+    agreementRepo.findScheduledRenewalId.mockResolvedValue(77);
+
+    await expect(
+      service.renewAgreement(50, 1, dto as any),
+    ).rejects.toBeInstanceOf(AgreementNotRenewableError);
+    expect(agreementRepo.createAgreement).not.toHaveBeenCalled();
   });
 
   it("rejects a CI-kind predecessor (use the CI renewal endpoint)", async () => {

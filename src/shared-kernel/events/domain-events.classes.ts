@@ -128,6 +128,12 @@ export class AgreementExpiringSoonEvent {
     readonly programId: number | null,
     readonly courseInstructorId: number | null,
     /**
+     * Human-readable franchise name for the copy. The franchiseId is a UUID —
+     * fine as metadata and in admin copy, but it must never reach a
+     * franchisee-facing email, so the name is resolved at emit time.
+     */
+    readonly franchiseName: string,
+    /**
      * ISO-8601 instant as a STRING, not a Date — deliberately.
      *
      * `OutboxPublisherService.publish` dispatches the caller's ORIGINAL object

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Transaction } from '@sequelize/core';
 import { AgreementLifecycleEvent } from '@shared/events/domain-events.classes';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
@@ -68,6 +69,11 @@ export class AgreementExpiryService {
               ),
               t,
             );
+            // The scope is free again, so a renewal an admin prepared early can
+            // now take it. Promoting inside THIS transaction is what makes the
+            // handover seamless — the franchisee never sees a window where the
+            // old agreement is dead and the new one has not appeared.
+            await this.promoteScheduledRenewal(sp.id, t);
             return true;
           });
           if (flipped) expired += 1;
@@ -81,5 +87,49 @@ export class AgreementExpiryService {
 
     this.logger.log(`Expired ${expired} agreement(s)`);
     return { agreementsExpired: expired, runAt: asOf };
+  }
+
+  /**
+   * DRAFT renewal parked against the just-expired row → APPROVED, i.e. issued
+   * for signature. AGREEMENT_ISSUED is emitted HERE rather than when the admin
+   * prepared the draft, because that is the event receivables turns into a
+   * payable plan — raising one while the predecessor was still live would have
+   * billed the franchisee twice over the same period.
+   */
+  private async promoteScheduledRenewal(
+    predecessorId: number,
+    t: Transaction,
+  ): Promise<void> {
+    const renewalId = await this.agreementRepo.findScheduledRenewalId(
+      predecessorId,
+      { transaction: t },
+    );
+    if (renewalId == null) return;
+
+    const draft = await this.agreementRepo.findByIdForUpdate(renewalId, {
+      transaction: t,
+    });
+    if (!draft || !draft.isScheduledRenewal) return;
+
+    const approved = await this.agreementRepo.save(draft.approve(0), {
+      transaction: t,
+    });
+    const ap = approved.toProps();
+    await this.emitter.emitAgreementIssued(
+      new AgreementLifecycleEvent(
+        ap.id,
+        ap.kind,
+        ap.origin,
+        ap.franchiseId,
+        ap.franchiseeId,
+        ap.programId,
+        ap.courseInstructorId,
+        ap.supersedesId,
+      ),
+      t,
+    );
+    this.logger.log(
+      `Promoted scheduled renewal ${ap.id} for expired agreement ${predecessorId}`,
+    );
   }
 }
