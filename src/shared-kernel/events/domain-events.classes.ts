@@ -110,6 +110,14 @@ export class AgreementLifecycleEvent {
     readonly cancelReason?: string | null,
     readonly reason?: string | null,
     readonly backfill?: boolean,
+    /**
+     * Display names for notification copy. franchiseId is a UUID and programId
+     * an integer — fine as metadata, unreadable in a message. Optional because
+     * only the emitters whose events reach a human resolve them; consumers must
+     * fall back to the ids.
+     */
+    readonly franchiseName?: string | null,
+    readonly programName?: string | null,
   ) {}
 }
 
@@ -133,6 +141,8 @@ export class AgreementExpiringSoonEvent {
      * franchisee-facing email, so the name is resolved at emit time.
      */
     readonly franchiseName: string,
+    /** Program this agreement covers, when it is program-scoped. */
+    readonly programName: string | null,
     /**
      * ISO-8601 instant as a STRING, not a Date — deliberately.
      *

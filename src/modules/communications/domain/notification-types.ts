@@ -19,6 +19,8 @@ export enum NotificationType {
   CI_AGREEMENT_EXPIRED = "CI_AGREEMENT_EXPIRED",
   /** T-30 / T-7 advance warning for a franchise or program agreement. */
   AGREEMENT_EXPIRING_SOON = "AGREEMENT_EXPIRING_SOON",
+  /** A renewal was issued to the franchisee and is waiting to be signed and paid. */
+  AGREEMENT_RENEWAL_ISSUED = "AGREEMENT_RENEWAL_ISSUED",
   /** T-30 / T-7 advance warning for a CI agreement (reaches the instructor). */
   CI_AGREEMENT_EXPIRING_SOON = "CI_AGREEMENT_EXPIRING_SOON",
   /** Per-franchisee digest: students approaching their certificate deadline. */

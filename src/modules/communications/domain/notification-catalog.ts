@@ -149,6 +149,41 @@ const formatDateOnly = (value: string): string =>
 const horizon = (days: number): string =>
   days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
 
+interface AgreementScope {
+  franchiseName?: string | null;
+  programName?: string | null;
+  franchiseId?: string | null;
+  programId?: number | null;
+}
+
+const join = (franchise: string, program: string): string =>
+  franchise && program ? `${franchise} — ${program}` : franchise || program;
+
+/**
+ * What an agreement covers, for ADMIN copy: `"Alpha Centre — Junior Abacus"`,
+ * degrading to the raw ids when an emitter did not resolve names (the fields are
+ * optional on AgreementLifecycleEvent and most emitters leave them unset).
+ * Admins work from ids, so that fallback is useful to them.
+ */
+const scopeLabel = (event: AgreementScope): string => {
+  const franchise = event.franchiseName?.trim() || event.franchiseId || "";
+  const program =
+    event.programName?.trim() ||
+    (event.programId != null ? `program #${event.programId}` : "");
+  return join(franchise, program) || "an agreement";
+};
+
+/**
+ * The same scope for CUSTOMER-facing copy (franchisee / instructor email and
+ * in-app). Never falls back to a UUID or a `#id` — that is exactly the leak this
+ * exists to prevent — so an unresolved name degrades to neutral wording instead.
+ */
+const customerScopeLabel = (event: AgreementScope): string => {
+  const franchise = event.franchiseName?.trim() ?? "";
+  const program = event.programName?.trim() ?? "";
+  return join(franchise, program) || "your franchise";
+};
+
 /** `'6 students'` / `'1 student'`. */
 const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
@@ -484,14 +519,14 @@ export const NOTIFICATION_CATALOG: Record<
           title: `Agreement expires ${horizon(event.daysRemaining)}`,
           // Renewal is issued by Ideal Play Abacus, not self-service — so this
           // asks them to get in touch rather than implying a button exists.
-          body: `Your agreement for ${event.franchiseName} expires on ${on}. Please contact Ideal Play Abacus to arrange your renewal.`,
+          body: `Your agreement for ${customerScopeLabel(event)} expires on ${on}. Please contact Ideal Play Abacus to arrange your renewal.`,
           action: { label: "View agreement", href: "/franchisee/agreement" },
           metadata,
         };
       }
       return {
         title: "Agreement expiring soon",
-        body: `Agreement #${event.agreementId} for ${event.franchiseName} expires on ${on} (${horizon(event.daysRemaining)}). Issue the renewal now so it is ready the day this one lapses.`,
+        body: `Agreement #${event.agreementId} — ${scopeLabel(event)} — expires on ${on} (${horizon(event.daysRemaining)}). Issue the renewal now so it is ready the day this one lapses.`,
         action: {
           label: "View agreements",
           href: "/admin/franchise?tab=agreements",
@@ -505,7 +540,7 @@ export const NOTIFICATION_CATALOG: Record<
       // No agreement id and no franchise UUID: this is a customer-facing letter.
       const html = `
 <p>Dear Franchisee,</p>
-<p>This is a reminder that your Ideal Play Abacus franchise agreement for <strong>${event.franchiseName}</strong> is due to expire on <strong>${on}</strong>, ${horizon(event.daysRemaining)}.</p>
+<p>This is a reminder that your Ideal Play Abacus agreement for <strong>${customerScopeLabel(event)}</strong> is due to expire on <strong>${on}</strong>, ${horizon(event.daysRemaining)}.</p>
 <p>To continue operating without interruption, your agreement needs to be renewed before this date. Renewals are prepared and issued by the Ideal Play Abacus team, so please get in touch with us to begin the process.</p>
 <p>Once we have issued your renewal, it will appear in your franchisee portal for you to review, sign and pay.</p>
 <p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
@@ -551,7 +586,7 @@ export const NOTIFICATION_CATALOG: Record<
       }
       return {
         title: "CI agreement expiring soon",
-        body: `CI agreement #${event.agreementId} for instructor #${event.courseInstructorId} expires on ${on} (${horizon(event.daysRemaining)}).`,
+        body: `CI agreement #${event.agreementId} — ${scopeLabel(event)} — expires on ${on} (${horizon(event.daysRemaining)}).`,
         action: { label: "View CI agreements", href: "/admin/ci-agreements" },
         metadata,
       };
@@ -578,6 +613,72 @@ export const NOTIFICATION_CATALOG: Record<
     },
   },
 
+  /**
+   * A renewal is now live for signature — either issued directly by an admin on
+   * an already-expired agreement, or promoted automatically the day a scheduled
+   * renewal's predecessor lapsed. Either way this is the franchisee's cue to act,
+   * so it is the one renewal message that carries email.
+   */
+  [NotificationType.AGREEMENT_RENEWAL_ISSUED]: {
+    channels: { inApp: true, email: true },
+    recipients: (event: AgreementLifecycleEvent) => [
+      franchisee(event.franchiseeId),
+      ...ALL_ADMINS,
+    ],
+    build: (event: AgreementLifecycleEvent, recipientType) => {
+      const scope = scopeLabel(event);
+      const customerScope = customerScopeLabel(event);
+      const metadata = {
+        agreementId: event.agreementId,
+        franchiseId: event.franchiseId,
+        supersedesId: event.supersedesId ?? null,
+        ...(event.programId != null ? { programId: event.programId } : {}),
+      };
+      if (recipientType === NotificationRecipientType.franchisee) {
+        return {
+          title: "Your renewal is ready to sign",
+          body: `The renewal of your agreement for ${customerScope} has been issued. Review and sign it, then complete payment to continue without interruption.`,
+          action: { label: "Review renewal", href: "/franchisee/agreement" },
+          metadata,
+        };
+      }
+      return {
+        title: "Renewal issued",
+        body: `Renewal #${event.agreementId} — ${scope} — is now awaiting the franchisee's signature and payment.`,
+        action: {
+          label: "View agreements",
+          href: "/admin/franchise?tab=agreements",
+        },
+        metadata,
+      };
+    },
+    buildEmail: (event: AgreementLifecycleEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const html = `
+<p>Dear Franchisee,</p>
+<p>Good news — the renewal of your Ideal Play Abacus agreement for <strong>${customerScopeLabel(event)}</strong> has been issued and is ready for you.</p>
+<p>To complete your renewal, please:</p>
+<ol>
+<li>Open your franchisee portal</li>
+<li>Review the renewal agreement and sign it</li>
+<li>Complete the payment</li>
+</ol>
+<p>Your renewal takes effect once signing and payment are done, so please complete both to keep your operations running without interruption.</p>
+<p><a href="${ctx.loginUrl}">Review and sign your renewal</a></p>
+<p>If anything on the agreement looks wrong, contact us before signing and we will re-issue it.</p>
+<p>Thank you for continuing with Ideal Play Abacus.</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: "Your renewal agreement is ready to sign",
+          html,
+        },
+      ];
+    },
+  },
+
   /** FRANCHISE/PROGRAM expiry: recipient-aware copy, franchisee + admins. */
   [NotificationType.AGREEMENT_EXPIRED]: {
     channels: { inApp: true, email: true },
@@ -591,20 +692,20 @@ export const NOTIFICATION_CATALOG: Record<
         franchiseId: event.franchiseId,
         ...(event.programId != null ? { programId: event.programId } : {}),
       };
+      const scope = scopeLabel(event);
       if (recipientType === NotificationRecipientType.franchisee) {
         return {
           title: "Agreement expired",
-          body: "Your franchise agreement has expired. Renewals are issued by Ideal Play Abacus — please contact us to restore operational access.",
+          body: `Your agreement for ${customerScopeLabel(event)} has expired. Renewals are issued by Ideal Play Abacus — please contact us to restore operational access.`,
           action: { label: "View agreement", href: "/franchisee/agreement" },
           metadata,
         };
       }
       return {
         title: "Agreement expired",
-        body:
-          event.agreementId && event.franchiseId
-            ? `Agreement #${event.agreementId} for franchise ${event.franchiseId} has expired.`
-            : "A franchise agreement has expired.",
+        body: event.agreementId
+          ? `Agreement #${event.agreementId} — ${scope} — has expired.`
+          : `An agreement for ${scope} has expired.`,
         action: {
           label: "View agreements",
           href: "/admin/franchise?tab=agreements",
@@ -622,7 +723,7 @@ export const NOTIFICATION_CATALOG: Record<
       const year = new Date().getFullYear();
       const html = `
 <p>Dear Franchisee,</p>
-<p>Your Ideal Play Abacus franchise agreement has now expired, and operational access has been paused until it is renewed.</p>
+<p>Your Ideal Play Abacus agreement for <strong>${customerScopeLabel(event)}</strong> has now expired, and operational access has been paused until it is renewed.</p>
 <p>Renewals are prepared and issued by the Ideal Play Abacus team. Please contact us and we will issue your renewal — once we have, it will appear in your franchisee portal for you to review, sign and pay.</p>
 <p><a href="${ctx.loginUrl}">Open the franchisee portal</a></p>
 <p>&copy; ${year} Ideal Play Abacus</p>
@@ -659,10 +760,9 @@ export const NOTIFICATION_CATALOG: Record<
           }
         : {
             title: "CI agreement expired",
-            body:
-              event.agreementId && event.courseInstructorId
-                ? `CI agreement #${event.agreementId} for instructor #${event.courseInstructorId} has expired.`
-                : "A course instructor agreement has expired.",
+            body: event.agreementId
+              ? `CI agreement #${event.agreementId} — ${scopeLabel(event)} — has expired.`
+              : `A course instructor agreement for ${scopeLabel(event)} has expired.`,
             action: {
               label: "View CI agreements",
               href: "/admin/ci-agreements",

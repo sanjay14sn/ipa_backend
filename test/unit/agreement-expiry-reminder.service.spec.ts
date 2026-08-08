@@ -62,17 +62,23 @@ function makeDeps(rows: AgreementExpiryReminderRow[], freshKeys?: string[]) {
       freshKeys ? freshKeys.includes(eventType) : true,
     ),
   };
-  const franchises = {
-    findByIds: jest.fn(async (ids: string[]) =>
-      ids.map((id) => ({ id, name: `Centre ${id}`, franchiseeId: 1 })),
+  const scopeNames = {
+    franchiseNames: jest.fn(
+      async (ids: string[]) =>
+        new Map(ids.map((id) => [id, `Centre ${id}`] as const)),
     ),
+    programNames: jest.fn(
+      async (ids: number[]) =>
+        new Map(ids.map((id) => [id, `Program ${id}`] as const)),
+    ),
+    resolve: jest.fn(),
   };
   const service = new AgreementExpiryReminderService(
     agreementRepo as any,
     emitter as any,
     transactions as any,
     idempotency as any,
-    franchises as any,
+    scopeNames as any,
   );
   return {
     service,
@@ -80,7 +86,7 @@ function makeDeps(rows: AgreementExpiryReminderRow[], freshKeys?: string[]) {
     emitter,
     transactions,
     idempotency,
-    franchises,
+    scopeNames,
   };
 }
 
@@ -193,18 +199,34 @@ describe('AgreementExpiryReminderService', () => {
     });
 
     it('resolves the franchise NAME so copy never shows a UUID', async () => {
-      const { service, emitter, franchises } = makeDeps([makeRow(1, 30)]);
+      const { service, emitter, scopeNames } = makeDeps([makeRow(1, 30)]);
 
       await service.runDailyReminders(AS_OF);
 
       // One batched lookup for the page, not one per agreement.
-      expect(franchises.findByIds).toHaveBeenCalledTimes(1);
+      expect(scopeNames.franchiseNames).toHaveBeenCalledTimes(1);
       expect(emitted(emitter).franchiseName).toBe('Centre FR-1');
     });
 
+    it('resolves the PROGRAM name for a program-scoped agreement', async () => {
+      const { service, emitter } = makeDeps([makeRow(1, 30, { programId: 4 })]);
+
+      await service.runDailyReminders(AS_OF);
+
+      expect(emitted(emitter).programName).toBe('Program 4');
+    });
+
+    it('leaves programName null when the agreement is not program-scoped', async () => {
+      const { service, emitter } = makeDeps([makeRow(1, 30)]);
+
+      await service.runDailyReminders(AS_OF);
+
+      expect(emitted(emitter).programName).toBeNull();
+    });
+
     it('falls back to neutral wording when the franchise cannot be resolved', async () => {
-      const { service, emitter, franchises } = makeDeps([makeRow(1, 30)]);
-      franchises.findByIds.mockResolvedValue([]);
+      const { service, emitter, scopeNames } = makeDeps([makeRow(1, 30)]);
+      scopeNames.franchiseNames.mockResolvedValue(new Map());
 
       await service.runDailyReminders(AS_OF);
 

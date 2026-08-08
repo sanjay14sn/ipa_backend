@@ -128,6 +128,14 @@ function makeService(over: { predecessor?: AgreementProps | null } = {}) {
   const receivables = {
     rebuildPlanForEditedTerms: jest.fn().mockResolvedValue(null),
   };
+  const scopeNames = {
+    resolve: jest.fn(async () => ({
+      franchiseName: "Alpha Centre",
+      programName: "Junior Abacus",
+    })),
+    franchiseNames: jest.fn(async () => new Map()),
+    programNames: jest.fn(async () => new Map()),
+  };
   const service = new AgreementsService(
     agreementRepo as any,
     franchiseRepo as any,
@@ -137,8 +145,9 @@ function makeService(over: { predecessor?: AgreementProps | null } = {}) {
     catalog as any,
     contentResolver as any,
     receivables as any,
+    scopeNames as any,
   );
-  return { service, agreementRepo, agreementsEmitter, transactions };
+  return { service, agreementRepo, agreementsEmitter, transactions, scopeNames };
 }
 
 describe("AgreementsService.renewAgreement", () => {

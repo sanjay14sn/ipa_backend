@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import {
   AgreementKind,
+  AgreementOrigin,
   PaymentPayerType,
   PaymentType,
 } from "@shared/enums/domain.enums";
@@ -145,10 +146,22 @@ export class CommunicationsEventListener {
 
   @OnEvent(DomainEvent.AGREEMENT_ISSUED, { async: true, suppressErrors: false })
   async onAgreementIssued(event: AgreementLifecycleEvent) {
-    if (event.kind !== AgreementKind.CI) return; // franchise issuance notifies via DRAFT_READY
+    if (event.kind === AgreementKind.CI) {
+      await this.safeDispatch(
+        "onAgreementIssued",
+        NotificationType.CI_AGREEMENT_ISSUED,
+        event,
+      );
+      return;
+    }
+    // A RENEWAL has no DRAFT_READY step — an admin issues it directly, or the
+    // expiry sweep promotes a scheduled one — so without this the franchisee was
+    // never told their renewal was waiting. Initial issuance still notifies via
+    // DRAFT_READY and must not double up.
+    if (event.origin !== AgreementOrigin.RENEWAL) return;
     await this.safeDispatch(
-      "onAgreementIssued",
-      NotificationType.CI_AGREEMENT_ISSUED,
+      "onRenewalIssued",
+      NotificationType.AGREEMENT_RENEWAL_ISSUED,
       event,
     );
   }

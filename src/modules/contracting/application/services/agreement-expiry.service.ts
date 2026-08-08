@@ -4,6 +4,7 @@ import { AgreementLifecycleEvent } from '@shared/events/domain-events.classes';
 import { TransactionService } from '@infra/database/transaction.service';
 import { AgreementRepository } from '../../infrastructure/repositories/agreement.repository';
 import { AgreementsEventEmitter } from '../../events/agreements.emitter';
+import { AgreementScopeNamesService } from './agreement-scope-names.service';
 
 export interface AgreementExpiryResult {
   agreementsExpired: number;
@@ -29,6 +30,7 @@ export class AgreementExpiryService {
     private readonly agreementRepo: AgreementRepository,
     private readonly emitter: AgreementsEventEmitter,
     private readonly transactions: TransactionService,
+    private readonly scopeNames: AgreementScopeNamesService,
   ) {}
 
   async runDailyExpiry(asOf = new Date()): Promise<AgreementExpiryResult> {
@@ -57,6 +59,10 @@ export class AgreementExpiryService {
               transaction: t,
             });
             const sp = saved.toProps();
+            const names = await this.scopeNames.resolve(
+              sp.franchiseId,
+              sp.programId,
+            );
             await this.emitter.emitAgreementExpired(
               new AgreementLifecycleEvent(
                 sp.id,
@@ -66,6 +72,14 @@ export class AgreementExpiryService {
                 sp.franchiseeId,
                 sp.programId,
                 sp.courseInstructorId,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                names.franchiseName,
+                names.programName,
               ),
               t,
             );
@@ -115,6 +129,7 @@ export class AgreementExpiryService {
       transaction: t,
     });
     const ap = approved.toProps();
+    const names = await this.scopeNames.resolve(ap.franchiseId, ap.programId);
     await this.emitter.emitAgreementIssued(
       new AgreementLifecycleEvent(
         ap.id,
@@ -125,6 +140,13 @@ export class AgreementExpiryService {
         ap.programId,
         ap.courseInstructorId,
         ap.supersedesId,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        names.franchiseName,
+        names.programName,
       ),
       t,
     );

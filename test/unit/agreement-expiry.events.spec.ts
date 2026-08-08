@@ -88,7 +88,12 @@ function makeDeps(entitiesById: Map<number, AgreementEntity>) {
   const transactions = {
     run: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(TX)),
   };
-  return { agreementRepo, emitter, transactions };
+  const scopeNames = {
+    resolve: jest.fn(async () => ({ franchiseName: null, programName: null })),
+    franchiseNames: jest.fn(async () => new Map()),
+    programNames: jest.fn(async () => new Map()),
+  };
+  return { agreementRepo, emitter, transactions, scopeNames };
 }
 
 function makeService(d: ReturnType<typeof makeDeps>) {
@@ -96,6 +101,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.agreementRepo as any,
     d.emitter as any,
     d.transactions as any,
+    d.scopeNames as any,
   );
 }
 

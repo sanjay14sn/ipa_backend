@@ -37,6 +37,7 @@ import { ReceivablesReadFacade } from "../../../receivables/application/services
 import { ProgramAgreementTemplateReadFacade } from "@academic-catalog/application/services/program-agreement-template-read.facade";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
 import { AgreementContentResolverService } from "./agreement-content-resolver.service";
+import { AgreementScopeNamesService } from "./agreement-scope-names.service";
 import type {
   AgreementContent,
   AgreementTemplateKind,
@@ -69,6 +70,7 @@ export class AgreementsService {
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly contentResolver: AgreementContentResolverService,
     private readonly receivables: ReceivablesReadFacade,
+    private readonly scopeNames: AgreementScopeNamesService,
   ) {}
 
   // ── helpers ────────────────────────────────────────────────────────────────
@@ -123,6 +125,8 @@ export class AgreementsService {
       cancelReason: string | null;
       reason: string | null;
       backfill: boolean;
+      franchiseName: string | null;
+      programName: string | null;
     }> = {},
   ): AgreementLifecycleEvent {
     return new AgreementLifecycleEvent(
@@ -139,6 +143,8 @@ export class AgreementsService {
       extras.cancelReason ?? null,
       extras.reason ?? null,
       extras.backfill,
+      extras.franchiseName ?? null,
+      extras.programName ?? null,
     );
   }
 
@@ -836,10 +842,13 @@ export class AgreementsService {
       // they have already paid for. AgreementExpiryService raises ISSUED when
       // it promotes the draft, which is the moment it becomes real.
       if (!saved.isScheduledRenewal) {
+        const names = await this.scopeNames.resolve(sp.franchiseId, sp.programId);
         await this.agreementsEmitter.emitAgreementIssued(
           this.lifecycleEvent(sp, {
             unpaidItemsPolicy: dto.unpaidItemsPolicy,
             cancelReason: dto.cancelReason ?? null,
+            franchiseName: names.franchiseName,
+            programName: names.programName,
           }),
           t,
         );

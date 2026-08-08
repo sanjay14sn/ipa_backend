@@ -411,6 +411,127 @@ describe("notification catalog", () => {
       expect(mails[0].subject).toBe("Your franchise agreement has expired");
     });
 
+    describe("scope naming — franchise and program, never raw ids", () => {
+      const lifecycle = (overrides: Record<string, unknown> = {}) => ({
+        agreementId: 21,
+        franchiseId: FRANCHISE_UUID,
+        franchiseeId: 9,
+        programId: 4,
+        franchiseName: "Alpha Centre",
+        programName: "Junior Abacus",
+        ...overrides,
+      });
+
+      it("names the franchise AND program in AGREEMENT_EXPIRED", () => {
+        const entry = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRED];
+        const forFranchisee = entry.build!(
+          lifecycle(),
+          NotificationRecipientType.franchisee,
+        );
+        expect(forFranchisee.body).toContain("Alpha Centre — Junior Abacus");
+        expect(forFranchisee.body).not.toContain(FRANCHISE_UUID);
+
+        const html = entry.buildEmail!(lifecycle(), CTX)[0].html;
+        expect(html).toContain("Alpha Centre — Junior Abacus");
+        expect(html).not.toContain(FRANCHISE_UUID);
+      });
+
+      it("shows just the franchise when the agreement is not program-scoped", () => {
+        const content = NOTIFICATION_CATALOG[
+          NotificationType.AGREEMENT_EXPIRED
+        ].build!(
+          lifecycle({ programId: null, programName: null }),
+          NotificationRecipientType.franchisee,
+        );
+        // The scope is the franchise alone — no dangling separator or program.
+        expect(content.body).toContain("for Alpha Centre has expired");
+        expect(content.body).not.toContain("Junior Abacus");
+      });
+
+      /**
+       * Most lifecycle emitters leave the name fields unset. Admin copy may fall
+       * back to ids; customer copy must NOT — that fallback is how the UUID
+       * reached a franchisee in the first place.
+       */
+      it("degrades customer copy to neutral wording when names are missing", () => {
+        const entry = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRED];
+        const bare = { agreementId: 21, franchiseId: FRANCHISE_UUID, franchiseeId: 9 };
+
+        const forFranchisee = entry.build!(
+          bare,
+          NotificationRecipientType.franchisee,
+        );
+        expect(forFranchisee.body).not.toContain(FRANCHISE_UUID);
+        expect(forFranchisee.body).toContain("your franchise");
+
+        expect(entry.buildEmail!(bare, CTX)[0].html).not.toContain(FRANCHISE_UUID);
+      });
+
+      it("keeps the id fallback for admins, who work from ids", () => {
+        const forAdmin = NOTIFICATION_CATALOG[
+          NotificationType.AGREEMENT_EXPIRED
+        ].build!(
+          { agreementId: 21, franchiseId: FRANCHISE_UUID, franchiseeId: 9 },
+          NotificationRecipientType.admin,
+        );
+        expect(forAdmin.body).toContain("#21");
+        expect(forAdmin.body).toContain(FRANCHISE_UUID);
+      });
+    });
+
+    describe("renewal issued", () => {
+      const renewal = {
+        agreementId: 30,
+        kind: "FRANCHISE",
+        franchiseId: FRANCHISE_UUID,
+        franchiseeId: 9,
+        programId: 4,
+        supersedesId: 21,
+        franchiseName: "Alpha Centre",
+        programName: "Junior Abacus",
+      };
+
+      it("reaches the franchisee by email and in-app, plus admins in-app", () => {
+        const entry =
+          NOTIFICATION_CATALOG[NotificationType.AGREEMENT_RENEWAL_ISSUED];
+        expect(entry.channels).toEqual({ inApp: true, email: true });
+        expect(entry.recipients!(renewal)).toEqual([
+          {
+            audience: "user",
+            recipientType: NotificationRecipientType.franchisee,
+            recipientId: 9,
+          },
+          { audience: "all-admins" },
+        ]);
+      });
+
+      it("tells the franchisee to sign and pay, naming the scope", () => {
+        const content = NOTIFICATION_CATALOG[
+          NotificationType.AGREEMENT_RENEWAL_ISSUED
+        ].build!(renewal, NotificationRecipientType.franchisee);
+        expect(content.title).toBe("Your renewal is ready to sign");
+        expect(content.body).toContain("Alpha Centre — Junior Abacus");
+        expect(content.body).not.toContain(FRANCHISE_UUID);
+        expect(content.action).toEqual({
+          label: "Review renewal",
+          href: "/franchisee/agreement",
+        });
+      });
+
+      it("mails the franchisee with the sign-then-pay steps", () => {
+        const mails = NOTIFICATION_CATALOG[
+          NotificationType.AGREEMENT_RENEWAL_ISSUED
+        ].buildEmail!(renewal, CTX);
+        expect(mails).toHaveLength(1);
+        expect(mails[0].recipient).toEqual({ franchiseeId: 9 });
+        expect(mails[0].subject).toBe("Your renewal agreement is ready to sign");
+        expect(mails[0].html).toContain("Alpha Centre — Junior Abacus");
+        expect(mails[0].html).toContain("sign");
+        expect(mails[0].html).toContain(CTX.loginUrl);
+        expect(mails[0].html).not.toContain(FRANCHISE_UUID);
+      });
+    });
+
     /**
      * The regression lock for the outbox Date hazard: the inline dispatch path
      * delivers the caller's original object (real Dates) while the relay
