@@ -238,7 +238,7 @@ describe('CreateOrderService.executeFranchiseKitDispatch', () => {
 
     await expect(
       deps.service.executeFranchiseKitDispatch(1, 42),
-    ).rejects.toThrow(/already dispatched/i);
+    ).rejects.toThrow(/already been created/i);
     expect(deps.orders.createAggregate).not.toHaveBeenCalled();
   });
 

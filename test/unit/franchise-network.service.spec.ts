@@ -109,7 +109,7 @@ describe('FranchiseNetworkService admin program joins', () => {
     const result = await service.listApplicationsForAdmin({});
 
     expect(result.rows[0].franchise.agreements).toEqual([
-      expect.objectContaining({ programName: 'Program #7' }),
+      expect.objectContaining({ programName: 'Program' }),
     ]);
   });
 

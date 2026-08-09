@@ -799,7 +799,7 @@ export class AgreementEntity {
     }
     if (this.props.franchiseKitOrderId != null) {
       throw new FranchiseKitDispatchNotAllowedError(
-        `Franchise kit already dispatched (order #${this.props.franchiseKitOrderId})`,
+        "The franchise kit order has already been created for this agreement",
       );
     }
     if (this.props.materialsDispatched) {

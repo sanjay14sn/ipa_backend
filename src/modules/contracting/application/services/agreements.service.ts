@@ -127,6 +127,7 @@ export class AgreementsService {
       backfill: boolean;
       franchiseName: string | null;
       programName: string | null;
+      instructorName: string | null;
     }> = {},
   ): AgreementLifecycleEvent {
     return new AgreementLifecycleEvent(
@@ -145,6 +146,7 @@ export class AgreementsService {
       extras.backfill,
       extras.franchiseName ?? null,
       extras.programName ?? null,
+      extras.instructorName ?? null,
     );
   }
 
@@ -543,7 +545,7 @@ export class AgreementsService {
       });
       const sp = saved.toProps();
       await this.agreementsEmitter.emitAgreementIssued(
-        this.lifecycleEvent(sp),
+        this.lifecycleEvent(sp, { instructorName: input.instructorCode }),
         t,
       );
       return sp;

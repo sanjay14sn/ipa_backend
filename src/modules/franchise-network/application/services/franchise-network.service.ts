@@ -157,7 +157,7 @@ export class FranchiseNetworkService {
         programId: pid,
         program: {
           id: pid,
-          name: programNameById.get(pid) ?? `Program #${pid}`,
+          name: programNameById.get(pid) ?? "Program",
         },
       });
     }
@@ -373,8 +373,7 @@ export class FranchiseNetworkService {
         ...(row as unknown as Record<string, unknown>),
         programName:
           row.programId != null
-            ? (programNameById.get(row.programId) ??
-              `Program #${row.programId}`)
+            ? (programNameById.get(row.programId) ?? "Program")
             : null,
         receivables: {
           installmentSummary: receivableSummaries.get(row.id) ?? null,

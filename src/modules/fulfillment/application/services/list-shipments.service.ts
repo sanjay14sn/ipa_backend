@@ -97,7 +97,7 @@ export class ListShipmentsService {
       return {
         id: shipment.id,
         orderId: shipment.orderId,
-        referenceId: order?.referenceId ?? `Order #${shipment.orderId}`,
+        referenceId: order?.referenceId ?? "—",
         franchiseId: shipment.franchiseId,
         franchise: franchise
           ? { id: franchise.id, name: franchise.name, city: franchise.city }

@@ -272,8 +272,7 @@ export class ProgramRequestService {
       );
     }
 
-    const programName =
-      (row.program as any)?.name ?? `Program #${row.programId}`;
+    const programName = (row.program as any)?.name ?? "the program";
 
     if (
       termsDto.terms.installment &&

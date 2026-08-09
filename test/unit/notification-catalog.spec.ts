@@ -85,13 +85,14 @@ describe("notification catalog", () => {
       });
     });
 
-    it("AGREEMENT_EXPIRED: admin recipients get the identifying body and admin view", () => {
+    it("AGREEMENT_EXPIRED: admin body carries no raw ids; the record rides in metadata + href", () => {
       const content = NOTIFICATION_CATALOG[NotificationType.AGREEMENT_EXPIRED].build!(
         expiredEvent,
         NotificationRecipientType.admin,
       );
-      expect(content.body).toContain("#11");
-      expect(content.body).toContain("FR-1");
+      expect(content.body).not.toContain("#11");
+      expect(content.body).not.toContain("FR-1");
+      expect(content.metadata).toMatchObject({ agreementId: 11 });
       expect(content.action?.href).toBe("/admin/franchise?tab=agreements");
     });
 
@@ -111,7 +112,7 @@ describe("notification catalog", () => {
       const entry = NOTIFICATION_CATALOG[NotificationType.CI_AGREEMENT_EXPIRED];
       const content = entry.build!({ agreementId: 21, courseInstructorId: 9 });
       expect(content.title).toBe("CI agreement expired");
-      expect(content.body).toContain("#21");
+      expect(content.body).not.toContain("#21");
       expect(content.action).toEqual({
         label: "View CI agreements",
         href: "/admin/ci-agreements",
@@ -156,7 +157,8 @@ describe("notification catalog", () => {
         courseInstructorId: null,
       });
       expect(content.title).toBe("Agreement fully signed");
-      expect(content.body).toContain("#5");
+      expect(content.body).not.toContain("#5");
+      expect(content.body).toContain("program agreement");
       expect(content.metadata).toMatchObject({ agreementId: 5, programId: 2 });
       expect(content.metadata).not.toHaveProperty("courseInstructorId");
     });
@@ -279,7 +281,8 @@ describe("notification catalog", () => {
 
       const forAdmin = entry.build!(soonEvent(), NotificationRecipientType.admin);
       expect(forAdmin.action?.href).toBe("/admin/franchise?tab=agreements");
-      expect(forAdmin.body).toContain("#21");
+      expect(forAdmin.body).toContain("Alpha Centre");
+      expect(forAdmin.body).not.toContain("#21");
     });
 
     it("AGREEMENT_EXPIRING_SOON mails the franchisee by id", () => {
@@ -323,11 +326,11 @@ describe("notification catalog", () => {
       ).toContain("contact Ideal Play Abacus");
     });
 
-    it("still gives admins the identifiers they work from", () => {
+    it("names the scope for admins without leaking record ids", () => {
       const forAdmin = NOTIFICATION_CATALOG[
         NotificationType.AGREEMENT_EXPIRING_SOON
       ].build!(soonEvent(), NotificationRecipientType.admin);
-      expect(forAdmin.body).toContain("#21");
+      expect(forAdmin.body).not.toContain("#21");
       expect(forAdmin.body).toContain("Alpha Centre");
       // Nudges the admin to prepare the renewal early — the whole point of T-30.
       expect(forAdmin.body).toContain("Issue the renewal now");
@@ -467,15 +470,17 @@ describe("notification catalog", () => {
         expect(entry.buildEmail!(bare, CTX)[0].html).not.toContain(FRANCHISE_UUID);
       });
 
-      it("keeps the id fallback for admins, who work from ids", () => {
+      it("degrades admin copy to neutral wording too — ids stay in metadata", () => {
         const forAdmin = NOTIFICATION_CATALOG[
           NotificationType.AGREEMENT_EXPIRED
         ].build!(
           { agreementId: 21, franchiseId: FRANCHISE_UUID, franchiseeId: 9 },
           NotificationRecipientType.admin,
         );
-        expect(forAdmin.body).toContain("#21");
-        expect(forAdmin.body).toContain(FRANCHISE_UUID);
+        expect(forAdmin.body).not.toContain("#21");
+        expect(forAdmin.body).not.toContain(FRANCHISE_UUID);
+        expect(forAdmin.body).toBe("An agreement has expired.");
+        expect(forAdmin.metadata).toMatchObject({ agreementId: 21 });
       });
     });
 

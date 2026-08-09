@@ -160,18 +160,24 @@ const join = (franchise: string, program: string): string =>
   franchise && program ? `${franchise} — ${program}` : franchise || program;
 
 /**
- * What an agreement covers, for ADMIN copy: `"Alpha Centre — Junior Abacus"`,
- * degrading to the raw ids when an emitter did not resolve names (the fields are
- * optional on AgreementLifecycleEvent and most emitters leave them unset).
- * Admins work from ids, so that fallback is useful to them.
+ * What an agreement covers, for ADMIN copy: `"Alpha Centre — Junior Abacus"`.
+ * Never degrades to raw ids — franchiseId is a UUID and programId an integer,
+ * both unreadable in a message (ids stay in metadata; the action href carries
+ * admins to the record).
  */
 const scopeLabel = (event: AgreementScope): string => {
-  const franchise = event.franchiseName?.trim() || event.franchiseId || "";
-  const program =
-    event.programName?.trim() ||
-    (event.programId != null ? `program #${event.programId}` : "");
-  return join(franchise, program) || "an agreement";
+  const franchise = event.franchiseName?.trim() || "";
+  const program = event.programName?.trim() || "";
+  return join(franchise, program);
 };
+
+/** "A franchise agreement" / "A program agreement" / "A CI agreement". */
+const agreementKindLabel = (kind: string): string =>
+  kind === "CI"
+    ? "A CI agreement"
+    : kind === "PROGRAM"
+      ? "A program agreement"
+      : "A franchise agreement";
 
 /**
  * The same scope for CUSTOMER-facing copy (franchisee / instructor email and
@@ -340,11 +346,9 @@ export const NOTIFICATION_CATALOG: Record<
     channels: { inApp: true, email: false },
     recipients: (payload: { franchiseeId?: number | null }) =>
       payload?.franchiseeId != null ? [franchisee(payload.franchiseeId)] : [],
-    build: (payload: { orderId?: number | null }) => ({
+    build: () => ({
       title: "Order created",
-      body: payload?.orderId
-        ? `Order #${payload.orderId} is being processed.`
-        : "Your order is being processed.",
+      body: "Your order is being processed.",
       action: { label: "View orders", href: "/franchisee/orders" },
     }),
   },
@@ -356,8 +360,9 @@ export const NOTIFICATION_CATALOG: Record<
     ],
     build: (event: OrderCreatedFreeEvent) => ({
       title: "Order created",
-      body: `Order #${event.orderId}`,
+      body: "Your order was created and is being processed.",
       action: { label: "View orders", href: "/franchisee/orders" },
+      metadata: { orderId: event.orderId },
     }),
   },
 
@@ -366,7 +371,7 @@ export const NOTIFICATION_CATALOG: Record<
     recipients: (event: OrderShippedEvent) => [franchisee(event.franchiseeId)],
     build: (event: OrderShippedEvent, recipientType) => ({
       title: "Order shipped",
-      body: `Order #${event.orderId} - DC: ${event.dcPdfPath}`,
+      body: "Your order has been shipped. The delivery challan is available on the order.",
       action:
         recipientType === NotificationRecipientType.franchisee
           ? { label: "View order", href: "/franchisee/orders" }
@@ -382,8 +387,9 @@ export const NOTIFICATION_CATALOG: Record<
     ],
     build: (event: OrderCancelledEvent) => ({
       title: "Order cancelled",
-      body: `Order #${event.orderId} was cancelled`,
+      body: "Your order was cancelled.",
       action: { label: "View orders", href: "/franchisee/orders" },
+      metadata: { orderId: event.orderId },
     }),
   },
 
@@ -394,7 +400,10 @@ export const NOTIFICATION_CATALOG: Record<
     ],
     build: (event: InventoryManagementOrderBackorderedEvent, recipientType) => ({
       title: "Order backordered",
-      body: `Order #${event.orderId} is waiting for stock before shipment.`,
+      body:
+        recipientType === NotificationRecipientType.franchisee
+          ? "Your order is waiting for stock before shipment."
+          : "An order is waiting for stock before shipment.",
       action:
         recipientType === NotificationRecipientType.franchisee
           ? { label: "View order", href: "/franchisee/orders" }
@@ -425,7 +434,7 @@ export const NOTIFICATION_CATALOG: Record<
     recipients: () => ALL_ADMINS,
     build: (event: ProcurementReplenishmentDraftCreatedEvent) => ({
       title: "Draft purchase order created",
-      body: `Draft purchase order #${event.purchaseOrderId} is ready for supplier ${event.supplierName}.`,
+      body: `A draft purchase order is ready for supplier ${event.supplierName}.`,
       action: {
         label: "View procurement",
         href: "/admin/operations?tab=procurement",
@@ -482,7 +491,7 @@ export const NOTIFICATION_CATALOG: Record<
     recipients: () => ALL_ADMINS,
     build: (event: AgreementLifecycleEvent) => ({
       title: "CI agreement pending signature",
-      body: `Agreement #${event.agreementId} issued to CI #${event.courseInstructorId} — awaiting CI signature`,
+      body: `A CI agreement${event.instructorName ? ` for ${event.instructorName}` : ""} was issued — awaiting the instructor's signature.`,
       action: {
         label: "View agreements",
         href: "/admin/franchise?tab=agreements",
@@ -526,7 +535,7 @@ export const NOTIFICATION_CATALOG: Record<
       }
       return {
         title: "Agreement expiring soon",
-        body: `Agreement #${event.agreementId} — ${scopeLabel(event)} — expires on ${on} (${horizon(event.daysRemaining)}). Issue the renewal now so it is ready the day this one lapses.`,
+        body: `${scopeLabel(event) ? `The agreement for ${scopeLabel(event)}` : "An agreement"} expires on ${on} (${horizon(event.daysRemaining)}). Issue the renewal now so it is ready the day this one lapses.`,
         action: {
           label: "View agreements",
           href: "/admin/franchise?tab=agreements",
@@ -586,7 +595,7 @@ export const NOTIFICATION_CATALOG: Record<
       }
       return {
         title: "CI agreement expiring soon",
-        body: `CI agreement #${event.agreementId} — ${scopeLabel(event)} — expires on ${on} (${horizon(event.daysRemaining)}).`,
+        body: `A CI agreement${scopeLabel(event) ? ` — ${scopeLabel(event)} —` : ""} expires on ${on} (${horizon(event.daysRemaining)}).`,
         action: { label: "View CI agreements", href: "/admin/ci-agreements" },
         metadata,
       };
@@ -644,7 +653,7 @@ export const NOTIFICATION_CATALOG: Record<
       }
       return {
         title: "Renewal issued",
-        body: `Renewal #${event.agreementId} — ${scope} — is now awaiting the franchisee's signature and payment.`,
+        body: `${scope ? `The renewal for ${scope}` : "A renewal"} is now awaiting the franchisee's signature and payment.`,
         action: {
           label: "View agreements",
           href: "/admin/franchise?tab=agreements",
@@ -703,9 +712,9 @@ export const NOTIFICATION_CATALOG: Record<
       }
       return {
         title: "Agreement expired",
-        body: event.agreementId
-          ? `Agreement #${event.agreementId} — ${scope} — has expired.`
-          : `An agreement for ${scope} has expired.`,
+        body: scope
+          ? `The agreement for ${scope} has expired.`
+          : "An agreement has expired.",
         action: {
           label: "View agreements",
           href: "/admin/franchise?tab=agreements",
@@ -760,9 +769,9 @@ export const NOTIFICATION_CATALOG: Record<
           }
         : {
             title: "CI agreement expired",
-            body: event.agreementId
-              ? `CI agreement #${event.agreementId} — ${scopeLabel(event)} — has expired.`
-              : `A course instructor agreement for ${scopeLabel(event)} has expired.`,
+            body: scopeLabel(event)
+              ? `A course instructor agreement for ${scopeLabel(event)} has expired.`
+              : "A course instructor agreement has expired.",
             action: {
               label: "View CI agreements",
               href: "/admin/ci-agreements",
@@ -800,7 +809,7 @@ export const NOTIFICATION_CATALOG: Record<
     ],
     build: (event: FulfillmentShipmentCreatedEvent, recipientType) => ({
       title: "Shipment created",
-      body: `Shipment #${event.shipmentId} was created for order #${event.orderId}.`,
+      body: "A shipment was created for your order.",
       action:
         recipientType === NotificationRecipientType.franchisee
           ? { label: "View orders", href: "/franchisee/orders" }
@@ -818,7 +827,7 @@ export const NOTIFICATION_CATALOG: Record<
     recipients: (event: OrderPaidEvent) => [franchisee(event.franchiseeId)],
     build: (event: OrderPaidEvent) => ({
       title: "Order paid",
-      body: `Order #${event.orderId} is being processed`,
+      body: "Your order is paid and being processed.",
       action: { label: "View orders", href: "/franchisee/orders" },
       metadata: { orderId: event.orderId },
     }),
@@ -1014,7 +1023,7 @@ export const NOTIFICATION_CATALOG: Record<
     recipients: () => ALL_ADMINS,
     build: (event: AgreementSignedEvent) => ({
       title: "Agreement fully signed",
-      body: `Agreement #${event.agreementId} has been signed by all parties.`,
+      body: `${agreementKindLabel(event.kind)} has been signed by all parties.`,
       action: {
         label: "View agreements",
         href: "/admin/franchise?tab=agreements",

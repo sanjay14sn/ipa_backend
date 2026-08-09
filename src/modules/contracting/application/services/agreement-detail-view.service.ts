@@ -158,9 +158,7 @@ export class AgreementDetailViewService {
       }),
     ]);
 
-    const programName =
-      program?.name ??
-      (agreement.programId != null ? `Program #${agreement.programId}` : null);
+    const programName = program?.name ?? null;
 
     return {
       ...agreement,

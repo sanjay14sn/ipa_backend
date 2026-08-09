@@ -118,6 +118,8 @@ export class AgreementLifecycleEvent {
      */
     readonly franchiseName?: string | null,
     readonly programName?: string | null,
+    /** CI display handle (instructorCode or name) — CI-kind emissions only. */
+    readonly instructorName?: string | null,
   ) {}
 }
 
