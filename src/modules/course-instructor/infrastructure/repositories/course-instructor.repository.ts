@@ -133,6 +133,13 @@ export class CourseInstructorRepository extends BaseRepository<
         extraWhere,
         searchFields: ["name", "email", "phone", "instructorCode"],
         defaultSortField: "id",
+        include: [
+          {
+            model: Franchise,
+            attributes: ["id", "name", "code"],
+            required: false,
+          } as any,
+        ],
       },
     );
   }

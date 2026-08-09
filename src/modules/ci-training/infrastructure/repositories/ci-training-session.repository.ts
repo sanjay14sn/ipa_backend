@@ -85,6 +85,13 @@ export class CITrainingSessionRepository extends BaseRepository<
 
     return this.findAll({
       where: finalWhere as any,
+      include: [
+        {
+          association: "trainingLevel",
+          attributes: ["id", "name", "code"],
+          required: false,
+        },
+      ],
       order: [
         ["sessionDate", "DESC"],
         ["id", "DESC"],

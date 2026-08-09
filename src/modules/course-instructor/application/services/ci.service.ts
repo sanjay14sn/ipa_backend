@@ -415,6 +415,8 @@ export class CIService {
       const activeTraining = (ci as any).trainings?.[0] as any;
       const json = (ci as any).toJSON();
       delete json.trainings;
+      // Auth credential — never ship it on a list row.
+      delete json.password;
       return {
         ...json,
         // Derived operational standing (valid/expired/void) from the latest CI
@@ -504,11 +506,16 @@ export class CIService {
       await this.contracting.getCiOperationalStatusMap(instructorIds);
     return {
       ...result,
-      rows: result.rows.map((ci) => ({
-        ...(ci as any).toJSON(),
-        // Derived operational standing (valid/expired/void) from the CI agreement.
-        operationalStatus: operationalById.get(ci.id) ?? "void",
-      })),
+      rows: result.rows.map((ci) => {
+        const json = (ci as any).toJSON();
+        // Auth credential — never ship it on a list row.
+        delete json.password;
+        return {
+          ...json,
+          // Derived operational standing (valid/expired/void) from the CI agreement.
+          operationalStatus: operationalById.get(ci.id) ?? "void",
+        };
+      }),
     };
   }
 }

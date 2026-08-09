@@ -1169,14 +1169,21 @@ export class CITrainingService {
             ? (assignment as any).get({ plain: true })
             : assignment;
         const instructor = await this.instructors.findById(row.instructorId);
-        const franchise = instructor?.franchiseId
-          ? await this.franchiseReads.findById(instructor.franchiseId)
-          : null;
+        const [franchise, level] = await Promise.all([
+          instructor?.franchiseId
+            ? this.franchiseReads.findById(instructor.franchiseId)
+            : null,
+          row.trainingLevelId != null
+            ? this.catalog.findTrainingLevelById(row.trainingLevelId)
+            : null,
+        ]);
         return {
           ...row,
           instructorName: instructor?.name ?? null,
           instructorCode: instructor?.instructorCode ?? null,
           franchiseName: franchise?.name ?? null,
+          trainingLevelName: level?.name ?? null,
+          trainingLevelCode: (level as { code?: string | null })?.code ?? null,
         };
       }),
     );
