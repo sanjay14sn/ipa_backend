@@ -574,11 +574,19 @@ export class AgreementRepository
     franchiseeId: number,
     query: ListQueryDto,
   ): Promise<PaginatedRecordRows> {
+    // Multi-franchise owners: scope to the requested franchise when given,
+    // otherwise CI agreements of every franchise they own would blend.
+    const staticWhere: Record<string, unknown> = {
+      franchiseeId,
+      kind: AgreementKind.CI,
+    };
+    const franchiseId = query.franchiseId?.trim();
+    if (franchiseId) staticWhere.franchiseId = franchiseId;
     const page = await this.pagination.paginateWithQuery<Agreement>(
       Agreement,
       query,
       {
-        staticWhere: { franchiseeId, kind: AgreementKind.CI },
+        staticWhere,
         extraWhere:
           query.status != null && query.status !== ""
             ? { status: query.status }
