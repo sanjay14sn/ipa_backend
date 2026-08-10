@@ -131,6 +131,15 @@ export class CITrainingSessionRepository extends BaseRepository<
 
     return this.findAll({
       where: where as any,
+      // Same join the admin list carries — the franchisee sessions tab shows
+      // the level name, not the raw id.
+      include: [
+        {
+          association: "trainingLevel",
+          attributes: ["id", "name", "code"],
+          required: false,
+        },
+      ],
       order: [
         ["sessionDate", "ASC"],
         ["id", "ASC"],

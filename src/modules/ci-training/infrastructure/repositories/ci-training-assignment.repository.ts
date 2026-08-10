@@ -67,6 +67,13 @@ export class CITrainingAssignmentRepository extends BaseRepository<
           where: {
             sessionDate: { [Op.gte]: day },
           },
+          include: [
+            {
+              association: "trainingLevel",
+              attributes: ["id", "name", "code"],
+              required: false,
+            },
+          ],
         },
       ],
       order: [["id", "ASC"]],

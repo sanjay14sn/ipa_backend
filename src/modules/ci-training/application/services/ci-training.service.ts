@@ -1070,7 +1070,19 @@ export class CITrainingService {
       const y = b.session?.sessionDate ?? '';
       return x.localeCompare(y);
     });
-    return plain;
+    // Flat contract for the CI portal (upcoming tab + dashboard). Raw
+    // assignment rows kept the session fields nested, so the UI rendered
+    // fallbacks for every column.
+    return plain.map((row) => ({
+      sessionId: row.sessionId,
+      trainingLevelId: row.trainingLevelId,
+      trainingLevelName: row.session?.trainingLevel?.name ?? null,
+      trainingLevelCode: row.session?.trainingLevel?.code ?? null,
+      region: row.session?.region ?? row.region,
+      sessionDate: row.session?.sessionDate ?? null,
+      notes: row.session?.notes ?? null,
+      assignmentStatus: row.status,
+    }));
   }
 
   async getInstructorOnboardingTrainingState(instructorId: number) {
