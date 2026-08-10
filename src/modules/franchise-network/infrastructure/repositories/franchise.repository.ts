@@ -25,6 +25,10 @@ export interface FranchiseSummary {
   name: string;
 }
 
+export interface FranchiseStatusSummary extends FranchiseSummary {
+  status: FranchiseStatus;
+}
+
 @Injectable()
 export class FranchiseRepository extends BaseRepository<Franchise, string> {
   constructor(@Inject("SEQUELIZE") s: Sequelize) {
@@ -104,6 +108,24 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
 
   async findAllForFranchisee(franchiseeId: number): Promise<Franchise[]> {
     return this.findAll({ where: { franchiseeId } as any } as any);
+  }
+
+  /**
+   * Every franchise owned by the franchisee (any review status), slimmed for
+   * the portal's franchise switcher. Newest first — mirrors the GET /franchise
+   * default ordering. The limit matches the global list cap; no franchisee
+   * comes anywhere near it.
+   */
+  async findAllForFranchiseeAsStatusSummary(
+    franchiseeId: number,
+  ): Promise<FranchiseStatusSummary[]> {
+    const rows = await this.findAll({
+      where: { franchiseeId } as any,
+      attributes: ["id", "name", "status"],
+      order: [["createdAt", "DESC"]],
+      limit: 100,
+    } as any);
+    return rows.map((r) => ({ id: r.id, name: r.name, status: r.status }));
   }
 
   /**

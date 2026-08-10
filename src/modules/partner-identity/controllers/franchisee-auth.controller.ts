@@ -38,11 +38,14 @@ export class PartnerIdentityFranchiseeAuthController {
   @Get("me")
   async me(@CurrentUser() user: FranchiseeJwtPayload) {
     const profile = await this.franchiseeService.meProfile(user.sub);
-    const franchise = await this.franchiseNetwork.franchiseContextForFranchisee(
-      user.franchiseId,
-      user.sub,
-    );
-    return { ...profile, franchise: franchise ?? undefined };
+    const [franchise, franchises] = await Promise.all([
+      this.franchiseNetwork.franchiseContextForFranchisee(
+        user.franchiseId,
+        user.sub,
+      ),
+      this.franchiseNetwork.listFranchisesForFranchisee(user.sub),
+    ]);
+    return { ...profile, franchise: franchise ?? undefined, franchises };
   }
 
   @Post("switch")

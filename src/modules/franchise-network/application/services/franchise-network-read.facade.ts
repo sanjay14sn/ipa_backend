@@ -95,6 +95,16 @@ export class FranchiseNetworkReadFacade {
     );
   }
 
+  /**
+   * Switcher feed for the franchisee portal: every franchise the franchisee
+   * owns (any review status — Pending rows render disabled in the switcher),
+   * slimmed to id/name/status. Rides the /franchisee/auth/me response so the
+   * list survives page reloads without a dedicated fetch.
+   */
+  listFranchisesForFranchisee(franchiseeId: number) {
+    return this.franchises.findAllForFranchiseeAsStatusSummary(franchiseeId);
+  }
+
   listApplicationsForAdmin(
     ...args: Parameters<FranchiseNetworkService["listApplicationsForAdmin"]>
   ) {
