@@ -176,12 +176,30 @@ export class CITrainingService {
 
     const trainings = await this.getTrainingsOrdered(input.instructorId);
     const toComplete = trainings.filter(
-      (t) => t.paid && !t.isCompleted && t.displayOrder <= input.completedThrough,
+      (row) =>
+        row.paid && !row.isCompleted && row.displayOrder <= input.completedThrough,
     );
     if (toComplete.length) {
-      await this.trainings.bulkUpdateCompletionState(
-        toComplete.map((t) => ({ id: t.id, isCompleted: true, marks: 80 })),
-      );
+      // Force-completion must retire the whole level, not just the ci_training
+      // row: an open WAITING/ASSIGNED session assignment left behind can never
+      // be resolved (marks recording rejects a completed training) and wedges
+      // its session, while the CI portal keeps rendering the level as assigned.
+      await this.transactions.run(async (t) => {
+        await this.assignments.clearOpenAssignmentsForTrainings(
+          toComplete.map((row) => row.id),
+          input.admin.sub,
+          t,
+        );
+        await this.trainings.bulkUpdateCompletionState(
+          toComplete.map((row) => ({
+            id: row.id,
+            isCompleted: true,
+            marks: 80,
+            additionalDetails: 'COMPLETED',
+          })),
+          t,
+        );
+      });
     }
 
     await this.evaluateProgressAndAssign(input.instructorId);
@@ -1016,7 +1034,14 @@ export class CITrainingService {
 
     const latestByTraining = new Map<number, any>();
     for (const assignment of assignments) {
-      latestByTraining.set(assignment.trainingId, assignment);
+      const plain = assignment.get({ plain: true }) as any;
+      // Lift the joined session's date onto the assignment — the row itself
+      // only stores sessionId, and its own timestamps (assignedAt) are
+      // assignment bookkeeping, not the session date.
+      latestByTraining.set(plain.trainingId, {
+        ...plain,
+        sessionDate: plain.session?.sessionDate ?? null,
+      });
     }
 
     const levelMap = new Map<number, any>();

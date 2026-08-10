@@ -73,6 +73,7 @@ export class CITrainingRepository extends BaseRepository<CITraining, number> {
       paid?: boolean;
       isCompleted?: boolean;
       marks?: number | null;
+      additionalDetails?: string | null;
     }>,
     t?: Transaction,
   ): Promise<void> {
@@ -90,6 +91,8 @@ export class CITrainingRepository extends BaseRepository<CITraining, number> {
       if (update.isCompleted !== undefined)
         payload.isCompleted = update.isCompleted;
       if (update.marks !== undefined) payload.marks = update.marks;
+      if (update.additionalDetails !== undefined)
+        payload.additionalDetails = update.additionalDetails;
       const key = JSON.stringify(payload);
       const entry = groups.get(key);
       if (entry) entry.ids.push(update.id);

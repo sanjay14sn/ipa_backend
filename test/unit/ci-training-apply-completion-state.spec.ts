@@ -25,7 +25,11 @@ describe('CITrainingService.adminForceSetCompletion', () => {
     bulkUpdateCompletionState: jest.Mock;
     setActiveTrainingForInstructor: jest.Mock;
   };
-  let assignments: { findOpenByTraining: jest.Mock; clearOpenAssignmentsForTraining: jest.Mock };
+  let assignments: {
+    findOpenByTraining: jest.Mock;
+    clearOpenAssignmentsForTraining: jest.Mock;
+    clearOpenAssignmentsForTrainings: jest.Mock;
+  };
   let instructors: { findById: jest.Mock };
   let catalog: { findTrainingLevelsByProgram: jest.Mock };
   let franchiseReads: { findById: jest.Mock };
@@ -44,6 +48,7 @@ describe('CITrainingService.adminForceSetCompletion', () => {
     assignments = {
       findOpenByTraining: jest.fn().mockResolvedValue({ id: 1 }),
       clearOpenAssignmentsForTraining: jest.fn().mockResolvedValue(undefined),
+      clearOpenAssignmentsForTrainings: jest.fn().mockResolvedValue(undefined),
     };
     instructors = {
       findById: jest.fn().mockResolvedValue({ id: 7, programId: 4, franchiseId: 'FR-1' }),
@@ -88,10 +93,36 @@ describe('CITrainingService.adminForceSetCompletion', () => {
     });
 
     // Only levels at or below the boundary, and `paid` is never written here.
-    expect(trainings.bulkUpdateCompletionState).toHaveBeenCalledWith([
-      { id: 1, isCompleted: true, marks: 80 },
-      { id: 2, isCompleted: true, marks: 80 },
+    expect(trainings.bulkUpdateCompletionState).toHaveBeenCalledWith(
+      [
+        { id: 1, isCompleted: true, marks: 80, additionalDetails: 'COMPLETED' },
+        { id: 2, isCompleted: true, marks: 80, additionalDetails: 'COMPLETED' },
+      ],
+      undefined,
+    );
+  });
+
+  it('cancels open session assignments for the levels it completes', async () => {
+    // Regression: a CI already ASSIGNED to a session for level 1 was
+    // force-completed past it. The stale ASSIGNED row could never be resolved
+    // (marks recording rejects a completed training) and wedged its session.
+    trainings.findAll.mockResolvedValue([
+      { id: 1, instructorId: 7, trainingLevelId: 10, displayOrder: 1, paid: true, isCompleted: false },
+      { id: 2, instructorId: 7, trainingLevelId: 11, displayOrder: 2, paid: true, isCompleted: false },
+      { id: 3, instructorId: 7, trainingLevelId: 12, displayOrder: 3, paid: true, isCompleted: false },
     ]);
+
+    await service.adminForceSetCompletion({
+      instructorId: 7,
+      admin,
+      completedThrough: 2,
+    });
+
+    expect(assignments.clearOpenAssignmentsForTrainings).toHaveBeenCalledWith(
+      [1, 2],
+      admin.sub,
+      undefined,
+    );
   });
 
   it('delegates the money side to receivables instead of setting paid itself', async () => {
@@ -129,9 +160,10 @@ describe('CITrainingService.adminForceSetCompletion', () => {
       completedThrough: 2,
     });
 
-    expect(trainings.bulkUpdateCompletionState).toHaveBeenCalledWith([
-      { id: 2, isCompleted: true, marks: 80 },
-    ]);
+    expect(trainings.bulkUpdateCompletionState).toHaveBeenCalledWith(
+      [{ id: 2, isCompleted: true, marks: 80, additionalDetails: 'COMPLETED' }],
+      undefined,
+    );
   });
 
   it('does not re-write a level that is already completed', async () => {
@@ -146,6 +178,7 @@ describe('CITrainingService.adminForceSetCompletion', () => {
     });
 
     expect(trainings.bulkUpdateCompletionState).not.toHaveBeenCalled();
+    expect(assignments.clearOpenAssignmentsForTrainings).not.toHaveBeenCalled();
   });
 
   it('rejects a boundary outside the program level range', async () => {

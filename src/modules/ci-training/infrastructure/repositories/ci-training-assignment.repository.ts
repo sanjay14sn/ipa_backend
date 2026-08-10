@@ -26,6 +26,22 @@ export class CITrainingAssignmentRepository extends BaseRepository<
     );
   }
 
+  async clearOpenAssignmentsForTrainings(
+    trainingIds: number[],
+    updatedBy: number | null,
+    t?: Transaction,
+  ) {
+    if (!trainingIds.length) return;
+    await this.update(
+      {
+        trainingId: { [Op.in]: trainingIds },
+        status: { [Op.in]: ["WAITING", "ASSIGNED"] },
+      } as any,
+      { status: "CANCELLED", updatedBy } as any,
+      { transaction: t },
+    );
+  }
+
   findOpenByTraining(trainingId: number) {
     return this.findOne(
       {
@@ -83,6 +99,15 @@ export class CITrainingAssignmentRepository extends BaseRepository<
   listByInstructor(instructorId: number) {
     return this.findAll({
       where: { instructorId } as any,
+      // The session date lives on the session, not the assignment — the
+      // progress view needs it (assignedAt is bookkeeping, not the session).
+      include: [
+        {
+          association: "session",
+          attributes: ["id", "sessionDate"],
+          required: false,
+        },
+      ],
       order: [["id", "ASC"]],
     } as any);
   }
