@@ -67,6 +67,11 @@ export class ReceivablesReadFacade {
     return this.plans.getTrainingPlanForInstructor(courseInstructorId);
   }
 
+  /** Per-agreement variant — multi-franchise CI agreement detail views. */
+  getTrainingPlanForAgreement(agreementId: number) {
+    return this.plans.getTrainingPlanForAgreement(agreementId);
+  }
+
   getPayableTrainingFeeItem(input: {
     receivableItemId: number;
     courseInstructorId: number;

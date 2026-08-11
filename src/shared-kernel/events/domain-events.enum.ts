@@ -57,6 +57,12 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   /** Admin voided the agreement; carries the unpaid-items policy. */
   AGREEMENT_VOIDED = 'contracting.agreement-voided',
   COURSE_INSTRUCTOR_APPROVED = 'course-instructor.approved',
+  /** Admin attached an additional franchise to a CI (membership row created). */
+  COURSE_INSTRUCTOR_FRANCHISE_ATTACHED = 'course-instructor.franchise-attached',
+  /** Admin detached a secondary franchise from a CI (membership removed, agreement voided). */
+  COURSE_INSTRUCTOR_FRANCHISE_DETACHED = 'course-instructor.franchise-detached',
+  /** Handler (owner) franchise changed; old handler fully detached. */
+  COURSE_INSTRUCTOR_OWNERSHIP_TRANSFERRED = 'course-instructor.ownership-transferred',
   COURSE_INSTRUCTOR_CREDENTIALS_ISSUED = 'partner-identity.course-instructor-credentials-issued',
   RECEIVABLES_INITIAL_PAYABLE_COLLECTED = 'receivables.initial-payable-collected',
   /** An item settled (paid OR waived) — the single settlement fact for every kind. */

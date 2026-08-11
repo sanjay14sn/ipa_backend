@@ -16,7 +16,10 @@ import { ReceivablesModule } from "../receivables/receivables.module";
 import { ContractingAdminAuthController } from "./controllers/admin-auth.controller";
 import { ContractingFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { ContractingFranchiseeCiAgreementController } from "./controllers/franchisee-ci-agreement.controller";
-import { ContractingCiAuthController } from "./controllers/ci-auth.controller";
+import {
+  ContractingCiAuthController,
+  ContractingCiAgreementsController,
+} from "./controllers/ci-auth.controller";
 import { ContractingAdminCiAgreementController } from "./controllers/admin-ci-agreement.controller";
 import { AgreementDetailViewService } from "./application/services/agreement-detail-view.service";
 import { AgreementScheduleBDataService } from "./application/services/agreement-schedule-b-data.service";
@@ -50,6 +53,7 @@ import { AgreementExpirySchedulerService } from "./application/services/agreemen
     ContractingFranchiseeAuthController,
     ContractingFranchiseeCiAgreementController,
     ContractingCiAuthController,
+    ContractingCiAgreementsController,
   ],
   providers: [
     AgreementRepository,

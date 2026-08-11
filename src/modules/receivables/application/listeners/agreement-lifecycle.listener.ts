@@ -55,10 +55,13 @@ export class ReceivablesAgreementLifecycleListener {
         String(event.agreementId),
       );
       if (!fresh) return;
+      // successorAgreementId rides the void event only for void-with-carry
+      // (CI ownership transfer). Plain voids leave it null and default to
+      // cancel, exactly as before.
       await this.plans.resolvePredecessorPlan({
         predecessorAgreementId: event.agreementId,
         policy: event.unpaidItemsPolicy ?? "cancel",
-        successorAgreementId: null,
+        successorAgreementId: event.successorAgreementId ?? null,
         reason: event.cancelReason ?? event.reason ?? null,
       });
     } catch (e) {

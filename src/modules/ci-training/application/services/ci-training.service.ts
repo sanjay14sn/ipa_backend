@@ -144,6 +144,40 @@ export class CITrainingService {
     return ci;
   }
 
+  /**
+   * Post-ownership-transfer repair: WAITING assignment rows were stamped with
+   * the OLD handler's region; re-stamp them with the new handler's so the CI
+   * queues in the right regional session pool. ASSIGNED rows keep their booked
+   * session (completion is global qualification). Idempotent — recomputes from
+   * the current handler pointer.
+   */
+  async reRegionOpenAssignments(instructorId: number): Promise<void> {
+    const ci = await this.ensureInstructor(instructorId);
+    const region = await this.getInstructorRegion(ci);
+    await this.assignments.update(
+      { instructorId, status: 'WAITING' } as any,
+      { region } as any,
+    );
+  }
+
+  /**
+   * Franchisee-controller port: 404 + membership gate (handler or actively
+   * attached franchise). Closes the ownership gap on the `:id/*` training
+   * reads, which previously took a raw CI id with no franchise check.
+   */
+  async assertInstructorAccessibleToFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ): Promise<void> {
+    const ci = await this.ensureInstructor(instructorId);
+    if (ci.franchiseId === franchiseId) return;
+    const attached = await this.instructors.isAttachedToFranchise(
+      instructorId,
+      franchiseId,
+    );
+    if (!attached) throw new ErrorException('FORBIDDEN');
+  }
+
   async adminForceSetCompletion(input: {
     instructorId: number;
     admin: AdminJwtPayload;
@@ -1319,16 +1353,27 @@ export class CITrainingService {
 
     if (!completedByInstructor.size) return [];
     const instructorIds = [...completedByInstructor.keys()];
-    const candidates = await Promise.all(
-      instructorIds.map((id) => this.instructors.findById(id)),
-    );
+    // Multi-franchise: any ATTACHED franchise may use the CI for certificates
+    // (qualification is global), gated by the calling franchise's OWN CI
+    // agreement — not the handler's.
+    const [candidates, attachedIds] = await Promise.all([
+      Promise.all(instructorIds.map((id) => this.instructors.findById(id))),
+      this.instructors.listActiveInstructorIdsForFranchise(franchiseId),
+    ]);
+    const attachedSet = new Set(attachedIds);
 
     const validCandidates: any[] = [];
     for (const ci of candidates) {
       if (!ci) continue;
-      if (ci.franchiseId !== franchiseId) continue;
+      if (!attachedSet.has(ci.id)) continue;
       if (programId != null && ci.programId !== programId) continue;
-      if (!(await this.contracting.isCourseInstructorCurrentlyValid(ci.id))) continue;
+      if (
+        !(await this.contracting.isCourseInstructorCurrentlyValidForFranchise(
+          ci.id,
+          franchiseId,
+        ))
+      )
+        continue;
       const completed = completedByInstructor.get(ci.id) ?? new Set<number>();
       const eligible = requiredTrainingLevelIds.every((trainingLevelId) =>
         completed.has(trainingLevelId),

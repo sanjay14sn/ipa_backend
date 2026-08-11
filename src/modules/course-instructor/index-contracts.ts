@@ -49,6 +49,16 @@ export interface CourseInstructorReader {
   findByIds(ids: number[]): Promise<CourseInstructorView[]>;
   findByEmail(email: string): Promise<CourseInstructorView | null>;
   getCounts(franchiseId: string): Promise<CourseInstructorCounts>;
+
+  // ── multi-franchise membership (course_instructor_franchises) ────────────
+  // `franchiseId` on the view above stays the HANDLER franchise; these answer
+  // "which franchises is the CI attached to" (handler included).
+  isAttachedToFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ): Promise<boolean>;
+  listActiveFranchiseIdsForInstructor(instructorId: number): Promise<string[]>;
+  listActiveInstructorIdsForFranchise(franchiseId: string): Promise<number[]>;
 }
 
 export const COURSE_INSTRUCTOR_SIGNATURE = Symbol('COURSE_INSTRUCTOR_SIGNATURE');

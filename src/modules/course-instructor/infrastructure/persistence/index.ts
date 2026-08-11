@@ -1,5 +1,6 @@
 import { CourseInstructor } from "./course-instructor.model";
+import { CourseInstructorFranchise } from "./course-instructor-franchise.model";
 
-export { CourseInstructor };
+export { CourseInstructor, CourseInstructorFranchise };
 
-export const courseInstructorModels = [CourseInstructor];
+export const courseInstructorModels = [CourseInstructor, CourseInstructorFranchise];

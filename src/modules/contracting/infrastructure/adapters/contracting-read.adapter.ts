@@ -235,6 +235,7 @@ export class ContractingReadAdapter implements ContractingReader {
 
   // ── course-instructor standing ──────────────────────────────────────────────
 
+  /** HANDLER-scoped (the CI's agreement with their current handler franchise). */
   async isCourseInstructorCurrentlyValid(
     instructorId: number,
     asOf: Date = new Date(),
@@ -243,11 +244,41 @@ export class ContractingReadAdapter implements ContractingReader {
     return isCiAgreementCurrentlyValid(latest as never, asOf);
   }
 
+  /**
+   * Per-franchise standing for multi-franchise CIs: the calling franchise's
+   * OWN agreement with the CI is the gate (certificate eligibility etc.) —
+   * an attached franchise whose agreement is unsigned/expired gets false even
+   * while the handler's agreement is live.
+   */
+  async isCourseInstructorCurrentlyValidForFranchise(
+    instructorId: number,
+    franchiseId: string,
+    asOf: Date = new Date(),
+  ): Promise<boolean> {
+    const latest = await this.agreements.findLatestByInstructorAndFranchise(
+      instructorId,
+      franchiseId,
+    );
+    return isCiAgreementCurrentlyValid(latest as never, asOf);
+  }
+
+  /** HANDLER-scoped (see isCourseInstructorCurrentlyValid). */
   async getCurrentCiAgreementForInstructor(instructorId: number) {
     // findLatestByInstructor (props), NOT findCurrentByInstructor (entity) —
     // matching the original delegation exactly. The two differ in what they
     // consider "current".
     const props = await this.agreements.findLatestByInstructor(instructorId);
+    return props ? this.plain(props) : null;
+  }
+
+  async getCurrentCiAgreementForInstructorFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ) {
+    const props = await this.agreements.findLatestByInstructorAndFranchise(
+      instructorId,
+      franchiseId,
+    );
     return props ? this.plain(props) : null;
   }
 

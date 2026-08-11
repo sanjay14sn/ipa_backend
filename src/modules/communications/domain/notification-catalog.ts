@@ -7,6 +7,8 @@ import {
   CertificateIssuedEvent,
   CiTrainingSessionAssignedEvent,
   CourseInstructorCredentialsIssuedEvent,
+  CourseInstructorFranchiseLinkEvent,
+  CourseInstructorOwnershipTransferredEvent,
   FranchiseActivatedEvent,
   FranchiseApplicationSubmittedEvent,
   FranchiseApprovedEvent,
@@ -502,6 +504,80 @@ export const NOTIFICATION_CATALOG: Record<
         franchiseId: event.franchiseId,
       },
     }),
+  },
+
+  /**
+   * Multi-franchise CI: admin attached an additional franchise. In-app only —
+   * the CI_AGREEMENT_ISSUED entry above is the actionable "go sign" prompt;
+   * this one tells the CI (and admins) what changed.
+   */
+  [NotificationType.CI_FRANCHISE_ATTACHED]: {
+    channels: { inApp: true, email: false },
+    recipients: (event: CourseInstructorFranchiseLinkEvent) => [
+      courseInstructor(event.instructorId),
+      ...ALL_ADMINS,
+    ],
+    build: (event: CourseInstructorFranchiseLinkEvent, recipientType) => {
+      const franchiseName = event.franchiseName ?? "a new franchise";
+      const metadata = {
+        instructorId: event.instructorId,
+        instructorCode: event.instructorCode,
+        franchiseId: event.franchiseId,
+      };
+      if (recipientType === NotificationRecipientType.courseInstructor) {
+        return {
+          title: "Attached to a new franchise",
+          body: `You are now attached to ${franchiseName}. A new agreement for that franchise is awaiting your signature.`,
+          action: { label: "View agreements", href: "/ci/agreement" },
+          metadata,
+        };
+      }
+      return {
+        title: "CI attached to franchise",
+        body: `CI ${event.instructorCode} (${event.name}) was attached to ${franchiseName}.`,
+        action: {
+          label: "View instructors",
+          href: "/admin/course-instructors?tab=active",
+        },
+        metadata,
+      };
+    },
+  },
+
+  /** Multi-franchise CI: handler (owner) changed; old handler fully detached. */
+  [NotificationType.CI_OWNERSHIP_TRANSFERRED]: {
+    channels: { inApp: true, email: false },
+    recipients: (event: CourseInstructorOwnershipTransferredEvent) => [
+      courseInstructor(event.instructorId),
+      ...ALL_ADMINS,
+    ],
+    build: (event: CourseInstructorOwnershipTransferredEvent, recipientType) => {
+      const toName = event.toFranchiseName ?? "a new franchise";
+      const metadata = {
+        instructorId: event.instructorId,
+        instructorCode: event.instructorCode,
+        fromFranchiseId: event.fromFranchiseId,
+        toFranchiseId: event.toFranchiseId,
+        newHandlerAgreementId: event.newHandlerAgreementId,
+      };
+      if (recipientType === NotificationRecipientType.courseInstructor) {
+        return {
+          title: "Your handling franchise changed",
+          body: `${toName} now handles you. Your previous franchise's agreement was closed; any unpaid training fees moved to the new agreement.`,
+          action: { label: "View agreements", href: "/ci/agreement" },
+          metadata,
+        };
+      }
+      return {
+        title: "CI ownership transferred",
+        body: `CI ${event.instructorCode} (${event.name}) was transferred to ${toName}.`,
+        action: {
+          label: "View instructors",
+          href: "/admin/course-instructors?tab=active",
+        },
+        metadata,
+      };
+    },
   },
 
   /** FRANCHISE/PROGRAM advance warning (T-30 / T-7): franchisee + admins. */

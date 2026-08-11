@@ -15,6 +15,8 @@ import {
   CertificateIssuedEvent,
   CiTrainingSessionAssignedEvent,
   CourseInstructorCredentialsIssuedEvent,
+  CourseInstructorFranchiseLinkEvent,
+  CourseInstructorOwnershipTransferredEvent,
   FranchiseActivatedEvent,
   FranchiseApplicationSubmittedEvent,
   FranchiseApprovedEvent,
@@ -129,6 +131,31 @@ export class CommunicationsEventListener {
     await this.safeDispatch(
       "onCourseInstructorCredentialsIssued",
       NotificationType.CI_CREDENTIALS_ISSUED,
+      event,
+    );
+  }
+
+  // Multi-franchise CI membership (attach informs; the AGREEMENT_ISSUED
+  // handler below is the actionable "go sign" prompt; detach stays silent).
+
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_FRANCHISE_ATTACHED, { async: true, suppressErrors: false })
+  async onCourseInstructorFranchiseAttached(
+    event: CourseInstructorFranchiseLinkEvent,
+  ) {
+    await this.safeDispatch(
+      "onCourseInstructorFranchiseAttached",
+      NotificationType.CI_FRANCHISE_ATTACHED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.COURSE_INSTRUCTOR_OWNERSHIP_TRANSFERRED, { async: true, suppressErrors: false })
+  async onCourseInstructorOwnershipTransferred(
+    event: CourseInstructorOwnershipTransferredEvent,
+  ) {
+    await this.safeDispatch(
+      "onCourseInstructorOwnershipTransferred",
+      NotificationType.CI_OWNERSHIP_TRANSFERRED,
       event,
     );
   }

@@ -15,6 +15,10 @@ export enum NotificationType {
   REPLENISHMENT_DRAFT_CREATED = "REPLENISHMENT_DRAFT_CREATED",
   CI_CREDENTIALS_ISSUED = "CI_CREDENTIALS_ISSUED",
   CI_AGREEMENT_ISSUED = "CI_AGREEMENT_ISSUED",
+  /** Multi-franchise CI: admin attached an additional franchise. */
+  CI_FRANCHISE_ATTACHED = "CI_FRANCHISE_ATTACHED",
+  /** Multi-franchise CI: handler (owner) franchise changed. */
+  CI_OWNERSHIP_TRANSFERRED = "CI_OWNERSHIP_TRANSFERRED",
   AGREEMENT_EXPIRED = "AGREEMENT_EXPIRED",
   CI_AGREEMENT_EXPIRED = "CI_AGREEMENT_EXPIRED",
   /** T-30 / T-7 advance warning for a franchise or program agreement. */

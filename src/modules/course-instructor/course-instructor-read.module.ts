@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { CourseInstructorRepository } from "./infrastructure/repositories/course-instructor.repository";
+import { CourseInstructorFranchiseRepository } from "./infrastructure/repositories/course-instructor-franchise.repository";
 import { CourseInstructorReadAdapter } from "./infrastructure/adapters/course-instructor-read.adapter";
 import { CourseInstructorReadFacade } from "./application/services/course-instructor-read.facade";
 import { CISignatureService } from "./application/services/ci-signature.service";
@@ -20,6 +21,7 @@ import {
   imports: [],
   providers: [
     CourseInstructorRepository,
+    CourseInstructorFranchiseRepository,
     CourseInstructorReadAdapter,
     { provide: COURSE_INSTRUCTOR_READER, useExisting: CourseInstructorReadAdapter },
     // Unusually, this facade is already repository-only, so it can live in the

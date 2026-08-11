@@ -16,6 +16,7 @@ import {
   CourseInstructorCredentialsIssuedEvent,
 } from "@shared/events/domain-events.classes";
 import { CourseInstructorRepository } from "../../infrastructure/repositories/course-instructor.repository";
+import { CourseInstructorFranchiseRepository } from "../../infrastructure/repositories/course-instructor-franchise.repository";
 import { CourseInstructorMapper } from "../../infrastructure/mappers/course-instructor.mapper";
 import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
 import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
@@ -42,6 +43,7 @@ export class CIService {
     private readonly counters: CounterRepository,
     private readonly transactions: TransactionService,
     private readonly outbox: OutboxPublisherService,
+    private readonly membershipRepo: CourseInstructorFranchiseRepository,
   ) {}
 
   private issueTempPassword(): string {
@@ -122,6 +124,16 @@ export class CIService {
     );
     const instructorId = (created as any).id as number;
 
+    // Membership row from birth — see createApplication.
+    await this.membershipRepo.attach(
+      {
+        instructorId,
+        franchiseId: input.franchiseId,
+        attachedBy: input.createdBy,
+      },
+      { transaction: t },
+    );
+
     // Issue credentials (temp password, bcrypt-hashed, stored on the CI row).
     const plainPassword = this.issueTempPassword();
     const password = await bcrypt.hash(plainPassword, 10);
@@ -143,7 +155,14 @@ export class CIService {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
       throw new ErrorException("NOT_FOUND", "Course instructor not found");
-    if (ci.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
+    // Handler or any actively-attached franchise may read the CI (the handler
+    // equality short-circuits the membership lookup on the common path).
+    if (
+      ci.franchiseId !== franchiseId &&
+      !(await this.membershipRepo.isAttached(id, franchiseId))
+    ) {
+      throw new ErrorException("FORBIDDEN");
+    }
     return ci;
   }
 
@@ -242,7 +261,7 @@ export class CIService {
       const rollSeq = await this.counters.allocate('ci:program-state', `${programCode}/${stateCode}`, t);
       const instructorCode = buildCiCode({ programCode, stateCode, rollNo: rollSeq });
 
-      return this.ciRepo.create({
+      const created = await this.ciRepo.create({
         instructorCode,
         franchiseId: input.franchiseId,
         programId: input.programId,
@@ -262,6 +281,18 @@ export class CIService {
         status: CiStatus.Pending,
         createdBy: input.franchiseeId,
       } as any, { transaction: t });
+      // Membership row from birth (any review status) — the franchisee CI list
+      // joins course_instructor_franchises, so a Pending application without a
+      // row would vanish from it.
+      await this.membershipRepo.attach(
+        {
+          instructorId: (created as any).id as number,
+          franchiseId: input.franchiseId,
+          attachedBy: input.franchiseeId,
+        },
+        { transaction: t },
+      );
+      return created;
     });
   }
 
@@ -307,6 +338,14 @@ export class CIService {
     );
     const approved = await this.ciRepo.findById(id);
     if (!approved) return null;
+
+    // Idempotent ensure-attach: rows exist from application time; this only
+    // repairs CIs that predate the membership backfill running.
+    await this.membershipRepo.attach({
+      instructorId: approved.id,
+      franchiseId: approved.franchiseId,
+      attachedBy: adminId,
+    });
 
     const franchise = await this.franchiseReads.findById(approved.franchiseId);
     if (franchise?.franchiseeId != null) {
@@ -422,6 +461,11 @@ export class CIService {
         // Derived operational standing (valid/expired/void) from the latest CI
         // agreement — replaces the removed CiStatus.Active/Inactive column.
         operationalStatus: operationalById.get((ci as any).id) ?? "void",
+        // Whether the CALLING franchise is this CI's handler (owner). The list
+        // is membership-joined, so attached-but-not-handled CIs appear with
+        // isHandler: false — visible + certificate-eligible, but not orderable
+        // or session-assignable by this franchise.
+        isHandler: json.franchiseId === franchiseId,
         // No active, incomplete training => nothing to order => report as
         // "ordered" so the franchisee dialog ( !materialsOrdered ) excludes
         // graduated / between-level CIs (mirrors how completed students drop out
@@ -447,6 +491,18 @@ export class CIService {
    */
   countOperationalForFranchises(franchiseIds?: string[]): Promise<number> {
     return this.contracting.countOperationalCourseInstructors(franchiseIds);
+  }
+
+  /**
+   * HANDLER-based count for the admin dashboard's per-franchise CI buckets.
+   * Deliberately NOT membership-based: a shared CI must count once, under its
+   * owner, or the per-franchise loop double-counts it.
+   */
+  countForHandlerFranchise(
+    franchiseId: string,
+    status?: CiStatus,
+  ): Promise<number> {
+    return this.ciRepo.countForFranchise(franchiseId, status);
   }
 
   private async listAllForAdminScoped(
@@ -478,19 +534,30 @@ export class CIService {
       staticWhere.franchiseId = { [Op.in]: visibleFranchises };
     }
     const fid = query.franchiseId?.trim();
+    // The franchise filter matches ATTACHED-or-handler (membership), while the
+    // staff-visibility scoping above stays handler-based: a staff admin still
+    // only sees CIs whose handler franchise is theirs, filtered down to the
+    // ones attached to `fid`.
+    let idFilter: number[] | null = null;
     if (fid) {
       if (visibleFranchises && !visibleFranchises.includes(fid)) {
         return emptyPage;
       }
-      staticWhere.franchiseId = fid;
+      idFilter =
+        await this.membershipRepo.listActiveInstructorIdsByFranchise(fid);
+      if (!idFilter.length) return emptyPage;
     }
     if (operationalFilter) {
       const validIds = await this.contracting.getValidCourseInstructorIds(
         visibleFranchises ?? undefined,
       );
       if (!validIds.length) return emptyPage;
-      staticWhere.id = { [Op.in]: validIds };
+      idFilter = idFilter
+        ? idFilter.filter((id) => validIds.includes(id))
+        : validIds;
+      if (!idFilter.length) return emptyPage;
     }
+    if (idFilter) staticWhere.id = { [Op.in]: idFilter };
 
     // Don't let the "valid" sentinel leak into the column filter / search.
     const listQuery = operationalFilter

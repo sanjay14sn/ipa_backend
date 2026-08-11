@@ -186,12 +186,24 @@ export interface ContractingReader {
   }): Promise<string[]>;
 
   // ── course-instructor standing ────────────────────────────────────────────
+  // The instructor-only variants are HANDLER-scoped: they read the CI's
+  // agreement with their current handler franchise. Use the *ForFranchise
+  // variants wherever a specific (possibly non-handler) franchise is acting.
   isCourseInstructorCurrentlyValid(
     instructorId: number,
     asOf?: Date,
   ): Promise<boolean>;
+  isCourseInstructorCurrentlyValidForFranchise(
+    instructorId: number,
+    franchiseId: string,
+    asOf?: Date,
+  ): Promise<boolean>;
   getCurrentCiAgreementForInstructor(
     instructorId: number,
+  ): Promise<AgreementRecord | null>;
+  getCurrentCiAgreementForInstructorFranchise(
+    instructorId: number,
+    franchiseId: string,
   ): Promise<AgreementRecord | null>;
   getCiOperationalStatus(instructorId: number): Promise<CiOperationalStatus>;
   getCiOperationalStatusMap(

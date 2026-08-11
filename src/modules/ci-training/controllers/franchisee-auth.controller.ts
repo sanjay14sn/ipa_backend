@@ -59,18 +59,42 @@ export class CITrainingFranchiseeAuthController {
     private readonly receivablesReads: ReceivablesReadFacade,
   ) {}
 
+  // The three `:id/*` reads gate on membership (handler or attached) — they
+  // previously accepted any CI id from any franchisee session.
+
   @Get(":id/active-training-level")
-  activeLevel(@Param("id", ParseIntPipe) id: number) {
+  async activeLevel(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    await this.training.assertInstructorAccessibleToFranchise(
+      id,
+      user.franchiseId,
+    );
     return this.training.getActiveTrainingLevel(id);
   }
 
   @Get(":id/training-progress")
-  trainingProgress(@Param("id", ParseIntPipe) id: number) {
+  async trainingProgress(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    await this.training.assertInstructorAccessibleToFranchise(
+      id,
+      user.franchiseId,
+    );
     return this.training.getTrainingProgress(id);
   }
 
   @Get(":id/receivables")
-  receivables(@Param("id", ParseIntPipe) id: number) {
+  async receivables(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    await this.training.assertInstructorAccessibleToFranchise(
+      id,
+      user.franchiseId,
+    );
     return this.receivablesReads.getTrainingPlanForInstructor(id);
   }
 

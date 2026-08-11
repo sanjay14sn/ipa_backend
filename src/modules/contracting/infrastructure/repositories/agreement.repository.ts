@@ -331,8 +331,14 @@ export class AgreementRepository
     return row ? this.rowToProps(row) : null;
   }
 
-  async findCurrentByInstructor(
+  /**
+   * The live agreement for one (CI, franchise) pair. Multi-franchise CIs hold
+   * one live CI agreement PER attached franchise (uq_agreements_current_ci),
+   * so every "current" lookup must name the franchise.
+   */
+  async findCurrentByInstructorAndFranchise(
     instructorId: number,
+    franchiseId: string,
     opts?: TxOptions & { forUpdate?: boolean },
   ): Promise<AgreementEntity | null> {
     if (opts?.forUpdate && opts.transaction) {
@@ -340,6 +346,7 @@ export class AgreementRepository
         where: {
           kind: AgreementKind.CI,
           courseInstructorId: instructorId,
+          franchiseId,
           status: { [Op.in]: LIVE_STATUSES },
         } as any,
         transaction: opts.transaction,
@@ -356,12 +363,31 @@ export class AgreementRepository
       {
         kind: AgreementKind.CI,
         courseInstructorId: instructorId,
+        franchiseId,
         status: { [Op.in]: LIVE_STATUSES },
       },
       opts,
     );
     return row ? AgreementMapper.toDomain(row) : null;
   }
+
+  /**
+   * HANDLER-pin for the instructor-global reads below: only agreement rows
+   * whose franchise is the CI's CURRENT handler franchise
+   * (course_instructor."franchiseId"). With a single membership this is a
+   * no-op; after a transfer it keeps "the CI's agreement/chain" meaning the
+   * handler relationship for every legacy consumer (operational status,
+   * training-plan reads, dashboards, GET /ci/agreement) with zero call-site
+   * edits. Per-franchise readers use the *AndFranchise variants instead.
+   */
+  private static readonly HANDLER_PIN = {
+    include: {
+      association: "courseInstructor",
+      attributes: [],
+      required: true,
+    },
+    where: { franchiseId: { [Op.col]: "courseInstructor.franchiseId" } },
+  };
 
   async findLatestByInstructor(
     instructorId: number,
@@ -370,11 +396,50 @@ export class AgreementRepository
       where: {
         kind: AgreementKind.CI,
         courseInstructorId: instructorId,
+        ...AgreementRepository.HANDLER_PIN.where,
+      } as any,
+      include: [SIGNATORY_INCLUDE, AgreementRepository.HANDLER_PIN.include],
+      order: [["id", "DESC"]],
+    } as any);
+    return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  /** Latest CI agreement for one (CI, franchise) pair, any status. */
+  async findLatestByInstructorAndFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ): Promise<AgreementProps | null> {
+    const row = await (this.model as typeof Agreement).findOne({
+      where: {
+        kind: AgreementKind.CI,
+        courseInstructorId: instructorId,
+        franchiseId,
       } as any,
       include: [SIGNATORY_INCLUDE],
       order: [["id", "DESC"]],
     } as any);
     return row ? this.rowToProps(row as Agreement) : null;
+  }
+
+  /**
+   * ALL CI agreements for one instructor across every franchise, newest
+   * first — the multi-franchise panel / CI-portal list read (callers group
+   * by franchiseId). Bounded like findAllByInstructor: a CI's total
+   * agreement history is small.
+   */
+  async findAllByInstructorAnyFranchise(
+    instructorId: number,
+  ): Promise<AgreementProps[]> {
+    const rows = await (this.model as typeof Agreement).findAll({
+      where: {
+        kind: AgreementKind.CI,
+        courseInstructorId: instructorId,
+      } as any,
+      include: [SIGNATORY_INCLUDE],
+      order: [["id", "DESC"]],
+      limit: 100,
+    } as any);
+    return (rows as Agreement[]).map((row) => this.rowToProps(row));
   }
 
   async findAllByInstructor(instructorId: number): Promise<AgreementProps[]> {
@@ -384,8 +449,9 @@ export class AgreementRepository
       where: {
         kind: AgreementKind.CI,
         courseInstructorId: instructorId,
+        ...AgreementRepository.HANDLER_PIN.where,
       } as any,
-      include: [SIGNATORY_INCLUDE],
+      include: [SIGNATORY_INCLUDE, AgreementRepository.HANDLER_PIN.include],
       order: [["id", "DESC"]],
       limit: 100,
     } as any);
@@ -403,8 +469,9 @@ export class AgreementRepository
       where: {
         kind: AgreementKind.CI,
         courseInstructorId: { [Op.in]: instructorIds },
+        ...AgreementRepository.HANDLER_PIN.where,
       } as any,
-      include: [SIGNATORY_INCLUDE],
+      include: [SIGNATORY_INCLUDE, AgreementRepository.HANDLER_PIN.include],
       order: [["id", "DESC"]],
     } as any);
     for (const row of rows as Agreement[]) {
@@ -414,7 +481,11 @@ export class AgreementRepository
     return out;
   }
 
-  /** Instructor ids holding a live CI agreement (optionally franchise-scoped). */
+  /**
+   * Instructor ids holding a live CI agreement with their HANDLER franchise
+   * (optionally scoped to handler franchises). Handler-pinned so a shared CI
+   * counts once, under its owner.
+   */
   async findInstructorIdsWithCurrentActive(
     franchiseIds?: string[],
   ): Promise<number[]> {
@@ -423,11 +494,14 @@ export class AgreementRepository
       kind: AgreementKind.CI,
       status: AgreementStatus.Active,
       expiresAt: { [Op.gt]: new Date() },
+      ...AgreementRepository.HANDLER_PIN.where,
     };
-    if (franchiseIds) where.franchiseId = { [Op.in]: franchiseIds };
+    if (franchiseIds)
+      where["$courseInstructor.franchiseId$"] = { [Op.in]: franchiseIds };
     const rows = await (this.model as typeof Agreement).findAll({
       where: where as any,
       attributes: ["courseInstructorId"],
+      include: [AgreementRepository.HANDLER_PIN.include],
     } as any);
     return [
       ...new Set(

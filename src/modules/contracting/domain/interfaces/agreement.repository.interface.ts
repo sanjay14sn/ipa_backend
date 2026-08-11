@@ -47,14 +47,27 @@ export interface IAgreementRepository {
     franchiseId: string,
     programId: number,
   ): Promise<AgreementProps | null>;
-  /** Live CI agreement for an instructor. */
-  findCurrentByInstructor(
+  /** Live CI agreement for one (instructor, franchise) pair. */
+  findCurrentByInstructorAndFranchise(
     instructorId: number,
+    franchiseId: string,
     opts?: TxOptions & { forUpdate?: boolean },
   ): Promise<AgreementEntity | null>;
-  /** Latest CI agreement regardless of status (operational-status reads). */
+  /**
+   * Latest CI agreement regardless of status, HANDLER-pinned (rows whose
+   * franchise is the CI's current handler) — operational-status reads.
+   */
   findLatestByInstructor(instructorId: number): Promise<AgreementProps | null>;
-  /** All CI agreements for an instructor, oldest first (renewal history). */
+  /** Latest CI agreement for one (instructor, franchise) pair, any status. */
+  findLatestByInstructorAndFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ): Promise<AgreementProps | null>;
+  /** All CI agreements across every franchise, newest first (multi-franchise panel). */
+  findAllByInstructorAnyFranchise(
+    instructorId: number,
+  ): Promise<AgreementProps[]>;
+  /** Handler-chain CI agreements, oldest first (renewal history). */
   findAllByInstructor(instructorId: number): Promise<AgreementProps[]>;
   findLatestByInstructorIds(
     instructorIds: number[],

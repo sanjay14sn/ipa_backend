@@ -91,7 +91,11 @@ export class CourseInstructorRepository extends BaseRepository<
     const extraWhere: Record<string, unknown> = {};
     if (query.status != null && query.status !== "")
       extraWhere.status = query.status;
-    const staticWhere: Record<string, unknown> = { franchiseId };
+    // Membership-joined, not handler-equality: attached CIs (multi-franchise)
+    // appear in every attached franchise's list. The partial unique index
+    // guarantees at most one ACTIVE membership row per (CI, franchise), so the
+    // required join cannot duplicate rows.
+    const staticWhere: Record<string, unknown> = {};
     if (programId != null) staticWhere.programId = programId;
     return this.pagination.paginateWithQuery<CourseInstructor>(
       CourseInstructor,
@@ -102,6 +106,12 @@ export class CourseInstructorRepository extends BaseRepository<
         searchFields: ["name", "email", "phone", "instructorCode"],
         defaultSortField: "id",
         include: [
+          {
+            association: "franchiseMemberships",
+            attributes: [],
+            required: true,
+            where: { franchiseId, status: "ACTIVE" },
+          } as any,
           {
             model: CITraining,
             required: false,

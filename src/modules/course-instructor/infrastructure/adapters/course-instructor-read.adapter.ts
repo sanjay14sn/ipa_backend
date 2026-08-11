@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { CiStatus } from "@shared/enums/domain.enums";
 import { CourseInstructorRepository } from "../repositories/course-instructor.repository";
+import { CourseInstructorFranchiseRepository } from "../repositories/course-instructor-franchise.repository";
 import type {
   CourseInstructorCounts,
   CourseInstructorReader,
@@ -14,7 +15,10 @@ import type {
  */
 @Injectable()
 export class CourseInstructorReadAdapter implements CourseInstructorReader {
-  constructor(private readonly instructors: CourseInstructorRepository) {}
+  constructor(
+    private readonly instructors: CourseInstructorRepository,
+    private readonly memberships: CourseInstructorFranchiseRepository,
+  ) {}
 
   findById(id: number): Promise<CourseInstructorView | null> {
     return this.instructors.findById(id);
@@ -34,5 +38,20 @@ export class CourseInstructorReadAdapter implements CourseInstructorReader {
       this.instructors.countForFranchise(franchiseId, CiStatus.Pending),
     ]);
     return { ciTotal, ciPending };
+  }
+
+  isAttachedToFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ): Promise<boolean> {
+    return this.memberships.isAttached(instructorId, franchiseId);
+  }
+
+  listActiveFranchiseIdsForInstructor(instructorId: number): Promise<string[]> {
+    return this.memberships.listActiveFranchiseIds(instructorId);
+  }
+
+  listActiveInstructorIdsForFranchise(franchiseId: string): Promise<number[]> {
+    return this.memberships.listActiveInstructorIdsByFranchise(franchiseId);
   }
 }

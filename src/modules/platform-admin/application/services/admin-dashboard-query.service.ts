@@ -129,22 +129,31 @@ export class AdminDashboardQueryService {
   private async buildCourseInstructorBucket(
     franchiseIds: string[],
   ): Promise<AdminDashboardStatBucketDto> {
+    // HANDLER-based counts, not the list endpoint's membership-widened
+    // franchise filter: a multi-franchise CI attached to several of these
+    // franchises must count once (under its owner), or this per-franchise
+    // sum double-counts it. Empty franchiseIds means "all" (super admin,
+    // matching totalAcrossFranchises) — one unscoped list probe, where each
+    // CI row counts exactly once regardless of memberships.
+    const sumHandlerCounts = async (status?: CiStatus) => {
+      if (franchiseIds.length === 0) {
+        const page = await this.courseInstructors.listAllForAdmin({
+          page: 1,
+          limit: 1,
+          ...(status != null ? { status } : {}),
+        });
+        return page.total;
+      }
+      const counts = await Promise.all(
+        franchiseIds.map((franchiseId) =>
+          this.courseInstructors.countForHandlerFranchise(franchiseId, status),
+        ),
+      );
+      return counts.reduce((acc, n) => acc + n, 0);
+    };
     const [total, pending, active] = await Promise.all([
-      this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
-        this.courseInstructors.listAllForAdmin({
-          page: 1,
-          limit: 1,
-          franchiseId,
-        }),
-      ),
-      this.totalAcrossFranchises(franchiseIds, (franchiseId) =>
-        this.courseInstructors.listAllForAdmin({
-          page: 1,
-          limit: 1,
-          status: CiStatus.Pending,
-          franchiseId,
-        }),
-      ),
+      sumHandlerCounts(),
+      sumHandlerCounts(CiStatus.Pending),
       // "active" is now derived: CIs whose latest CI agreement is Valid. Empty
       // franchiseIds means "all" (super admin), matching totalAcrossFranchises.
       this.courseInstructors.countOperationalForFranchises(

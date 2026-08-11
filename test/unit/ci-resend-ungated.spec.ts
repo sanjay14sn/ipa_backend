@@ -36,6 +36,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.counters as any,
     d.transactions as any,
     d.outbox as any,
+    { attach: jest.fn().mockResolvedValue({}) } as any, // membershipRepo
   );
 }
 

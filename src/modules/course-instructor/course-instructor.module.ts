@@ -3,7 +3,9 @@ import { ContractingReadModule } from "@contracting/contracting-read.module";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorRepository } from "./infrastructure/repositories/course-instructor.repository";
+import { CourseInstructorFranchiseRepository } from "./infrastructure/repositories/course-instructor-franchise.repository";
 import { CIService } from "./application/services/ci.service";
+import { CiFranchiseAdminService } from "./application/services/ci-franchise-admin.service";
 import { CourseInstructorReadFacade } from "./application/services/course-instructor-read.facade";
 import { CourseInstructorFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { CourseInstructorAdminAuthController } from "./controllers/admin-auth.controller";
@@ -34,7 +36,9 @@ import { CITrainingModule } from "../ci-training/ci-training.module";
   ],
   providers: [
     CourseInstructorRepository,
+    CourseInstructorFranchiseRepository,
     CIService,
+    CiFranchiseAdminService,
     CourseInstructorReadFacade,
     CISignatureService,
   ],

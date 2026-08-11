@@ -1284,14 +1284,23 @@ export class ReceivablePlanService {
     };
   }
 
-  /** The instructor's training-fee plan (CI portal + admin list; CI-view shape). */
+  /**
+   * The instructor's training-fee plan (CI portal + admin list; CI-view
+   * shape). HANDLER-scoped: the plan lives on the CI's agreement with their
+   * handler franchise (secondary-franchise agreements carry no plan).
+   */
   async getTrainingPlanForInstructor(courseInstructorId: number) {
     const agreement =
       await this.contracting.getCurrentCiAgreementForInstructor(
         courseInstructorId,
       );
     if (!agreement) return [];
-    const plan = await this.plans.findByAgreementId(agreement.id);
+    return this.getTrainingPlanForAgreement(agreement.id);
+  }
+
+  /** Same wire shape, keyed by agreement — per-franchise agreement detail views. */
+  async getTrainingPlanForAgreement(agreementId: number) {
+    const plan = await this.plans.findByAgreementId(agreementId);
     if (!plan) return [];
     return plan
       .toProps()

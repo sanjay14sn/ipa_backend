@@ -20,6 +20,7 @@ import { CiStatus } from "../../../../shared-kernel/enums/domain.enums";
 import type { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import type { Program } from "@academic-catalog/infrastructure/persistence/program.model";
 import type { CITraining } from "@ci-training/infrastructure/persistence/ci-training.model";
+import type { CourseInstructorFranchise } from "./course-instructor-franchise.model";
 
 @Table({ tableName: "course_instructor", timestamps: true })
 export class CourseInstructor extends Model<
@@ -117,4 +118,14 @@ export class CourseInstructor extends Model<
 
   @HasMany((s) => s.models.getOrThrow<CITraining>("CITraining"), { foreignKey: "instructorId" })
   declare trainings?: NonAttribute<CITraining[]>;
+
+  /** Multi-franchise membership rows (handler's own row included). */
+  @HasMany(
+    (s) =>
+      s.models.getOrThrow<CourseInstructorFranchise>(
+        "CourseInstructorFranchise",
+      ),
+    { foreignKey: "instructorId" },
+  )
+  declare franchiseMemberships?: NonAttribute<CourseInstructorFranchise[]>;
 }

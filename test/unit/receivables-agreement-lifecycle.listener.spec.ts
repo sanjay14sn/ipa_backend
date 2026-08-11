@@ -113,13 +113,11 @@ describe("ReceivablesAgreementLifecycleListener.onSuperseded", () => {
 });
 
 describe("ReceivablesAgreementLifecycleListener.onVoided", () => {
-  it("routes to cancel-and-close: policy defaults to 'cancel' and the successor is always null", async () => {
+  it("routes to cancel-and-close: policy defaults to 'cancel' with no successor", async () => {
     const { listener, plans, idempotency } = makeDeps();
 
     await listener.onVoided(
       makeEvent({
-        // even when the event carries a successor, void resolution ignores it
-        successorAgreementId: 81,
         reason: "fraudulent signature",
       }),
     );
@@ -137,6 +135,25 @@ describe("ReceivablesAgreementLifecycleListener.onVoided", () => {
       reason: "fraudulent signature", // falls back to event.reason
     });
     expect(plans.freezePlanForAgreement).not.toHaveBeenCalled();
+  });
+
+  it("void-with-carry (CI ownership transfer): passes the successor through so unsettled items land on the new handler agreement", async () => {
+    const { listener, plans } = makeDeps();
+
+    await listener.onVoided(
+      makeEvent({
+        unpaidItemsPolicy: "carry",
+        successorAgreementId: 81,
+        cancelReason: "ownership-transfer",
+      }),
+    );
+
+    expect(plans.resolvePredecessorPlan).toHaveBeenCalledWith({
+      predecessorAgreementId: 70,
+      policy: "carry",
+      successorAgreementId: 81,
+      reason: "ownership-transfer",
+    });
   });
 
   it("prefers cancelReason over reason and passes an explicit policy through", async () => {

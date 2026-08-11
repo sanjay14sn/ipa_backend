@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -14,13 +15,21 @@ import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { CIService } from "../application/services/ci.service";
+import { CiFranchiseAdminService } from "../application/services/ci-franchise-admin.service";
 import { ApproveCiApplicationDto } from "../application/dto/approve-ci-application.dto";
 import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
+import {
+  AttachCiFranchiseDto,
+  TransferCiOwnershipDto,
+} from "../application/dto/ci-franchise-admin.dto";
 
 @Controller("admin/course-instructor")
 @UseGuards(AdminJwtGuard)
 export class CourseInstructorAdminAuthController {
-  constructor(private readonly ci: CIService) {}
+  constructor(
+    private readonly ci: CIService,
+    private readonly ciFranchises: CiFranchiseAdminService,
+  ) {}
 
   @Get()
   list(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
@@ -39,11 +48,53 @@ export class CourseInstructorAdminAuthController {
   }
 
   @Get(":id")
-  getOne(
+  async getOne(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
   ) {
-    return this.ci.getForAdmin(id, admin);
+    const ci = await this.ci.getForAdmin(id, admin);
+    const franchises = await this.ciFranchises.listFranchises(id, admin);
+    const json = (ci as any).toJSON();
+    // Auth credential — never ship it on a detail read.
+    delete json.password;
+    return { ...json, franchises };
+  }
+
+  // ── multi-franchise membership (attach / detach / transfer) ───────────────
+
+  @Get(":id/franchises")
+  listFranchises(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciFranchises.listFranchises(id, admin);
+  }
+
+  @Post(":id/franchises")
+  attachFranchise(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: AttachCiFranchiseDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciFranchises.attachFranchise(id, dto, admin);
+  }
+
+  @Delete(":id/franchises/:franchiseId")
+  detachFranchise(
+    @Param("id", ParseIntPipe) id: number,
+    @Param("franchiseId") franchiseId: string,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciFranchises.detachFranchise(id, franchiseId, admin);
+  }
+
+  @Post(":id/transfer")
+  transferOwnership(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: TransferCiOwnershipDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciFranchises.transferOwnership(id, dto, admin);
   }
 
   @Get(":id/agreement")

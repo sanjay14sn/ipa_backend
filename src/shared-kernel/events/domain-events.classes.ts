@@ -203,6 +203,33 @@ export class CourseInstructorApprovedEvent {
   ) {}
 }
 
+/** Admin attached (or detached) a franchise on a multi-franchise CI. */
+export class CourseInstructorFranchiseLinkEvent {
+  constructor(
+    readonly instructorId: number,
+    readonly instructorCode: string,
+    readonly name: string,
+    readonly franchiseId: string,
+    readonly franchiseName: string | null,
+    readonly adminId: number,
+  ) {}
+}
+
+/** Handler (owner) franchise changed; old handler fully detached. */
+export class CourseInstructorOwnershipTransferredEvent {
+  constructor(
+    readonly instructorId: number,
+    readonly instructorCode: string,
+    readonly name: string,
+    readonly fromFranchiseId: string,
+    readonly toFranchiseId: string,
+    readonly toFranchiseName: string | null,
+    readonly newHandlerAgreementId: number,
+    readonly voidedAgreementId: number | null,
+    readonly adminId: number,
+  ) {}
+}
+
 export class CourseInstructorCredentialsIssuedEvent {
   constructor(
     readonly instructorId: number,

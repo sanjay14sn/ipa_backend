@@ -96,3 +96,20 @@ export class ContractingCiAuthController {
     );
   }
 }
+
+/**
+ * Multi-franchise list read: every agreement the CI holds, one detail view
+ * per franchise (handler first, each with its own chain as history). The
+ * singular GET /ci/agreement above stays as the handler-agreement read —
+ * signing remains per-agreement-id on the controller above.
+ */
+@Controller("ci/agreements")
+@UseGuards(CourseInstructorJwtGuard)
+export class ContractingCiAgreementsController {
+  constructor(private readonly ciViews: CiAgreementViewService) {}
+
+  @Get()
+  list(@CurrentUser() user: CourseInstructorJwtPayload) {
+    return this.ciViews.listForInstructor(user.instructorId);
+  }
+}

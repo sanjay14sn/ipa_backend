@@ -489,8 +489,11 @@ export class AgreementsService {
     trainingPlan?: CiTrainingPlanInput[] | null;
     title?: string;
   }) {
-    const existing = await this.agreementRepo.findCurrentByInstructor(
+    // Per-(CI, franchise): a CI may hold one live agreement with EACH attached
+    // franchise, so idempotency is scoped to the pair, not the instructor.
+    const existing = await this.agreementRepo.findCurrentByInstructorAndFranchise(
       input.instructorId,
+      input.franchiseId,
     );
     if (existing) return this.plainFromProps(existing.toProps());
 
@@ -698,6 +701,21 @@ export class AgreementsService {
   async getCurrentCiAgreementForInstructor(instructorId: number) {
     const props = await this.agreementRepo.findLatestByInstructor(instructorId);
     return props ? this.plainFromProps(props) : null;
+  }
+
+  /**
+   * LIVE (APPROVED/ACTIVE/SUSPENDED) CI agreement for one (instructor,
+   * franchise) pair — the attach/transfer orchestration's existence check.
+   */
+  async getCurrentLiveCiAgreementForInstructorFranchise(
+    instructorId: number,
+    franchiseId: string,
+  ) {
+    const entity = await this.agreementRepo.findCurrentByInstructorAndFranchise(
+      instructorId,
+      franchiseId,
+    );
+    return entity ? this.plainFromProps(entity.toProps()) : null;
   }
 
   async isCourseInstructorCurrentlyValid(
@@ -1099,6 +1117,12 @@ export class AgreementsService {
       reason?: string | null;
       unpaidItemsPolicy?: UnpaidItemsPolicy | null;
       cancelReason?: string | null;
+      /**
+       * Void-with-carry (CI ownership transfer): unsettled items of the voided
+       * agreement's plan are prepended onto this agreement's plan instead of
+       * cancelled. Only meaningful with unpaidItemsPolicy: "carry".
+       */
+      successorAgreementId?: number | null;
     } = {},
     adminScope?: AdminJwtPayload,
   ) {
@@ -1125,6 +1149,7 @@ export class AgreementsService {
           reason: input.reason ?? null,
           unpaidItemsPolicy: input.unpaidItemsPolicy ?? "cancel",
           cancelReason: input.cancelReason ?? input.reason ?? null,
+          successorAgreementId: input.successorAgreementId ?? null,
         }),
         t,
       );

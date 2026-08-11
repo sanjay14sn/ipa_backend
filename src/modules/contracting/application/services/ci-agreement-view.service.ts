@@ -88,6 +88,9 @@ export interface CIAgreementDetailView {
   metadata: Record<string, unknown> | null;
   /** Instructor's own read only: full agreement chain, oldest first. */
   history?: CIAgreementHistoryEntry[];
+  /** Multi-franchise list reads only (GET /ci/agreements). */
+  franchiseId?: string;
+  isHandler?: boolean;
 }
 
 /** Legacy per-level durations rendered on the CI agreement document (FE contract). */
@@ -137,8 +140,11 @@ export class CiAgreementViewService {
       this.franchiseRepo.findById(props.franchiseId),
       this.franchiseeRepo.findById(props.franchiseeId),
       this.instructorRepo.findById(instructorId),
+      // Keyed by agreement, not instructor: the training plan lives on the
+      // handler agreement only, and a secondary franchise's agreement detail
+      // must not display the handler's plan.
       this.receivables
-        .getTrainingPlanForInstructor(instructorId)
+        .getTrainingPlanForAgreement(props.id)
         .catch(() => [] as CIAgreementReceivableView[]),
     ]);
 
@@ -215,6 +221,86 @@ export class CiAgreementViewService {
       tenure: p.tenure,
     }));
     return view;
+  }
+
+  /**
+   * All the CI's agreements, one detail view per franchise (newest of each
+   * chain) with that franchise's own chain as `history` — GET /ci/agreements.
+   * Ordered handler first, then by newest. Each row carries franchiseId +
+   * isHandler so the portal can label and gate.
+   */
+  async listForInstructor(
+    instructorId: number,
+  ): Promise<CIAgreementDetailView[]> {
+    const [rows, instructor] = await Promise.all([
+      this.agreementRepo.findAllByInstructorAnyFranchise(instructorId),
+      this.instructorRepo.findById(instructorId),
+    ]);
+    if (!rows.length) return [];
+    const handlerFranchiseId =
+      (instructor as { franchiseId?: string } | null)?.franchiseId ?? null;
+
+    // rows are newest-first; group into per-franchise chains.
+    const chains = new Map<string, AgreementProps[]>();
+    for (const p of rows) {
+      const chain = chains.get(p.franchiseId) ?? [];
+      chain.push(p);
+      chains.set(p.franchiseId, chain);
+    }
+
+    const views: CIAgreementDetailView[] = [];
+    for (const [franchiseId, chain] of chains) {
+      const latest = chain[0];
+      const view = await this.toDetailView(
+        AgreementEntity.reconstitute(latest),
+      );
+      view.franchiseId = franchiseId;
+      view.isHandler = franchiseId === handlerFranchiseId;
+      view.history = [...chain].reverse().map((p) => ({
+        id: p.id,
+        kind: AgreementKind.CI,
+        origin: p.origin,
+        status: p.status,
+        dateOfSigning: AgreementEntity.reconstitute(p).dateOfSigning,
+        activatedAt: p.activatedAt,
+        createdAt: p.createdAt ?? null,
+        expiresAt: p.expiresAt,
+        tenure: p.tenure,
+      }));
+      views.push(view);
+    }
+    views.sort(
+      (a, b) => Number(b.isHandler ?? false) - Number(a.isHandler ?? false),
+    );
+    return views;
+  }
+
+  /**
+   * Admin multi-franchise panel: newest agreement per franchise as a slim
+   * {franchiseId, agreement} row (the membership service joins these onto
+   * attachment rows; franchises attached without an agreement yet simply
+   * have no row here).
+   */
+  async listFranchisePanelForInstructor(
+    instructorId: number,
+  ): Promise<
+    Map<string, { id: number; status: AgreementStatus; phase: CIAgreementPhase }>
+  > {
+    const rows =
+      await this.agreementRepo.findAllByInstructorAnyFranchise(instructorId);
+    const out = new Map<
+      string,
+      { id: number; status: AgreementStatus; phase: CIAgreementPhase }
+    >();
+    for (const p of rows) {
+      if (out.has(p.franchiseId)) continue;
+      out.set(p.franchiseId, {
+        id: p.id,
+        status: p.status,
+        phase: computeCiPhase(AgreementEntity.reconstitute(p)),
+      });
+    }
+    return out;
   }
 
   async getForFranchisee(
