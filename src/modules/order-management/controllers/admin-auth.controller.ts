@@ -16,6 +16,10 @@ import { MarkOrderPaidService } from "../application/services/mark-order-paid.se
 import { CreateOrderService } from "../application/services/create-order.service";
 import { CancelOrderService } from "../application/services/cancel-order.service";
 import { AdminCancelOrderBodyDto } from "../application/dto/admin-cancel-order.dto";
+import {
+  AdminAvailableItemsDto,
+  AdminCreateOrderDto,
+} from "../application/dto/admin-create-order.dto";
 import { OrderQueryService } from "../application/services/order-query.service";
 import { AttachDispatchItemToOrderService } from "../application/services/attach-dispatch-item-to-order.service";
 import { RefreshOrderAllocationService } from "../application/services/refresh-order-allocation.service";
@@ -40,6 +44,29 @@ export class OrderManagementAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.createOrder.executeFranchiseKitDispatch(agreementId, admin.sub);
+  }
+
+  /** Admin create-on-behalf: same unified pipeline as the franchisee's
+   * POST /order, payment skipped (order lands PAID, no payment row). */
+  @Post()
+  async create(
+    @Body() dto: AdminCreateOrderDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    await this.queries.assertAdminCanAccessFranchise(dto.franchiseId, admin);
+    return this.createOrder.executeUnifiedForAdmin(dto, admin.sub);
+  }
+
+  @Post("available-items")
+  async availableItems(
+    @Body() dto: AdminAvailableItemsDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    await this.queries.assertAdminCanAccessFranchise(dto.franchiseId, admin);
+    return this.queries.listAvailableItemsForStudents(
+      dto.studentIds,
+      dto.franchiseId,
+    );
   }
 
   @Get()

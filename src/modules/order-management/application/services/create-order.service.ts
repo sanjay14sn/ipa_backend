@@ -7,6 +7,7 @@ import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
 import {
+  AgreementStatus,
   OrderAllocationStatus,
   OrderFulfillmentStatus,
   OrderLifecycleStatus,
@@ -15,6 +16,7 @@ import {
   PaymentRecordStatus,
 } from "@shared/enums/domain.enums";
 import { CreateOrderDto } from "../dto/create-order.dto";
+import { AdminCreateOrderDto } from "../dto/admin-create-order.dto";
 import { OrderPricingService } from "./order-pricing.service";
 import { OrderAggregate } from "../../domain/entities/order.aggregate";
 import { clubOrderLinesForUnifiedPersistence } from "@order-management/domain/policies/club-order-lines.policy";
@@ -546,6 +548,7 @@ export class CreateOrderService {
     dto: CreateOrderDto,
     franchiseId: string,
     franchiseeId: number,
+    opts?: { forcePaid?: boolean; createdBy?: number },
   ) {
     const hasStudents = (dto.studentIds?.length ?? 0) > 0;
     const hasCIs = (dto.instructorIds?.length ?? 0) > 0;
@@ -749,7 +752,9 @@ export class CreateOrderService {
         ? OrderPaymentStatus.PAID
         : totalAmount <= 0
           ? OrderPaymentStatus.FREE
-          : OrderPaymentStatus.PENDING;
+          : opts?.forcePaid
+            ? OrderPaymentStatus.PAID
+            : OrderPaymentStatus.PENDING;
 
     const orderType = hasStudents
       ? OrderType.STUDENT_LEVEL_REQUEST
@@ -794,7 +799,7 @@ export class CreateOrderService {
             Number((preview as any).gstAmount ?? 0) === 0,
           notes: dto.notes?.trim() || null,
           invoicePreview: invoicePreviewSnapshot,
-          createdBy: franchiseeId,
+          createdBy: opts?.createdBy ?? franchiseeId,
           lines: persistedLines,
         }),
         { transaction: t },
@@ -854,6 +859,42 @@ export class CreateOrderService {
     });
 
     return created;
+  }
+
+  /**
+   * Admin create-on-behalf: the same unified pipeline as the franchisee create,
+   * with the payment step skipped — the order lands PAID with no FranchiseePayment
+   * row (mirroring POST /admin/order/:id/pay semantics) and publishes ORDER_PAID
+   * in the same transaction, so allocation proceeds immediately. A genuinely ₹0
+   * cart still lands FREE, exactly as it would for the franchisee.
+   */
+  async executeUnifiedForAdmin(dto: AdminCreateOrderDto, adminId: number) {
+    const franchise = await this.franchiseReads.findById(dto.franchiseId);
+    if (!franchise) {
+      throw new ErrorException("NOT_FOUND", "Franchise not found");
+    }
+
+    // Mirror FranchiseOperationalAccessGuard: orders are only placeable for a
+    // franchise whose main agreement is Active/Suspended. Pricing does not fail
+    // naturally otherwise (kit selection falls back to seeded defaults).
+    const main = await this.agreements.getMainAgreementForFranchise(
+      dto.franchiseId,
+    );
+    if (
+      !main ||
+      (main.status !== AgreementStatus.Active &&
+        main.status !== AgreementStatus.Suspended)
+    ) {
+      throw new ErrorException(
+        "FORBIDDEN",
+        "Franchise agreement is not in an operational state",
+      );
+    }
+
+    return this.executeUnified(dto, dto.franchiseId, franchise.franchiseeId, {
+      forcePaid: true,
+      createdBy: adminId,
+    });
   }
 
   private async _buildStudentLines(

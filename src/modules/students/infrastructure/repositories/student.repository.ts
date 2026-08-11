@@ -140,6 +140,11 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere.levelId = Number(levelIdVal);
     }
 
+    const programIdVal = (query as any).programId;
+    if (programIdVal && Number.isInteger(Number(programIdVal))) {
+      extraWhere.programId = Number(programIdVal);
+    }
+
     const idStatusVal = (query as any).idStatus?.trim();
     if (idStatusVal) {
       extraWhere.idIssued =

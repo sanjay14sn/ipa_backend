@@ -338,6 +338,17 @@ export class InventoryManagementAdminAuthController {
     return this.franchiseKit.listFranchiseKit(franchiseId, programId);
   }
 
+  /** Admin read of a franchise's agreement t-shirt options (admin create-on-behalf
+   * order flow) — same query the franchisee t-shirt picker uses. */
+  @Get("inventory/programs/:programId/franchise/:franchiseId/agreement-tshirts")
+  @UseGuards(AdminJwtGuard)
+  listFranchiseAgreementTshirts(
+    @Param("franchiseId") franchiseId: string,
+    @Param("programId", ParseIntPipe) programId: number,
+  ) {
+    return this.queries.listFranchiseAgreementTshirts(franchiseId, programId);
+  }
+
   @Put("inventory/programs/:programId/franchise/:franchiseId/franchise-kit")
   @UseGuards(AdminJwtGuard)
   setFranchiseKit(
