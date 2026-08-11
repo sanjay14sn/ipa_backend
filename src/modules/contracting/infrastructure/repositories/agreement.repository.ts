@@ -485,6 +485,34 @@ export class AgreementRepository
     });
   }
 
+  /**
+   * Distinct franchise ids having ≥1 non-CI agreement matching the filter.
+   * Filter conditions apply to the SAME agreement row: `{programId,
+   * activeOnly: true}` means "ACTIVE agreement FOR that program".
+   */
+  async findDistinctFranchiseIdsWithAgreements(filter: {
+    programId?: number;
+    activeOnly?: boolean;
+  }): Promise<string[]> {
+    const where: Record<string, unknown> = {
+      kind: { [Op.ne]: AgreementKind.CI },
+    };
+    if (filter.programId != null) where.programId = filter.programId;
+    if (filter.activeOnly) where.status = AgreementStatus.Active;
+    // Limit only bounds a runaway query; it sits far above any real-world
+    // distinct-franchise count. Explicit order: the model's default
+    // ORDER BY id is invalid alongside GROUP BY "franchiseId".
+    const rows = (await (this.model as typeof Agreement).findAll({
+      attributes: ["franchiseId"],
+      where: where as any,
+      group: ["franchiseId"],
+      order: [["franchiseId", "ASC"]],
+      raw: true,
+      limit: 10_000,
+    } as any)) as unknown as { franchiseId: string }[];
+    return rows.map((row) => row.franchiseId);
+  }
+
   // ── list / read model ──────────────────────────────────────────────────────
 
   async findPaginatedForFranchisee(

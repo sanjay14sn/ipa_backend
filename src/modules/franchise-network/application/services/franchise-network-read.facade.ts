@@ -117,6 +117,12 @@ export class FranchiseNetworkReadFacade {
     return this.franchiseNetwork.listAllForAdmin(...args);
   }
 
+  exportAllForAdminCsv(
+    ...args: Parameters<FranchiseNetworkService["exportAllForAdminCsv"]>
+  ) {
+    return this.franchiseNetwork.exportAllForAdminCsv(...args);
+  }
+
   listFranchiseesWithFranchises(
     ...args: Parameters<
       FranchiseNetworkService["listFranchiseesWithFranchises"]

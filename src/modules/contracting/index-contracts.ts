@@ -175,6 +175,15 @@ export interface ContractingReader {
   ): Promise<AgreementRecord | null>;
   countValidAgreementsForFranchise(franchiseId: string): Promise<number>;
   countOperationalFranchises(franchiseIds?: string[]): Promise<number>;
+  /**
+   * Distinct franchise ids having ≥1 non-CI agreement matching the filter.
+   * Both conditions apply to the SAME agreement row, so
+   * `{programId, activeOnly: true}` means "ACTIVE agreement FOR that program".
+   */
+  listFranchiseIdsWithAgreements(filter: {
+    programId?: number;
+    activeOnly?: boolean;
+  }): Promise<string[]>;
 
   // ── course-instructor standing ────────────────────────────────────────────
   isCourseInstructorCurrentlyValid(

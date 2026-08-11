@@ -226,6 +226,13 @@ export class ContractingReadAdapter implements ContractingReader {
     );
   }
 
+  listFranchiseIdsWithAgreements(filter: {
+    programId?: number;
+    activeOnly?: boolean;
+  }): Promise<string[]> {
+    return this.agreements.findDistinctFranchiseIdsWithAgreements(filter);
+  }
+
   // ── course-instructor standing ──────────────────────────────────────────────
 
   async isCourseInstructorCurrentlyValid(

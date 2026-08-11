@@ -20,6 +20,16 @@ const APPLICATION_STATUSES = [
   FranchiseStatus.Rejected,
 ] as const;
 
+/**
+ * Id restriction resolved from another context (e.g. contracting's
+ * program/active-agreement filters). `includeIds` wins over `excludeIds`;
+ * callers must short-circuit an empty `includeIds` before reaching the repo.
+ */
+export interface FranchiseIdScope {
+  includeIds?: string[];
+  excludeIds?: string[];
+}
+
 export interface FranchiseSummary {
   id: string;
   name: string;
@@ -177,6 +187,7 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
     query: ListQueryDto,
     allowedStatuses: readonly FranchiseStatus[],
     extraWhere: Record<string, unknown> = {},
+    idScope?: FranchiseIdScope,
   ): Omit<FindOptions<Franchise>, "limit" | "offset"> {
     const staticWhere: Record<string, unknown> = {
       status: this.buildScopedStatusFilter(query.status, allowedStatuses),
@@ -185,6 +196,13 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
 
     if (query.type != null && query.type !== "") {
       staticWhere.type = query.type;
+    }
+
+    if (idScope?.includeIds) {
+      staticWhere.id = { [Op.in]: idScope.includeIds };
+    } else if (idScope?.excludeIds && idScope.excludeIds.length > 0) {
+      // Empty guard is load-bearing: NOT IN (NULL) silently matches zero rows.
+      staticWhere.id = { [Op.notIn]: idScope.excludeIds };
     }
 
     const options = buildListOptions<Franchise>(query, {
@@ -209,11 +227,40 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
   async findAdminVisiblePaginated(
     query: ListQueryDto,
     extraWhere: Record<string, unknown> = {},
+    idScope?: FranchiseIdScope,
   ): Promise<PaginatedResult<Franchise>> {
     return this.findPaginated(
       query,
-      this.buildAdminScopedOptions(query, ADMIN_VISIBLE_STATUSES, extraWhere),
+      this.buildAdminScopedOptions(
+        query,
+        ADMIN_VISIBLE_STATUSES,
+        extraWhere,
+        idScope,
+      ),
     );
+  }
+
+  /**
+   * Every admin-visible franchise matching the same filters as
+   * {@link findAdminVisiblePaginated} — CSV export needs the full result set,
+   * and `findPaginated` clamps to MAX_PAGE_LIMIT even for internal callers.
+   * The ceiling only bounds a runaway query; it sits far above any real-world
+   * franchise count.
+   */
+  async findAdminVisibleAll(
+    query: ListQueryDto,
+    extraWhere: Record<string, unknown> = {},
+    idScope?: FranchiseIdScope,
+  ): Promise<Franchise[]> {
+    return this.findAll({
+      ...this.buildAdminScopedOptions(
+        query,
+        ADMIN_VISIBLE_STATUSES,
+        extraWhere,
+        idScope,
+      ),
+      limit: 10_000,
+    });
   }
 
   async findAllPaginated(

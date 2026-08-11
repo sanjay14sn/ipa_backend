@@ -7,8 +7,10 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
@@ -17,6 +19,7 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { FranchiseeService } from "@partner-identity/application/services/franchisee.service";
 import { FranchiseNetworkService } from "../application/services/franchise-network.service";
 import { FranchiseNetworkReadFacade } from "../application/services/franchise-network-read.facade";
+import { FranchiseListQueryDto } from "../application/dto/franchise-list-query.dto";
 import { SetFranchiseTermsDto } from "../application/dto/set-franchise-terms.dto";
 import { ApproveFranchiseDto } from "../application/dto/approve-franchise.dto";
 import { RejectFranchiseDto } from "../application/dto/reject-franchise.dto";
@@ -42,8 +45,34 @@ export class FranchiseNetworkAdminAuthController {
   }
 
   @Get("all")
-  listAll(@Query() query: ListQueryDto, @CurrentUser() admin: AdminJwtPayload) {
+  listAll(
+    @Query() query: FranchiseListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
     return this.franchiseReads.listAllForAdmin(query, admin);
+  }
+
+  /**
+   * Full filtered export of the admin franchise table (page/limit ignored).
+   * Takes @Res() to bypass the global ResponseInterceptor so the body is raw
+   * CSV, not `{success, data, requestId}`. Declared before `:id` so the
+   * static segment wins.
+   */
+  @Get("all/export")
+  async exportAll(
+    @Query() query: FranchiseListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Res() res: Response,
+  ): Promise<void> {
+    const csv = await this.franchiseReads.exportAllForAdminCsv(query, admin);
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="franchises-export-${stamp}.csv"`,
+    );
+    // BOM so Excel decodes the body as UTF-8.
+    res.send(`\uFEFF${csv}`);
   }
 
   @Get("by-franchisee")

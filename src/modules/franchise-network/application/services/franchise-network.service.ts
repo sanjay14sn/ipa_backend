@@ -1,5 +1,8 @@
 import { Injectable, Inject } from "@nestjs/common";
-import { FranchiseRepository } from "../../infrastructure/repositories/franchise.repository";
+import {
+  FranchiseRepository,
+  type FranchiseIdScope,
+} from "../../infrastructure/repositories/franchise.repository";
 import { FranchiseEntity } from "../../domain/entities/franchise.entity";
 import {
   AgreementStatus,
@@ -19,6 +22,8 @@ import {
 import { FranchiseNetworkEventEmitter } from "../../events/franchise-network.emitter";
 import { SetFranchiseTermsDto } from "../dto/set-franchise-terms.dto";
 import { UpdateFranchiseDetailsDto } from "../dto/update-franchise-details.dto";
+import { FranchiseListQueryDto } from "../dto/franchise-list-query.dto";
+import { buildFranchiseExportCsv } from "./franchise-csv.builder";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { TransactionService } from "@infra/database/transaction.service";
 import { ProgramReadRepository } from "../../infrastructure/repositories/program-read.repository";
@@ -316,13 +321,88 @@ export class FranchiseNetworkService {
     return { rows, total: page.total, page: page.page, limit: page.limit };
   }
 
-  async listAllForAdmin(query: ListQueryDto = {}, admin?: AdminJwtPayload) {
+  /**
+   * Resolve the program / active-agreement filters into a franchise-id scope
+   * via the contracting context (franchise↔program is linked only through
+   * agreements). Returns null when no filter applies and "match-none" when
+   * the filters provably match nothing (never hand `[]` to Op.in).
+   */
+  private async resolveAgreementIdScope(
+    query: FranchiseListQueryDto,
+  ): Promise<FranchiseIdScope | null | "match-none"> {
+    const { programId, hasActiveAgreement } = query;
+    if (programId == null && hasActiveAgreement == null) return null;
+
+    if (hasActiveAgreement === "no") {
+      const activeIds =
+        await this.contractingReads.listFranchiseIdsWithAgreements({
+          programId,
+          activeOnly: true,
+        });
+      if (programId == null) {
+        // Zero active agreements overall — agreement-less franchises included.
+        return activeIds.length > 0 ? { excludeIds: activeIds } : null;
+      }
+      // Some agreement for the program, but no ACTIVE one for it.
+      const anyIds =
+        await this.contractingReads.listFranchiseIdsWithAgreements({
+          programId,
+        });
+      const active = new Set(activeIds);
+      const includeIds = anyIds.filter((id) => !active.has(id));
+      return includeIds.length > 0 ? { includeIds } : "match-none";
+    }
+
+    // programId alone = any non-CI agreement for the program (any status);
+    // with "yes", both conditions land on the same agreement row.
+    const includeIds =
+      await this.contractingReads.listFranchiseIdsWithAgreements({
+        programId,
+        activeOnly: hasActiveAgreement === "yes",
+      });
+    return includeIds.length > 0 ? { includeIds } : "match-none";
+  }
+
+  async listAllForAdmin(
+    query: FranchiseListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
+    const idScope = await this.resolveAgreementIdScope(query);
+    if (idScope === "match-none") {
+      return {
+        rows: [],
+        total: 0,
+        page: query.page ?? 1,
+        limit: query.limit ?? 20,
+      };
+    }
     const page = await this.franchiseRepo.findAdminVisiblePaginated(
       query,
       this.adminAssignmentWhere(admin),
+      idScope ?? undefined,
     );
     const rows = await this.buildAdminFranchiseListRows(page.rows);
     return { rows, total: page.total, page: page.page, limit: page.limit };
+  }
+
+  /**
+   * Full filtered result set as CSV — same filters/search/sort and
+   * staff-admin scoping as {@link listAllForAdmin}, without pagination
+   * (`findPaginated` clamps to MAX_PAGE_LIMIT even for internal callers).
+   */
+  async exportAllForAdminCsv(
+    query: FranchiseListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ): Promise<string> {
+    const idScope = await this.resolveAgreementIdScope(query);
+    if (idScope === "match-none") return buildFranchiseExportCsv([]);
+    const franchises = await this.franchiseRepo.findAdminVisibleAll(
+      query,
+      this.adminAssignmentWhere(admin),
+      idScope ?? undefined,
+    );
+    const rows = await this.buildAdminFranchiseListRows(franchises);
+    return buildFranchiseExportCsv(rows);
   }
 
   /**
