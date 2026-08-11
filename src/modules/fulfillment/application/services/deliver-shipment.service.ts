@@ -1,8 +1,17 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { ErrorException } from "@shared/errors/error-exception";
 import { TransactionService } from "@infra/database/transaction.service";
+import {
+  StockMovementBucket,
+  StockMovementReason,
+} from "@shared/enums/domain.enums";
 import { InventoryBalanceRepository } from "@inventory-management/infrastructure/repositories/inventory-balance.repository";
 import { InventoryReservationRepository } from "@inventory-management/infrastructure/repositories/inventory-reservation.repository";
+import {
+  STOCK_MOVEMENT_RECORDER,
+  type StockMovementDraft,
+  type StockMovementRecorder,
+} from "@inventory-management/index-contracts";
 import { OrderRepository } from "@order-management/infrastructure/repositories/order.repository";
 import { OrderLineRepository } from "@order-management/infrastructure/repositories/order-line.repository";
 import { ShipmentNotFoundError } from "../../fulfillment.errors";
@@ -17,6 +26,8 @@ export class DeliverShipmentService {
     private readonly orders: OrderRepository,
     private readonly orderLines: OrderLineRepository,
     private readonly transactions: TransactionService,
+    @Inject(STOCK_MOVEMENT_RECORDER)
+    private readonly movements: StockMovementRecorder,
   ) {}
 
   async execute(shipmentId: number) {
@@ -43,6 +54,7 @@ export class DeliverShipmentService {
 
       const lines = await this.orderLines.findByOrderId(orderId, t);
 
+      const movementDrafts: StockMovementDraft[] = [];
       for (const line of lines) {
         const qty = line.reservedQty;
         if (qty > 0) {
@@ -67,11 +79,27 @@ export class DeliverShipmentService {
               `No inventory balance for item ${line.inventoryItemId} at location ${locationId} — cannot record delivery`,
             );
           }
-          await this.balances.updateAggregate(balance.fulfill(qty), {
-            transaction: t,
-          });
+          const next = balance.fulfill(qty);
+          await this.balances.updateAggregate(next, { transaction: t });
+          // fulfill() clamps at zero — record the delta actually applied,
+          // and skip the row entirely when nothing changed.
+          const appliedDelta =
+            balance.toProps().onHandQty - next.toProps().onHandQty;
+          if (appliedDelta > 0) {
+            movementDrafts.push({
+              inventoryItemId: line.inventoryItemId,
+              locationId,
+              movementType: StockMovementReason.ORDER_FULFILL,
+              bucket: StockMovementBucket.ON_HAND,
+              deltaQty: -appliedDelta,
+              onHandAfter: next.toProps().onHandQty,
+              orderId,
+              shipmentId,
+            });
+          }
         }
       }
+      await this.movements.recordMovements(movementDrafts, { transaction: t });
 
       await this.reservations.releaseByOrderId(orderId, t);
       await this.orders.markFulfillmentDelivered(orderId, t);

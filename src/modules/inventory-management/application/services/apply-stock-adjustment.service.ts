@@ -4,10 +4,15 @@ import { InventoryManagementStockAdjustedEvent } from "@shared/events/domain-eve
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { TransactionService } from "@infra/database/transaction.service";
 import { ErrorException } from "@shared/errors/error-exception";
+import {
+  StockMovementBucket,
+  StockMovementReason,
+} from "@shared/enums/domain.enums";
 import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
 import { StockAdjustmentAggregate } from "../../domain/entities/stock-adjustment.aggregate";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
 import { StockAdjustmentRepository } from "../../infrastructure/repositories/stock-adjustment.repository";
+import { StockMovementRepository } from "../../infrastructure/repositories/stock-movement.repository";
 
 export type ApplyStockAdjustmentInput = {
   inventoryItemId: number;
@@ -25,6 +30,7 @@ export class ApplyStockAdjustmentService {
     private readonly stockAdjustments: StockAdjustmentRepository,
     private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
+    private readonly movements: StockMovementRepository,
   ) {}
 
   async execute(
@@ -86,7 +92,26 @@ export class ApplyStockAdjustmentService {
         adjustmentDraft,
         { transaction: t },
       );
-      return saved.toProps().id!;
+
+      const savedId = saved.toProps().id!;
+      await this.movements.recordMovements(
+        [
+          {
+            inventoryItemId: input.inventoryItemId,
+            locationId: input.locationId,
+            movementType: StockMovementReason.MANUAL_ADJUSTMENT,
+            bucket: StockMovementBucket.ON_HAND,
+            deltaQty: input.deltaQty,
+            onHandAfter: next.toProps().onHandQty,
+            stockAdjustmentId: savedId,
+            actorAdminId: input.adjustedBy,
+            note: input.reason,
+          },
+        ],
+        { transaction: t },
+      );
+
+      return savedId;
     });
 
     // Publish OUTSIDE the transaction. The backorder-replenish listener

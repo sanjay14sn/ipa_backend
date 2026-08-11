@@ -9,6 +9,7 @@ import { InventoryLocation } from "./inventory-location.model";
 import { InventoryReservation } from "./inventory-reservation.model";
 import { ProgramKit } from "./program-kit.model";
 import { StockAdjustment } from "./stock-adjustment.model";
+import { StockMovement } from "./stock-movement.model";
 
 export {
   FranchiseKitItem,
@@ -22,6 +23,7 @@ export {
   InventoryReservation,
   ProgramKit,
   StockAdjustment,
+  StockMovement,
 };
 
 export const inventoryManagementPersistenceModels = [
@@ -36,4 +38,5 @@ export const inventoryManagementPersistenceModels = [
   FranchiseKitItem,
   FranchiseKitSelection,
   StockAdjustment,
+  StockMovement,
 ];

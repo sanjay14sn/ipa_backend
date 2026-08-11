@@ -2,15 +2,41 @@ import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize, Transaction } from "@sequelize/core";
 import { BaseRepository } from "@shared/repository/base.repository";
 import { OrderFulfillmentStatus } from "@shared/enums/domain.enums";
+import type {
+  OrderDisplayReader,
+  OrderDisplayRef,
+} from "../../index-contracts";
 import { OrderAggregate } from "../../domain/entities/order.aggregate";
 import { OrderMapper } from "../mappers/order.mapper";
 import { OrderLineRecord } from "../persistence/order-line.model";
 import { OrderRecord } from "../persistence/order.model";
 
 @Injectable()
-export class OrderRepository extends BaseRepository<OrderRecord, number> {
+export class OrderRepository
+  extends BaseRepository<OrderRecord, number>
+  implements OrderDisplayReader
+{
   constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(OrderRecord, sequelize);
+  }
+
+  /** ORDER_DISPLAY_READER: order id → referenceId + franchise name. */
+  async getOrderDisplayRefs(orderIds: number[]): Promise<OrderDisplayRef[]> {
+    const uniqueIds = [...new Set(orderIds)].filter((id) => Number.isInteger(id));
+    if (!uniqueIds.length) return [];
+    const rows = await this.findAll({
+      where: { id: { [Op.in]: uniqueIds } } as any,
+      attributes: ["id", "referenceId"],
+      include: [
+        { association: "franchise", attributes: ["name"], required: false },
+      ],
+      limit: uniqueIds.length,
+    } as any);
+    return rows.map((row) => ({
+      orderId: row.id,
+      referenceId: row.referenceId,
+      franchiseName: row.franchise?.name ?? null,
+    }));
   }
 
   async findFiltered(

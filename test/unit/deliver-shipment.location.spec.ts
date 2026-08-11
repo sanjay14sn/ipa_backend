@@ -14,11 +14,14 @@ function makeDeps(over: {
     updateAggregate: jest.fn().mockResolvedValue(undefined),
     findAggregateById: jest.fn().mockResolvedValue({ id: 9 }),
   };
-  const fulfilled = { fulfilled: true };
+  const fulfilled = { fulfilled: true, toProps: () => ({ onHandQty: 7 }) };
   const balance =
     'balance' in over
       ? over.balance
-      : { fulfill: jest.fn(() => fulfilled) };
+      : {
+          toProps: () => ({ onHandQty: 10 }),
+          fulfill: jest.fn(() => fulfilled),
+        };
   const balances = {
     findByItemAndLocationForUpdate: jest.fn().mockResolvedValue(balance),
     updateAggregate: jest.fn().mockResolvedValue(undefined),
@@ -65,6 +68,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.orders as any,
     d.orderLines as any,
     d.transactions as any,
+    { recordMovements: jest.fn().mockResolvedValue(undefined) } as any,
   );
 }
 

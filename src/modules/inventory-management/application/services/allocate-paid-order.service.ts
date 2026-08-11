@@ -8,8 +8,14 @@ import {
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { TransactionService } from "@infra/database/transaction.service";
+import {
+  StockMovementBucket,
+  StockMovementReason,
+} from "@shared/enums/domain.enums";
 import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
+import { StockMovementRepository } from "../../infrastructure/repositories/stock-movement.repository";
+import type { StockMovementDraft } from "../../index-contracts";
 
 @Injectable()
 export class AllocatePaidOrderService {
@@ -18,6 +24,7 @@ export class AllocatePaidOrderService {
     private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
     private readonly idempotency: EventIdempotencyRepository,
+    private readonly movements: StockMovementRepository,
   ) {}
 
   /**
@@ -41,6 +48,7 @@ export class AllocatePaidOrderService {
       if (!recorded) return null;
 
       const lines = [];
+      const movementDrafts: StockMovementDraft[] = [];
       let hasBackorder = false;
 
       for (const item of event.items) {
@@ -71,6 +79,17 @@ export class AllocatePaidOrderService {
           });
           shelfCommittedQty = result.shelfCommittedQty;
           shortQty = result.shortQty;
+          movementDrafts.push({
+            inventoryItemId: item.inventoryItemId,
+            locationId,
+            movementType:
+              shortQty > 0
+                ? StockMovementReason.ORDER_BACKORDER
+                : StockMovementReason.ORDER_RESERVE,
+            bucket: StockMovementBucket.ON_ORDER,
+            deltaQty: orderedQty,
+            orderId: event.orderId,
+          });
         }
         if (shortQty > 0) hasBackorder = true;
         lines.push({
@@ -79,6 +98,8 @@ export class AllocatePaidOrderService {
           backorderedQty: shortQty,
         });
       }
+
+      await this.movements.recordMovements(movementDrafts, { transaction: t });
 
       const payload = hasBackorder
         ? new InventoryManagementOrderBackorderedEvent(

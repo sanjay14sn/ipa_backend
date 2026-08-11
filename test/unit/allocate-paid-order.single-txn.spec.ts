@@ -32,6 +32,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.outbox as any,
     d.transactions as any,
     d.idempotency as any,
+    { recordMovements: jest.fn().mockResolvedValue(undefined) } as any,
   );
 }
 

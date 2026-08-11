@@ -2,6 +2,10 @@ import { Injectable } from "@nestjs/common";
 import { Op } from "@sequelize/core";
 import { ProcurementListQueryDto } from "../../application/dto/procurement-list-query.dto";
 import { PurchaseOrderStatus } from "@shared/enums/domain.enums";
+import type {
+  ReceiptDisplayReader,
+  ReceiptDisplayRef,
+} from "../../index-contracts";
 import { PurchaseOrder } from "../persistence/purchase-order.model";
 import { PurchaseOrderLine } from "../persistence/purchase-order-line.model";
 import { PurchaseReceipt } from "../persistence/purchase-receipt.model";
@@ -94,7 +98,36 @@ export type PreferredSupplierTermView = {
 };
 
 @Injectable()
-export class ProcurementReadRepository {
+export class ProcurementReadRepository implements ReceiptDisplayReader {
+  /** RECEIPT_DISPLAY_READER: receipt id → PO reference + supplier name. */
+  async getReceiptDisplayRefs(
+    receiptIds: number[],
+  ): Promise<ReceiptDisplayRef[]> {
+    const uniqueIds = [...new Set(receiptIds)].filter((id) =>
+      Number.isInteger(id),
+    );
+    if (!uniqueIds.length) return [];
+    const rows = (await PurchaseReceipt.findAll({
+      where: { id: { [Op.in]: uniqueIds } } as any,
+      attributes: ["id", "purchaseOrderId"],
+      include: [
+        {
+          association: "purchaseOrder",
+          attributes: ["referenceNo"],
+          required: false,
+        },
+        { association: "supplier", attributes: ["name"], required: false },
+      ],
+      limit: uniqueIds.length,
+    } as any)) as PurchaseReceipt[];
+    return rows.map((row) => ({
+      receiptId: row.id,
+      purchaseOrderId: row.purchaseOrderId,
+      poReferenceNo: row.purchaseOrder?.referenceNo ?? null,
+      supplierName: row.supplier?.name ?? null,
+    }));
+  }
+
   async listSuppliers(): Promise<ProcurementSupplierView[]> {
     const rows = (await ProcurementSupplier.findAll({
       order: [["name", "ASC"]],

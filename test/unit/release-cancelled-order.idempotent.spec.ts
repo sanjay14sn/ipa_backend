@@ -4,7 +4,11 @@ import { DomainEvent } from '@shared/events/domain-events.enum';
 function makeDeps() {
   const txn = { id: 'txn-1' };
   const balance = {
-    reduceOnOrderBy: jest.fn(() => ({ reduced: true })),
+    toProps: () => ({ onOrderQty: 5 }),
+    reduceOnOrderBy: jest.fn(() => ({
+      reduced: true,
+      toProps: () => ({ onOrderQty: 3 }),
+    })),
   };
   const balances = {
     findByItemAndLocationForUpdate: jest.fn().mockResolvedValue(balance),
@@ -24,6 +28,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.outbox as any,
     d.transactions as any,
     d.idempotency as any,
+    { recordMovements: jest.fn().mockResolvedValue(undefined) } as any,
   );
 }
 

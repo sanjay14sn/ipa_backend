@@ -129,6 +129,16 @@ export enum StockMovementReason {
 }
 
 /**
+ * Which balance column a stock_movements ledger row changed. Allocation and
+ * release move committed demand (`onOrderQty`); receipts, deliveries and
+ * manual adjustments move physical stock (`onHandQty`).
+ */
+export enum StockMovementBucket {
+  ON_HAND = 'ON_HAND',
+  ON_ORDER = 'ON_ORDER',
+}
+
+/**
  * Course-Instructor application/onboarding workflow states ONLY. Operational
  * status (valid / expired / void) is NO LONGER stored here — it is derived
  * from the instructor's latest CI agreement (see `CiOperationalStatus`). The

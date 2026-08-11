@@ -23,6 +23,7 @@
     "seed:program-codes": "node scripts/seed-program-codes.cjs",
     "backfill:entity-codes": "node scripts/backfill-entity-codes.cjs",
     "backfill:certificate-children": "node scripts/backfill-certificate-children.cjs",
+    "backfill:stock-movements": "node scripts/backfill-stock-movements.cjs",
     "seed:agreement-templates": "node scripts/seed-agreement-templates.cjs"
   },
   "dependencies": {

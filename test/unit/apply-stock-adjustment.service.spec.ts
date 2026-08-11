@@ -51,6 +51,7 @@ function makeService(deps: ReturnType<typeof makeDeps>) {
     deps.stockAdjustments as any,
     deps.outbox as any,
     deps.transactions as any,
+    { recordMovements: jest.fn().mockResolvedValue(undefined) } as any,
   );
 }
 

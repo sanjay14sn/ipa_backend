@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { InventoryManagementModule } from "@inventory-management/inventory-management.module";
+import { InventoryManagementReadModule } from "@inventory-management/inventory-management-read.module";
 import { OrderManagementModule } from "@order-management/order-management.module";
 import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
 import { FulfillmentAdminAuthController } from "./controllers/admin-auth.controller";
@@ -15,6 +16,8 @@ import { OrderCancelledListener } from "./application/listeners/order-cancelled.
 @Module({
   imports: [
     InventoryManagementModule,
+    /** Leaf: STOCK_MOVEMENT_RECORDER, no module edge. */
+    InventoryManagementReadModule,
     OrderManagementModule,
     FranchiseNetworkModule,
   ],

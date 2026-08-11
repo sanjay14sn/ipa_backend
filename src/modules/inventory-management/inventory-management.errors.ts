@@ -11,3 +11,17 @@ export class InventoryAllocationFailedError extends ErrorException {
     super("BAD_REQUEST", message);
   }
 }
+
+/** A stock-movement ledger draft violates an invariant (writer bug). */
+export class InvalidStockMovementError extends ErrorException {
+  constructor(message: string) {
+    super("BAD_REQUEST", message);
+  }
+}
+
+/** The movement-history date range is missing, inverted, or too wide. */
+export class InvalidStockMovementRangeError extends ErrorException {
+  constructor(message: string) {
+    super("BAD_REQUEST", message);
+  }
+}

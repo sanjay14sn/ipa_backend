@@ -7,7 +7,13 @@ import {
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { TransactionService } from "@infra/database/transaction.service";
+import {
+  StockMovementBucket,
+  StockMovementReason,
+} from "@shared/enums/domain.enums";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
+import { StockMovementRepository } from "../../infrastructure/repositories/stock-movement.repository";
+import type { StockMovementDraft } from "../../index-contracts";
 
 @Injectable()
 export class ReleaseCancelledOrderService {
@@ -16,6 +22,7 @@ export class ReleaseCancelledOrderService {
     private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
     private readonly idempotency: EventIdempotencyRepository,
+    private readonly movements: StockMovementRepository,
   ) {}
 
   /**
@@ -37,6 +44,7 @@ export class ReleaseCancelledOrderService {
       );
       if (!recorded) return null;
 
+      const movementDrafts: StockMovementDraft[] = [];
       for (const item of event.items) {
         const balance = await this.balances.findByItemAndLocationForUpdate(
           item.inventoryItemId,
@@ -44,11 +52,25 @@ export class ReleaseCancelledOrderService {
           t,
         );
         if (!balance) continue;
-        await this.balances.updateAggregate(
-          balance.reduceOnOrderBy(Math.max(0, item.orderedQty)),
-          { transaction: t },
-        );
+        const next = balance.reduceOnOrderBy(Math.max(0, item.orderedQty));
+        await this.balances.updateAggregate(next, { transaction: t });
+        // reduceOnOrderBy clamps at zero — record the delta actually applied,
+        // and skip the row entirely when nothing changed.
+        const appliedDelta =
+          balance.toProps().onOrderQty - next.toProps().onOrderQty;
+        if (appliedDelta > 0) {
+          movementDrafts.push({
+            inventoryItemId: item.inventoryItemId,
+            locationId,
+            movementType: StockMovementReason.ORDER_CANCEL_RELEASE,
+            bucket: StockMovementBucket.ON_ORDER,
+            deltaQty: -appliedDelta,
+            orderId: event.orderId,
+            actorAdminId: event.adminId ?? null,
+          });
+        }
       }
+      await this.movements.recordMovements(movementDrafts, { transaction: t });
 
       const payload = new InventoryManagementStockReleasedEvent(
         event.orderId,

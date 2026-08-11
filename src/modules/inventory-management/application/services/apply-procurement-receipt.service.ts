@@ -7,8 +7,14 @@ import {
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
 import { EventIdempotencyRepository } from "@shared/events/event-idempotency.repository";
 import { TransactionService } from "@infra/database/transaction.service";
+import {
+  StockMovementBucket,
+  StockMovementReason,
+} from "@shared/enums/domain.enums";
 import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
+import { StockMovementRepository } from "../../infrastructure/repositories/stock-movement.repository";
+import type { StockMovementDraft } from "../../index-contracts";
 
 @Injectable()
 export class ApplyProcurementReceiptService {
@@ -17,6 +23,7 @@ export class ApplyProcurementReceiptService {
     private readonly outbox: OutboxPublisherService,
     private readonly transactions: TransactionService,
     private readonly idempotency: EventIdempotencyRepository,
+    private readonly movements: StockMovementRepository,
   ) {}
 
   /**
@@ -39,6 +46,7 @@ export class ApplyProcurementReceiptService {
       );
       if (!recorded) return null;
 
+      const movementDrafts: StockMovementDraft[] = [];
       for (const item of event.items) {
         const current =
           (await this.balances.findByItemAndLocationForUpdate(
@@ -57,11 +65,22 @@ export class ApplyProcurementReceiptService {
             }),
             { transaction: t },
           ));
-        await this.balances.updateAggregate(
-          current.receive(item.receivedQty, item.unitCost),
-          { transaction: t },
-        );
+        const next = current.receive(item.receivedQty, item.unitCost);
+        await this.balances.updateAggregate(next, { transaction: t });
+        if (item.receivedQty > 0) {
+          movementDrafts.push({
+            inventoryItemId: item.inventoryItemId,
+            locationId,
+            movementType: StockMovementReason.SUPPLIER_RECEIVED,
+            bucket: StockMovementBucket.ON_HAND,
+            deltaQty: item.receivedQty,
+            onHandAfter: next.toProps().onHandQty,
+            purchaseReceiptId: event.receiptId,
+            actorAdminId: event.receivedBy,
+          });
+        }
       }
+      await this.movements.recordMovements(movementDrafts, { transaction: t });
 
       const payload = new InventoryManagementStockReceivedEvent(
         event.purchaseOrderId,

@@ -17,6 +17,7 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { CreateInventoryItemDto } from "../application/dto/create-inventory-item.dto";
 import { UpdateInventoryItemDto } from "../application/dto/update-inventory-item.dto";
 import { CreateStockAdjustmentDto } from "../application/dto/create-stock-adjustment.dto";
+import { GetStockMovementsQueryDto } from "../application/dto/get-stock-movements-query.dto";
 import { AssignProgramKitDto } from "../application/dto/assign-program-kit.dto";
 import { AssignCiTrainingLevelItemDto } from "../application/dto/assign-ci-training-level-item.dto";
 import { BulkAssignProgramKitDto } from "../application/dto/bulk-assign-program-kit.dto";
@@ -35,6 +36,7 @@ import { CreateInventoryItemService } from "../application/services/create-inven
 import { UpdateInventoryItemService } from "../application/services/update-inventory-item.service";
 import { ApplyStockAdjustmentService } from "../application/services/apply-stock-adjustment.service";
 import { InventoryQueryService } from "../application/services/inventory-query.service";
+import { InventoryMovementsQueryService } from "../application/services/inventory-movements-query.service";
 import { AssignLevelItemDto } from "../application/dto/assign-level-item.dto";
 
 @Controller()
@@ -45,6 +47,7 @@ export class InventoryManagementAdminAuthController {
     private readonly applyStockAdjustment: ApplyStockAdjustmentService,
     private readonly queries: InventoryQueryService,
     private readonly franchiseKit: FranchiseKitService,
+    private readonly movementsQuery: InventoryMovementsQueryService,
   ) {}
 
   /** Super admins may view another region's warehouse via regionLocationId; everyone else is scoped to their own warehouse. */
@@ -399,6 +402,31 @@ export class InventoryManagementAdminAuthController {
    * zero. Every adjustment is persisted in `stock_adjustments` with the
    * supplied reason.
    */
+  /**
+   * Per-item stock movement ledger for a mandatory date range. The range is
+   * required by the DTO — the history UI fetches only after the admin picks
+   * one, and the API refuses unbounded scans for the same reason.
+   */
+  @Get("inventory/:itemId/movements")
+  @UseGuards(AdminJwtGuard)
+  listStockMovements(
+    @Param("itemId", ParseIntPipe) itemId: number,
+    @Query() query: GetStockMovementsQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.movementsQuery.execute(
+      {
+        inventoryItemId: itemId,
+        fromDate: query.fromDate,
+        toDate: query.toDate,
+        movementType: query.movementType,
+        page: query.page,
+        limit: query.limit,
+      },
+      this.effectiveLocationId(admin, query.regionLocationId),
+    );
+  }
+
   @Post("inventory/stock-adjustments")
   @UseGuards(AdminJwtGuard)
   adjustStock(

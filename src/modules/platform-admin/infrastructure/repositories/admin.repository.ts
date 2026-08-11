@@ -1,6 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize } from "@sequelize/core";
 import { BaseRepository } from "@shared/repository/base.repository";
+import type {
+  AdminDisplayReader,
+  AdminDisplayRef,
+} from "../../index-contracts";
 import { Admin } from "../persistence/admin.model";
 import { buildListOptions } from "@shared/pagination/filter.builder";
 import {
@@ -9,9 +13,26 @@ import {
 } from "@shared/pagination/pagination.dto";
 
 @Injectable()
-export class AdminRepository extends BaseRepository<Admin, number> {
+export class AdminRepository
+  extends BaseRepository<Admin, number>
+  implements AdminDisplayReader
+{
   constructor(@Inject("SEQUELIZE") sequelize: Sequelize) {
     super(Admin, sequelize);
+  }
+
+  /** ADMIN_DISPLAY_READER: admin id → display name. */
+  async getAdminDisplayRefs(adminIds: number[]): Promise<AdminDisplayRef[]> {
+    const uniqueIds = [...new Set(adminIds)].filter((id) =>
+      Number.isInteger(id),
+    );
+    if (!uniqueIds.length) return [];
+    const rows = await this.findAll({
+      where: { id: { [Op.in]: uniqueIds } } as any,
+      attributes: ["id", "name"],
+      limit: uniqueIds.length,
+    } as any);
+    return rows.map((row) => ({ adminId: row.id, name: row.name }));
   }
 
   async listPaginated(query: ListQueryDto): Promise<PaginatedResult<Admin>> {
