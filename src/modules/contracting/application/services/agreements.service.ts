@@ -718,6 +718,71 @@ export class AgreementsService {
     return entity ? this.plainFromProps(entity.toProps()) : null;
   }
 
+  /**
+   * Attach-time back-fill: the CI already worked at this franchise before
+   * being recorded, so the per-franchise agreement is signed by both parties
+   * at `signedAt` (real entity transitions, like setupExistingCI) and
+   * promoted to ACTIVE immediately — no portal round-trip. Expiry derives
+   * from signedAt + tenure, so a long-past start date can produce an
+   * already-lapsed agreement (the daily sweep expires it) — intended.
+   * Same per-(CI, franchise) idempotency as issueCiAgreement; no
+   * trainingPlan (that stays on the handler agreement).
+   */
+  async issueBackSignedCiAgreement(input: {
+    instructorId: number;
+    instructorCode: string;
+    franchiseId: string;
+    franchiseeId: number;
+    programId: number;
+    tenure: number;
+    signedAt: Date;
+    createdBy?: number | null;
+    title?: string;
+  }) {
+    const existing = await this.agreementRepo.findCurrentByInstructorAndFranchise(
+      input.instructorId,
+      input.franchiseId,
+    );
+    if (existing) return this.plainFromProps(existing.toProps());
+
+    const franchiseAgreement =
+      await this.agreementRepo.findCurrentActiveForScope(
+        input.franchiseId,
+        input.programId,
+      );
+    const franchiseTerms =
+      franchiseAgreement &&
+      isFranchiseTerms(franchiseAgreement.kind, franchiseAgreement.terms)
+        ? (franchiseAgreement.terms as FranchiseTerms)
+        : null;
+    const terms: CiTerms = {
+      version: 1,
+      ciShare: franchiseTerms?.ciShare ?? null,
+    };
+
+    const savedProps = await this.transactions.run(async (t) => {
+      const created = await this.createBackSignedAgreement(
+        {
+          kind: AgreementKind.CI,
+          franchiseId: input.franchiseId,
+          franchiseeId: input.franchiseeId,
+          programId: input.programId,
+          courseInstructorId: input.instructorId,
+          title:
+            input.title ??
+            `Course Instructor Agreement ${input.instructorCode}`,
+          terms,
+          tenure: input.tenure,
+          signedAt: input.signedAt,
+          createdBy: input.createdBy ?? null,
+        },
+        t,
+      );
+      return this.activateBackfilled(created.id, t, input.signedAt);
+    });
+    return this.plainFromProps(savedProps);
+  }
+
   async isCourseInstructorCurrentlyValid(
     instructorId: number,
     asOf: Date = new Date(),

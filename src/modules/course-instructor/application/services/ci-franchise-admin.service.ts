@@ -5,6 +5,7 @@ import {
   CiAdminScopeForbiddenError,
   CiAlreadyAttachedError,
   CiAlreadyHandlerError,
+  CiAttachStartDateInvalidError,
   CiFranchiseTargetInvalidError,
   CiHandlerDetachError,
   CiNotApprovedError,
@@ -140,12 +141,25 @@ export class CiFranchiseAdminService {
 
   async attachFranchise(
     instructorId: number,
-    input: { franchiseId: string; tenure: number },
+    input: {
+      franchiseId: string;
+      tenure: number;
+      agreementStartDate?: string | null;
+    },
     admin: AdminJwtPayload,
   ): Promise<{ agreementId: number }> {
     const ci = await this.getScopedInstructor(instructorId, admin);
     if (ci.status !== CiStatus.Approved) {
       throw new CiNotApprovedError("attached to a franchise");
+    }
+    // Back-fill start date: the CI already worked there — the agreement is
+    // back-signed on this date instead of going through the portal sign flow.
+    let startDate: Date | null = null;
+    if (input.agreementStartDate) {
+      startDate = new Date(input.agreementStartDate);
+      if (Number.isNaN(startDate.getTime()) || startDate > new Date()) {
+        throw new CiAttachStartDateInvalidError();
+      }
     }
     const target = await this.assertAttachableTarget(
       input.franchiseId,
@@ -196,17 +210,32 @@ export class CiFranchiseAdminService {
       });
     }
 
-    // Full sign flow: born APPROVED (CI signs, franchisee countersigns,
-    // auto-activates). No trainingPlan — that stays on the handler agreement.
-    const agreement = await this.agreements.issueCiAgreement({
-      instructorId,
-      instructorCode: ci.instructorCode,
-      franchiseId: input.franchiseId,
-      franchiseeId: target.franchiseeId,
-      programId: ci.programId,
-      tenure: input.tenure,
-      trainingPlan: null,
-    });
+    // With a start date: back-signed on that date and ACTIVE immediately
+    // (the CI was already working there). Without: full sign flow — born
+    // APPROVED, CI signs, franchisee countersigns, auto-activates. Neither
+    // carries a trainingPlan — that stays on the handler agreement. Both are
+    // idempotent per (CI, franchise), which is what makes the self-healing
+    // re-attach above safe.
+    const agreement = startDate
+      ? await this.agreements.issueBackSignedCiAgreement({
+          instructorId,
+          instructorCode: ci.instructorCode,
+          franchiseId: input.franchiseId,
+          franchiseeId: target.franchiseeId,
+          programId: ci.programId,
+          tenure: input.tenure,
+          signedAt: startDate,
+          createdBy: admin.sub,
+        })
+      : await this.agreements.issueCiAgreement({
+          instructorId,
+          instructorCode: ci.instructorCode,
+          franchiseId: input.franchiseId,
+          franchiseeId: target.franchiseeId,
+          programId: ci.programId,
+          tenure: input.tenure,
+          trainingPlan: null,
+        });
     return { agreementId: (agreement as { id: number }).id };
   }
 

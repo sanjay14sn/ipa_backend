@@ -49,6 +49,15 @@ export class CiFranchiseTargetInvalidError extends ErrorException {
   }
 }
 
+export class CiAttachStartDateInvalidError extends ErrorException {
+  constructor() {
+    super(
+      "BAD_REQUEST",
+      "agreementStartDate must be a valid date, today or in the past",
+    );
+  }
+}
+
 export class CiAlreadyAttachedError extends ErrorException {
   constructor() {
     super("DUPLICATE_VALUE", {

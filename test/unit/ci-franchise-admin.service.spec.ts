@@ -49,6 +49,7 @@ describe('CiFranchiseAdminService', () => {
       },
       agreements: {
         issueCiAgreement: jest.fn().mockResolvedValue({ id: 201 }),
+        issueBackSignedCiAgreement: jest.fn().mockResolvedValue({ id: 202 }),
         voidAgreement: jest.fn().mockResolvedValue({ id: 101 }),
         getCurrentLiveCiAgreementForInstructorFranchise: jest
           .fn()
@@ -101,6 +102,41 @@ describe('CiFranchiseAdminService', () => {
           trainingPlan: null,
         }),
       );
+    });
+
+    it('with agreementStartDate: back-signs on that date, active immediately — no sign flow', async () => {
+      const { service, deps } = makeDeps();
+      const out = await service.attachFranchise(
+        1,
+        { franchiseId: TARGET_FR, tenure: 12, agreementStartDate: '2026-01-15' },
+        SUPER,
+      );
+      expect(out).toEqual({ agreementId: 202 });
+      expect(deps.agreements.issueBackSignedCiAgreement).toHaveBeenCalledWith(
+        expect.objectContaining({
+          instructorId: 1,
+          franchiseId: TARGET_FR,
+          tenure: 12,
+          signedAt: new Date('2026-01-15'),
+          createdBy: SUPER.sub,
+        }),
+      );
+      expect(deps.agreements.issueCiAgreement).not.toHaveBeenCalled();
+    });
+
+    it('rejects a future agreementStartDate', async () => {
+      const { service, deps } = makeDeps();
+      const future = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+        .toISOString()
+        .slice(0, 10);
+      await expect(
+        service.attachFranchise(
+          1,
+          { franchiseId: TARGET_FR, tenure: 12, agreementStartDate: future },
+          SUPER,
+        ),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+      expect(deps.membershipRepo.attach).not.toHaveBeenCalled();
     });
 
     it('rejects when already attached WITH a live agreement (genuine dup)', async () => {
