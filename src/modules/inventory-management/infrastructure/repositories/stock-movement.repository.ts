@@ -1,10 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize, Transaction, literal } from "@sequelize/core";
 import { BaseRepository } from "@shared/repository/base.repository";
-import {
-  StockMovementBucket,
-  StockMovementReason,
-} from "@shared/enums/domain.enums";
+import { StockMovementReason } from "@shared/enums/domain.enums";
 import type {
   StockMovementDraft,
   StockMovementRecorder,
@@ -23,11 +20,12 @@ export type StockMovementPageQuery = {
   limit: number;
 };
 
-export type OnHandMovementSummary = {
+export type MovementTypeSummary = {
   inventoryItemId: number;
-  increaseCount: number;
+  movementType: StockMovementReason;
+  /** Sum of positive deltas for this item+type in the range (0 if none). */
   increaseQty: number;
-  decreaseCount: number;
+  /** Sum of negative deltas (signed, <= 0) for this item+type in the range. */
   decreaseQty: number;
 };
 
@@ -76,28 +74,30 @@ export class StockMovementRepository
   }
 
   /**
-   * Per-item increase/decrease totals over a range, ON_HAND bucket only —
-   * physical stock in/out, not reservation churn. Items with no movements in
-   * the range are simply absent (callers fall back to zeros).
+   * Per-item, per-movement-type quantity totals over a range (all buckets —
+   * the type itself says whether it moves on-hand stock or committed demand).
+   * Item+type pairs with no movements are simply absent (callers fall back
+   * to zeros).
    */
-  async summarizeOnHandByItem(query: {
+  async summarizeByItemAndType(query: {
     inventoryItemIds: number[];
     locationId: number;
     from: Date;
     to: Date;
-  }): Promise<OnHandMovementSummary[]> {
+  }): Promise<MovementTypeSummary[]> {
     if (!query.inventoryItemIds.length) return [];
     const rows = (await (this.model as any).findAll({
-      // One group row per item, so the item-id count is an exact bound.
-      limit: query.inventoryItemIds.length,
+      // One group row per item x movement type, so this is an exact bound.
+      limit:
+        query.inventoryItemIds.length *
+        Object.values(StockMovementReason).length,
       attributes: [
         "inventoryItemId",
-        [literal(`COUNT(*) FILTER (WHERE "deltaQty" > 0)`), "increaseCount"],
+        "movementType",
         [
           literal(`COALESCE(SUM("deltaQty") FILTER (WHERE "deltaQty" > 0), 0)`),
           "increaseQty",
         ],
-        [literal(`COUNT(*) FILTER (WHERE "deltaQty" < 0)`), "decreaseCount"],
         [
           literal(`COALESCE(SUM("deltaQty") FILTER (WHERE "deltaQty" < 0), 0)`),
           "decreaseQty",
@@ -106,21 +106,22 @@ export class StockMovementRepository
       where: {
         inventoryItemId: { [Op.in]: query.inventoryItemIds },
         locationId: query.locationId,
-        bucket: StockMovementBucket.ON_HAND,
         occurredAt: { [Op.gte]: query.from, [Op.lte]: query.to },
       },
-      group: ["inventoryItemId"],
-      // Must order by the grouped column: with `limit` set, Sequelize injects
+      group: ["inventoryItemId", "movementType"],
+      // Must order by grouped columns: with `limit` set, Sequelize injects
       // ORDER BY the primary key when no order is given, which Postgres
       // rejects inside GROUP BY.
-      order: [["inventoryItemId", "ASC"]],
+      order: [
+        ["inventoryItemId", "ASC"],
+        ["movementType", "ASC"],
+      ],
       raw: true,
     })) as Array<Record<string, unknown>>;
     return rows.map((row) => ({
       inventoryItemId: Number(row.inventoryItemId),
-      increaseCount: Number(row.increaseCount ?? 0),
+      movementType: row.movementType as StockMovementReason,
       increaseQty: Number(row.increaseQty ?? 0),
-      decreaseCount: Number(row.decreaseCount ?? 0),
       decreaseQty: Number(row.decreaseQty ?? 0),
     }));
   }

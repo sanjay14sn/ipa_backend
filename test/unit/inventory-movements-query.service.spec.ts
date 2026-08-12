@@ -13,7 +13,7 @@ function makeDeps(overrides: Record<string, any> = {}) {
     },
     movements: {
       findPaginatedByItem: jest.fn().mockResolvedValue({ rows: [], total: 0 }),
-      summarizeOnHandByItem: jest.fn().mockResolvedValue([]),
+      summarizeByItemAndType: jest.fn().mockResolvedValue([]),
     },
     orderRefs: { getOrderDisplayRefs: jest.fn().mockResolvedValue([]) },
     receiptRefs: { getReceiptDisplayRefs: jest.fn().mockResolvedValue([]) },
@@ -151,7 +151,7 @@ describe('InventoryMovementsQueryService', () => {
   });
 
   describe('exportSummaryCsv', () => {
-    it('emits one row per filtered item, zeros for items without movements', async () => {
+    it('emits one row per filtered item with a column per movement type', async () => {
       const d = makeDeps({
         inventoryQueries: {
           listFiltered: jest.fn().mockResolvedValue([
@@ -175,13 +175,30 @@ describe('InventoryMovementsQueryService', () => {
         },
         movements: {
           findPaginatedByItem: jest.fn(),
-          summarizeOnHandByItem: jest.fn().mockResolvedValue([
+          summarizeByItemAndType: jest.fn().mockResolvedValue([
             {
               inventoryItemId: 1,
-              increaseCount: 2,
+              movementType: StockMovementReason.SUPPLIER_RECEIVED,
               increaseQty: 120,
-              decreaseCount: 1,
+              decreaseQty: 0,
+            },
+            {
+              inventoryItemId: 1,
+              movementType: StockMovementReason.ORDER_FULFILL,
+              increaseQty: 0,
               decreaseQty: -30,
+            },
+            {
+              inventoryItemId: 1,
+              movementType: StockMovementReason.MANUAL_ADJUSTMENT,
+              increaseQty: 10,
+              decreaseQty: -5,
+            },
+            {
+              inventoryItemId: 1,
+              movementType: StockMovementReason.ORDER_BACKORDER,
+              increaseQty: 25,
+              decreaseQty: 0,
             },
           ]),
         },
@@ -196,16 +213,27 @@ describe('InventoryMovementsQueryService', () => {
         expect.objectContaining({ programId: 3 }),
         1,
       );
-      expect(d.movements.summarizeOnHandByItem).toHaveBeenCalledWith(
+      expect(d.movements.summarizeByItemAndType).toHaveBeenCalledWith(
         expect.objectContaining({ inventoryItemIds: [1, 2], locationId: 1 }),
       );
       const lines = csv.trim().split('\r\n');
       expect(lines).toHaveLength(3);
-      expect(lines[0]).toContain('Increase Movements');
-      expect(lines[1]).toBe(
-        '"Student Abacus, 17 rod",AB-1,Equipment,Active,50,2,120,1,30,90',
+      expect(lines[0]).toBe(
+        'Item Name,SKU,Category,Status,On Hand (current),' +
+          'Received (Stock Increase),Dispatched (Stock Decrease),' +
+          'Adjusted - Increase,Adjusted - Decrease,' +
+          'Allocated (On-order Increase),Backordered (On-order Increase),' +
+          'Released (On-order Decrease),' +
+          'Total Stock Increase,Total Stock Decrease,Net Stock Change',
       );
-      expect(lines[2]).toBe('Workbook,BK-1,Uncategorized,Inactive,0,0,0,0,0,0');
+      // received 120, dispatched 30, adjusted +10/-5, backordered 25:
+      // totals 130 in / 35 out, net +95.
+      expect(lines[1]).toBe(
+        '"Student Abacus, 17 rod",AB-1,Equipment,Active,50,120,30,10,5,0,25,0,130,35,95',
+      );
+      expect(lines[2]).toBe(
+        'Workbook,BK-1,Uncategorized,Inactive,0,0,0,0,0,0,0,0,0,0,0',
+      );
     });
 
     it('rejects an inverted range without touching the catalog', async () => {

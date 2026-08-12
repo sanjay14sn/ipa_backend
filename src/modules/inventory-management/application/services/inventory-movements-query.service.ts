@@ -130,28 +130,41 @@ export class InventoryMovementsQueryService {
       },
       locationId,
     );
-    const summaries = await this.movements.summarizeOnHandByItem({
+    const summaries = await this.movements.summarizeByItemAndType({
       inventoryItemIds: items.map((item) => item.id),
       locationId,
       from,
       to,
     });
-    const byItemId = new Map(summaries.map((s) => [s.inventoryItemId, s]));
+    const byItemAndType = new Map(
+      summaries.map((s) => [`${s.inventoryItemId}:${s.movementType}`, s]),
+    );
+    const qty = (
+      itemId: number,
+      type: StockMovementReason,
+      direction: "increase" | "decrease",
+    ): number => {
+      const summary = byItemAndType.get(`${itemId}:${type}`);
+      if (!summary) return 0;
+      return direction === "increase"
+        ? summary.increaseQty
+        : Math.abs(summary.decreaseQty);
+    };
     return buildInventoryMovementsCsv(
-      items.map((item) => {
-        const summary = byItemId.get(item.id);
-        return {
-          name: item.name,
-          sku: item.sku,
-          category: item.category ?? null,
-          isActive: item.isActive,
-          onHandQty: item.onHandQty,
-          increaseCount: summary?.increaseCount ?? 0,
-          increaseQty: summary?.increaseQty ?? 0,
-          decreaseCount: summary?.decreaseCount ?? 0,
-          decreaseQty: summary?.decreaseQty ?? 0,
-        };
-      }),
+      items.map((item) => ({
+        name: item.name,
+        sku: item.sku,
+        category: item.category ?? null,
+        isActive: item.isActive,
+        onHandQty: item.onHandQty,
+        receivedQty: qty(item.id, StockMovementReason.SUPPLIER_RECEIVED, "increase"),
+        dispatchedQty: qty(item.id, StockMovementReason.ORDER_FULFILL, "decrease"),
+        adjustedIncreaseQty: qty(item.id, StockMovementReason.MANUAL_ADJUSTMENT, "increase"),
+        adjustedDecreaseQty: qty(item.id, StockMovementReason.MANUAL_ADJUSTMENT, "decrease"),
+        allocatedQty: qty(item.id, StockMovementReason.ORDER_RESERVE, "increase"),
+        backorderedQty: qty(item.id, StockMovementReason.ORDER_BACKORDER, "increase"),
+        releasedQty: qty(item.id, StockMovementReason.ORDER_CANCEL_RELEASE, "decrease"),
+      })),
     );
   }
 
