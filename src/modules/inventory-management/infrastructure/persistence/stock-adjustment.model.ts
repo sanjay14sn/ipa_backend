@@ -38,9 +38,13 @@ export class StockAdjustment extends Model<
   @NotNull
   declare deltaQty: number;
 
-  @Attribute(DataTypes.STRING(500))
+  @Attribute(DataTypes.STRING(40))
   @NotNull
-  declare reason: string;
+  declare reasonType: string;
+
+  /** Optional free-text details; required (by the domain) when reasonType is OTHER. */
+  @Attribute(DataTypes.STRING(500))
+  declare reason: string | null;
 
   @Attribute(DataTypes.DECIMAL(10, 2))
   declare unitCost: number | null;

@@ -19,6 +19,13 @@ export class InvalidStockMovementError extends ErrorException {
   }
 }
 
+/** A stock adjustment violates a reason-type rule (direction, missing details). */
+export class InvalidStockAdjustmentError extends ErrorException {
+  constructor(message: string) {
+    super("BAD_REQUEST", message);
+  }
+}
+
 /** The movement-history date range is missing, inverted, or too wide. */
 export class InvalidStockMovementRangeError extends ErrorException {
   constructor(message: string) {

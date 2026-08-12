@@ -1,6 +1,6 @@
 import {
+  IsEnum,
   IsInt,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -9,6 +9,7 @@ import {
   Min,
   NotEquals,
 } from "class-validator";
+import { StockAdjustmentReasonType } from "@shared/enums/domain.enums";
 
 export class CreateStockAdjustmentDto {
   @IsInt()
@@ -25,10 +26,18 @@ export class CreateStockAdjustmentDto {
   @NotEquals(0)
   deltaQty: number;
 
+  /**
+   * Why the adjustment happened. Direction rules (e.g. DAMAGED can only
+   * remove stock) are enforced by the domain aggregate.
+   */
+  @IsEnum(StockAdjustmentReasonType)
+  reasonType: StockAdjustmentReasonType;
+
+  /** Optional details; the domain requires them when reasonType is OTHER. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
   @MaxLength(500)
-  reason: string;
+  reason?: string;
 
   /**
    * Only honored for positive adjustments. When omitted, the existing

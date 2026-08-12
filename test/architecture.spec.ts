@@ -213,7 +213,7 @@ const TAIL_BUDGET = {
    * tail has not shrunk, and inline codes are what make error handling
    * untypeable and inconsistent across contexts.
    */
-  inlineErrorException: 407,
+  inlineErrorException: 405,
 };
 
 describe('code-shape tails', () => {

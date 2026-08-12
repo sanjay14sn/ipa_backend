@@ -1,3 +1,4 @@
+import { StockAdjustmentReasonType } from "@shared/enums/domain.enums";
 import { StockAdjustmentAggregate } from "../../domain/entities/stock-adjustment.aggregate";
 import { StockAdjustment } from "../persistence/stock-adjustment.model";
 
@@ -8,6 +9,7 @@ export class StockAdjustmentMapper {
       inventoryItemId: model.inventoryItemId,
       locationId: model.locationId,
       deltaQty: model.deltaQty,
+      reasonType: model.reasonType as StockAdjustmentReasonType,
       reason: model.reason,
       unitCost: model.unitCost === null ? null : Number(model.unitCost),
       adjustedBy: model.adjustedBy,
@@ -23,6 +25,7 @@ export class StockAdjustmentMapper {
       inventoryItemId: props.inventoryItemId,
       locationId: props.locationId,
       deltaQty: props.deltaQty,
+      reasonType: props.reasonType,
       reason: props.reason,
       unitCost: props.unitCost,
       adjustedBy: props.adjustedBy,

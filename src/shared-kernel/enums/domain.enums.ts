@@ -139,6 +139,25 @@ export enum StockMovementBucket {
 }
 
 /**
+ * Why a manual stock adjustment was made. Each type constrains the allowed
+ * direction (see StockAdjustmentAggregate); OTHER requires free-text details.
+ */
+export enum StockAdjustmentReasonType {
+  CYCLE_COUNT_CORRECTION = 'CYCLE_COUNT_CORRECTION',
+  DATA_ENTRY_CORRECTION = 'DATA_ENTRY_CORRECTION',
+  OPENING_STOCK = 'OPENING_STOCK',
+  PURCHASE_WITHOUT_PO = 'PURCHASE_WITHOUT_PO',
+  RETURN_FROM_FRANCHISEE = 'RETURN_FROM_FRANCHISEE',
+  DAMAGED = 'DAMAGED',
+  EXPIRED_OR_OBSOLETE = 'EXPIRED_OR_OBSOLETE',
+  LOST_OR_STOLEN = 'LOST_OR_STOLEN',
+  RETURN_TO_SUPPLIER = 'RETURN_TO_SUPPLIER',
+  INTERNAL_USE = 'INTERNAL_USE',
+  SAMPLE_OR_DEMO = 'SAMPLE_OR_DEMO',
+  OTHER = 'OTHER',
+}
+
+/**
  * Course-Instructor application/onboarding workflow states ONLY. Operational
  * status (valid / expired / void) is NO LONGER stored here — it is derived
  * from the instructor's latest CI agreement (see `CiOperationalStatus`). The

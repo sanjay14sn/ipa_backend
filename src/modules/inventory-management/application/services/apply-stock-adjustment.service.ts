@@ -5,11 +5,15 @@ import { OutboxPublisherService } from "@shared/events/outbox-publisher.service"
 import { TransactionService } from "@infra/database/transaction.service";
 import { ErrorException } from "@shared/errors/error-exception";
 import {
+  StockAdjustmentReasonType,
   StockMovementBucket,
   StockMovementReason,
 } from "@shared/enums/domain.enums";
 import { InventoryBalanceAggregate } from "../../domain/entities/inventory-balance.aggregate";
-import { StockAdjustmentAggregate } from "../../domain/entities/stock-adjustment.aggregate";
+import {
+  STOCK_ADJUSTMENT_REASON_LABELS,
+  StockAdjustmentAggregate,
+} from "../../domain/entities/stock-adjustment.aggregate";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
 import { StockAdjustmentRepository } from "../../infrastructure/repositories/stock-adjustment.repository";
 import { StockMovementRepository } from "../../infrastructure/repositories/stock-movement.repository";
@@ -18,7 +22,9 @@ export type ApplyStockAdjustmentInput = {
   inventoryItemId: number;
   locationId: number;
   deltaQty: number;
-  reason: string;
+  reasonType: StockAdjustmentReasonType;
+  /** Optional details; required when reasonType is OTHER. */
+  reason?: string | null;
   unitCost?: number | null;
   adjustedBy: number;
 };
@@ -40,6 +46,7 @@ export class ApplyStockAdjustmentService {
       input.unitCost === undefined || input.unitCost === null
         ? null
         : input.unitCost;
+    const details = input.reason?.trim() ? input.reason.trim() : null;
 
     // Validate the audit-row invariants up front so we fail fast before
     // any DB work. The aggregate also enforces these.
@@ -47,10 +54,17 @@ export class ApplyStockAdjustmentService {
       inventoryItemId: input.inventoryItemId,
       locationId: input.locationId,
       deltaQty: input.deltaQty,
-      reason: input.reason,
+      reasonType: input.reasonType,
+      reason: details,
       unitCost,
       adjustedBy: input.adjustedBy,
     });
+
+    // Self-contained ledger note: "Damaged — monsoon leakage" / "Opening stock".
+    const reasonLabel = STOCK_ADJUSTMENT_REASON_LABELS[input.reasonType];
+    const movementNote = (
+      details ? `${reasonLabel} — ${details}` : reasonLabel
+    ).slice(0, 500);
 
     const stockAdjustmentId = await this.transactions.run(async (t) => {
       let current = await this.balances.findByItemAndLocationForUpdate(
@@ -105,7 +119,7 @@ export class ApplyStockAdjustmentService {
             onHandAfter: next.toProps().onHandQty,
             stockAdjustmentId: savedId,
             actorAdminId: input.adjustedBy,
-            note: input.reason,
+            note: movementNote,
           },
         ],
         { transaction: t },

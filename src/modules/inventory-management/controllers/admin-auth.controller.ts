@@ -437,7 +437,8 @@ export class InventoryManagementAdminAuthController {
       inventoryItemId: dto.inventoryItemId,
       locationId: dto.locationId ?? admin.warehouseLocationId ?? 1,
       deltaQty: dto.deltaQty,
-      reason: dto.reason,
+      reasonType: dto.reasonType,
+      reason: dto.reason ?? null,
       unitCost: dto.unitCost ?? null,
       adjustedBy: admin.sub,
     });

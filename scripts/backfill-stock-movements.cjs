@@ -99,11 +99,18 @@ async function main() {
 
     const movements = [];
 
-    // 1. Manual adjustments — authoritative table.
+    // 1. Manual adjustments — authoritative table. Adjustments the app has
+    // already written a live ledger row for are excluded, so a late --redo
+    // cannot duplicate them.
     const adjustments = await client.query(`
-      SELECT id, "inventoryItemId", "locationId", "deltaQty", reason,
-             "adjustedBy", "createdAt"
-      FROM stock_adjustments ORDER BY id
+      SELECT a.id, a."inventoryItemId", a."locationId", a."deltaQty", a.reason,
+             a."adjustedBy", a."createdAt"
+      FROM stock_adjustments a
+      WHERE NOT EXISTS (
+        SELECT 1 FROM stock_movements m
+        WHERE m."stockAdjustmentId" = a.id AND m.backfilled = FALSE
+      )
+      ORDER BY a.id
     `);
     for (const a of adjustments.rows) {
       movements.push({
@@ -129,6 +136,10 @@ async function main() {
       JOIN purchase_receipts r ON r.id = l."purchaseReceiptId"
       LEFT JOIN purchase_orders po ON po.id = r."purchaseOrderId"
       WHERE l."receivedQty" > 0
+        AND NOT EXISTS (
+          SELECT 1 FROM stock_movements m
+          WHERE m."purchaseReceiptId" = r.id AND m.backfilled = FALSE
+        )
       ORDER BY l.id
     `);
     for (const r of receipts.rows) {
@@ -154,6 +165,10 @@ async function main() {
       JOIN orders o ON o.id = s."orderId"
       JOIN order_items oi ON oi."orderId" = s."orderId"
       WHERE s.status = 'DELIVERED' AND oi."fulfilledQty" > 0
+        AND NOT EXISTS (
+          SELECT 1 FROM stock_movements m
+          WHERE m."shipmentId" = s.id AND m.backfilled = FALSE
+        )
       ORDER BY s.id, oi.id
     `);
     for (const d of deliveries.rows) {

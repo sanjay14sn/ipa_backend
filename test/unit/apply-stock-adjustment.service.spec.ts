@@ -1,7 +1,9 @@
 import { ApplyStockAdjustmentService } from '@inventory-management/application/services/apply-stock-adjustment.service';
 import { InventoryBalanceAggregate } from '@inventory-management/domain/entities/inventory-balance.aggregate';
 import { StockAdjustmentAggregate } from '@inventory-management/domain/entities/stock-adjustment.aggregate';
+import { InvalidStockAdjustmentError } from '@inventory-management/inventory-management.errors';
 import { ErrorException } from '@shared/errors/error-exception';
+import { StockAdjustmentReasonType } from '@shared/enums/domain.enums';
 import { DomainEvent } from '@shared/events/domain-events.enum';
 
 function makeBalance(onHandQty: number, weightedAverageCost = 0) {
@@ -58,6 +60,7 @@ function makeService(deps: ReturnType<typeof makeDeps>) {
 const baseInput = {
   inventoryItemId: 100,
   locationId: 1,
+  reasonType: StockAdjustmentReasonType.CYCLE_COUNT_CORRECTION,
   reason: 'physical recount',
   adjustedBy: 42,
 };
@@ -190,13 +193,62 @@ describe('ApplyStockAdjustmentService', () => {
       expect(deps.transactions.run).not.toHaveBeenCalled();
     });
 
-    it('rejects empty reason before any DB work', async () => {
+    it('rejects OTHER without details before any DB work', async () => {
       const deps = makeDeps(makeBalance(10));
       const service = makeService(deps);
 
       await expect(
-        service.execute({ ...baseInput, reason: '   ', deltaQty: 5 }),
-      ).rejects.toBeInstanceOf(ErrorException);
+        service.execute({
+          ...baseInput,
+          reasonType: StockAdjustmentReasonType.OTHER,
+          reason: '   ',
+          deltaQty: 5,
+        }),
+      ).rejects.toBeInstanceOf(InvalidStockAdjustmentError);
+
+      expect(deps.transactions.run).not.toHaveBeenCalled();
+    });
+
+    it('allows a typed reason without details', async () => {
+      const deps = makeDeps(makeBalance(10));
+      const service = makeService(deps);
+
+      const result = await service.execute({
+        ...baseInput,
+        reasonType: StockAdjustmentReasonType.OPENING_STOCK,
+        reason: undefined,
+        deltaQty: 5,
+      });
+
+      expect(result).toEqual({ stockAdjustmentId: 555 });
+    });
+
+    it('rejects a negative delta for an add-only reason type', async () => {
+      const deps = makeDeps(makeBalance(10));
+      const service = makeService(deps);
+
+      await expect(
+        service.execute({
+          ...baseInput,
+          reasonType: StockAdjustmentReasonType.RETURN_FROM_FRANCHISEE,
+          deltaQty: -5,
+        }),
+      ).rejects.toBeInstanceOf(InvalidStockAdjustmentError);
+
+      expect(deps.transactions.run).not.toHaveBeenCalled();
+    });
+
+    it('rejects a positive delta for a remove-only reason type', async () => {
+      const deps = makeDeps(makeBalance(10));
+      const service = makeService(deps);
+
+      await expect(
+        service.execute({
+          ...baseInput,
+          reasonType: StockAdjustmentReasonType.DAMAGED,
+          deltaQty: 5,
+        }),
+      ).rejects.toBeInstanceOf(InvalidStockAdjustmentError);
 
       expect(deps.transactions.run).not.toHaveBeenCalled();
     });
