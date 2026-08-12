@@ -157,6 +157,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
       include: [
+        { model: Franchise, attributes: ["id", "name"] },
         {
           model: Level,
           attributes: ["id", "name", "code", "streamId", "displayOrder"],
