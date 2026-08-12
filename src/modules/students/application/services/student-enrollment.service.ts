@@ -24,6 +24,7 @@ import {
   type FranchiseReader,
 } from "@franchise-network/index-contracts";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
+import { buildStudentExportCsv } from "./student-csv.builder";
 
 @Injectable()
 export class StudentEnrollmentService {
@@ -83,6 +84,27 @@ export class StudentEnrollmentService {
             : null,
       })),
     };
+  }
+
+  /**
+   * Full filtered roster as CSV — same filters/search and staff-admin
+   * scoping as {@link listForAdmin}, without pagination.
+   */
+  async exportForAdminCsv(
+    query: ListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ): Promise<string> {
+    const visible = await this.franchiseReads.listVisibleFranchiseIdsForAdmin(
+      admin as never,
+    );
+    const rows = await this.repo.listAllForAdminExport(query, visible);
+    return buildStudentExportCsv(
+      rows.map((r) =>
+        typeof (r as any).get === "function"
+          ? (r as any).get({ plain: true })
+          : (r as unknown as Record<string, unknown>),
+      ),
+    );
   }
 
   /**

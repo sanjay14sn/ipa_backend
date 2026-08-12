@@ -15,6 +15,7 @@ function makeService(visible: string[] | null) {
       page: 1,
       limit: 10,
     })),
+    listAllForAdminExport: jest.fn(async () => []),
     findById: jest.fn(async (id: number) => ({ id, franchiseId: 'F-OTHER' })),
   };
   const franchiseReads = {
@@ -79,5 +80,20 @@ describe('admin student reads are franchise-scoped', () => {
     await expect(service.findById(42, superAdmin)).resolves.toMatchObject({
       id: 42,
     });
+  });
+
+  it('applies the same allowlist to the CSV export', async () => {
+    const { service, repo } = makeService(['F-1', 'F-2']);
+    await service.exportForAdminCsv({}, staff);
+    expect(repo.listAllForAdminExport).toHaveBeenCalledWith(
+      {},
+      ['F-1', 'F-2'],
+    );
+  });
+
+  it('leaves the super-admin export unrestricted', async () => {
+    const { service, repo } = makeService(null);
+    await service.exportForAdminCsv({}, superAdmin);
+    expect(repo.listAllForAdminExport).toHaveBeenCalledWith({}, null);
   });
 });

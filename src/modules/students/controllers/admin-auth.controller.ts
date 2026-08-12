@@ -8,8 +8,10 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { IsDateString } from "class-validator";
 import { AdminJwtGuard } from "../../../infrastructure/auth/admin-jwt.guard";
 import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator";
@@ -37,6 +39,29 @@ export class StudentAdminController {
   @Get()
   list(@Query() query: ListQueryDto, @CurrentUser() user: AdminJwtPayload) {
     return this.enrollment.listForAdmin(query, user);
+  }
+
+  /**
+   * Full filtered export of the admin roster (page/limit ignored). Takes
+   * @Res() to bypass the global ResponseInterceptor so the body is raw CSV,
+   * not `{success, data, requestId}`. Declared before ":id" so the static
+   * segment wins.
+   */
+  @Get("export")
+  async exportList(
+    @Query() query: ListQueryDto,
+    @CurrentUser() user: AdminJwtPayload,
+    @Res() res: Response,
+  ): Promise<void> {
+    const csv = await this.enrollment.exportForAdminCsv(query, user);
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="students-export-${stamp}.csv"`,
+    );
+    // BOM so Excel decodes the body as UTF-8.
+    res.send(`\uFEFF${csv}`);
   }
 
   @Get("lifecycle")

@@ -8,6 +8,7 @@ import {
 } from "../../domain/entities/student.entity";
 import type { StudentStatus } from "../../domain/entities/student.entity";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
+import { buildListOptions } from "../../../../shared-kernel/pagination/filter.builder";
 import {
   ListQueryDto,
   PaginatedResult,
@@ -113,12 +114,11 @@ export class StudentRepository extends BaseRepository<Student, number> {
     return result;
   }
 
-  /**
-   * @param visibleFranchiseIds `null` = unrestricted (super admin). An array
-   * restricts the result to those franchises; an EMPTY array must therefore
-   * match nothing, not everything.
-   */
-  listForAdmin(query: ListQueryDto, visibleFranchiseIds?: string[] | null) {
+  /** Shared filter-building for the admin list and its CSV export. */
+  private buildAdminListWhere(
+    query: ListQueryDto,
+    visibleFranchiseIds?: string[] | null,
+  ) {
     const staticWhere: Record<string, unknown> = {};
     const fid = (query as any).franchiseId?.trim();
     if (fid) staticWhere.franchiseId = fid;
@@ -151,19 +151,62 @@ export class StudentRepository extends BaseRepository<Student, number> {
         idStatusVal === "Not Issued" ? "Not Requested" : idStatusVal;
     }
 
+    return { staticWhere, extraWhere };
+  }
+
+  private adminListInclude() {
+    return [
+      { model: Franchise, attributes: ["id", "name"] },
+      {
+        model: Level,
+        attributes: ["id", "name", "code", "streamId", "displayOrder"],
+        include: [{ model: Stream, attributes: ["id", "name"] }],
+      },
+    ];
+  }
+
+  /**
+   * @param visibleFranchiseIds `null` = unrestricted (super admin). An array
+   * restricts the result to those franchises; an EMPTY array must therefore
+   * match nothing, not everything.
+   */
+  listForAdmin(query: ListQueryDto, visibleFranchiseIds?: string[] | null) {
+    const { staticWhere, extraWhere } = this.buildAdminListWhere(
+      query,
+      visibleFranchiseIds,
+    );
     return this.pagination.paginateWithQuery<Student>(Student, query, {
       staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-      include: [
-        { model: Franchise, attributes: ["id", "name"] },
-        {
-          model: Level,
-          attributes: ["id", "name", "code", "streamId", "displayOrder"],
-          include: [{ model: Stream, attributes: ["id", "name"] }],
-        },
-      ],
+      include: this.adminListInclude(),
+    });
+  }
+
+  /**
+   * Every row matching the admin list filters, unpaginated (CSV export) —
+   * findPaginated clamps to MAX_PAGE_LIMIT. The 10_000 ceiling satisfies the
+   * architecture findAll budget.
+   */
+  async listAllForAdminExport(
+    query: ListQueryDto,
+    visibleFranchiseIds?: string[] | null,
+  ): Promise<Student[]> {
+    const { staticWhere, extraWhere } = this.buildAdminListWhere(
+      query,
+      visibleFranchiseIds,
+    );
+    const options = buildListOptions<Student>(query, {
+      staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
+      extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
+      searchFields: ["name", "rollNo", "email"],
+      defaultSortField: "id",
+    });
+    return this.findAll({
+      ...options,
+      include: this.adminListInclude(),
+      limit: 10_000,
     });
   }
 
