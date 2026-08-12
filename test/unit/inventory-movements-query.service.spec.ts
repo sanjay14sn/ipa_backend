@@ -13,10 +13,12 @@ function makeDeps(overrides: Record<string, any> = {}) {
     },
     movements: {
       findPaginatedByItem: jest.fn().mockResolvedValue({ rows: [], total: 0 }),
+      summarizeOnHandByItem: jest.fn().mockResolvedValue([]),
     },
     orderRefs: { getOrderDisplayRefs: jest.fn().mockResolvedValue([]) },
     receiptRefs: { getReceiptDisplayRefs: jest.fn().mockResolvedValue([]) },
     adminRefs: { getAdminDisplayRefs: jest.fn().mockResolvedValue([]) },
+    inventoryQueries: { listFiltered: jest.fn().mockResolvedValue([]) },
     ...overrides,
   };
 }
@@ -28,6 +30,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.orderRefs as any,
     d.receiptRefs as any,
     d.adminRefs as any,
+    d.inventoryQueries as any,
   );
 }
 
@@ -145,5 +148,75 @@ describe('InventoryMovementsQueryService', () => {
     expect(result.rows[1].order).toBeNull();
     expect(result.rows[1].actorName).toBe('Priya Nair');
     expect(result.rows[1].note).toBe('Cycle count correction');
+  });
+
+  describe('exportSummaryCsv', () => {
+    it('emits one row per filtered item, zeros for items without movements', async () => {
+      const d = makeDeps({
+        inventoryQueries: {
+          listFiltered: jest.fn().mockResolvedValue([
+            {
+              id: 1,
+              name: 'Student Abacus, 17 rod',
+              sku: 'AB-1',
+              category: 'Equipment',
+              isActive: true,
+              onHandQty: 50,
+            },
+            {
+              id: 2,
+              name: 'Workbook',
+              sku: 'BK-1',
+              category: null,
+              isActive: false,
+              onHandQty: 0,
+            },
+          ]),
+        },
+        movements: {
+          findPaginatedByItem: jest.fn(),
+          summarizeOnHandByItem: jest.fn().mockResolvedValue([
+            {
+              inventoryItemId: 1,
+              increaseCount: 2,
+              increaseQty: 120,
+              decreaseCount: 1,
+              decreaseQty: -30,
+            },
+          ]),
+        },
+      });
+
+      const csv = await makeService(d).exportSummaryCsv(
+        { fromDate: '2026-07-01', toDate: '2026-08-11', programId: 3 },
+        1,
+      );
+
+      expect(d.inventoryQueries.listFiltered).toHaveBeenCalledWith(
+        expect.objectContaining({ programId: 3 }),
+        1,
+      );
+      expect(d.movements.summarizeOnHandByItem).toHaveBeenCalledWith(
+        expect.objectContaining({ inventoryItemIds: [1, 2], locationId: 1 }),
+      );
+      const lines = csv.trim().split('\r\n');
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toContain('Increase Movements');
+      expect(lines[1]).toBe(
+        '"Student Abacus, 17 rod",AB-1,Equipment,Active,50,2,120,1,30,90',
+      );
+      expect(lines[2]).toBe('Workbook,BK-1,Uncategorized,Inactive,0,0,0,0,0,0');
+    });
+
+    it('rejects an inverted range without touching the catalog', async () => {
+      const d = makeDeps();
+      await expect(
+        makeService(d).exportSummaryCsv(
+          { fromDate: '2026-08-12', toDate: '2026-08-11' },
+          1,
+        ),
+      ).rejects.toThrow('fromDate must be on or before toDate');
+      expect(d.inventoryQueries.listFiltered).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,9 +1,12 @@
 /**
- * Pure CSV builders for the admin franchise export. Module-local on purpose:
- * the only other CSV producer (students bulk-import template) emits fixed
- * literals and needs no escaping. Promote to shared-kernel only if a second
- * context ever exports CSV.
+ * Pure CSV builders for the admin franchise export. Escaping moved to
+ * shared-kernel when inventory-management became the second CSV exporter;
+ * re-exported here so existing consumers (and the spec) keep their import.
  */
+
+import { escapeCsvValue } from "@shared/csv/csv.util";
+
+export { escapeCsvValue };
 
 /** Shape produced by FranchiseNetworkService.buildAdminFranchiseListRows. */
 export interface FranchiseExportRow {
@@ -27,12 +30,6 @@ const CSV_HEADERS = [
   "Operational",
   "Created At",
 ] as const;
-
-export function escapeCsvValue(value: unknown): string {
-  if (value == null) return "";
-  const text = String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
 
 /** yyyy-mm-dd — unambiguous, sortable, Excel-parseable. */
 function formatDateOnly(value: unknown): string {

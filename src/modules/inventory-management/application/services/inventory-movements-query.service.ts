@@ -25,6 +25,8 @@ import {
 } from "@procurement/index-contracts";
 import { InventoryItemRepository } from "../../infrastructure/repositories/inventory-item.repository";
 import { StockMovementRepository } from "../../infrastructure/repositories/stock-movement.repository";
+import { InventoryQueryService } from "./inventory-query.service";
+import { buildInventoryMovementsCsv } from "./inventory-movements-csv.builder";
 
 export type StockMovementQueryInput = {
   inventoryItemId: number;
@@ -33,6 +35,17 @@ export type StockMovementQueryInput = {
   movementType?: StockMovementReason;
   page?: number;
   limit?: number;
+};
+
+export type StockMovementExportInput = {
+  fromDate: string;
+  toDate: string;
+  search?: string;
+  programId?: number;
+  levelId?: number;
+  category?: string;
+  status?: string;
+  lowStock?: boolean;
 };
 
 export type StockMovementView = {
@@ -73,19 +86,13 @@ export class InventoryMovementsQueryService {
     private readonly receiptRefs: ReceiptDisplayReader,
     @Inject(ADMIN_DISPLAY_READER)
     private readonly adminRefs: AdminDisplayReader,
+    private readonly inventoryQueries: InventoryQueryService,
   ) {}
 
-  async execute(
-    input: StockMovementQueryInput,
-    locationId: number,
-  ): Promise<PaginatedResult<StockMovementView>> {
-    const item = await this.inventoryItems.findById(input.inventoryItemId);
-    if (!item) {
-      throw new InventoryItemNotFoundError();
-    }
-
-    const from = new Date(`${input.fromDate}T00:00:00.000${IST_OFFSET}`);
-    const to = new Date(`${input.toDate}T23:59:59.999${IST_OFFSET}`);
+  /** Shared range rules for history reads and the CSV export. */
+  private parseRange(fromDate: string, toDate: string): { from: Date; to: Date } {
+    const from = new Date(`${fromDate}T00:00:00.000${IST_OFFSET}`);
+    const to = new Date(`${toDate}T23:59:59.999${IST_OFFSET}`);
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
       throw new InvalidStockMovementRangeError("Invalid date range");
     }
@@ -99,6 +106,65 @@ export class InventoryMovementsQueryService {
         `Date range cannot exceed ${MAX_RANGE_DAYS} days`,
       );
     }
+    return { from, to };
+  }
+
+  /**
+   * Movement-summary CSV: one row per catalog item matching the filters,
+   * with ON_HAND increase/decrease movement counts and quantities for the
+   * range. Items without movements in the range still get a row (zeros).
+   */
+  async exportSummaryCsv(
+    input: StockMovementExportInput,
+    locationId: number,
+  ): Promise<string> {
+    const { from, to } = this.parseRange(input.fromDate, input.toDate);
+    const items = await this.inventoryQueries.listFiltered(
+      {
+        search: input.search,
+        programId: input.programId,
+        levelId: input.levelId,
+        category: input.category,
+        status: input.status,
+        lowStock: input.lowStock,
+      },
+      locationId,
+    );
+    const summaries = await this.movements.summarizeOnHandByItem({
+      inventoryItemIds: items.map((item) => item.id),
+      locationId,
+      from,
+      to,
+    });
+    const byItemId = new Map(summaries.map((s) => [s.inventoryItemId, s]));
+    return buildInventoryMovementsCsv(
+      items.map((item) => {
+        const summary = byItemId.get(item.id);
+        return {
+          name: item.name,
+          sku: item.sku,
+          category: item.category ?? null,
+          isActive: item.isActive,
+          onHandQty: item.onHandQty,
+          increaseCount: summary?.increaseCount ?? 0,
+          increaseQty: summary?.increaseQty ?? 0,
+          decreaseCount: summary?.decreaseCount ?? 0,
+          decreaseQty: summary?.decreaseQty ?? 0,
+        };
+      }),
+    );
+  }
+
+  async execute(
+    input: StockMovementQueryInput,
+    locationId: number,
+  ): Promise<PaginatedResult<StockMovementView>> {
+    const item = await this.inventoryItems.findById(input.inventoryItemId);
+    if (!item) {
+      throw new InventoryItemNotFoundError();
+    }
+
+    const { from, to } = this.parseRange(input.fromDate, input.toDate);
 
     const page = Math.max(input.page ?? 1, 1);
     const limit = Math.min(Math.max(input.limit ?? 20, 1), MAX_PAGE_LIMIT);

@@ -689,7 +689,8 @@ export class InventoryQueryService {
     return { lowStock, staleStock };
   }
 
-  private async listFiltered(params: InventoryListParams, locationId = 1) {
+  /** Full filtered list (no pagination) — feeds listPaginated and the movement-summary CSV export. */
+  async listFiltered(params: InventoryListParams, locationId = 1) {
     let rows = await this.toSummaryList(
       await this.inventoryItems.findAllOrdered(),
       locationId,

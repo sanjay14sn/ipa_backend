@@ -9,8 +9,10 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -18,6 +20,7 @@ import { CreateInventoryItemDto } from "../application/dto/create-inventory-item
 import { UpdateInventoryItemDto } from "../application/dto/update-inventory-item.dto";
 import { CreateStockAdjustmentDto } from "../application/dto/create-stock-adjustment.dto";
 import { GetStockMovementsQueryDto } from "../application/dto/get-stock-movements-query.dto";
+import { ExportStockMovementsQueryDto } from "../application/dto/export-stock-movements-query.dto";
 import { AssignProgramKitDto } from "../application/dto/assign-program-kit.dto";
 import { AssignCiTrainingLevelItemDto } from "../application/dto/assign-ci-training-level-item.dto";
 import { BulkAssignProgramKitDto } from "../application/dto/bulk-assign-program-kit.dto";
@@ -402,6 +405,41 @@ export class InventoryManagementAdminAuthController {
    * zero. Every adjustment is persisted in `stock_adjustments` with the
    * supplied reason.
    */
+  /**
+   * Movement-summary CSV: one row per catalog item matching the filters,
+   * with stock-in / stock-out movement counts for a mandatory date range.
+   * Takes @Res() to bypass the global ResponseInterceptor so the body is raw
+   * CSV. Declared before `:itemId/movements` so the static segment wins.
+   */
+  @Get("inventory/movements/export")
+  @UseGuards(AdminJwtGuard)
+  async exportStockMovements(
+    @Query() query: ExportStockMovementsQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Res() res: Response,
+  ): Promise<void> {
+    const csv = await this.movementsQuery.exportSummaryCsv(
+      {
+        fromDate: query.fromDate,
+        toDate: query.toDate,
+        search: query.search,
+        programId: query.programId,
+        levelId: query.levelId,
+        category: query.category,
+        status: query.status,
+        lowStock: query.lowStock === "true" || query.lowStock === "1",
+      },
+      this.effectiveLocationId(admin, query.regionLocationId),
+    );
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="inventory-movements-${query.fromDate}-to-${query.toDate}.csv"`,
+    );
+    // BOM so Excel decodes the body as UTF-8.
+    res.send(`\uFEFF${csv}`);
+  }
+
   /**
    * Per-item stock movement ledger for a mandatory date range. The range is
    * required by the DTO — the history UI fetches only after the admin picks
