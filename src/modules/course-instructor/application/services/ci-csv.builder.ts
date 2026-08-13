@@ -12,6 +12,8 @@ export interface CourseInstructorExportRow {
   franchiseName: string;
   programName: string;
   operationalStatus: string;
+  /** Highest completed training level code, or "New" for untrained CIs. */
+  eligibilityLevel: string;
 }
 
 const CSV_HEADERS = [
@@ -22,6 +24,7 @@ const CSV_HEADERS = [
   "City",
   "Handler Franchise",
   "Program",
+  "Eligibility Level",
   "Operational Status",
   "Review Status",
   "Joined",
@@ -32,17 +35,20 @@ export function buildCourseInstructorExportCsv(
 ): string {
   return buildCsv(
     CSV_HEADERS,
-    rows.map(({ row, franchiseName, programName, operationalStatus }) => [
-      row.instructorCode,
-      row.name,
-      row.email,
-      row.phone,
-      row.city,
-      franchiseName,
-      programName,
-      operationalStatus,
-      row.status,
-      formatCsvDateOnly(row.createdAt),
-    ]),
+    rows.map(
+      ({ row, franchiseName, programName, operationalStatus, eligibilityLevel }) => [
+        row.instructorCode,
+        row.name,
+        row.email,
+        row.phone,
+        row.city,
+        franchiseName,
+        programName,
+        eligibilityLevel,
+        operationalStatus,
+        row.status,
+        formatCsvDateOnly(row.createdAt),
+      ],
+    ),
   );
 }

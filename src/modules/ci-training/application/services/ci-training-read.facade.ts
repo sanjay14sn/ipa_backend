@@ -20,4 +20,9 @@ export class CITrainingReadFacade {
   getInstructorOnboardingTrainingState(instructorId: number) {
     return this.training.getInstructorOnboardingTrainingState(instructorId);
   }
+
+  /** Highest completed training level per instructor (admin list/export). */
+  getCompletedThroughLevelMap(instructorIds: number[]) {
+    return this.training.getCompletedThroughLevelMap(instructorIds);
+  }
 }

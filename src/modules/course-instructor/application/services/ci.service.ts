@@ -503,8 +503,9 @@ export class CIService {
       scope.extraWhere,
     );
     const instructorIds = rows.map((ci) => ci.id);
-    const [operationalById, programs] = await Promise.all([
+    const [operationalById, completedById, programs] = await Promise.all([
       this.contracting.getCiOperationalStatusMap(instructorIds),
+      this.ciTrainingReads.getCompletedThroughLevelMap(instructorIds),
       this.catalog.findProgramsByIds([
         ...new Set(rows.map((ci) => ci.programId)),
       ]),
@@ -518,6 +519,7 @@ export class CIService {
     return buildCourseInstructorExportCsv(
       rows.map((ci) => {
         const json = (ci as any).toJSON() as Record<string, unknown>;
+        const completed = completedById.get(ci.id);
         return {
           row: json,
           franchiseName: String(
@@ -525,6 +527,7 @@ export class CIService {
           ),
           programName: programNameById.get(ci.programId) ?? "",
           operationalStatus: operationalById.get(ci.id) ?? "void",
+          eligibilityLevel: completed ? completed.code || completed.name : "New",
         };
       }),
     );
@@ -630,8 +633,10 @@ export class CIService {
       scope.extraWhere,
     );
     const instructorIds = result.rows.map((ci) => ci.id);
-    const operationalById =
-      await this.contracting.getCiOperationalStatusMap(instructorIds);
+    const [operationalById, completedById] = await Promise.all([
+      this.contracting.getCiOperationalStatusMap(instructorIds),
+      this.ciTrainingReads.getCompletedThroughLevelMap(instructorIds),
+    ]);
     return {
       ...result,
       rows: result.rows.map((ci) => {
@@ -642,6 +647,8 @@ export class CIService {
           ...json,
           // Derived operational standing (valid/expired/void) from the CI agreement.
           operationalStatus: operationalById.get(ci.id) ?? "void",
+          // Eligibility: highest completed training level; null = brand-new CI.
+          completedThroughLevel: completedById.get(ci.id) ?? null,
         };
       }),
     };

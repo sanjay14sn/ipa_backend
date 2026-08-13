@@ -1324,6 +1324,53 @@ export class CITrainingService {
     return this.trainings.findById(trainingId);
   }
 
+  /**
+   * Highest completed training level per instructor — the "eligibility
+   * level" the CI can certify students through. Instructors with no
+   * completed level are absent from the map (brand-new CIs).
+   */
+  async getCompletedThroughLevelMap(
+    instructorIds: number[],
+  ): Promise<
+    Map<number, { id: number; name: string; code: string; displayOrder: number }>
+  > {
+    const out = new Map<
+      number,
+      { id: number; name: string; code: string; displayOrder: number }
+    >();
+    if (!instructorIds.length) return out;
+    const rows = await this.trainings.findAll({
+      // Bounded: one admin page/export of instructors × completed levels each.
+      limit: 100_000,
+      where: {
+        instructorId: { [Op.in]: instructorIds },
+        isCompleted: true,
+      } as any,
+      attributes: ['instructorId', 'trainingLevelId'],
+      include: [
+        {
+          association: 'trainingLevel',
+          attributes: ['id', 'name', 'code', 'displayOrder'],
+          required: true,
+        } as any,
+      ],
+    } as any);
+    for (const row of rows as any[]) {
+      const lvl = row.trainingLevel;
+      if (!lvl) continue;
+      const current = out.get(row.instructorId);
+      if (!current || lvl.displayOrder > current.displayOrder) {
+        out.set(row.instructorId, {
+          id: lvl.id,
+          name: lvl.name,
+          code: lvl.code,
+          displayOrder: lvl.displayOrder,
+        });
+      }
+    }
+    return out;
+  }
+
   async listEligibleForCertificate(
     franchiseId: string,
     levelIds: number[],
