@@ -69,6 +69,19 @@ export class LevelService {
     return rows.map((r) => LevelMapper.toDomain(r).toProps());
   }
 
+  /** All levels across programs (admin roster level filter). Small catalog. */
+  async levelFindAll(): Promise<LevelProps[]> {
+    const rows = await this.levelRepo.findAll({
+      order: [
+        ["programId", "ASC"],
+        ["displayOrder", "ASC"],
+      ],
+      // Domain-bounded: the level catalog is a few dozen rows.
+      limit: 1000,
+    } as any);
+    return rows.map((r) => LevelMapper.toDomain(r).toProps());
+  }
+
   async levelFindByStream(streamId: number): Promise<LevelProps[]> {
     const rows = await this.levelRepo.findAll({
       where: { streamId } as any,

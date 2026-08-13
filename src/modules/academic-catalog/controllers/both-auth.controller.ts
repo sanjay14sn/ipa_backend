@@ -19,6 +19,12 @@ export class AcademicCatalogBothAuthController {
     private readonly ciTrainingLevelService: CITrainingLevelService,
   ) {}
 
+  /** All levels across programs — the admin roster's level-filter options. */
+  @Get("level")
+  levels() {
+    return this.levelService.levelFindAll();
+  }
+
   @Get("level/by-program/:programId")
   levelsByProgram(@Param("programId", ParseIntPipe) programId: number) {
     return this.levelService.levelFindByProgram(programId);
