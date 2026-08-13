@@ -18,6 +18,7 @@ import {
 import { CourseInstructorRepository } from "../../infrastructure/repositories/course-instructor.repository";
 import { CourseInstructorFranchiseRepository } from "../../infrastructure/repositories/course-instructor-franchise.repository";
 import { CourseInstructorMapper } from "../../infrastructure/mappers/course-instructor.mapper";
+import { buildCourseInstructorExportCsv } from "./ci-csv.builder";
 import { CourseInstructorEntity } from "../../domain/entities/course-instructor.entity";
 import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
 import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
@@ -485,6 +486,51 @@ export class CIService {
   }
 
   /**
+   * Full filtered export of the admin CI table as CSV — same filters/search
+   * and staff-admin scoping as {@link listAllForAdmin} (incl. the "valid"
+   * operational sentinel and the membership-widened franchise filter),
+   * without pagination.
+   */
+  async exportAllForAdminCsv(
+    query: ListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ): Promise<string> {
+    const scope = await this.resolveAdminListScope(query, admin);
+    if (!scope) return buildCourseInstructorExportCsv([]);
+    const rows = await this.ciRepo.listAllForAdminExport(
+      scope.listQuery,
+      scope.staticWhere,
+      scope.extraWhere,
+    );
+    const instructorIds = rows.map((ci) => ci.id);
+    const [operationalById, programs] = await Promise.all([
+      this.contracting.getCiOperationalStatusMap(instructorIds),
+      this.catalog.findProgramsByIds([
+        ...new Set(rows.map((ci) => ci.programId)),
+      ]),
+    ]);
+    const programNameById = new Map(
+      (programs as Array<{ id: number; name?: string | null }>).map((p) => [
+        p.id,
+        p.name ?? "",
+      ]),
+    );
+    return buildCourseInstructorExportCsv(
+      rows.map((ci) => {
+        const json = (ci as any).toJSON() as Record<string, unknown>;
+        return {
+          row: json,
+          franchiseName: String(
+            (json.franchise as { name?: string } | null)?.name ?? "",
+          ),
+          programName: programNameById.get(ci.programId) ?? "",
+          operationalStatus: operationalById.get(ci.id) ?? "void",
+        };
+      }),
+    );
+  }
+
+  /**
    * Count of operational course instructors (latest CI agreement is Valid) for
    * the admin dashboard. `franchiseIds` undefined → all; empty → none; else
    * scoped to those franchises.
@@ -505,14 +551,21 @@ export class CIService {
     return this.ciRepo.countForFranchise(franchiseId, status);
   }
 
-  private async listAllForAdminScoped(
-    query: ListQueryDto = {},
+  /**
+   * Shared scope resolution for the admin list AND the CSV export: staff
+   * visibility (handler-based), the attached-or-handler franchise filter,
+   * the program filter, and the `status: "valid"` operational sentinel
+   * (NOT a stored review status — resolved to the id set whose latest CI
+   * agreement is Valid). Returns null when the scope can only match nothing.
+   */
+  private async resolveAdminListScope(
+    query: ListQueryDto,
     admin?: AdminJwtPayload,
-  ) {
-    // `status: "valid"` is NOT a stored review status — it's the derived
-    // operational filter ("active" CIs). Resolve it to the set of instructor
-    // ids whose latest CI agreement is Valid and filter by id; otherwise treat
-    // `status` as a literal review-status column filter.
+  ): Promise<{
+    listQuery: ListQueryDto;
+    staticWhere: Record<string, unknown>;
+    extraWhere: Record<string, unknown>;
+  } | null> {
     const operationalFilter = query.status === "valid";
     const extraWhere: Record<string, unknown> = {};
     if (!operationalFilter && query.status != null && query.status !== "") {
@@ -521,18 +574,11 @@ export class CIService {
     const staticWhere: Record<string, unknown> = {};
     const visibleFranchises =
       await this.franchiseReads.listVisibleFranchiseIdsForAdmin(admin);
-    const emptyPage = {
-      rows: [] as unknown[],
-      total: 0,
-      page: query.page ?? 1,
-      limit: query.limit ?? 20,
-    };
     if (visibleFranchises) {
-      if (!visibleFranchises.length) {
-        return emptyPage;
-      }
+      if (!visibleFranchises.length) return null;
       staticWhere.franchiseId = { [Op.in]: visibleFranchises };
     }
+    if (query.programId != null) staticWhere.programId = query.programId;
     const fid = query.franchiseId?.trim();
     // The franchise filter matches ATTACHED-or-handler (membership), while the
     // staff-visibility scoping above stays handler-based: a staff admin still
@@ -541,21 +587,21 @@ export class CIService {
     let idFilter: number[] | null = null;
     if (fid) {
       if (visibleFranchises && !visibleFranchises.includes(fid)) {
-        return emptyPage;
+        return null;
       }
       idFilter =
         await this.membershipRepo.listActiveInstructorIdsByFranchise(fid);
-      if (!idFilter.length) return emptyPage;
+      if (!idFilter.length) return null;
     }
     if (operationalFilter) {
       const validIds = await this.contracting.getValidCourseInstructorIds(
         visibleFranchises ?? undefined,
       );
-      if (!validIds.length) return emptyPage;
+      if (!validIds.length) return null;
       idFilter = idFilter
         ? idFilter.filter((id) => validIds.includes(id))
         : validIds;
-      if (!idFilter.length) return emptyPage;
+      if (!idFilter.length) return null;
     }
     if (idFilter) staticWhere.id = { [Op.in]: idFilter };
 
@@ -563,10 +609,25 @@ export class CIService {
     const listQuery = operationalFilter
       ? { ...query, status: undefined }
       : query;
+    return { listQuery, staticWhere, extraWhere };
+  }
+
+  private async listAllForAdminScoped(
+    query: ListQueryDto = {},
+    admin?: AdminJwtPayload,
+  ) {
+    const emptyPage = {
+      rows: [] as unknown[],
+      total: 0,
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
+    };
+    const scope = await this.resolveAdminListScope(query, admin);
+    if (!scope) return emptyPage;
     const result = await this.ciRepo.listAllForAdmin(
-      listQuery,
-      staticWhere,
-      extraWhere,
+      scope.listQuery,
+      scope.staticWhere,
+      scope.extraWhere,
     );
     const instructorIds = result.rows.map((ci) => ci.id);
     const operationalById =

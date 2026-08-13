@@ -8,8 +8,10 @@ import {
   Post,
   Patch,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
@@ -45,6 +47,29 @@ export class CourseInstructorAdminAuthController {
   @Get("check-availability")
   checkAvailability(@Query() query: CheckCiEmailAvailabilityDto) {
     return this.ci.checkEmailAvailability(query.value, query.excludeId);
+  }
+
+  /**
+   * Full filtered export of the admin CI table (page/limit ignored). Takes
+   * @Res() to bypass the global ResponseInterceptor so the body is raw CSV,
+   * not `{success, data, requestId}`. Declared before `:id` so the static
+   * segment wins.
+   */
+  @Get("export")
+  async exportAll(
+    @Query() query: ListQueryDto,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Res() res: Response,
+  ): Promise<void> {
+    const csv = await this.ci.exportAllForAdminCsv(query, admin);
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="course-instructors-export-${stamp}.csv"`,
+    );
+    // BOM so Excel decodes the body as UTF-8.
+    res.send(`\uFEFF${csv}`);
   }
 
   @Get(":id")

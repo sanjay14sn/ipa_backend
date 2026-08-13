@@ -1,4 +1,4 @@
-import { escapeCsvValue } from "@shared/csv/csv.util";
+import { buildCsv } from "@shared/csv/csv.util";
 
 /**
  * Pure CSV builder for the inventory movement-summary export: one row per
@@ -50,28 +50,28 @@ const CSV_HEADERS = [
 export function buildInventoryMovementsCsv(
   rows: InventoryMovementExportRow[],
 ): string {
-  const lines = [CSV_HEADERS.map(escapeCsvValue).join(",")];
-  for (const row of rows) {
-    const totalIncrease = row.receivedQty + row.adjustedIncreaseQty;
-    const totalDecrease = row.dispatchedQty + row.adjustedDecreaseQty;
-    const cells = [
-      row.name,
-      row.sku,
-      row.category ?? "Uncategorized",
-      row.isActive ? "Active" : "Inactive",
-      row.onHandQty,
-      row.receivedQty,
-      row.dispatchedQty,
-      row.adjustedIncreaseQty,
-      row.adjustedDecreaseQty,
-      row.allocatedQty,
-      row.backorderedQty,
-      row.releasedQty,
-      totalIncrease,
-      totalDecrease,
-      totalIncrease - totalDecrease,
-    ];
-    lines.push(cells.map(escapeCsvValue).join(","));
-  }
-  return `${lines.join("\r\n")}\r\n`;
+  return buildCsv(
+    CSV_HEADERS,
+    rows.map((row) => {
+      const totalIncrease = row.receivedQty + row.adjustedIncreaseQty;
+      const totalDecrease = row.dispatchedQty + row.adjustedDecreaseQty;
+      return [
+        row.name,
+        row.sku,
+        row.category ?? "Uncategorized",
+        row.isActive ? "Active" : "Inactive",
+        row.onHandQty,
+        row.receivedQty,
+        row.dispatchedQty,
+        row.adjustedIncreaseQty,
+        row.adjustedDecreaseQty,
+        row.allocatedQty,
+        row.backorderedQty,
+        row.releasedQty,
+        totalIncrease,
+        totalDecrease,
+        totalIncrease - totalDecrease,
+      ];
+    }),
+  );
 }

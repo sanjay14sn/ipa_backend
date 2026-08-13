@@ -1,10 +1,15 @@
 /**
- * Pure CSV builders for the admin franchise export. Escaping moved to
- * shared-kernel when inventory-management became the second CSV exporter;
- * re-exported here so existing consumers (and the spec) keep their import.
+ * Pure CSV builder for the admin franchise export: headers + row→cells only —
+ * escaping, date formatting, and document assembly live in shared-kernel
+ * (@shared/csv/csv.util). escapeCsvValue re-exported so existing consumers
+ * (and the spec) keep their import.
  */
 
-import { escapeCsvValue } from "@shared/csv/csv.util";
+import {
+  buildCsv,
+  escapeCsvValue,
+  formatCsvDateOnly,
+} from "@shared/csv/csv.util";
 
 export { escapeCsvValue };
 
@@ -31,13 +36,6 @@ const CSV_HEADERS = [
   "Created At",
 ] as const;
 
-/** yyyy-mm-dd — unambiguous, sortable, Excel-parseable. */
-function formatDateOnly(value: unknown): string {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  if (typeof value === "string" && value !== "") return value.slice(0, 10);
-  return "";
-}
-
 /** Unique program names across the row's agreements, semicolon-joined. */
 function joinProgramNames(agreements: unknown[]): string {
   const names = agreements
@@ -47,28 +45,28 @@ function joinProgramNames(agreements: unknown[]): string {
 }
 
 export function buildFranchiseExportCsv(rows: FranchiseExportRow[]): string {
-  const lines = [CSV_HEADERS.map(escapeCsvValue).join(",")];
-  for (const { franchise, franchisee } of rows) {
-    const agreements = Array.isArray(franchise.agreements)
-      ? franchise.agreements
-      : [];
-    const cells = [
-      franchise.name,
-      franchise.code,
-      franchise.type,
-      franchise.city,
-      franchise.state,
-      franchise.status,
-      franchisee?.name,
-      franchisee?.email,
-      franchisee?.phone,
-      joinProgramNames(agreements),
-      agreements.length,
-      franchise.validAgreementsCount ?? 0,
-      franchise.isOperational ? "Yes" : "No",
-      formatDateOnly(franchise.createdAt),
-    ];
-    lines.push(cells.map(escapeCsvValue).join(","));
-  }
-  return `${lines.join("\r\n")}\r\n`;
+  return buildCsv(
+    CSV_HEADERS,
+    rows.map(({ franchise, franchisee }) => {
+      const agreements = Array.isArray(franchise.agreements)
+        ? franchise.agreements
+        : [];
+      return [
+        franchise.name,
+        franchise.code,
+        franchise.type,
+        franchise.city,
+        franchise.state,
+        franchise.status,
+        franchisee?.name,
+        franchisee?.email,
+        franchisee?.phone,
+        joinProgramNames(agreements),
+        agreements.length,
+        franchise.validAgreementsCount ?? 0,
+        franchise.isOperational ? "Yes" : "No",
+        formatCsvDateOnly(franchise.createdAt),
+      ];
+    }),
+  );
 }

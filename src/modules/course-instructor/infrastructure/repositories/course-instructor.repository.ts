@@ -3,6 +3,7 @@ import { Op, Sequelize, fn, col, literal } from "@sequelize/core";
 import { CiStatus } from "@shared/enums/domain.enums";
 import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
+import { buildListOptions } from "../../../../shared-kernel/pagination/filter.builder";
 import {
   ListQueryDto,
   PaginatedResult,
@@ -141,7 +142,7 @@ export class CourseInstructorRepository extends BaseRepository<
       {
         staticWhere,
         extraWhere,
-        searchFields: ["name", "email", "phone", "instructorCode"],
+        searchFields: ["name", "email", "phone", "instructorCode", "city"],
         defaultSortField: "id",
         include: [
           {
@@ -152,6 +153,35 @@ export class CourseInstructorRepository extends BaseRepository<
         ],
       },
     );
+  }
+
+  /**
+   * Full filtered export read — same filters/search as {@link listAllForAdmin},
+   * without pagination. Explicitly bounded (an export past 10k rows is a
+   * data-warehouse job, not a CSV download).
+   */
+  async listAllForAdminExport(
+    query: ListQueryDto,
+    staticWhere: Record<string, unknown>,
+    extraWhere: Record<string, unknown>,
+  ): Promise<CourseInstructor[]> {
+    const options = buildListOptions<CourseInstructor>(query, {
+      staticWhere: Object.keys(staticWhere).length ? staticWhere : undefined,
+      extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
+      searchFields: ["name", "email", "phone", "instructorCode", "city"],
+      defaultSortField: "id",
+    });
+    return this.findAll({
+      ...options,
+      include: [
+        {
+          model: Franchise,
+          attributes: ["id", "name", "code"],
+          required: false,
+        } as any,
+      ],
+      limit: 10_000,
+    } as any);
   }
 
   async updateSignature(id: number, signaturePath: string): Promise<void> {
