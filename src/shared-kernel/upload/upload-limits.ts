@@ -20,3 +20,8 @@ export const SIGNATURE_UPLOAD_LIMITS: MulterOptions = {
 export const DOCUMENT_UPLOAD_LIMITS: MulterOptions = {
   limits: { fileSize: 10 * 1024 * 1024, files: 1 },
 };
+
+/** Profile photos (student / CI / franchisee). */
+export const PHOTO_UPLOAD_LIMITS: MulterOptions = {
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+};

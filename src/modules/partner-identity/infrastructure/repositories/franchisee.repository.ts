@@ -17,6 +17,7 @@ export interface FranchiseeProfileDto {
   education: string | null;
   occupation: string | null;
   reference: string | null;
+  photoPath: string | null;
 }
 
 /** Lightweight row for admin dropdown pickers. */
@@ -47,6 +48,7 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
       education: row.education,
       occupation: row.occupation,
       reference: row.reference,
+      photoPath: row.photoPath,
     };
   }
 
@@ -92,5 +94,9 @@ export class FranchiseeRepository extends BaseRepository<Franchisee, number> {
       { id } as any,
       { franchiseeSignature: signaturePath } as any,
     );
+  }
+
+  async updatePhotoPath(id: number, photoPath: string | null): Promise<void> {
+    await this.update({ id } as any, { photoPath } as any);
   }
 }

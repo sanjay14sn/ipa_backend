@@ -142,6 +142,10 @@ export class Student extends Model<
   @Attribute(DataTypes.INTEGER)
   declare updatedBy: number | null;
 
+  /** uploads/-relative path of the profile photo; NULL = initials monogram. */
+  @Attribute(DataTypes.STRING)
+  declare photoPath: string | null;
+
   @Attribute(DataTypes.VIRTUAL)
   @Default(false)
   declare materialsOrdered?: boolean;

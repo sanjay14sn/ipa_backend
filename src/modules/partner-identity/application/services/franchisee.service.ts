@@ -12,6 +12,10 @@ import { FranchiseeCredentialsIssuedEvent } from "@shared/events/domain-events.c
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { SESSION_STORE, SessionStore } from "@infra/auth/session-store";
 import { sessionPrincipal } from "@infra/auth/session";
+import {
+  ProfilePhotoStorageService,
+  type UploadedPhoto,
+} from "@infra/uploads/profile-photo-storage.service";
 import { UpdateFranchiseeDetailsDto } from "../dto/update-franchisee-details.dto";
 
 @Injectable()
@@ -24,6 +28,7 @@ export class FranchiseeService {
     private readonly franchiseRepo: FranchiseReader,
     private readonly events: EventPublisher,
     @Inject(SESSION_STORE) private readonly sessions: SessionStore,
+    private readonly photoStorage: ProfilePhotoStorageService,
   ) {}
 
   findById(id: number) {
@@ -62,10 +67,16 @@ export class FranchiseeService {
    * rotation; `credentialsIssuedAt: null` arms the issue-credentials listener
    * guard.
    */
+  /** Load-or-throw shared by every single-franchisee path. */
+  private async requireFranchisee(franchiseeId: number) {
+    const franchisee = await this.repo.findById(franchiseeId);
+    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+    return franchisee;
+  }
+
   /** Profile without franchise-network aggregate; compose in controller. */
   async meProfile(franchiseeId: number) {
-    const f = await this.repo.findById(franchiseeId);
-    if (!f) throw new ErrorException("FRANCHISEE_NOT_FOUND");
+    const f = await this.requireFranchisee(franchiseeId);
     const { password, ...rest } = f.get({ plain: true }) as any;
     const mail = rest.mail ?? rest.email ?? "";
     return {
@@ -87,16 +98,7 @@ export class FranchiseeService {
     dto: UpdateFranchiseeDetailsDto,
     admin: AdminJwtPayload,
   ) {
-    const franchisee = await this.repo.findById(franchiseeId);
-    if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
-    if (admin.adminRole !== "super") {
-      const franchises =
-        await this.franchiseRepo.findAllForFranchisee(franchiseeId);
-      const assigned = franchises.some(
-        (f) => f.assignedAdminId === admin.sub,
-      );
-      if (!assigned) throw new ErrorException("FORBIDDEN");
-    }
+    const franchisee = await this.getForAdminManage(franchiseeId, admin);
 
     const patch: Record<string, unknown> = {};
     const dupFields: Record<string, string> = {};
@@ -153,6 +155,80 @@ export class FranchiseeService {
 
     const updated = await this.repo.findByIdAsProfile(franchiseeId);
     return updated!;
+  }
+
+  async replacePhotoSelf(
+    franchiseeId: number,
+    file: UploadedPhoto,
+  ): Promise<{ photoPath: string | null }> {
+    const franchisee = await this.requireFranchisee(franchiseeId);
+    return this.replacePhoto(franchiseeId, franchisee.photoPath ?? null, file);
+  }
+
+  async removePhotoSelf(
+    franchiseeId: number,
+  ): Promise<{ photoPath: string | null }> {
+    const franchisee = await this.requireFranchisee(franchiseeId);
+    return this.removePhoto(franchiseeId, franchisee.photoPath ?? null);
+  }
+
+  async replacePhotoForAdmin(
+    franchiseeId: number,
+    file: UploadedPhoto,
+    admin: AdminJwtPayload,
+  ): Promise<{ photoPath: string | null }> {
+    const franchisee = await this.getForAdminManage(franchiseeId, admin);
+    return this.replacePhoto(franchiseeId, franchisee.photoPath ?? null, file);
+  }
+
+  async removePhotoForAdmin(
+    franchiseeId: number,
+    admin: AdminJwtPayload,
+  ): Promise<{ photoPath: string | null }> {
+    const franchisee = await this.getForAdminManage(franchiseeId, admin);
+    return this.removePhoto(franchiseeId, franchisee.photoPath ?? null);
+  }
+
+  /** Staff-admin scope rule: super edits anyone, staff only a franchisee
+   *  owning a franchise assigned to them. */
+  private async getForAdminManage(franchiseeId: number, admin: AdminJwtPayload) {
+    const franchisee = await this.requireFranchisee(franchiseeId);
+    if (admin.adminRole !== "super") {
+      const franchises =
+        await this.franchiseRepo.findAllForFranchisee(franchiseeId);
+      const assigned = franchises.some(
+        (f) => f.assignedAdminId === admin.sub,
+      );
+      if (!assigned) throw new ErrorException("FORBIDDEN");
+    }
+    return franchisee;
+  }
+
+  private async replacePhoto(
+    id: number,
+    oldPath: string | null,
+    file: UploadedPhoto,
+  ): Promise<{ photoPath: string | null }> {
+    const saved = this.photoStorage.savePhoto(file, "franchisees", id);
+    try {
+      await this.repo.updatePhotoPath(id, saved.relativePath);
+    } catch (err) {
+      // A failed DB write must not leave an unreferenced blob behind.
+      this.photoStorage.deletePhoto(saved.relativePath);
+      throw err;
+    }
+    // Old bytes go only after the row points at the new file.
+    this.photoStorage.deletePhoto(oldPath);
+    return { photoPath: saved.relativePath };
+  }
+
+  private async removePhoto(
+    id: number,
+    oldPath: string | null,
+  ): Promise<{ photoPath: string | null }> {
+    await this.repo.updatePhotoPath(id, null);
+    this.photoStorage.deletePhoto(oldPath);
+    return { photoPath: null };
   }
 
   /**

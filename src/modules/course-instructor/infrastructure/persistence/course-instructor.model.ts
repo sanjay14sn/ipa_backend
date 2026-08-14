@@ -110,6 +110,10 @@ export class CourseInstructor extends Model<
   @Attribute(DataTypes.STRING)
   declare ciSignature: string | null;
 
+  /** uploads/-relative path of the profile photo; NULL = initials monogram. */
+  @Attribute(DataTypes.STRING)
+  declare photoPath: string | null;
+
   @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 

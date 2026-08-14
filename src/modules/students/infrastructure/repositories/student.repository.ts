@@ -467,6 +467,14 @@ export class StudentRepository extends BaseRepository<Student, number> {
     await this.update({ id: studentId } as any, { levelId, updatedBy } as any);
   }
 
+  async updatePhotoPath(
+    studentId: number,
+    photoPath: string | null,
+    updatedBy: number,
+  ): Promise<void> {
+    await this.update({ id: studentId } as any, { photoPath, updatedBy } as any);
+  }
+
   async updateIdStatus(
     studentId: number,
     status: IdCardStatus,

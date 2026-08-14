@@ -191,6 +191,14 @@ export class CourseInstructorRepository extends BaseRepository<
     );
   }
 
+  async updatePhotoPath(
+    id: number,
+    photoPath: string | null,
+    updatedBy: number,
+  ): Promise<void> {
+    await this.update({ id } as any, { photoPath, updatedBy } as any);
+  }
+
   async listCISummariesForAdmin(
     query: ListQueryDto,
   ): Promise<PaginatedResult<CIFranchiseSummaryRow>> {

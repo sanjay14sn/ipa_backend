@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -9,15 +10,21 @@ import {
   Post,
   Query,
   Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
+import { PHOTO_UPLOAD_LIMITS } from "../../../shared-kernel/upload/upload-limits";
+import type { UploadedPhoto } from "../../../infrastructure/uploads/profile-photo-storage.service";
 import { IsDateString } from "class-validator";
 import { AdminJwtGuard } from "../../../infrastructure/auth/admin-jwt.guard";
 import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator";
 import type { AdminJwtPayload } from "../../../infrastructure/auth/auth.types";
 import { ListQueryDto } from "../../../shared-kernel/pagination/pagination.dto";
 import { StudentEnrollmentService } from "../application/services/student-enrollment.service";
+import { StudentPhotoService } from "../application/services/student-photo.service";
 import { StudentIdCardService } from "../application/services/student-id-card.service";
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
 import { UpdateStudentDto } from "../application/dto/update-student.dto";
@@ -34,6 +41,7 @@ export class StudentAdminController {
   constructor(
     private readonly enrollment: StudentEnrollmentService,
     private readonly lifecycle: StudentLifecycleService,
+    private readonly photos: StudentPhotoService,
   ) {}
 
   @Get()
@@ -112,6 +120,26 @@ export class StudentAdminController {
     @Body() dto: UpdateStudentDto,
   ) {
     return this.enrollment.updateForAdmin(id, dto, user.sub);
+  }
+
+  /** No @Body(): the request carries only the file field, so the global
+   *  forbidNonWhitelisted pipe has nothing to reject. */
+  @Post(":id/photo")
+  @UseInterceptors(FileInterceptor("photo", PHOTO_UPLOAD_LIMITS))
+  replacePhoto(
+    @CurrentUser() user: AdminJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @UploadedFile() file?: UploadedPhoto,
+  ) {
+    return this.photos.replaceForAdmin(id, file ?? {}, user);
+  }
+
+  @Delete(":id/photo")
+  removePhoto(
+    @CurrentUser() user: AdminJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.photos.removeForAdmin(id, user);
   }
 }
 

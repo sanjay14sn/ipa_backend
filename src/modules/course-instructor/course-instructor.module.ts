@@ -10,6 +10,8 @@ import { CourseInstructorReadFacade } from "./application/services/course-instru
 import { CourseInstructorFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { CourseInstructorAdminAuthController } from "./controllers/admin-auth.controller";
 import { CISignatureService } from "./application/services/ci-signature.service";
+import { CIPhotoService } from "./application/services/ci-photo.service";
+import { ProfilePhotoStorageService } from "@infra/uploads/profile-photo-storage.service";
 import { ContractingModule } from "@contracting/contracting.module";
 import { CITrainingModule } from "../ci-training/ci-training.module";
 
@@ -41,6 +43,8 @@ import { CITrainingModule } from "../ci-training/ci-training.module";
     CiFranchiseAdminService,
     CourseInstructorReadFacade,
     CISignatureService,
+    CIPhotoService,
+    ProfilePhotoStorageService,
   ],
   exports: [CIService, CourseInstructorReadFacade, CourseInstructorRepository, CISignatureService],
 })

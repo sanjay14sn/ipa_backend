@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Post,
   Res,
@@ -9,7 +10,11 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { SIGNATURE_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
+import {
+  PHOTO_UPLOAD_LIMITS,
+  SIGNATURE_UPLOAD_LIMITS,
+} from "@shared/upload/upload-limits";
+import type { UploadedPhoto } from "@infra/uploads/profile-photo-storage.service";
 import { Response } from "express";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
@@ -72,5 +77,21 @@ export class PartnerIdentityFranchiseeAuthController {
       saved.relativePath,
     );
     return { ok: true };
+  }
+
+  /** No @Body(): the request carries only the file field, so the global
+   *  forbidNonWhitelisted pipe has nothing to reject. */
+  @Post("me/photo")
+  @UseInterceptors(FileInterceptor("photo", PHOTO_UPLOAD_LIMITS))
+  replacePhoto(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @UploadedFile() file?: UploadedPhoto,
+  ) {
+    return this.franchiseeService.replacePhotoSelf(user.sub, file ?? {});
+  }
+
+  @Delete("me/photo")
+  removePhoto(@CurrentUser() user: FranchiseeJwtPayload) {
+    return this.franchiseeService.removePhotoSelf(user.sub);
   }
 }

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -8,14 +9,19 @@ import {
   Post,
   Query,
   Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { PHOTO_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
+import type { UploadedPhoto } from "@infra/uploads/profile-photo-storage.service";
 import { FranchiseeService } from "@partner-identity/application/services/franchisee.service";
 import { FranchiseNetworkService } from "../application/services/franchise-network.service";
 import { FranchiseNetworkReadFacade } from "../application/services/franchise-network-read.facade";
@@ -151,6 +157,27 @@ export class FranchiseNetworkAdminAuthController {
     @Body() dto: UpdateFranchiseeDetailsDto,
   ) {
     return this.franchisees.adminUpdateDetails(franchiseeId, dto, admin);
+  }
+
+  /** No @Body(): the request carries only the file field, so the global
+   *  forbidNonWhitelisted pipe has nothing to reject. Staff-admin scoping
+   *  (assigned to one of their franchises) is enforced inside the service. */
+  @Post("franchisee/:franchiseeId/photo")
+  @UseInterceptors(FileInterceptor("photo", PHOTO_UPLOAD_LIMITS))
+  replaceFranchiseePhoto(
+    @Param("franchiseeId", ParseIntPipe) franchiseeId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @UploadedFile() file?: UploadedPhoto,
+  ) {
+    return this.franchisees.replacePhotoForAdmin(franchiseeId, file ?? {}, admin);
+  }
+
+  @Delete("franchisee/:franchiseeId/photo")
+  removeFranchiseePhoto(
+    @Param("franchiseeId", ParseIntPipe) franchiseeId: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.franchisees.removePhotoForAdmin(franchiseeId, admin);
   }
 
   /**

@@ -152,7 +152,7 @@ dist
 
 DDD-REMAINING-MODULE-AUDITS.md
 src/contexts
-uploads
+/uploads/
 
 .gitnexus
 .worktrees/

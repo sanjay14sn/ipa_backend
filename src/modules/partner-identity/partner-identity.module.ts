@@ -14,6 +14,7 @@ import { CourseInstructorAuthService } from "./application/services/course-instr
 import { PartnerIdentityCourseInstructorPublicController } from "./controllers/course-instructor-public.controller";
 import { PartnerIdentityCourseInstructorAuthController } from "./controllers/course-instructor-auth.controller";
 import { PartnerIdentityReadFacade } from "./application/services/partner-identity-read.facade";
+import { ProfilePhotoStorageService } from "@infra/uploads/profile-photo-storage.service";
 import { CourseInstructorModule } from "../course-instructor/course-instructor.module";
 
 @Module({
@@ -43,6 +44,7 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
     FranchiseeService,
     FranchiseeSignatureService,
     SignatureSanitizerService,
+    ProfilePhotoStorageService,
     PartnerIdentityReadFacade,
     IssueFranchiseeCredentialsListener,
     IssueCourseInstructorCredentialsListener,

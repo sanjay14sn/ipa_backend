@@ -170,11 +170,13 @@ describe('FranchiseeService.adminUpdateDetails', () => {
   }
 
   function makeService(d: ReturnType<typeof makeDeps>) {
+    const photoStorage = { savePhoto: jest.fn(), deletePhoto: jest.fn() };
     return new FranchiseeService(
       d.repo as any,
       d.franchiseRepo as any,
       d.events as any,
       d.sessions as any,
+      photoStorage as any,
     );
   }
 

@@ -1,13 +1,17 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Post,
   Param,
   ParseIntPipe,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { Type, Transform } from "class-transformer";
 import { IsArray, IsInt, IsOptional } from "class-validator";
 import { FranchiseeJwtGuard } from "@infra/auth/franchisee-jwt.guard";
@@ -15,8 +19,11 @@ import { FranchiseOperationalAccessGuard } from "@infra/auth/franchise-operation
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { FranchiseeJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { PHOTO_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
+import type { UploadedPhoto } from "@infra/uploads/profile-photo-storage.service";
 import { CiListQueryDto } from "../application/dto/ci-list-query.dto";
 import { CIService } from "../application/services/ci.service";
+import { CIPhotoService } from "../application/services/ci-photo.service";
 import { CreateCiApplicationDto } from "../application/dto/create-ci-application.dto";
 import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
 import { CITrainingReadFacade } from "../../ci-training/application/services/ci-training-read.facade";
@@ -86,6 +93,7 @@ export class CourseInstructorFranchiseeAuthController {
   constructor(
     private readonly ci: CIService,
     private readonly trainingReads: CITrainingReadFacade,
+    private readonly photos: CIPhotoService,
   ) {}
 
   @Get()
@@ -163,5 +171,30 @@ export class CourseInstructorFranchiseeAuthController {
     @Param("id", ParseIntPipe) id: number,
   ) {
     return this.ci.getOnboardingStatusForFranchise(id, user.franchiseId);
+  }
+
+  /** No @Body(): the request carries only the file field, so the global
+   *  forbidNonWhitelisted pipe has nothing to reject. */
+  @Post(":id/photo")
+  @UseInterceptors(FileInterceptor("photo", PHOTO_UPLOAD_LIMITS))
+  replacePhoto(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @UploadedFile() file?: UploadedPhoto,
+  ) {
+    return this.photos.replaceForFranchise(
+      id,
+      user.franchiseId,
+      file ?? {},
+      user.sub,
+    );
+  }
+
+  @Delete(":id/photo")
+  removePhoto(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.photos.removeForFranchise(id, user.franchiseId, user.sub);
   }
 }

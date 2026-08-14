@@ -9,14 +9,20 @@ import {
   Patch,
   Query,
   Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { PHOTO_UPLOAD_LIMITS } from "@shared/upload/upload-limits";
+import type { UploadedPhoto } from "@infra/uploads/profile-photo-storage.service";
 import { CIService } from "../application/services/ci.service";
+import { CIPhotoService } from "../application/services/ci-photo.service";
 import { CiFranchiseAdminService } from "../application/services/ci-franchise-admin.service";
 import { ApproveCiApplicationDto } from "../application/dto/approve-ci-application.dto";
 import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
@@ -31,6 +37,7 @@ export class CourseInstructorAdminAuthController {
   constructor(
     private readonly ci: CIService,
     private readonly ciFranchises: CiFranchiseAdminService,
+    private readonly photos: CIPhotoService,
   ) {}
 
   @Get()
@@ -153,5 +160,25 @@ export class CourseInstructorAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ci.adminResendCredentialsEmail(id, admin);
+  }
+
+  /** No @Body(): the request carries only the file field, so the global
+   *  forbidNonWhitelisted pipe has nothing to reject. */
+  @Post(":id/photo")
+  @UseInterceptors(FileInterceptor("photo", PHOTO_UPLOAD_LIMITS))
+  replacePhoto(
+    @CurrentUser() admin: AdminJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @UploadedFile() file?: UploadedPhoto,
+  ) {
+    return this.photos.replaceForAdmin(id, file ?? {}, admin);
+  }
+
+  @Delete(":id/photo")
+  removePhoto(
+    @CurrentUser() admin: AdminJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.photos.removeForAdmin(id, admin);
   }
 }

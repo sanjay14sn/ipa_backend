@@ -47,6 +47,7 @@ export interface FranchiseePublicDto {
   education: string | null;
   occupation: string | null;
   reference: string | null;
+  photoPath: string | null;
 }
 
 export class FranchiseMapper {

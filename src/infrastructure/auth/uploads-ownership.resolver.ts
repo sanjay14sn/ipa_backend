@@ -31,6 +31,7 @@ const KNOWN_PREFIXES = [
   "agreement-signatures",
   "agreement-pdfs",
   "delivery-challans",
+  "profile-photos",
 ] as const;
 
 /**
@@ -75,9 +76,91 @@ export class UploadsOwnershipResolver {
       case "delivery-challans":
         return this.ownsChallan(principal, relPath);
 
+      case "profile-photos":
+        return this.ownsProfilePhoto(principal, relPath);
+
       default:
         return false;
     }
+  }
+
+  /**
+   * Profile photos encode the owning entity as the second path segment
+   * (profile-photos/<entity>/<file>), so each probe is a single-model lookup
+   * by the stored path column. Unknown segments deny, same as unknown
+   * prefixes.
+   */
+  private async ownsProfilePhoto(
+    principal: UploadsPrincipal,
+    relPath: string,
+  ): Promise<boolean> {
+    const entity = relPath.split("/")[1];
+
+    if (entity === "students") {
+      // Only the owning franchise (admins passed above); the CI realm has no
+      // student surface.
+      if (principal.realm !== "franchisee" || !principal.franchiseId) {
+        return false;
+      }
+      const student = (await Student.findOne({
+        where: { photoPath: relPath, franchiseId: principal.franchiseId } as any,
+        attributes: ["id"],
+      } as any)) as Student | null;
+      return !!student;
+    }
+
+    if (entity === "course-instructors") {
+      const ci = (await CourseInstructor.findOne({
+        where: { photoPath: relPath } as any,
+        attributes: ["id", "franchiseId"],
+      } as any)) as CourseInstructor | null;
+      if (!ci) return false;
+
+      // A CI may read their own photo (parity with ciSignature), nothing else.
+      if (principal.realm === "ci") {
+        return (
+          principal.instructorId != null &&
+          Number(ci.id) === Number(principal.instructorId)
+        );
+      }
+
+      if (!principal.franchiseId) return false;
+      // Handler franchise, or an active membership — mirrors
+      // CourseInstructorFranchiseRepository.isAttached. The membership is
+      // probed through the CI model's own association rather than importing
+      // the membership model: this file's platform→modules imports are
+      // budgeted, and a new edge would raise that budget.
+      if (ci.franchiseId === principal.franchiseId) return true;
+      const attached = (await CourseInstructor.findOne({
+        where: { id: ci.id } as any,
+        attributes: ["id"],
+        include: [
+          {
+            association: "franchiseMemberships",
+            required: true,
+            attributes: ["id"],
+            where: {
+              franchiseId: principal.franchiseId,
+              status: "ACTIVE",
+            },
+          } as any,
+        ],
+      } as any)) as CourseInstructor | null;
+      return !!attached;
+    }
+
+    if (entity === "franchisees") {
+      // Own photo only — the admin franchise page is the only cross-view,
+      // and admins passed above.
+      if (principal.realm !== "franchisee") return false;
+      const own = (await Franchisee.findOne({
+        where: { id: principal.sub, photoPath: relPath } as any,
+        attributes: ["id"],
+      } as any)) as Franchisee | null;
+      return !!own;
+    }
+
+    return false;
   }
 
   private async ownsCertificate(

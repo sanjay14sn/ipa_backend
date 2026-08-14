@@ -9,6 +9,8 @@ import { StudentRepository } from "./infrastructure/repositories/student.reposit
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentLevelCertificateRepository } from "./infrastructure/repositories/student-level-certificate.repository";
 import { StudentEnrollmentService } from "./application/services/student-enrollment.service";
+import { StudentPhotoService } from "./application/services/student-photo.service";
+import { ProfilePhotoStorageService } from "@infra/uploads/profile-photo-storage.service";
 import { StudentIdCardService } from "./application/services/student-id-card.service";
 import { StudentLevelProgressionService } from "./application/services/student-level-progression.service";
 import { StudentLifecycleService } from "./application/services/student-lifecycle.service";
@@ -60,6 +62,8 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentLevelProgressionRepository,
     StudentLevelCertificateRepository,
     StudentEnrollmentService,
+    StudentPhotoService,
+    ProfilePhotoStorageService,
     StudentIdCardService,
     StudentLevelProgressionService,
     StudentLifecycleService,

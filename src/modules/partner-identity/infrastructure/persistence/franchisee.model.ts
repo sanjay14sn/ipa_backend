@@ -90,6 +90,10 @@ export class Franchisee extends Model<
   @Attribute(DataTypes.STRING)
   declare franchiseeSignature: string | null;
 
+  /** uploads/-relative path of the profile photo; NULL = initials monogram. */
+  @Attribute(DataTypes.STRING)
+  declare photoPath: string | null;
+
   @HasMany(
     (s) => s.models.getOrThrow<Franchise>("Franchise"),
     { foreignKey: "franchiseeId" },

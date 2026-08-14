@@ -51,6 +51,7 @@ function toFranchiseePublic(fe: {
   education: string | null;
   occupation: string | null;
   reference: string | null;
+  photoPath: string | null;
 }): FranchiseePublicDto {
   return {
     id: fe.id,
@@ -66,6 +67,7 @@ function toFranchiseePublic(fe: {
     education: fe.education ?? null,
     occupation: fe.occupation ?? null,
     reference: fe.reference ?? null,
+    photoPath: fe.photoPath ?? null,
   };
 }
 
