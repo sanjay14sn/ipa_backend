@@ -658,4 +658,80 @@ describe('AgreementEntity.editUnsignedDetails — pre-signature admin edit', () 
       approvedUnsigned().editUnsignedDetails({ terms }, 99),
     ).not.toThrow();
   });
+
+  describe('superAdminOverride — post-signature edits', () => {
+    const override = { superAdminOverride: true };
+
+    it('edits a signed APPROVED agreement', () => {
+      const { entity: signed } = approvedUnsigned().sign(
+        AgreementSignatoryRole.FRANCHISEE,
+        7,
+        { signedAt: T0 },
+      );
+      const edited = signed.editUnsignedDetails(
+        { terms: franchiseTerms({ franchiseFee: 250000 }) },
+        99,
+        override,
+      );
+      expect((edited.toProps().terms as FranchiseTerms).franchiseFee).toBe(
+        250000,
+      );
+      expect(edited.toProps().updatedBy).toBe(99);
+    });
+
+    it('edits an ACTIVE agreement', () => {
+      const edited = reconstitutedFranchise().editUnsignedDetails(
+        { terms: franchiseTerms({ royalty: 15 }), notes: 'corrected royalty' },
+        99,
+        override,
+      );
+      const p = edited.toProps();
+      expect((p.terms as FranchiseTerms).royalty).toBe(15);
+      expect(p.notes).toBe('corrected royalty');
+      expect(p.status).toBe(AgreementStatus.Active);
+    });
+
+    it('re-derives expiresAt from the signing moment when tenure changes on a signed agreement', () => {
+      const edited = reconstitutedFranchise().editUnsignedDetails(
+        { tenure: 36 },
+        99,
+        override,
+      );
+      const p = edited.toProps();
+      expect(p.tenure).toBe(36);
+      expect(p.expiresAt).toEqual(addMonths(T0, 36));
+    });
+
+    it('keeps expiresAt when tenure is untouched', () => {
+      const edited = reconstitutedFranchise().editUnsignedDetails(
+        { terms: franchiseTerms({ monthlyFee: 5000 }) },
+        99,
+        override,
+      );
+      expect(edited.toProps().expiresAt).toEqual(addMonths(T0, 12));
+    });
+
+    it('still refuses the terminal SUPERSEDED/VOID statuses', () => {
+      expect(() =>
+        reconstitutedFranchise({
+          status: AgreementStatus.Superseded,
+        }).editUnsignedDetails({ tenure: 24 }, 99, override),
+      ).toThrow(AgreementInvalidTransitionError);
+      expect(() =>
+        reconstitutedFranchise({
+          status: AgreementStatus.Void,
+        }).editUnsignedDetails({ tenure: 24 }, 99, override),
+      ).toThrow(AgreementInvalidTransitionError);
+    });
+
+    it('still validates the terms shape', () => {
+      expect(() =>
+        reconstitutedFranchise().editUnsignedDetails(
+          { terms: franchiseTerms({ franchiseFee: -1 }) },
+          99,
+          override,
+        ),
+      ).toThrow(InvalidAgreementTermsError);
+    });
+  });
 });

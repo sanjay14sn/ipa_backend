@@ -1016,12 +1016,16 @@ export class AgreementsService {
   // ── admin edit of an unsigned agreement ────────────────────────────────────
 
   /**
-   * Admin correction of an agreement that has not been signed yet (DRAFT, or
-   * APPROVED before any required signature). Mirrors PATCH /admin/franchise/:id:
-   * class-level admin guard, staff scoping here, sparse patch. The entity
-   * enforces the signature gate; the fee plan the issuance listener derived
-   * from the old terms is rebuilt in the same transaction when a
-   * plan-relevant field changes on an issued agreement.
+   * Admin correction of an agreement. Staff admins may edit only while it is
+   * unsigned (DRAFT, or APPROVED before any required signature); a superadmin
+   * may edit terms at ANY lifecycle point except SUPERSEDED/VOID (entity
+   * override). Mirrors PATCH /admin/franchise/:id: class-level admin guard,
+   * staff scoping here, sparse patch. The fee plan the issuance listener
+   * derived from the old terms is rebuilt in the same transaction when a
+   * plan-relevant field changes on an issued (APPROVED) agreement; once the
+   * agreement is ACTIVE the plan has settled items and is immutable — a
+   * superadmin term edit there changes the terms of record but never the
+   * already-derived receivable items.
    */
   async adminUpdateUnsignedDetails(
     agreementId: number,
@@ -1093,6 +1097,7 @@ export class AgreementsService {
             terms,
           },
           admin.sub,
+          { superAdminOverride: this.isSuperAdmin(admin) },
         ),
         { transaction: t },
       );

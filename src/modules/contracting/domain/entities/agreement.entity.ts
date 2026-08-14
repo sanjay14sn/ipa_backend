@@ -548,6 +548,12 @@ export class AgreementEntity {
    * party has signed (or the agreement entered force) the document is an
    * artifact of record and details are immutable (renew/supersede is the only
    * path). Sparse input: absent fields keep their current value.
+   *
+   * `superAdminOverride` lifts the signature/activation gate: a superadmin may
+   * correct terms at any point in the lifecycle except the terminal
+   * SUPERSEDED/VOID states (a replaced or cancelled document has nothing left
+   * to bill or render). A tenure change on a fully-signed agreement re-derives
+   * expiresAt from the signing moment so the expiry sweep honours the edit.
    */
   editUnsignedDetails(
     input: {
@@ -557,15 +563,25 @@ export class AgreementEntity {
       terms?: AgreementTerms;
     },
     updatedBy: number,
+    opts: { superAdminOverride?: boolean } = {},
   ): AgreementEntity {
-    if (
-      this.props.status !== AgreementStatus.Draft &&
-      this.props.status !== AgreementStatus.Approved
-    ) {
-      throw new AgreementInvalidTransitionError("edit", this.props.status);
-    }
-    if (this.anySignatureCaptured || this.props.activatedAt != null) {
-      throw new AgreementAlreadySignedError();
+    if (opts.superAdminOverride) {
+      if (
+        this.props.status === AgreementStatus.Superseded ||
+        this.props.status === AgreementStatus.Void
+      ) {
+        throw new AgreementInvalidTransitionError("edit", this.props.status);
+      }
+    } else {
+      if (
+        this.props.status !== AgreementStatus.Draft &&
+        this.props.status !== AgreementStatus.Approved
+      ) {
+        throw new AgreementInvalidTransitionError("edit", this.props.status);
+      }
+      if (this.anySignatureCaptured || this.props.activatedAt != null) {
+        throw new AgreementAlreadySignedError();
+      }
     }
     const terms = input.terms ?? this.props.terms;
     if (input.terms !== undefined) {
@@ -590,12 +606,23 @@ export class AgreementEntity {
         );
       }
     }
+    // expiresAt is derived at the fully-signed moment (signedAt + tenure), so
+    // an override edit that changes tenure after signing must re-anchor it —
+    // otherwise the expiry sweep keeps enforcing the old window.
+    const signedAt = this.dateOfSigning;
+    const expiresAt =
+      input.tenure !== undefined &&
+      input.tenure !== this.props.tenure &&
+      signedAt != null
+        ? addMonths(signedAt, input.tenure)
+        : this.props.expiresAt;
     return new AgreementEntity({
       ...this.props,
       title: input.title ?? this.props.title,
       notes: input.notes !== undefined ? input.notes : this.props.notes,
       tenure,
       terms,
+      expiresAt,
       updatedBy,
     });
   }

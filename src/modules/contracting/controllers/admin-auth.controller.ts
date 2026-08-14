@@ -112,8 +112,9 @@ export class ContractingAdminAuthController {
   }
 
   /**
-   * Edit details/terms of an agreement that has not been signed yet (DRAFT,
-   * or APPROVED before any required signature). Class-level AdminJwtGuard;
+   * Edit details/terms of an agreement. Staff admins: only while unsigned
+   * (DRAFT, or APPROVED before any required signature). Superadmin: any
+   * lifecycle point except SUPERSEDED/VOID. Class-level AdminJwtGuard;
    * staff-admin franchise scoping is enforced inside the service — mirrors
    * PATCH /admin/franchise/:id.
    */
