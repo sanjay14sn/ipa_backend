@@ -733,5 +733,84 @@ describe('AgreementEntity.editUnsignedDetails — pre-signature admin edit', () 
         ),
       ).toThrow(InvalidAgreementTermsError);
     });
+
+    it('rewrites the franchisee signing date and re-derives expiresAt', () => {
+      const newSignedAt = new Date('2025-11-15T00:00:00.000Z');
+      const edited = reconstitutedFranchise().editUnsignedDetails(
+        { signedAt: newSignedAt },
+        99,
+        override,
+      );
+      const p = edited.toProps();
+      const franchisee = p.signatories.find(
+        (s) => s.role === AgreementSignatoryRole.FRANCHISEE,
+      )!;
+      expect(franchisee.signedAt).toEqual(newSignedAt);
+      expect(edited.dateOfSigning).toEqual(newSignedAt);
+      // the facsimile franchisor row keeps its own date
+      const franchisor = p.signatories.find(
+        (s) => s.role === AgreementSignatoryRole.FRANCHISOR,
+      )!;
+      expect(franchisor.signedAt).toEqual(T0);
+      expect(p.expiresAt).toEqual(addMonths(newSignedAt, 12));
+    });
+
+    it('an explicit expiresAt wins over the signedAt/tenure derivation', () => {
+      const explicit = new Date('2030-01-01T00:00:00.000Z');
+      const edited = reconstitutedFranchise().editUnsignedDetails(
+        {
+          signedAt: new Date('2025-11-15T00:00:00.000Z'),
+          tenure: 36,
+          expiresAt: explicit,
+        },
+        99,
+        override,
+      );
+      expect(edited.toProps().expiresAt).toEqual(explicit);
+    });
+
+    it('edits the activation date of an agreement in force', () => {
+      const newActivatedAt = new Date('2026-01-10T00:00:00.000Z');
+      const edited = reconstitutedFranchise().editUnsignedDetails(
+        { activatedAt: newActivatedAt },
+        99,
+        override,
+      );
+      expect(edited.toProps().activatedAt).toEqual(newActivatedAt);
+    });
+
+    it('refuses a signing date while the franchisee has not signed', () => {
+      expect(() =>
+        approvedUnsigned().editUnsignedDetails(
+          { signedAt: new Date('2025-11-15T00:00:00.000Z') },
+          99,
+          override,
+        ),
+      ).toThrow(InvalidAgreementTermsError);
+    });
+
+    it('refuses an activation date before the agreement entered force', () => {
+      expect(() =>
+        approvedUnsigned().editUnsignedDetails(
+          { activatedAt: new Date('2026-01-10T00:00:00.000Z') },
+          99,
+          override,
+        ),
+      ).toThrow(InvalidAgreementTermsError);
+    });
+
+    it('rejects lifecycle-date edits without the override (staff path)', () => {
+      const { entity: signed } = approvedUnsigned().sign(
+        AgreementSignatoryRole.FRANCHISEE,
+        7,
+        { signedAt: T0 },
+      );
+      expect(() =>
+        signed.editUnsignedDetails(
+          { signedAt: new Date('2025-11-15T00:00:00.000Z') },
+          99,
+        ),
+      ).toThrow(AgreementForbiddenError);
+    });
   });
 });

@@ -1019,7 +1019,8 @@ export class AgreementsService {
    * Admin correction of an agreement. Staff admins may edit only while it is
    * unsigned (DRAFT, or APPROVED before any required signature); a superadmin
    * may edit terms at ANY lifecycle point except SUPERSEDED/VOID (entity
-   * override). Mirrors PATCH /admin/franchise/:id: class-level admin guard,
+   * override), plus the lifecycle dates (signedAt/activatedAt/expiresAt —
+   * entity rejects those for staff). Mirrors PATCH /admin/franchise/:id: class-level admin guard,
    * staff scoping here, sparse patch. The fee plan the issuance listener
    * derived from the old terms is rebuilt in the same transaction when a
    * plan-relevant field changes on an issued (APPROVED) agreement; once the
@@ -1095,6 +1096,14 @@ export class AgreementsService {
               dto.notes !== undefined ? dto.notes.trim() || null : undefined,
             tenure: dto.tenure,
             terms,
+            signedAt:
+              dto.signedAt !== undefined ? new Date(dto.signedAt) : undefined,
+            activatedAt:
+              dto.activatedAt !== undefined
+                ? new Date(dto.activatedAt)
+                : undefined,
+            expiresAt:
+              dto.expiresAt !== undefined ? new Date(dto.expiresAt) : undefined,
           },
           admin.sub,
           { superAdminOverride: this.isSuperAdmin(admin) },

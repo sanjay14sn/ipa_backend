@@ -124,6 +124,15 @@ export class AgreementSignatoryEntity {
     return new AgreementSignatoryEntity({ ...this.props, signaturePath: path });
   }
 
+  /**
+   * Superadmin correction: rewrite the captured signing date of an
+   * already-signed row. Never signs an unsigned row — the aggregate guards
+   * that before calling (a date rewrite must not fabricate a signature).
+   */
+  withSignedAt(signedAt: Date): AgreementSignatoryEntity {
+    return new AgreementSignatoryEntity({ ...this.props, signedAt });
+  }
+
   toProps(): AgreementSignatoryProps {
     return { ...this.props };
   }

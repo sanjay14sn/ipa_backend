@@ -554,6 +554,12 @@ export class AgreementEntity {
    * SUPERSEDED/VOID states (a replaced or cancelled document has nothing left
    * to bill or render). A tenure change on a fully-signed agreement re-derives
    * expiresAt from the signing moment so the expiry sweep honours the edit.
+   *
+   * Lifecycle dates (override only): `signedAt` rewrites the FRANCHISEE
+   * signatory's captured signing date (legal only once that row is signed — a
+   * date edit must never fabricate a signature); `activatedAt` is adjustable
+   * once the agreement has entered force. `expiresAt` may be set explicitly;
+   * absent that, a signedAt/tenure change re-derives it as signedAt + tenure.
    */
   editUnsignedDetails(
     input: {
@@ -561,10 +567,21 @@ export class AgreementEntity {
       notes?: string | null;
       tenure?: number;
       terms?: AgreementTerms;
+      signedAt?: Date;
+      activatedAt?: Date;
+      expiresAt?: Date;
     },
     updatedBy: number,
     opts: { superAdminOverride?: boolean } = {},
   ): AgreementEntity {
+    if (
+      (input.signedAt !== undefined ||
+        input.activatedAt !== undefined ||
+        input.expiresAt !== undefined) &&
+      !opts.superAdminOverride
+    ) {
+      throw new AgreementForbiddenError();
+    }
     if (opts.superAdminOverride) {
       if (
         this.props.status === AgreementStatus.Superseded ||
@@ -606,22 +623,53 @@ export class AgreementEntity {
         );
       }
     }
+    let signatories = this.props.signatories;
+    if (input.signedAt !== undefined) {
+      const franchisee = signatories.find(
+        (s) => s.role === AgreementSignatoryRole.FRANCHISEE,
+      );
+      if (!franchisee?.isSigned) {
+        throw new InvalidAgreementTermsError(
+          "The signing date can only be adjusted after the franchisee has signed",
+        );
+      }
+      signatories = signatories.map((s) =>
+        s.role === AgreementSignatoryRole.FRANCHISEE
+          ? s.withSignedAt(input.signedAt!)
+          : s,
+      );
+    }
+    if (input.activatedAt !== undefined && this.props.activatedAt == null) {
+      throw new InvalidAgreementTermsError(
+        "The activation date can only be adjusted after the agreement has entered force",
+      );
+    }
+
     // expiresAt is derived at the fully-signed moment (signedAt + tenure), so
-    // an override edit that changes tenure after signing must re-anchor it —
-    // otherwise the expiry sweep keeps enforcing the old window.
-    const signedAt = this.dateOfSigning;
-    const expiresAt =
-      input.tenure !== undefined &&
-      input.tenure !== this.props.tenure &&
-      signedAt != null
-        ? addMonths(signedAt, input.tenure)
-        : this.props.expiresAt;
+    // an override edit that changes tenure or the signing date must re-anchor
+    // it — otherwise the expiry sweep keeps enforcing the old window. An
+    // explicit expiresAt wins over the derivation.
+    const tenureChanged =
+      input.tenure !== undefined && input.tenure !== this.props.tenure;
+    const signingAnchor = input.signedAt ?? this.dateOfSigning;
+    let expiresAt = this.props.expiresAt;
+    if (input.expiresAt !== undefined) {
+      expiresAt = input.expiresAt;
+    } else if (
+      (tenureChanged || input.signedAt !== undefined) &&
+      signingAnchor != null &&
+      tenure != null
+    ) {
+      expiresAt = addMonths(signingAnchor, tenure);
+    }
     return new AgreementEntity({
       ...this.props,
       title: input.title ?? this.props.title,
       notes: input.notes !== undefined ? input.notes : this.props.notes,
       tenure,
       terms,
+      signatories,
+      activatedAt: input.activatedAt ?? this.props.activatedAt,
       expiresAt,
       updatedBy,
     });

@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsDateString,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -10,11 +11,12 @@ import {
 import { Type } from "class-transformer";
 
 /**
- * Admin edit of an agreement that has not been signed yet (DRAFT, or APPROVED
- * before any required signature). Sparse PATCH: absent fields keep their
- * current value. Issued identity (kind, origin, franchise/franchisee pointers,
- * programId, referenceCode) and lifecycle fields are deliberately not
- * editable; the entity enforces the signature gate.
+ * Admin edit of an agreement. Staff admins: only while unsigned (DRAFT, or
+ * APPROVED before any required signature). Superadmin: any lifecycle point
+ * except SUPERSEDED/VOID, including the lifecycle dates below. Sparse PATCH:
+ * absent fields keep their current value. Issued identity (kind, origin,
+ * franchise/franchisee pointers, programId, referenceCode) is deliberately
+ * not editable; the entity enforces the gates.
  */
 export class UpdateAgreementDetailsDto {
   @IsOptional() @IsString() @IsNotEmpty() title?: string;
@@ -52,4 +54,13 @@ export class UpdateAgreementDetailsDto {
   @IsNumber()
   @Min(0)
   downPayment?: number;
+
+  // ── lifecycle dates: superadmin only (entity rejects them otherwise) ──────
+
+  /** Rewrites the franchisee's captured signing date; agreement must be signed. */
+  @IsOptional() @IsDateString() signedAt?: string;
+  /** Adjustable once the agreement has entered force. */
+  @IsOptional() @IsDateString() activatedAt?: string;
+  /** Explicit expiry; when absent, a signedAt/tenure change re-derives it. */
+  @IsOptional() @IsDateString() expiresAt?: string;
 }
