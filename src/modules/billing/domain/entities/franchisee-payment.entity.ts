@@ -108,6 +108,15 @@ export class FranchiseePaymentEntity {
   get acquirerData() {
     return this.props.acquirerData;
   }
+  get amount() {
+    return this.props.amount;
+  }
+  get currency() {
+    return this.props.currency;
+  }
+  get razorpayPaymentId() {
+    return this.props.razorpayPaymentId;
+  }
   get method() {
     return this.props.method ?? null;
   }

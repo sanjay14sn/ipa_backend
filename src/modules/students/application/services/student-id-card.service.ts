@@ -6,7 +6,10 @@ import { ErrorException } from "../../../../shared-kernel/errors/error-exception
 import { ListQueryDto } from "../../../../shared-kernel/pagination/pagination.dto";
 import { OutboxPublisherService } from "../../../../shared-kernel/events/outbox-publisher.service";
 import { DomainEvent } from "../../../../shared-kernel/events/domain-events.enum";
-import { IdCardIssuedEvent } from "../../../../shared-kernel/events/domain-events.classes";
+import {
+  IdCardIssuedEvent,
+  IdCardRequestedEvent,
+} from "../../../../shared-kernel/events/domain-events.classes";
 import { FranchiseRepository } from "../../../franchise-network/infrastructure/repositories/franchise.repository";
 
 @Injectable()
@@ -17,7 +20,11 @@ export class StudentIdCardService {
     private readonly franchises: FranchiseRepository,
   ) {}
 
-  async requestIdCard(studentId: number, franchiseId: string) {
+  async requestIdCard(
+    studentId: number,
+    franchiseId: string,
+    franchiseeId: number,
+  ) {
     const row = await this.repo.findById(studentId);
     if (!row) throw new StudentNotFoundError();
     if (row.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
@@ -30,6 +37,23 @@ export class StudentIdCardService {
       patch.idIssueDate,
       patch.idRequestedAt,
     );
+
+    const franchise = await this.franchises.findById(franchiseId);
+    await this.outbox.publish({
+      eventName: DomainEvent.ID_CARD_REQUESTED,
+      aggregateName: "student-id-card",
+      aggregateId: studentId,
+      payload: new IdCardRequestedEvent(
+        studentId,
+        (row as any).name,
+        (row as any).rollNo,
+        franchiseId,
+        ((franchise as any)?.name as string) ?? "",
+        franchiseeId,
+        new Date().toISOString(),
+      ) as unknown as Record<string, unknown>,
+    });
+
     return this.repo.findById(studentId);
   }
 

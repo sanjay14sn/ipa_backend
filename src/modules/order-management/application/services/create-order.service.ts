@@ -5,7 +5,11 @@ import { DomainEvent } from "@shared/events/domain-events.enum";
 import { ErrorException } from "@shared/errors/error-exception";
 import { InventoryCategory } from "@shared/enums/inventory-category.enum";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
-import { OrderManagementOrderPaidEvent } from "@shared/events/domain-events.classes";
+import {
+  OrderManagementOrderPaidEvent,
+  OrderPaidEvent,
+  OrderPlacedEvent,
+} from "@shared/events/domain-events.classes";
 import {
   AgreementStatus,
   OrderAllocationStatus,
@@ -39,6 +43,7 @@ import { LevelRepository } from "@academic-catalog/infrastructure/repositories/l
 import { FranchiseNetworkService } from "@franchise-network/application/services/franchise-network.service";
 import { FranchiseNetworkReadFacade } from "@franchise-network/application/services/franchise-network-read.facade";
 import { studentIdsFromInvoicePreview } from "../utils/invoice-preview-participants";
+import { buildOrderPlacedLines } from "../utils/order-placed-lines";
 
 /** Pick the most-common programId (MODE) from a list, deterministic tiebreak on lowest id. */
 /**
@@ -59,6 +64,19 @@ const PAISE_EPSILON = 0.005;
 function isUnderpaid(capturedAmount: unknown, orderTotal: number): boolean {
   return Number(capturedAmount ?? 0) < orderTotal - PAISE_EPSILON;
 }
+
+/** The payment-row fields the ORDER_PAID receipt carries (structural — the repo returns a model). */
+type ClaimedPaymentFields = {
+  id: number;
+  amount: unknown;
+  currency?: string | null;
+  method?: string | null;
+  bank?: string | null;
+  wallet?: string | null;
+  vpa?: string | null;
+  razorpayPaymentId?: string | null;
+  paidAt?: Date | string | null;
+};
 
 function pickDominantProgramId(
   programIds: ReadonlyArray<number | null | undefined>,
@@ -537,6 +555,7 @@ export class CreateOrderService {
 
     if (created) {
       const props = created.toProps();
+      await this._publishOrderPlaced(props);
       await this._publishOrderPaid(props);
       await this.ciTrainings.markMaterialsOrdered(eligibleTrainingIds);
     }
@@ -716,6 +735,7 @@ export class CreateOrderService {
     ];
     const persistedLines = clubOrderLinesForUnifiedPersistence(allLines);
 
+    let claimedPayment: ClaimedPaymentFields | null = null;
     if (dto.paymentRecordId != null) {
       const payment = await this.payments.findOne({
         id: dto.paymentRecordId,
@@ -745,6 +765,7 @@ export class CreateOrderService {
           "Payment amount does not match the order total",
         );
       }
+      claimedPayment = payment as unknown as ClaimedPaymentFields;
     }
 
     const paymentStatus =
@@ -805,6 +826,10 @@ export class CreateOrderService {
         { transaction: t },
       );
 
+      if (order) {
+        await this._publishOrderPlaced(order.toProps(), t);
+      }
+
       if (
         (paymentStatus === OrderPaymentStatus.FREE ||
           paymentStatus === OrderPaymentStatus.PAID) &&
@@ -827,6 +852,9 @@ export class CreateOrderService {
               lostClaim = true;
             }
             throw e;
+          }
+          if (claimedPayment) {
+            await this._publishOrderPaymentReceived(props, claimedPayment, t);
           }
         }
         await this._publishOrderPaid(props, t);
@@ -1507,6 +1535,9 @@ export class CreateOrderService {
       }),
     );
 
+    if (created) {
+      await this._publishOrderPlaced(created.toProps());
+    }
     if (paymentStatus === OrderPaymentStatus.FREE && created) {
       const props = created.toProps();
       await this._publishOrderPaid(props);
@@ -1684,6 +1715,7 @@ export class CreateOrderService {
     const preview = await this.previewFranchiseKitOrder(dto.items, franchiseId, programId);
     const totalAmount = Number(preview.totalAmount ?? 0);
 
+    let claimedPayment: ClaimedPaymentFields | null = null;
     if (dto.paymentRecordId != null) {
       const payment = await this.payments.findOne({
         id: dto.paymentRecordId,
@@ -1704,6 +1736,7 @@ export class CreateOrderService {
           "Payment amount does not match the order total",
         );
       }
+      claimedPayment = payment as unknown as ClaimedPaymentFields;
     }
 
     const paymentStatus =
@@ -1753,6 +1786,9 @@ export class CreateOrderService {
       }),
     );
 
+    if (created) {
+      await this._publishOrderPlaced(created.toProps());
+    }
     if (
       (paymentStatus === OrderPaymentStatus.FREE ||
         paymentStatus === OrderPaymentStatus.PAID) &&
@@ -1765,11 +1801,104 @@ export class CreateOrderService {
           franchiseeId,
           props.id!,
         );
+        if (claimedPayment) {
+          await this._publishOrderPaymentReceived(props, claimedPayment);
+        }
       }
       await this._publishOrderPaid(props);
     }
 
     return created;
+  }
+
+  /**
+   * Communications-facing companion to `_publishOrderPaid`: one ORDER_PLACED
+   * per real order, from every user-facing creation path. Dispatch orders
+   * (`DSP-…`) are internal fulfilment artifacts and stay silent. The payload
+   * is enriched here — franchise name, display lines — because the
+   * notification catalog builders are pure and cannot look anything up.
+   */
+  private async _publishOrderPlaced(
+    props: {
+      id?: number | null;
+      referenceId?: string | null;
+      orderType: OrderType;
+      franchiseId: string;
+      franchiseeId: number;
+      paymentStatus: OrderPaymentStatus;
+      totalAmount: number;
+      subtotalAmount?: number | null;
+      gstAmount?: number | null;
+      isGstInclusive?: boolean | null;
+      invoicePreview?: unknown;
+    },
+    transaction?: Transaction,
+  ) {
+    const franchise = await this.franchiseReads.findById(props.franchiseId);
+    await this.outbox.publish({
+      eventName: DomainEvent.ORDER_PLACED,
+      aggregateName: "order",
+      aggregateId: props.id!,
+      payload: new OrderPlacedEvent(
+        props.id!,
+        props.referenceId ?? `#${props.id}`,
+        props.orderType,
+        props.franchiseId,
+        (franchise as { name?: string } | null)?.name ?? "",
+        props.franchiseeId,
+        new Date().toISOString(),
+        props.paymentStatus,
+        Number(props.subtotalAmount ?? props.totalAmount ?? 0),
+        Number(props.gstAmount ?? 0),
+        Number(props.totalAmount ?? 0),
+        props.isGstInclusive ?? true,
+        buildOrderPlacedLines(props.invoicePreview),
+      ) as any,
+      transaction,
+    });
+  }
+
+  /**
+   * Receipt fact for communications: a real gateway payment was claimed by
+   * this order. Emitted ONLY where a payment row is in hand — admin
+   * create-on-behalf and admin mark-paid have no payment row, so nothing was
+   * received and no receipt is sent.
+   */
+  private async _publishOrderPaymentReceived(
+    props: {
+      id?: number | null;
+      referenceId?: string | null;
+      franchiseId: string;
+      franchiseeId: number;
+    },
+    payment: ClaimedPaymentFields,
+    transaction?: Transaction,
+  ) {
+    const franchise = await this.franchiseReads.findById(props.franchiseId);
+    await this.outbox.publish({
+      eventName: DomainEvent.ORDER_PAID,
+      aggregateName: "order",
+      aggregateId: props.id!,
+      payload: new OrderPaidEvent(
+        props.id!,
+        props.referenceId ?? `#${props.id}`,
+        props.franchiseId,
+        (franchise as { name?: string } | null)?.name ?? "",
+        props.franchiseeId,
+        payment.id,
+        Number(payment.amount ?? 0),
+        payment.currency ?? "INR",
+        payment.method ?? null,
+        payment.bank ?? null,
+        payment.wallet ?? null,
+        payment.vpa ?? null,
+        payment.razorpayPaymentId ?? null,
+        payment.paidAt
+          ? new Date(payment.paidAt).toISOString()
+          : new Date().toISOString(),
+      ) as any,
+      transaction,
+    });
   }
 
   private async _publishOrderPaid(

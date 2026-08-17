@@ -254,6 +254,15 @@ export class PaymentCapturedEvent {
     readonly paidAt?: Date | null,
     readonly payerType?: PaymentPayerType | null,
     readonly courseInstructorId?: number | null,
+    // Receipt-mail fields (2026-08) — appended so positional construction in
+    // existing specs stays valid. All copied from the payment row at emit time.
+    readonly amount?: number | null,
+    readonly currency?: string | null,
+    readonly method?: string | null,
+    readonly bank?: string | null,
+    readonly wallet?: string | null,
+    readonly vpa?: string | null,
+    readonly razorpayPaymentId?: string | null,
   ) {}
 }
 
@@ -323,6 +332,10 @@ export class ReceivablesItemSettledEvent {
     readonly sortOrder: number,
     readonly metadata: Record<string, unknown> | null,
     readonly settledAt: Date,
+    // Receipt-mail fields (2026-08) — appended to keep positional construction valid.
+    /** Gross amount charged for this item (payableAmount). */
+    readonly amount?: number | null,
+    readonly label?: string | null,
   ) {}
 }
 
@@ -375,12 +388,66 @@ export class ReceivablesInstallmentReminderRequestedEvent {
 }
 
 
+/** One display line of a placed order, flattened from the invoice preview. */
+export interface OrderPlacedLine {
+  name: string;
+  quantity: number;
+  /** null for bundled lines the preview prices only at group level. */
+  unitPrice: number | null;
+  totalPrice: number | null;
+}
+
+/**
+ * A real order was created by (or on behalf of) a franchise. Dispatch orders
+ * (`DSP-…` certificate/ID-card/kit fulfilment) never emit this. Names, amounts
+ * and lines are resolved at emit time — catalog builders are pure and cannot
+ * look anything up. All dates are ISO strings (see the Date rule on
+ * AgreementExpiringSoonEvent).
+ */
+export class OrderPlacedEvent {
+  constructor(
+    readonly orderId: number,
+    readonly referenceId: string,
+    readonly orderType: string,
+    readonly franchiseId: string,
+    readonly franchiseName: string,
+    readonly franchiseeId: number,
+    /** ISO timestamp string — never a Date. */
+    readonly placedAt: string,
+    readonly paymentStatus: string,
+    readonly subtotalAmount: number,
+    readonly gstAmount: number,
+    readonly totalAmount: number,
+    readonly isGstInclusive: boolean,
+    readonly items: OrderPlacedLine[],
+  ) {}
+}
+
+/**
+ * A gateway payment was claimed by an order (browser pay-first flow or the
+ * orphan reconciler). NOT emitted for admin-created PAID orders or the admin
+ * mark-paid route — no payment row exists there, so there is no receipt to
+ * send. Payment fields are copied from the claimed franchisee_payments row at
+ * emit time. Reshaped 2026-08 for the receipt mail — the old shape had zero
+ * producers.
+ */
 export class OrderPaidEvent {
   constructor(
     readonly orderId: number,
+    readonly referenceId: string,
     readonly franchiseId: string,
+    readonly franchiseName: string,
     readonly franchiseeId: number,
-    readonly items: OrderInventoryLine[],
+    readonly paymentId: number,
+    readonly amount: number,
+    readonly currency: string,
+    readonly method: string | null,
+    readonly bank: string | null,
+    readonly wallet: string | null,
+    readonly vpa: string | null,
+    readonly razorpayPaymentId: string | null,
+    /** ISO timestamp string — never a Date. */
+    readonly paidAt: string,
   ) {}
 }
 
@@ -545,6 +612,31 @@ export interface IssuedCertificateInfo {
   pdfBuffer: Buffer | null;
 }
 
+/** One student row of a certificate request, resolved to names at emit time. */
+export interface CertificateRequestedStudent {
+  studentName: string;
+  rollNo: string;
+  levelName: string;
+}
+
+/**
+ * A franchisee submitted a certificate request (single or bulk). Only the
+ * students actually persisted are carried — marks/template failures are
+ * reported to the caller, not mailed. Names are resolved at emit time because
+ * catalog builders are pure. `requestedAt` is an ISO string (Date rule).
+ */
+export class CertificateRequestedEvent {
+  constructor(
+    readonly franchiseId: string,
+    readonly franchiseName: string,
+    readonly franchiseeId: number,
+    /** ISO timestamp string — never a Date. */
+    readonly requestedAt: string,
+    readonly totalStudents: number,
+    readonly students: CertificateRequestedStudent[],
+  ) {}
+}
+
 /**
  * Emitted once per progression when its certificates are issued (a level may
  * have many attached templates). Carries every issued cert so the listener can
@@ -589,6 +681,23 @@ export class CertificateDispatchRevertedEvent {
     readonly previousDispatchOrderId: number,
     readonly revertedAt: Date,
     readonly reason: 'ORDER_CANCELLED',
+  ) {}
+}
+
+/**
+ * A franchisee requested a student ID card. Franchise name is resolved at
+ * emit time (catalog builders are pure); `requestedAt` is an ISO string.
+ */
+export class IdCardRequestedEvent {
+  constructor(
+    readonly studentId: number,
+    readonly studentName: string,
+    readonly rollNo: string,
+    readonly franchiseId: string,
+    readonly franchiseName: string,
+    readonly franchiseeId: number,
+    /** ISO timestamp string — never a Date. */
+    readonly requestedAt: string,
   ) {}
 }
 

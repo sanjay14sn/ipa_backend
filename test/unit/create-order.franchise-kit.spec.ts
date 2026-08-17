@@ -141,9 +141,11 @@ function makeDeps(input: {
   };
 
   // New 18th dep: the warehouse the order allocates from is resolved from the
-  // franchise on every FREE/PAID publish.
+  // franchise on every FREE/PAID publish. `findById` feeds the ORDER_PLACED /
+  // ORDER_PAID notification payloads with the franchise name.
   const franchiseReads = {
     resolveWarehouseLocationIdForFranchise: jest.fn(async () => 1),
+    findById: jest.fn(async () => ({ name: 'Test Franchise' })),
   };
 
   const service = new CreateOrderService(
@@ -328,7 +330,12 @@ describe('CreateOrderService.executeFranchiseKitReorder', () => {
     const props = created!.toProps();
 
     expect(props.paymentStatus).toBe(OrderPaymentStatus.PENDING);
-    expect(deps.outbox.publish).not.toHaveBeenCalled();
+    // A PENDING order publishes only the ORDER_PLACED notification — the
+    // allocation-facing ORDER_MANAGEMENT_ORDER_PAID waits for payment.
+    expect(deps.outbox.publish).toHaveBeenCalledTimes(1);
+    expect(
+      (deps.outbox.publish.mock.calls as any[][]).map((c) => c[0].eventName),
+    ).toEqual(['order.placed']);
   });
 
   it('creates a PAID order, links the payment and publishes ORDER_PAID with a verified payment', async () => {
@@ -364,7 +371,11 @@ describe('CreateOrderService.executeFranchiseKitReorder', () => {
       // one, so it is undefined.
       undefined,
     );
-    expect(deps.outbox.publish).toHaveBeenCalledTimes(1);
+    // ORDER_PLACED + ORDER_PAID (receipt) + ORDER_MANAGEMENT_ORDER_PAID (allocation).
+    expect(deps.outbox.publish).toHaveBeenCalledTimes(3);
+    expect(
+      (deps.outbox.publish.mock.calls as any[][]).map((c) => c[0].eventName),
+    ).toEqual(['order.placed', 'order.paid', 'order-management.order-paid']);
   });
 
   it('rejects when the captured payment is less than the order total', async () => {

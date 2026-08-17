@@ -1,5 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
+import { DomainEvent } from "@shared/events/domain-events.enum";
+import { CertificateRequestedEvent } from "@shared/events/domain-events.classes";
+import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import {
+  FRANCHISE_READER,
+  type FranchiseReader,
+} from "@franchise-network/index-contracts";
 import { StudentLevelProgressionService } from "@students/application/services/student-level-progression.service";
 import { CITrainingReadFacade } from "@ci-training/application/services/ci-training-read.facade";
 import { AcademicCatalogReadFacade } from "@academic-catalog/application/services/academic-catalog-read.facade";
@@ -30,6 +37,9 @@ export class CertificateIssuanceService {
     private readonly ciTrainingReads: CITrainingReadFacade,
     private readonly catalog: AcademicCatalogReadFacade,
     private readonly tx: TransactionService,
+    private readonly outbox: OutboxPublisherService,
+    @Inject(FRANCHISE_READER)
+    private readonly franchiseReader: FranchiseReader,
   ) {}
 
   listForFranchise(franchiseId: string, query: ListQueryDto = {}) {
@@ -172,12 +182,44 @@ export class CertificateIssuanceService {
       return { succeeded: [], failed };
     }
 
-    // 4. Persist eligible groups in a single transaction
-    await this.tx.run(async (transaction) =>
-      this.progression.bulkRequestCertificate(franchiseeId, franchiseId, { groups: writableGroups }, {
-        transaction,
-      }),
+    // Notification enrichment, resolved before the write transaction so the
+    // txn stays short: the catalog builders are pure and cannot look up names.
+    const levelNames = await this.catalog.findLevelNamesByIds(
+      writableGroups.map((g) => g.levelId),
     );
+    const franchise = await this.franchiseReader.findById(franchiseId);
+
+    // 4. Persist eligible groups in a single transaction; the request
+    // notification joins it so a rollback never leaves a phantom email.
+    await this.tx.run(async (transaction) => {
+      await this.progression.bulkRequestCertificate(franchiseeId, franchiseId, { groups: writableGroups }, {
+        transaction,
+      });
+      const requestedStudents = writableGroups.flatMap((group) =>
+        group.students.map((s) => {
+          const view = studentMap.get(s.studentId);
+          return {
+            studentName: view?.name ?? "Student",
+            rollNo: view?.rollNo ?? "",
+            levelName: levelNames.get(group.levelId) ?? "",
+          };
+        }),
+      );
+      await this.outbox.publish({
+        eventName: DomainEvent.CERTIFICATION_CERTIFICATE_REQUESTED,
+        aggregateName: "certificate-request",
+        aggregateId: franchiseId,
+        payload: new CertificateRequestedEvent(
+          franchiseId,
+          franchise?.name ?? "",
+          franchiseeId,
+          new Date().toISOString(),
+          requestedStudents.length,
+          requestedStudents,
+        ) as unknown as Record<string, unknown>,
+        transaction,
+      });
+    });
 
     // Derived from what was actually written, not from the input — reporting
     // the request back optimistically is what hid the stranding.

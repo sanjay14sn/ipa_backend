@@ -1,10 +1,14 @@
-import { NotificationRecipientType } from "@shared/enums/domain.enums";
+import {
+  NotificationRecipientType,
+  PaymentPayerType,
+} from "@shared/enums/domain.enums";
 import {
   AgreementDraftReadyEvent,
   AgreementExpiringSoonEvent,
   AgreementLifecycleEvent,
   AgreementSignedEvent,
   CertificateIssuedEvent,
+  CertificateRequestedEvent,
   CiTrainingSessionAssignedEvent,
   CourseInstructorCredentialsIssuedEvent,
   CourseInstructorFranchiseLinkEvent,
@@ -15,11 +19,14 @@ import {
   FranchiseeCredentialsIssuedEvent,
   FranchiseRejectedEvent,
   FulfillmentShipmentCreatedEvent,
+  IdCardRequestedEvent,
   InventoryManagementOrderBackorderedEvent,
   InventoryManagementStockBelowReorderPointDetectedEvent,
   OrderCancelledEvent,
   OrderCreatedFreeEvent,
   OrderPaidEvent,
+  OrderPlacedEvent,
+  OrderPlacedLine,
   OrderShippedEvent,
   OutboxEventExhaustedEvent,
   PaymentCapturedEvent,
@@ -88,6 +95,14 @@ export interface EmailBuildContext {
 }
 
 /**
+ * Which internal team inbox is BCC'd on this entry's emails. The dispatcher
+ * maps the category to a config-owned address list (mail.bccPartners /
+ * bccCertificates / bccPayments); an entry without a category falls back to
+ * the partners list, preserving the old catch-all-archive behavior.
+ */
+export type EmailCategory = "partners" | "certificates" | "payments";
+
+/**
  * One catalog entry per notification type: which channels fire, who receives
  * the in-app row, and the exact content per channel. `build` produces the
  * in-app fields (recipient-aware where the action href differs per portal),
@@ -95,6 +110,7 @@ export interface EmailBuildContext {
  */
 export interface NotificationCatalogEntry<P = any> {
   channels: { inApp: boolean; email: boolean };
+  emailCategory?: EmailCategory;
   recipients?: (payload: P) => InAppTarget[];
   build?: (
     payload: P,
@@ -196,6 +212,80 @@ const customerScopeLabel = (event: AgreementScope): string => {
 const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
 
+/** `12345.5` → `₹12,345.50` (en-IN digit grouping). */
+const inr = (amount: number): string =>
+  `₹${Number(amount ?? 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const TD = "padding:6px 10px;border:1px solid #d9d9d9;";
+
+/** Bordered order-lines table; price cells show a dash when a line is unpriced. */
+const orderLinesTable = (items: OrderPlacedLine[]): string => {
+  const rows = items
+    .map(
+      (i) =>
+        `<tr><td style="${TD}">${i.name}</td>` +
+        `<td style="${TD}text-align:center;">${i.quantity}</td>` +
+        `<td style="${TD}text-align:right;">${i.unitPrice != null ? inr(i.unitPrice) : "&ndash;"}</td>` +
+        `<td style="${TD}text-align:right;">${i.totalPrice != null ? inr(i.totalPrice) : "&ndash;"}</td></tr>`,
+    )
+    .join("");
+  return (
+    `<table style="border-collapse:collapse;">` +
+    `<thead><tr><th style="${TD}text-align:left;">Item</th><th style="${TD}">Qty</th>` +
+    `<th style="${TD}text-align:right;">Unit Price</th><th style="${TD}text-align:right;">Amount</th></tr></thead>` +
+    `<tbody>${rows}</tbody></table>`
+  );
+};
+
+/** Customer-facing label for an OrderType value (only real order types reach here). */
+const orderTypeLabel = (orderType: string): string =>
+  orderType === "CI_TRAINING"
+    ? "Course instructor training materials"
+    : orderType === "FRANCHISE_KIT"
+      ? "Franchise kit items"
+      : orderType === "STUDENT_CUSTOM_ORDER"
+        ? "Student materials (re-order)"
+        : "Student level materials";
+
+/** Customer-facing label for a PaymentType value (lowercase; wrap in titleCase for subjects). */
+const paymentTypeLabel = (type: string): string =>
+  type === "FRANCHISE_FEE"
+    ? "franchise fee"
+    : type === "PROGRAM_FEE"
+      ? "program fee"
+      : type === "RENEWAL_FEE"
+        ? "renewal fee"
+        : type === "CI_TRAINING_FEE"
+          ? "training fee"
+          : type === "SUBSCRIPTION"
+            ? "subscription"
+            : type === "ORDER_PAYMENT"
+              ? "order"
+              : "account";
+
+/** `'franchise fee'` → `'Franchise fee'`. */
+const titleCase = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** `"UPI (name@bank)"` / `"Card"` / `"Net Banking (HDFC)"` / `"Wallet (paytm)"` / `"Online"`. */
+const paymentMethodLabel = (event: {
+  method?: string | null;
+  bank?: string | null;
+  wallet?: string | null;
+  vpa?: string | null;
+}): string => {
+  const method = event.method?.toLowerCase() ?? "";
+  if (method === "upi") return event.vpa ? `UPI (${event.vpa})` : "UPI";
+  if (method === "card") return "Card";
+  if (method === "netbanking")
+    return event.bank ? `Net Banking (${event.bank})` : "Net Banking";
+  if (method === "wallet")
+    return event.wallet ? `Wallet (${event.wallet})` : "Wallet";
+  return method || "Online";
+};
+
 /** `<ul>` of `Name (Roll) — Level — due 22 Jun 2026 (in 7 days)`. */
 const studentDeadlineList = (rows: StudentLifecycleDigestRow[]): string =>
   `<ul>${rows
@@ -250,20 +340,64 @@ export const NOTIFICATION_CATALOG: Record<
   },
 
   [NotificationType.PAYMENT_RECEIVED]: {
-    channels: { inApp: true, email: false },
-    recipients: (event: PaymentCapturedEvent) => [
-      franchisee(event.franchiseeId),
-    ],
-    build: (event: PaymentCapturedEvent) => ({
+    channels: { inApp: true, email: true },
+    emailCategory: "payments",
+    recipients: (event: PaymentCapturedEvent) =>
+      event.payerType === PaymentPayerType.COURSE_INSTRUCTOR
+        ? event.courseInstructorId != null
+          ? [courseInstructor(event.courseInstructorId)]
+          : []
+        : event.franchiseeId != null
+          ? [franchisee(event.franchiseeId)]
+          : [],
+    build: (event: PaymentCapturedEvent, recipientType) => ({
       title: "Payment received",
-      body: `Your ${event.paymentType} payment was recorded`,
-      action: { label: "View payments", href: "/franchisee/franchise" },
+      body: `Your ${paymentTypeLabel(event.paymentType)} payment of ${inr(Number(event.amount ?? 0))} was received.`,
+      ...(recipientType === NotificationRecipientType.franchisee
+        ? { action: { label: "View payments", href: "/franchisee/franchise" } }
+        : {}),
       metadata: { paymentId: event.paymentId, paymentType: event.paymentType },
     }),
+    buildEmail: (event: PaymentCapturedEvent, ctx) => {
+      const isCi = event.payerType === PaymentPayerType.COURSE_INSTRUCTOR;
+      const recipient: EmailRecipientRef | null = isCi
+        ? event.courseInstructorId != null
+          ? { courseInstructorId: event.courseInstructorId }
+          : null
+        : event.franchiseeId != null
+          ? { franchiseeId: event.franchiseeId }
+          : null;
+      if (!recipient) return [];
+      const year = new Date().getFullYear();
+      const label = paymentTypeLabel(event.paymentType);
+      const txnRow = event.razorpayPaymentId
+        ? `<strong>Transaction ID:</strong> ${event.razorpayPaymentId}<br/>`
+        : "";
+      const html = `
+<p>Dear ${isCi ? "Instructor" : "Partner"},</p>
+<p>We confirm receipt of your ${label} payment. The details are below.</p>
+<p><strong>Amount Paid:</strong> ${inr(Number(event.amount ?? 0))}<br/>
+<strong>Payment Date:</strong> ${event.paidAt ? formatDate(event.paidAt) : "-"}<br/>
+<strong>Payment Method:</strong> ${paymentMethodLabel(event)}<br/>
+${txnRow}<strong>Payment For:</strong> ${titleCase(label)}</p>
+<p>Please retain this email for your records.</p>
+<p><a href="${isCi ? ctx.ciLoginUrl : ctx.loginUrl}">Log in to your portal</a></p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient,
+          subject: `Payment Received - ${titleCase(label)}`,
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.RECEIVABLE_ITEM_PAID]: {
-    channels: { inApp: true, email: false },
+    channels: { inApp: true, email: true },
+    emailCategory: "payments",
     recipients: (event: ReceivablesItemSettledEvent) => [
       franchisee(event.franchiseeId),
     ],
@@ -281,6 +415,39 @@ export const NOTIFICATION_CATALOG: Record<
         paymentId: event.paymentId,
       },
     }),
+    buildEmail: (event: ReceivablesItemSettledEvent, ctx) => {
+      if (event.franchiseeId == null) return [];
+      const year = new Date().getFullYear();
+      const what =
+        event.label?.trim() ||
+        (event.kind === "down-payment"
+          ? "Down payment"
+          : event.kind === "renewal-fee"
+            ? "Renewal fee"
+            : event.sequenceNumber != null
+              ? `Installment ${event.sequenceNumber}`
+              : "Installment");
+      const amountRow =
+        Number(event.amount ?? 0) > 0
+          ? `<strong>Amount Paid:</strong> ${inr(Number(event.amount))}<br/>`
+          : "";
+      const html = `
+<p>Dear Partner,</p>
+<p>We confirm that your payment towards <strong>${what}</strong> has been recorded. The details are below.</p>
+<p>${amountRow}<strong>Payment Date:</strong> ${formatDate(event.settledAt)}<br/>
+<strong>Payment For:</strong> ${what}</p>
+<p>Please retain this email for your records. Your payment schedule is available on your <a href="${ctx.loginUrl}">partner portal</a>.</p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: `Payment Received - ${what}`,
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.RECEIVABLE_REMINDER]: {
@@ -345,14 +512,75 @@ export const NOTIFICATION_CATALOG: Record<
 
   /** Legacy type — no active producer; content kept for historical rows. */
   [NotificationType.ORDER_PLACED]: {
-    channels: { inApp: true, email: false },
-    recipients: (payload: { franchiseeId?: number | null }) =>
-      payload?.franchiseeId != null ? [franchisee(payload.franchiseeId)] : [],
-    build: () => ({
-      title: "Order created",
-      body: "Your order is being processed.",
-      action: { label: "View orders", href: "/franchisee/orders" },
-    }),
+    channels: { inApp: true, email: true },
+    emailCategory: "certificates",
+    recipients: (event: OrderPlacedEvent) => [
+      franchisee(event.franchiseeId),
+      ...ALL_ADMINS,
+    ],
+    build: (event: OrderPlacedEvent, recipientType) =>
+      recipientType === NotificationRecipientType.franchisee
+        ? {
+            title: "Order placed",
+            body: `Your order ${event.referenceId} has been received and is being processed.`,
+            action: { label: "View orders", href: "/franchisee/orders" },
+            metadata: {
+              orderId: event.orderId,
+              referenceId: event.referenceId,
+            },
+          }
+        : {
+            title: "New order placed",
+            body: `${event.referenceId} from ${event.franchiseName || "a franchise"} — ${inr(event.totalAmount)}${
+              event.paymentStatus === "PENDING" ? " (payment pending)" : ""
+            }.`,
+            action: {
+              label: "View orders",
+              href: "/admin/operations?tab=orders",
+            },
+            metadata: {
+              orderId: event.orderId,
+              referenceId: event.referenceId,
+              franchiseId: event.franchiseId,
+            },
+          },
+    buildEmail: (event: OrderPlacedEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const paymentLine =
+        event.paymentStatus === "PAID"
+          ? "Paid"
+          : event.paymentStatus === "FREE"
+            ? "No payment due"
+            : "Pending";
+      const itemsHtml = event.items?.length
+        ? orderLinesTable(event.items)
+        : `<p>${orderTypeLabel(event.orderType)} — the full item list is available on your orders page.</p>`;
+      const gstRow =
+        Number(event.gstAmount ?? 0) > 0
+          ? `<br/><strong>GST:</strong> ${inr(event.gstAmount)}`
+          : "";
+      const html = `
+<p>Dear Partner,</p>
+<p>Thank you for your order. We have received it and it is being processed. A summary is below.</p>
+<p><strong>Order Reference:</strong> ${event.referenceId}<br/>
+<strong>Order Date:</strong> ${formatDate(event.placedAt)}<br/>
+<strong>Franchise:</strong> ${event.franchiseName || "your franchise"}<br/>
+<strong>Payment Status:</strong> ${paymentLine}</p>
+${itemsHtml}
+<p><strong>Subtotal:</strong> ${inr(event.subtotalAmount)}${gstRow}<br/>
+<strong>Total:</strong> ${inr(event.totalAmount)}</p>
+<p>You can track the status of this order from your <a href="${ctx.loginUrl}">partner portal</a>.</p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: `Order Confirmation - ${event.referenceId}`,
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.ORDER_CREATED]: {
@@ -451,6 +679,7 @@ export const NOTIFICATION_CATALOG: Record<
   /** In-app to admins; credential email to the CI (was two listeners, one fact). */
   [NotificationType.CI_CREDENTIALS_ISSUED]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: () => ALL_ADMINS,
     build: (event: CourseInstructorCredentialsIssuedEvent) => ({
       title: "Course instructor credentials issued",
@@ -583,6 +812,7 @@ export const NOTIFICATION_CATALOG: Record<
   /** FRANCHISE/PROGRAM advance warning (T-30 / T-7): franchisee + admins. */
   [NotificationType.AGREEMENT_EXPIRING_SOON]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: AgreementExpiringSoonEvent) => [
       franchisee(event.franchiseeId),
       ...ALL_ADMINS,
@@ -645,6 +875,7 @@ export const NOTIFICATION_CATALOG: Record<
   /** CI advance warning: reaches the instructor directly, plus admins in-app. */
   [NotificationType.CI_AGREEMENT_EXPIRING_SOON]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: AgreementExpiringSoonEvent) =>
       event.courseInstructorId != null
         ? [courseInstructor(event.courseInstructorId), ...ALL_ADMINS]
@@ -706,6 +937,7 @@ export const NOTIFICATION_CATALOG: Record<
    */
   [NotificationType.AGREEMENT_RENEWAL_ISSUED]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: AgreementLifecycleEvent) => [
       franchisee(event.franchiseeId),
       ...ALL_ADMINS,
@@ -767,6 +999,7 @@ export const NOTIFICATION_CATALOG: Record<
   /** FRANCHISE/PROGRAM expiry: recipient-aware copy, franchisee + admins. */
   [NotificationType.AGREEMENT_EXPIRED]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: AgreementLifecycleEvent) => [
       franchisee(event.franchiseeId),
       ...ALL_ADMINS,
@@ -825,6 +1058,7 @@ export const NOTIFICATION_CATALOG: Record<
 
   [NotificationType.CI_AGREEMENT_EXPIRED]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     // Null guard is load-bearing, not defensive: the catalog spec asserts
     // `recipients({})` is admin-only.
     recipients: (event: AgreementLifecycleEvent) =>
@@ -899,14 +1133,62 @@ export const NOTIFICATION_CATALOG: Record<
   },
 
   [NotificationType.ORDER_PAID]: {
-    channels: { inApp: true, email: false },
-    recipients: (event: OrderPaidEvent) => [franchisee(event.franchiseeId)],
-    build: (event: OrderPaidEvent) => ({
-      title: "Order paid",
-      body: "Your order is paid and being processed.",
-      action: { label: "View orders", href: "/franchisee/orders" },
-      metadata: { orderId: event.orderId },
-    }),
+    channels: { inApp: true, email: true },
+    emailCategory: "payments",
+    recipients: (event: OrderPaidEvent) => [
+      franchisee(event.franchiseeId),
+      ...ALL_ADMINS,
+    ],
+    build: (event: OrderPaidEvent, recipientType) =>
+      recipientType === NotificationRecipientType.franchisee
+        ? {
+            title: "Payment received",
+            body: `Your payment of ${inr(event.amount)} for order ${event.referenceId} was received.`,
+            action: { label: "View orders", href: "/franchisee/orders" },
+            metadata: {
+              orderId: event.orderId,
+              referenceId: event.referenceId,
+              paymentId: event.paymentId,
+            },
+          }
+        : {
+            title: "Order payment received",
+            body: `${inr(event.amount)} received from ${event.franchiseName || "a franchise"} for ${event.referenceId}.`,
+            action: {
+              label: "View orders",
+              href: "/admin/operations?tab=orders",
+            },
+            metadata: {
+              orderId: event.orderId,
+              referenceId: event.referenceId,
+              paymentId: event.paymentId,
+              franchiseId: event.franchiseId,
+            },
+          },
+    buildEmail: (event: OrderPaidEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const txnRow = event.razorpayPaymentId
+        ? `<strong>Transaction ID:</strong> ${event.razorpayPaymentId}<br/>`
+        : "";
+      const html = `
+<p>Dear Partner,</p>
+<p>We confirm receipt of your payment towards order ${event.referenceId}. The details are below.</p>
+<p><strong>Amount Paid:</strong> ${inr(event.amount)}<br/>
+<strong>Payment Date:</strong> ${formatDate(event.paidAt)}<br/>
+<strong>Payment Method:</strong> ${paymentMethodLabel(event)}<br/>
+${txnRow}<strong>Order Reference:</strong> ${event.referenceId}</p>
+<p>Please retain this email for your records. Your order is being processed and its status is available on your <a href="${ctx.loginUrl}">partner portal</a>.</p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: `Payment Received - ${event.referenceId}`,
+          html,
+        },
+      ];
+    },
   },
 
   [NotificationType.OUTBOX_EVENT_EXHAUSTED]: {
@@ -927,6 +1209,7 @@ export const NOTIFICATION_CATALOG: Record<
 
   [NotificationType.FRANCHISE_APPLICATION_SUBMITTED]: {
     channels: { inApp: false, email: true },
+    emailCategory: "partners",
     buildEmail: (event: FranchiseApplicationSubmittedEvent) => {
       const to = event.franchiseeEmail?.trim();
       if (!to) return [];
@@ -949,6 +1232,7 @@ export const NOTIFICATION_CATALOG: Record<
 
   [NotificationType.FRANCHISEE_CREDENTIALS_ISSUED]: {
     channels: { inApp: false, email: true },
+    emailCategory: "partners",
     buildEmail: (event: FranchiseeCredentialsIssuedEvent, ctx) => {
       const to = event.franchiseeEmail?.trim();
       if (!to) return [];
@@ -975,6 +1259,7 @@ export const NOTIFICATION_CATALOG: Record<
 
   [NotificationType.FRANCHISE_REJECTED]: {
     channels: { inApp: false, email: true },
+    emailCategory: "partners",
     buildEmail: (event: FranchiseRejectedEvent) => {
       const to = event.franchiseeEmail?.trim();
       if (!to) return [];
@@ -993,6 +1278,7 @@ export const NOTIFICATION_CATALOG: Record<
   /** Welcome email as before; the in-app row is new with the consolidation. */
   [NotificationType.FRANCHISE_ACTIVATED]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: FranchiseActivatedEvent) => [
       franchisee(event.franchiseeId),
     ],
@@ -1023,6 +1309,7 @@ export const NOTIFICATION_CATALOG: Record<
   /** Overdue email (the in-app counterpart is RECEIVABLE_REMINDER). */
   [NotificationType.INSTALLMENT_OVERDUE]: {
     channels: { inApp: false, email: true },
+    emailCategory: "payments",
     buildEmail: (event: ReceivablesInstallmentOverdueEvent, ctx) => {
       // Via formatDate, not `event.dueAt.toLocaleDateString(...)`: on the outbox
       // relay path dueAt is an ISO string, and calling a Date method on it threw
@@ -1047,8 +1334,83 @@ export const NOTIFICATION_CATALOG: Record<
   },
 
   /** One email per progression to student + franchisee with every issued cert attached. */
+  [NotificationType.CERTIFICATE_REQUESTED]: {
+    channels: { inApp: true, email: true },
+    emailCategory: "certificates",
+    recipients: () => ALL_ADMINS,
+    build: (event: CertificateRequestedEvent) => ({
+      title: "Certificate request received",
+      body: `${plural(event.totalStudents, "student")} from ${event.franchiseName || "a franchise"} awaiting certificate approval.`,
+      action: {
+        label: "Review requests",
+        href: "/admin/students?tab=certificates",
+      },
+      metadata: {
+        franchiseId: event.franchiseId,
+        totalStudents: event.totalStudents,
+      },
+    }),
+    buildEmail: (event: CertificateRequestedEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const studentList = `<ul>${event.students
+        .map(
+          (s) =>
+            `<li><strong>${s.studentName}</strong>${s.rollNo ? ` (${s.rollNo})` : ""}${s.levelName ? ` — ${s.levelName}` : ""}</li>`,
+        )
+        .join("")}</ul>`;
+      const html = `
+<p>Dear Partner,</p>
+<p>We have received your certificate request submitted on ${formatDate(event.requestedAt)}. The following ${plural(event.totalStudents, "student")} ${event.totalStudents === 1 ? "is" : "are"} included:</p>
+${studentList}
+<p>Our team will review the request, and you will be notified once the certificates are issued. You can follow the status from your <a href="${ctx.loginUrl}">partner portal</a>.</p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: `Certificate Request Received - ${plural(event.totalStudents, "student")}`,
+          html,
+        },
+      ];
+    },
+  },
+
+  [NotificationType.ID_CARD_REQUESTED]: {
+    channels: { inApp: true, email: true },
+    emailCategory: "certificates",
+    recipients: () => ALL_ADMINS,
+    build: (event: IdCardRequestedEvent) => ({
+      title: "ID card request received",
+      body: `${event.studentName}${event.rollNo ? ` (${event.rollNo})` : ""} from ${event.franchiseName || "a franchise"} awaiting ID card issue.`,
+      action: { label: "Review requests", href: "/admin/students?tab=ids" },
+      metadata: { studentId: event.studentId, franchiseId: event.franchiseId },
+    }),
+    buildEmail: (event: IdCardRequestedEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const html = `
+<p>Dear Partner,</p>
+<p>We have received your ID card request for the following student:</p>
+<p><strong>Student:</strong> ${event.studentName}<br/>
+${event.rollNo ? `<strong>Roll No:</strong> ${event.rollNo}<br/>` : ""}<strong>Franchise:</strong> ${event.franchiseName || "your franchise"}<br/>
+<strong>Request Date:</strong> ${formatDate(event.requestedAt)}</p>
+<p>The ID card will be prepared and dispatched to your centre. You can follow the status from your <a href="${ctx.loginUrl}">partner portal</a>.</p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { franchiseeId: event.franchiseeId },
+          subject: `ID Card Request Received - ${event.studentName}`,
+          html,
+        },
+      ];
+    },
+  },
+
   [NotificationType.CERTIFICATE_ISSUED]: {
     channels: { inApp: false, email: true },
+    emailCategory: "certificates",
     buildEmail: (event: CertificateIssuedEvent) => {
       const year = new Date().getFullYear();
       const count = event.certificates.length;
@@ -1124,6 +1486,7 @@ export const NOTIFICATION_CATALOG: Record<
    */
   [NotificationType.STUDENTS_EXPIRING_SOON]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: StudentLifecycleExpiringSoonEvent) => [
       franchisee(event.franchiseeId),
     ],
@@ -1175,6 +1538,7 @@ ${studentDeadlineList(rows)}
   /** Per-franchisee digest of students deactivated for a missed deadline. */
   [NotificationType.STUDENTS_INVALIDATED]: {
     channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: StudentLifecycleInvalidatedEvent) => [
       franchisee(event.franchiseeId),
     ],
@@ -1224,7 +1588,8 @@ ${studentDeadlineList(rows)}
   },
 
   [NotificationType.TRAINING_SESSION_ASSIGNED]: {
-    channels: { inApp: true, email: false },
+    channels: { inApp: true, email: true },
+    emailCategory: "partners",
     recipients: (event: CiTrainingSessionAssignedEvent) => [
       courseInstructor(event.instructorId),
     ],
@@ -1239,5 +1604,25 @@ ${studentDeadlineList(rows)}
         region: event.region,
       },
     }),
+    buildEmail: (event: CiTrainingSessionAssignedEvent, ctx) => {
+      const year = new Date().getFullYear();
+      const html = `
+<p>Dear Instructor,</p>
+<p>You have been assigned to a training session. The details are below.</p>
+<p><strong>Session Date:</strong> ${formatDateOnly(event.sessionDate)}${
+        event.region ? `<br/><strong>Region:</strong> ${event.region}` : ""
+      }</p>
+<p>Please ensure you are available on the scheduled date. Full session details are available on your <a href="${ctx.ciLoginUrl}">instructor portal</a>.</p>
+<p>Regards,<br/>Team Ideal Play Abacus</p>
+<p>&copy; ${year} Ideal Play Abacus</p>
+    `.trim();
+      return [
+        {
+          recipient: { courseInstructorId: event.instructorId },
+          subject: `Training Session Scheduled - ${formatDateOnly(event.sessionDate)}`,
+          html,
+        },
+      ];
+    },
   },
 };

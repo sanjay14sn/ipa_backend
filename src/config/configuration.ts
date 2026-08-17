@@ -110,13 +110,36 @@ function redisConfig() {
   };
 }
 
+/**
+ * Comma-separated env list with a default. Mirrors MAIL_ARCHIVE_BCC's
+ * semantics: unset → the default; set but EMPTY → the copy is off.
+ */
+function bccList(envValue: string | undefined, fallback: string[]): string[] {
+  if (envValue === undefined) return fallback;
+  return envValue
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function mailConfig() {
   return {
-    // host: process.env.MAIL_HOST || 'smtp.gmail.com',
-    // port: parseInt(process.env.MAIL_PORT || '587', 10),
-    // user: required('MAIL_USER'),
-    // pass: required('MAIL_PASS'),
-    // from: process.env.MAIL_FROM || 'noreply@idealplayabacus.com',
+    /**
+     * Per-category internal BCC copies, resolved by the notification
+     * dispatcher from each catalog entry's emailCategory. Uncategorized
+     * mail falls back to the partners list; MAIL_ARCHIVE_BCC still covers
+     * sends that bypass the dispatcher entirely.
+     */
+    bccPartners: bccList(process.env.MAIL_BCC_PARTNERS, [
+      'contact@playabacusindia.com',
+    ]),
+    bccCertificates: bccList(process.env.MAIL_BCC_CERTIFICATES, [
+      'cert@playabacusindia.com',
+    ]),
+    bccPayments: bccList(process.env.MAIL_BCC_PAYMENTS, [
+      'act@playabacusindia.com',
+      'accounts@playabacusindia.com',
+    ]),
   };
 }
 

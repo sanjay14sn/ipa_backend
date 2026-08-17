@@ -88,6 +88,13 @@ export class PaymentService {
       entity.paidAt,
       entity.payerType,
       entity.courseInstructorId ?? null,
+      Number(entity.amount ?? 0),
+      entity.currency ?? "INR",
+      entity.method,
+      entity.bank,
+      entity.wallet,
+      entity.vpa,
+      entity.razorpayPaymentId ?? null,
     );
     return event;
   }

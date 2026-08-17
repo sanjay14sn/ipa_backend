@@ -134,6 +134,6 @@ export class IdCardFranchiseeController {
     @CurrentUser() user: FranchiseeJwtPayload,
     @Body() dto: RequestIdCardDto,
   ) {
-    return this.idCard.requestIdCard(dto.studentId, user.franchiseId);
+    return this.idCard.requestIdCard(dto.studentId, user.franchiseId, user.sub);
   }
 }

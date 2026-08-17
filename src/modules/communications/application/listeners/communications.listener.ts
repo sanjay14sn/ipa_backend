@@ -13,6 +13,7 @@ import {
   AgreementLifecycleEvent,
   AgreementSignedEvent,
   CertificateIssuedEvent,
+  CertificateRequestedEvent,
   CiTrainingSessionAssignedEvent,
   CourseInstructorCredentialsIssuedEvent,
   CourseInstructorFranchiseLinkEvent,
@@ -23,11 +24,13 @@ import {
   FranchiseeCredentialsIssuedEvent,
   FranchiseRejectedEvent,
   FulfillmentShipmentCreatedEvent,
+  IdCardRequestedEvent,
   InventoryManagementOrderBackorderedEvent,
   InventoryManagementStockBelowReorderPointDetectedEvent,
   OrderCancelledEvent,
   OrderCreatedFreeEvent,
   OrderPaidEvent,
+  OrderPlacedEvent,
   OrderShippedEvent,
   OutboxEventExhaustedEvent,
   PaymentCapturedEvent,
@@ -275,11 +278,16 @@ export class CommunicationsEventListener {
 
   @OnEvent(DomainEvent.PAYMENT_CAPTURED, { async: true, suppressErrors: false })
   async onPaymentCaptured(event: PaymentCapturedEvent) {
+    // Order payments get their receipt from ORDER_PAID (which carries the
+    // order reference); receivable settlements from RECEIVABLE_ITEM_PAID.
+    // Notifying here too would double the receipt.
     if (event.paymentType === PaymentType.ORDER_PAYMENT) return;
     if (event.receivableItemId != null) return;
-    // CI payments have no franchiseeId — skip franchisee notification
-    if (event.payerType === PaymentPayerType.COURSE_INSTRUCTOR) return;
-    if (event.franchiseeId == null) return;
+    if (event.payerType === PaymentPayerType.COURSE_INSTRUCTOR) {
+      if (event.courseInstructorId == null) return;
+    } else if (event.franchiseeId == null) {
+      return;
+    }
     await this.safeDispatch(
       "onPaymentCaptured",
       NotificationType.PAYMENT_RECEIVED,
@@ -341,6 +349,15 @@ export class CommunicationsEventListener {
   }
 
   // ── Orders, inventory & fulfillment ────────────────────────────────────
+
+  @OnEvent(DomainEvent.ORDER_PLACED, { async: true, suppressErrors: false })
+  async onOrderPlaced(event: OrderPlacedEvent) {
+    await this.safeDispatch(
+      "onOrderPlaced",
+      NotificationType.ORDER_PLACED,
+      event,
+    );
+  }
 
   @OnEvent(DomainEvent.ORDER_PAID, { async: true, suppressErrors: false })
   async onOrderPaid(event: OrderPaidEvent) {
@@ -420,6 +437,24 @@ export class CommunicationsEventListener {
   }
 
   // ── Certification & training ───────────────────────────────────────────
+
+  @OnEvent(DomainEvent.CERTIFICATION_CERTIFICATE_REQUESTED, { async: true, suppressErrors: false })
+  async onCertificateRequested(event: CertificateRequestedEvent) {
+    await this.safeDispatch(
+      "onCertificateRequested",
+      NotificationType.CERTIFICATE_REQUESTED,
+      event,
+    );
+  }
+
+  @OnEvent(DomainEvent.ID_CARD_REQUESTED, { async: true, suppressErrors: false })
+  async onIdCardRequested(event: IdCardRequestedEvent) {
+    await this.safeDispatch(
+      "onIdCardRequested",
+      NotificationType.ID_CARD_REQUESTED,
+      event,
+    );
+  }
 
   @OnEvent(DomainEvent.CERTIFICATION_CERTIFICATE_ISSUED, { async: true, suppressErrors: false })
   async onCertificateIssued(event: CertificateIssuedEvent) {

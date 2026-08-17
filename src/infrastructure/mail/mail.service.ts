@@ -9,6 +9,11 @@ type Attachment = {
 
 type SendMailOptions = {
   attachments?: Attachment[];
+  /**
+   * Internal-team copies for this mail (category routing lives in the
+   * dispatcher). When omitted, the legacy archive copy applies instead.
+   */
+  bcc?: string[];
 };
 
 /**
@@ -66,13 +71,30 @@ export class MailService {
         : Buffer.from(a.content).toString('base64'),
     }));
 
-    // BCC rather than a second send: the copy lands in the archive inbox in one
+    // BCC rather than a second send: the copy lands in the internal inbox in one
     // API call, and the recipient never sees the internal address in their
-    // headers. Skipped when the archive IS the recipient, so it never duplicates.
-    const bcc =
-      this.archiveBcc && this.archiveBcc.toLowerCase() !== to.trim().toLowerCase()
-        ? this.archiveBcc
-        : undefined;
+    // headers. A caller-supplied list wins over the archive fallback — an empty
+    // list (category disabled via env) means no copy, not the archive. Any
+    // address equal to the recipient is skipped, so it never duplicates.
+    let bcc: string | string[] | undefined;
+    const toNorm = to.trim().toLowerCase();
+    if (options?.bcc) {
+      const seen = new Set<string>();
+      const list = options.bcc
+        .map((a) => a.trim())
+        .filter((a) => {
+          const key = a.toLowerCase();
+          if (!a || key === toNorm || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      bcc = list.length ? list : undefined;
+    } else {
+      bcc =
+        this.archiveBcc && this.archiveBcc.toLowerCase() !== toNorm
+          ? this.archiveBcc
+          : undefined;
+    }
 
     const { data, error } = await this.resend.emails.send({
       from,

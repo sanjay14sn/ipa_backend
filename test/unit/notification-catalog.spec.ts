@@ -165,7 +165,7 @@ describe("notification catalog", () => {
 
     it("TRAINING_SESSION_ASSIGNED targets the course instructor with the session date", () => {
       const entry = NOTIFICATION_CATALOG[NotificationType.TRAINING_SESSION_ASSIGNED];
-      expect(entry.channels).toEqual({ inApp: true, email: false });
+      expect(entry.channels).toEqual({ inApp: true, email: true });
       const event = {
         instructorId: 42,
         trainingId: 7,
@@ -687,6 +687,355 @@ describe("notification catalog", () => {
           CTX,
         ),
       ).toEqual([]);
+    });
+  });
+});
+
+/** The 2026-08 alert-routing release: category BCC tags + transactional mails. */
+describe("alert-routing release — categories and transactional mails", () => {
+  const CTX = { loginUrl: "http://portal", ciLoginUrl: "http://ci" };
+
+  describe("emailCategory routing table", () => {
+    it("every email-enabled entry carries a category", () => {
+      for (const type of Object.values(NotificationType)) {
+        const entry = NOTIFICATION_CATALOG[type];
+        if (entry.channels.email) {
+          expect(["partners", "certificates", "payments"]).toContain(
+            entry.emailCategory,
+          );
+        }
+      }
+    });
+
+    it.each([
+      [NotificationType.FRANCHISE_APPLICATION_SUBMITTED, "partners"],
+      [NotificationType.CI_CREDENTIALS_ISSUED, "partners"],
+      [NotificationType.AGREEMENT_EXPIRING_SOON, "partners"],
+      [NotificationType.TRAINING_SESSION_ASSIGNED, "partners"],
+      [NotificationType.STUDENTS_EXPIRING_SOON, "partners"],
+      [NotificationType.CERTIFICATE_ISSUED, "certificates"],
+      [NotificationType.CERTIFICATE_REQUESTED, "certificates"],
+      [NotificationType.ID_CARD_REQUESTED, "certificates"],
+      [NotificationType.ORDER_PLACED, "certificates"],
+      [NotificationType.ORDER_PAID, "payments"],
+      [NotificationType.PAYMENT_RECEIVED, "payments"],
+      [NotificationType.RECEIVABLE_ITEM_PAID, "payments"],
+      [NotificationType.INSTALLMENT_OVERDUE, "payments"],
+    ] as const)("%s → %s", (type, category) => {
+      expect(NOTIFICATION_CATALOG[type].emailCategory).toBe(category);
+    });
+  });
+
+  describe("ORDER_PLACED", () => {
+    const event = (over: Record<string, unknown> = {}) => ({
+      orderId: 99,
+      referenceId: "ORD-123",
+      orderType: "STUDENT_LEVEL_REQUEST",
+      franchiseId: "FR-1",
+      franchiseName: "Alpha Centre",
+      franchiseeId: 5,
+      placedAt: "2026-09-30T10:00:00.000Z",
+      paymentStatus: "PENDING",
+      subtotalAmount: 900,
+      gstAmount: 100,
+      totalAmount: 1000,
+      isGstInclusive: false,
+      items: [
+        { name: "Level 2 — Asha", quantity: 1, unitPrice: null, totalPrice: 1000 },
+        { name: "Workbook", quantity: 2, unitPrice: null, totalPrice: null },
+      ],
+      ...over,
+    });
+
+    it("notifies the franchisee and all admins in-app", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.ORDER_PLACED];
+      const targets = entry.recipients!(event()) as InAppTarget[];
+      expect(targets).toEqual([
+        {
+          audience: "user",
+          recipientType: NotificationRecipientType.franchisee,
+          recipientId: 5,
+        },
+        { audience: "all-admins" },
+      ]);
+      const admin = entry.build!(event(), NotificationRecipientType.admin);
+      expect(admin.body).toContain("ORD-123");
+      expect(admin.body).toContain("Alpha Centre");
+      expect(admin.body).toContain("payment pending");
+    });
+
+    it("mails the franchisee an order confirmation with the line table and totals", () => {
+      const [mail] = NOTIFICATION_CATALOG[NotificationType.ORDER_PLACED].buildEmail!(
+        event(),
+        CTX,
+      );
+      expect(mail.recipient).toEqual({ franchiseeId: 5 });
+      expect(mail.subject).toBe("Order Confirmation - ORD-123");
+      expect(mail.html).toContain("Level 2 — Asha");
+      expect(mail.html).toContain("₹1,000.00");
+      expect(mail.html).toContain("&ndash;"); // unpriced bundled line
+      expect(mail.html).toContain("GST");
+      expect(mail.html).toMatch(SEP_30_2026);
+    });
+
+    it("falls back to the order-type label when no display lines exist", () => {
+      const [mail] = NOTIFICATION_CATALOG[NotificationType.ORDER_PLACED].buildEmail!(
+        event({ items: [], orderType: "CI_TRAINING", paymentStatus: "FREE" }),
+        CTX,
+      );
+      expect(mail.html).toContain("Course instructor training materials");
+      expect(mail.html).toContain("No payment due");
+    });
+
+    it("renders identically for string and Date placedAt (relay parity)", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.ORDER_PLACED];
+      const asString = entry.buildEmail!(event(), CTX)[0].html;
+      const asDate = entry.buildEmail!(
+        event({ placedAt: new Date("2026-09-30T10:00:00.000Z") }),
+        CTX,
+      )[0].html;
+      expect(asString).toBe(asDate);
+    });
+  });
+
+  describe("ORDER_PAID", () => {
+    const event = (over: Record<string, unknown> = {}) => ({
+      orderId: 99,
+      referenceId: "ORD-123",
+      franchiseId: "FR-1",
+      franchiseName: "Alpha Centre",
+      franchiseeId: 5,
+      paymentId: 7,
+      amount: 1000,
+      currency: "INR",
+      method: "upi",
+      bank: null,
+      wallet: null,
+      vpa: "asha@okbank",
+      razorpayPaymentId: "pay_ABC123",
+      paidAt: "2026-09-30T10:00:00.000Z",
+      ...over,
+    });
+
+    it("mails a receipt with amount, method, transaction id and order reference", () => {
+      const [mail] = NOTIFICATION_CATALOG[NotificationType.ORDER_PAID].buildEmail!(
+        event(),
+        CTX,
+      );
+      expect(mail.recipient).toEqual({ franchiseeId: 5 });
+      expect(mail.subject).toBe("Payment Received - ORD-123");
+      expect(mail.html).toContain("₹1,000.00");
+      expect(mail.html).toContain("UPI (asha@okbank)");
+      expect(mail.html).toContain("pay_ABC123");
+      expect(mail.html).toContain("ORD-123");
+      expect(mail.html).toMatch(SEP_30_2026);
+    });
+
+    it("renders identically for string and Date paidAt (relay parity)", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.ORDER_PAID];
+      const asString = entry.buildEmail!(event(), CTX)[0].html;
+      const asDate = entry.buildEmail!(
+        event({ paidAt: new Date("2026-09-30T10:00:00.000Z") }),
+        CTX,
+      )[0].html;
+      expect(asString).toBe(asDate);
+    });
+  });
+
+  describe("PAYMENT_RECEIVED", () => {
+    const event = (over: Record<string, unknown> = {}) => ({
+      paymentId: 7,
+      franchiseeId: 5,
+      paymentType: "FRANCHISE_FEE",
+      payerType: "FRANCHISEE",
+      courseInstructorId: null,
+      amount: 25000,
+      currency: "INR",
+      method: "netbanking",
+      bank: "HDFC",
+      wallet: null,
+      vpa: null,
+      razorpayPaymentId: "pay_XYZ",
+      paidAt: "2026-09-30T10:00:00.000Z",
+      ...over,
+    });
+
+    it("mails the franchisee a typed receipt", () => {
+      const [mail] = NOTIFICATION_CATALOG[
+        NotificationType.PAYMENT_RECEIVED
+      ].buildEmail!(event(), CTX);
+      expect(mail.recipient).toEqual({ franchiseeId: 5 });
+      expect(mail.subject).toBe("Payment Received - Franchise fee");
+      expect(mail.html).toContain("₹25,000.00");
+      expect(mail.html).toContain("Net Banking (HDFC)");
+      expect(mail.html).toContain("pay_XYZ");
+    });
+
+    it("routes CI training-fee payments to the instructor with the CI portal link", () => {
+      const ciEvent = event({
+        payerType: "COURSE_INSTRUCTOR",
+        courseInstructorId: 42,
+        franchiseeId: null,
+        paymentType: "CI_TRAINING_FEE",
+      });
+      const entry = NOTIFICATION_CATALOG[NotificationType.PAYMENT_RECEIVED];
+      expect(entry.recipients!(ciEvent)).toEqual([
+        {
+          audience: "user",
+          recipientType: NotificationRecipientType.courseInstructor,
+          recipientId: 42,
+        },
+      ]);
+      const [mail] = entry.buildEmail!(ciEvent, CTX);
+      expect(mail.recipient).toEqual({ courseInstructorId: 42 });
+      expect(mail.subject).toBe("Payment Received - Training fee");
+      expect(mail.html).toContain("http://ci");
+    });
+  });
+
+  describe("RECEIVABLE_ITEM_PAID", () => {
+    const event = (over: Record<string, unknown> = {}) => ({
+      planId: 1,
+      receivableItemId: 2,
+      agreementId: 3,
+      agreementKind: "FRANCHISE",
+      franchiseId: "FR-1",
+      franchiseeId: 5,
+      courseInstructorId: null,
+      kind: "installment",
+      settlement: "paid",
+      paymentId: 7,
+      sequenceNumber: 2,
+      sortOrder: 2,
+      metadata: null,
+      settledAt: "2026-09-30T10:00:00.000Z",
+      amount: 5000,
+      label: "Installment 2",
+      ...over,
+    });
+
+    it("mails an installment receipt with label and amount", () => {
+      const [mail] = NOTIFICATION_CATALOG[
+        NotificationType.RECEIVABLE_ITEM_PAID
+      ].buildEmail!(event(), CTX);
+      expect(mail.recipient).toEqual({ franchiseeId: 5 });
+      expect(mail.subject).toBe("Payment Received - Installment 2");
+      expect(mail.html).toContain("₹5,000.00");
+      expect(mail.html).toMatch(SEP_30_2026);
+    });
+
+    it("emits no mail when there is no franchisee (CI receivables)", () => {
+      expect(
+        NOTIFICATION_CATALOG[NotificationType.RECEIVABLE_ITEM_PAID].buildEmail!(
+          event({ franchiseeId: null }),
+          CTX,
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  describe("CERTIFICATE_REQUESTED", () => {
+    const event = (over: Record<string, unknown> = {}) => ({
+      franchiseId: "FR-1",
+      franchiseName: "Alpha Centre",
+      franchiseeId: 5,
+      requestedAt: "2026-09-30T10:00:00.000Z",
+      totalStudents: 2,
+      students: [
+        { studentName: "Asha", rollNo: "R-1", levelName: "Level 2" },
+        { studentName: "Vikram", rollNo: "R-2", levelName: "Level 3" },
+      ],
+      ...over,
+    });
+
+    it("notifies all admins in-app with the franchise name", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.CERTIFICATE_REQUESTED];
+      expect(entry.recipients!(event())).toEqual([{ audience: "all-admins" }]);
+      const content = entry.build!(event(), NotificationRecipientType.admin);
+      expect(content.body).toContain("2 students");
+      expect(content.body).toContain("Alpha Centre");
+      expect(content.action?.href).toBe("/admin/students?tab=certificates");
+    });
+
+    it("mails the franchisee the student list", () => {
+      const [mail] = NOTIFICATION_CATALOG[
+        NotificationType.CERTIFICATE_REQUESTED
+      ].buildEmail!(event(), CTX);
+      expect(mail.recipient).toEqual({ franchiseeId: 5 });
+      expect(mail.subject).toBe("Certificate Request Received - 2 students");
+      expect(mail.html).toContain("Asha");
+      expect(mail.html).toContain("(R-2)");
+      expect(mail.html).toContain("Level 3");
+      expect(mail.html).toMatch(SEP_30_2026);
+    });
+
+    it("renders identically for string and Date requestedAt (relay parity)", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.CERTIFICATE_REQUESTED];
+      const asString = entry.buildEmail!(event(), CTX)[0].html;
+      const asDate = entry.buildEmail!(
+        event({ requestedAt: new Date("2026-09-30T10:00:00.000Z") }),
+        CTX,
+      )[0].html;
+      expect(asString).toBe(asDate);
+    });
+  });
+
+  describe("ID_CARD_REQUESTED", () => {
+    const event = (over: Record<string, unknown> = {}) => ({
+      studentId: 11,
+      studentName: "Asha",
+      rollNo: "R-1",
+      franchiseId: "FR-1",
+      franchiseName: "Alpha Centre",
+      franchiseeId: 5,
+      requestedAt: "2026-09-30T10:00:00.000Z",
+      ...over,
+    });
+
+    it("notifies admins in-app and mails the franchisee the request details", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.ID_CARD_REQUESTED];
+      expect(entry.recipients!(event())).toEqual([{ audience: "all-admins" }]);
+      const content = entry.build!(event(), NotificationRecipientType.admin);
+      expect(content.action?.href).toBe("/admin/students?tab=ids");
+
+      const [mail] = entry.buildEmail!(event(), CTX);
+      expect(mail.recipient).toEqual({ franchiseeId: 5 });
+      expect(mail.subject).toBe("ID Card Request Received - Asha");
+      expect(mail.html).toContain("R-1");
+      expect(mail.html).toContain("Alpha Centre");
+      expect(mail.html).toMatch(SEP_30_2026);
+    });
+
+    it("renders identically for string and Date requestedAt (relay parity)", () => {
+      const entry = NOTIFICATION_CATALOG[NotificationType.ID_CARD_REQUESTED];
+      const asString = entry.buildEmail!(event(), CTX)[0].html;
+      const asDate = entry.buildEmail!(
+        event({ requestedAt: new Date("2026-09-30T10:00:00.000Z") }),
+        CTX,
+      )[0].html;
+      expect(asString).toBe(asDate);
+    });
+  });
+
+  describe("TRAINING_SESSION_ASSIGNED email", () => {
+    it("mails the instructor the session date via the CI portal link", () => {
+      const [mail] = NOTIFICATION_CATALOG[
+        NotificationType.TRAINING_SESSION_ASSIGNED
+      ].buildEmail!(
+        {
+          instructorId: 42,
+          trainingId: 7,
+          trainingLevelId: 2,
+          sessionId: 3,
+          sessionDate: "2026-09-30",
+          region: "South",
+        },
+        CTX,
+      );
+      expect(mail.recipient).toEqual({ courseInstructorId: 42 });
+      expect(mail.subject).toMatch(/^Training Session Scheduled - 30 Sept? 2026$/);
+      expect(mail.html).toContain("South");
+      expect(mail.html).toContain("http://ci");
     });
   });
 });

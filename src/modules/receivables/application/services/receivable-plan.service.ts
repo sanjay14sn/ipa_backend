@@ -111,6 +111,8 @@ export class ReceivablePlanService {
       item.sortOrder,
       item.metadata ?? null,
       settledAt,
+      Number(item.payableAmount ?? 0),
+      item.label ?? null,
     );
   }
 

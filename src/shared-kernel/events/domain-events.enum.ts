@@ -14,6 +14,9 @@ export enum DomainEvent {
   PAYMENT_CAPTURED = 'billing.payment-captured',
   /** A captured payment was refunded at the gateway (order cancel or orphan compensation). */
   BILLING_PAYMENT_REFUNDED = 'billing.payment-refunded',
+  /** A real (non-dispatch) order was created — any payment status. Communications-facing. */
+  ORDER_PLACED = 'order.placed',
+  /** A gateway payment was claimed by an order. Communications-facing (receipt mail). */
   ORDER_PAID = 'order.paid',
   ORDER_CANCELLED = 'order.cancelled',
   ORDER_SHIPPED = 'order.shipped',
@@ -71,6 +74,8 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
   RECEIVABLES_AGREEMENT_HOLD_APPLIED = 'receivables.agreement-hold-applied',
   RECEIVABLES_AGREEMENT_HOLD_CLEARED = 'receivables.agreement-hold-cleared',
   RECEIVABLES_INSTALLMENT_REMINDER_REQUESTED = 'receivables.installment-reminder-requested',
+  /** A franchisee submitted a certificate request (single or bulk). Communications-facing. */
+  CERTIFICATION_CERTIFICATE_REQUESTED = 'certification.certificate-requested',
   CERTIFICATION_CERTIFICATE_ISSUED = 'certification.certificate-issued',
   /**
    * Fired when an admin confirms bulk-dispatch of issued certificates and the
@@ -86,6 +91,8 @@ PROCUREMENT_PURCHASE_RECEIPT_POSTED = 'procurement.purchase-receipt-posted',
    * audit-log consumers.
    */
   CERTIFICATION_CERTIFICATE_DISPATCH_REVERTED = 'certification.certificate-dispatch-reverted',
+  /** A franchisee requested a student ID card. Communications-facing. */
+  ID_CARD_REQUESTED = 'student.id-card-requested',
   ID_CARD_ISSUED = 'student.id-card-issued',
   /**
    * Daily per-franchisee DIGEST: students whose certificate deadline falls

@@ -34,8 +34,15 @@ function makeService(opts: { usableLevels?: number[] } = {}) {
     findPassMarksByLevelIds: jest
       .fn()
       .mockResolvedValue(new Map([[5, 40], [6, 40]])),
+    findLevelNamesByIds: jest
+      .fn()
+      .mockResolvedValue(new Map([[5, "Level 5"], [6, "Level 6"]])),
   };
   const tx = { run: jest.fn().mockImplementation((fn: any) => fn({})) };
+  const outbox = { publish: jest.fn().mockResolvedValue(undefined) };
+  const franchiseReader = {
+    findById: jest.fn().mockResolvedValue({ name: "Test Franchise" }),
+  };
 
   const service = new CertificateIssuanceService(
     progression as any,
@@ -43,6 +50,8 @@ function makeService(opts: { usableLevels?: number[] } = {}) {
     ciTrainingReads as any,
     catalog as any,
     tx as any,
+    outbox as any,
+    franchiseReader as any,
   );
   return { service, progression, tx };
 }

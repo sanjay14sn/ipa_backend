@@ -9,6 +9,8 @@ import {
 } from "@course-instructor/index-contracts";
 import {
   EmailBuildContext,
+  EmailCategory,
+  EmailMessage,
   EmailRecipientRef,
   InAppNotificationContent,
   NOTIFICATION_CATALOG,
@@ -98,23 +100,41 @@ export class NotificationDispatchService {
     payload: unknown,
   ): Promise<void> {
     if (!entry.buildEmail) return;
-    const messages = entry.buildEmail(payload, this.emailContext());
+    // A builder throw (e.g. a Date-typed field on a relay redelivery) must not
+    // escape to safeDispatch and take the in-app channel's logging with it.
+    let messages: EmailMessage[];
+    try {
+      messages = entry.buildEmail(payload, this.emailContext());
+    } catch (err) {
+      this.logger.error(`${type} email build failed`, err as Error);
+      return;
+    }
+    const bcc = this.bccFor(entry.emailCategory);
     for (const message of messages) {
       const to = await this.resolveEmailAddress(message.recipient);
       if (!to) continue;
       try {
-        await this.mail.sendMail(
-          to,
-          message.subject,
-          message.html,
-          message.attachments?.length
+        await this.mail.sendMail(to, message.subject, message.html, {
+          bcc,
+          ...(message.attachments?.length
             ? { attachments: message.attachments }
-            : undefined,
-        );
+            : {}),
+        });
       } catch (err) {
         this.logger.warn(`${type} email failed: ${err}`);
       }
     }
+  }
+
+  /** Category → internal BCC inbox list; uncategorized falls back to partners. */
+  private bccFor(category: EmailCategory | undefined): string[] {
+    const key =
+      category === "certificates"
+        ? "mail.bccCertificates"
+        : category === "payments"
+          ? "mail.bccPayments"
+          : "mail.bccPartners";
+    return this.config.get<string[]>(key) ?? [];
   }
 
   private emailContext(): EmailBuildContext {

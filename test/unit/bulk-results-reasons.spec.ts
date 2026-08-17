@@ -58,6 +58,8 @@ describe('bulk loops carry failure reasons (F19)', () => {
         {} as any,
         {} as any,
         {} as any,
+        { publish: jest.fn().mockResolvedValue(undefined) } as any,
+        { findById: jest.fn().mockResolvedValue(null) } as any,
       );
     }
 

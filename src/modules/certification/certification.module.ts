@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { CITrainingModule } from "../ci-training/ci-training.module";
 import { StudentsModule } from "../students/students.module";
 import { AcademicCatalogModule } from "../academic-catalog/academic-catalog.module";
@@ -19,7 +20,16 @@ import { CertificatePdfRendererService } from "./application/services/certificat
   // OrderManagementModule imports StudentsModule (not Certification), so adding
   // it here is non-circular. The dispatch service needs OrderRepository and
   // ShipmentReadRepository — both exported by OrderManagementModule.
-  imports: [StudentsModule, CITrainingModule, AcademicCatalogModule, OrderManagementModule],
+  // FranchiseNetworkReadModule is a leaf (imports: []) — safe from any
+  // direction; provides FRANCHISE_READER for the request-notification's
+  // franchise-name enrichment.
+  imports: [
+    StudentsModule,
+    CITrainingModule,
+    AcademicCatalogModule,
+    OrderManagementModule,
+    FranchiseNetworkReadModule,
+  ],
   controllers: [
     CertificationFranchiseeController,
     CertificationAdminController,

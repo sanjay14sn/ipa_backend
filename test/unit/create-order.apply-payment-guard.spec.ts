@@ -37,7 +37,11 @@ function makeDeps() {
     levels: stub(),
     franchiseNetwork: stub(),
     franchiseKit: stub(),
-    franchiseReads: stub(),
+    franchiseReads: {
+      resolveWarehouseLocationIdForFranchise: jest.fn().mockResolvedValue(1),
+      // Feeds the ORDER_PLACED / ORDER_PAID notification payloads.
+      findById: jest.fn().mockResolvedValue({ name: 'Test Franchise' }),
+    },
     agreements: stub(),
   };
 }
@@ -147,8 +151,12 @@ describe('CreateOrderService payment-record claim guard', () => {
     // non-transactional statements that could half-apply.
     expect(deps.orderLines.destroy).not.toHaveBeenCalled();
     expect(deps.orders.destroy).not.toHaveBeenCalled();
-    // the discarded order is never published
-    expect(deps.outbox.publish).not.toHaveBeenCalled();
+    // ORDER_PLACED is written through the outbox INSIDE the same transaction
+    // (before the claim), so the rollback discards it with the order; the paid
+    // events never fire because the claim threw first.
+    expect(
+      deps.outbox.publish.mock.calls.map((c: any[]) => c[0].eventName),
+    ).toEqual(['order.placed']);
   });
 
   it('executeUnified returns the already-linked order without creating anything (idempotent pre-check)', async () => {
@@ -258,8 +266,12 @@ describe('CreateOrderService payment-record claim guard', () => {
     expect(deps.orderLines.destroy).not.toHaveBeenCalled();
     expect(deps.orders.destroy).not.toHaveBeenCalled();
     expect(deps.orders.findAggregateById).toHaveBeenCalledWith(500);
-    // the loser publishes nothing — the winning path already did
-    expect(deps.outbox.publish).not.toHaveBeenCalled();
+    // The loser's ORDER_PLACED outbox row was written INSIDE its transaction
+    // and dies with the rollback; the paid events never fire because the claim
+    // threw first. The winning path's publishes already happened elsewhere.
+    expect(
+      (deps.outbox.publish.mock.calls as any[][]).map((c) => c[0].eventName),
+    ).toEqual(['order.placed']);
   });
 
   it('executeUnified does not clean up (and rethrows) on non-CONFLICT claim failures', async () => {

@@ -40,7 +40,11 @@ export enum NotificationType {
   FRANCHISE_REJECTED = "FRANCHISE_REJECTED",
   FRANCHISE_ACTIVATED = "FRANCHISE_ACTIVATED",
   INSTALLMENT_OVERDUE = "INSTALLMENT_OVERDUE",
+  /** A franchisee submitted a certificate request (single or bulk). */
+  CERTIFICATE_REQUESTED = "CERTIFICATE_REQUESTED",
   CERTIFICATE_ISSUED = "CERTIFICATE_ISSUED",
+  /** A franchisee requested a student ID card. */
+  ID_CARD_REQUESTED = "ID_CARD_REQUESTED",
   /** All required signatories completed signing (any agreement kind). */
   AGREEMENT_FULLY_SIGNED = "AGREEMENT_FULLY_SIGNED",
   /** A CI's training row was matched to a concrete session. */
