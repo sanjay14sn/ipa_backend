@@ -5,6 +5,7 @@ import {
   DataTypes,
 } from "@sequelize/core";
 import type { NonAttribute } from "@sequelize/core";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import {
   Attribute,
   PrimaryKey,
@@ -113,6 +114,12 @@ export class CourseInstructor extends Model<
   /** uploads/-relative path of the profile photo; NULL = initials monogram. */
   @Attribute(DataTypes.STRING)
   declare photoPath: string | null;
+
+  /** Guided-tour completion state: tourKey → { version, completedAt }. */
+  @Attribute(DataTypes.JSONB)
+  @NotNull
+  @Default({})
+  declare toursCompleted: ToursCompleted;
 
   @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;

@@ -18,7 +18,9 @@ import {
   clearSessionCookie,
   writeSessionCookie,
 } from "@infra/auth/session-cookies.helper";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import { LoginAdminDto } from "../dto/login-admin.dto";
+import { CompleteTourDto } from "../dto/complete-tour.dto";
 
 @Injectable()
 export class AdminAuthService {
@@ -143,15 +145,36 @@ export class AdminAuthService {
     return { ok: true };
   }
 
-  async me(user: AdminJwtPayload) {
-    const admin = await this.adminRepo.findById(user.sub);
+  /** Load-or-throw shared by the self-scoped paths. */
+  private async requireAdmin(adminId: number) {
+    const admin = await this.adminRepo.findById(adminId);
     if (!admin) throw new ErrorException("ADMIN_NOT_FOUND");
+    return admin;
+  }
+
+  async me(user: AdminJwtPayload) {
+    const admin = await this.requireAdmin(user.sub);
     return {
       id: admin.id,
       name: admin.name,
       emailId: admin.emailId,
       role: admin.role,
       state: admin.state ?? null,
+      toursCompleted: admin.toursCompleted ?? {},
     };
+  }
+
+  /** Self-scoped: record that the admin finished a guided tour (idempotent — re-completing overwrites the key). */
+  async markTourComplete(adminId: number, dto: CompleteTourDto) {
+    const admin = await this.requireAdmin(adminId);
+    const toursCompleted: ToursCompleted = {
+      ...(admin.toursCompleted ?? {}),
+      [dto.tourKey]: {
+        version: dto.version,
+        completedAt: new Date().toISOString(),
+      },
+    };
+    await this.adminRepo.updateToursCompleted(adminId, toursCompleted);
+    return { toursCompleted };
   }
 }

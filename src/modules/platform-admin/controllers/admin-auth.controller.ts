@@ -19,6 +19,7 @@ import { AdminDashboardQueryService } from "../application/services/admin-dashbo
 import { CreateAdminDto } from "../application/dto/create-admin.dto";
 import { UpdateAdminDto } from "../application/dto/update-admin.dto";
 import { CheckAdminAvailabilityDto } from "../application/dto/check-admin-availability.dto";
+import { CompleteTourDto } from "../application/dto/complete-tour.dto";
 
 @Controller("admin/auth")
 @UseGuards(AdminJwtGuard)
@@ -28,6 +29,14 @@ export class PlatformAdminAdminAuthController {
   @Get("me")
   me(@CurrentUser() user: AdminJwtPayload) {
     return this.auth.me(user);
+  }
+
+  @Post("me/tours/complete")
+  completeTour(
+    @CurrentUser() user: AdminJwtPayload,
+    @Body() dto: CompleteTourDto,
+  ) {
+    return this.auth.markTourComplete(user.sub, dto);
   }
 }
 

@@ -16,7 +16,9 @@ import {
   ProfilePhotoStorageService,
   type UploadedPhoto,
 } from "@infra/uploads/profile-photo-storage.service";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import { UpdateFranchiseeDetailsDto } from "../dto/update-franchisee-details.dto";
+import { CompleteTourDto } from "../dto/complete-tour.dto";
 
 @Injectable()
 export class FranchiseeService {
@@ -170,6 +172,23 @@ export class FranchiseeService {
   ): Promise<{ photoPath: string | null }> {
     const franchisee = await this.requireFranchisee(franchiseeId);
     return this.removePhoto(franchiseeId, franchisee.photoPath ?? null);
+  }
+
+  /** Self-scoped: record that the franchisee finished a guided tour (idempotent — re-completing overwrites the key). */
+  async markTourCompleteSelf(
+    franchiseeId: number,
+    dto: CompleteTourDto,
+  ): Promise<{ toursCompleted: ToursCompleted }> {
+    const franchisee = await this.requireFranchisee(franchiseeId);
+    const toursCompleted: ToursCompleted = {
+      ...(franchisee.toursCompleted ?? {}),
+      [dto.tourKey]: {
+        version: dto.version,
+        completedAt: new Date().toISOString(),
+      },
+    };
+    await this.repo.updateToursCompleted(franchiseeId, toursCompleted);
+    return { toursCompleted };
   }
 
   async replacePhotoForAdmin(

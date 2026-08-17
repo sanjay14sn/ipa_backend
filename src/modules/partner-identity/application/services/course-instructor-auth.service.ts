@@ -17,8 +17,10 @@ import {
   writeSessionCookie,
 } from "@infra/auth/session-cookies.helper";
 import { ErrorException } from "@shared/errors/error-exception";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
 import { LoginCourseInstructorDto } from "../dto/login-course-instructor.dto";
+import { CompleteTourDto } from "../dto/complete-tour.dto";
 
 @Injectable()
 export class CourseInstructorAuthService {
@@ -130,10 +132,16 @@ export class CourseInstructorAuthService {
     return { ok: true };
   }
 
-  async me(payload: CourseInstructorJwtPayload) {
-    const ci = await this.ciRepo.findById(payload.instructorId);
+  /** Load-or-throw shared by the self-scoped paths. */
+  private async requireInstructor(instructorId: number) {
+    const ci = await this.ciRepo.findById(instructorId);
     if (!ci)
       throw new ErrorException("NOT_FOUND", "Course instructor not found");
+    return ci;
+  }
+
+  async me(payload: CourseInstructorJwtPayload) {
+    const ci = await this.requireInstructor(payload.instructorId);
     return {
       id: ci.id,
       instructorCode: ci.instructorCode,
@@ -143,6 +151,21 @@ export class CourseInstructorAuthService {
       programId: ci.programId,
       franchiseId: ci.franchiseId,
       credentialsIssuedAt: ci.credentialsIssuedAt ?? null,
+      toursCompleted: ci.toursCompleted ?? {},
     };
+  }
+
+  /** Self-scoped: record that the CI finished a guided tour (idempotent — re-completing overwrites the key). */
+  async markTourComplete(instructorId: number, dto: CompleteTourDto) {
+    const ci = await this.requireInstructor(instructorId);
+    const toursCompleted: ToursCompleted = {
+      ...(ci.toursCompleted ?? {}),
+      [dto.tourKey]: {
+        version: dto.version,
+        completedAt: new Date().toISOString(),
+      },
+    };
+    await this.ciRepo.updateToursCompleted(instructorId, toursCompleted);
+    return { toursCompleted };
   }
 }

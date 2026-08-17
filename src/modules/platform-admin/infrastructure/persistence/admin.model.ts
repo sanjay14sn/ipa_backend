@@ -4,6 +4,7 @@ import {
   InferCreationAttributes,
   DataTypes,
 } from "@sequelize/core";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import {
   Attribute,
   PrimaryKey,
@@ -61,4 +62,10 @@ export class Admin extends Model<
   @Attribute(DataTypes.BOOLEAN)
   @Default(true)
   declare isActive: boolean;
+
+  /** Guided-tour completion state: tourKey → { version, completedAt }. */
+  @Attribute(DataTypes.JSONB)
+  @NotNull
+  @Default({})
+  declare toursCompleted: ToursCompleted;
 }

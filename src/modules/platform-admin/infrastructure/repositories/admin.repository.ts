@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize } from "@sequelize/core";
 import { BaseRepository } from "@shared/repository/base.repository";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import type {
   AdminDisplayReader,
   AdminDisplayRef,
@@ -72,5 +73,12 @@ export class AdminRepository
       where: { role: "staff", isActive: true },
       order: [["id", "ASC"]],
     } as any);
+  }
+
+  async updateToursCompleted(
+    id: number,
+    toursCompleted: ToursCompleted,
+  ): Promise<void> {
+    await this.update({ id } as any, { toursCompleted } as any);
   }
 }

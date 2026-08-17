@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Op, Sequelize, fn, col, literal } from "@sequelize/core";
 import { CiStatus } from "@shared/enums/domain.enums";
+import type { ToursCompleted } from "@shared/types/tour-state";
 import { BaseRepository } from "../../../../shared-kernel/repository/base.repository";
 import { PaginationService } from "../../../../shared-kernel/pagination/pagination.service";
 import { buildListOptions } from "../../../../shared-kernel/pagination/filter.builder";
@@ -197,6 +198,13 @@ export class CourseInstructorRepository extends BaseRepository<
     updatedBy: number,
   ): Promise<void> {
     await this.update({ id } as any, { photoPath, updatedBy } as any);
+  }
+
+  async updateToursCompleted(
+    id: number,
+    toursCompleted: ToursCompleted,
+  ): Promise<void> {
+    await this.update({ id } as any, { toursCompleted } as any);
   }
 
   async listCISummariesForAdmin(

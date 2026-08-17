@@ -28,6 +28,7 @@ import {
   UploadedSignatureBuffer,
 } from "../application/services/signature-sanitizer.service";
 import { SwitchFranchiseDto } from "../application/dto/switch-franchise.dto";
+import { CompleteTourDto } from "../application/dto/complete-tour.dto";
 
 @Controller("franchisee/auth")
 @UseGuards(FranchiseeJwtGuard)
@@ -93,5 +94,13 @@ export class PartnerIdentityFranchiseeAuthController {
   @Delete("me/photo")
   removePhoto(@CurrentUser() user: FranchiseeJwtPayload) {
     return this.franchiseeService.removePhotoSelf(user.sub);
+  }
+
+  @Post("me/tours/complete")
+  completeTour(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: CompleteTourDto,
+  ) {
+    return this.franchiseeService.markTourCompleteSelf(user.sub, dto);
   }
 }
