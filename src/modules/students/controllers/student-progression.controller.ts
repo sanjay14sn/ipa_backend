@@ -7,7 +7,7 @@ import {
   Patch,
   UseGuards,
 } from "@nestjs/common";
-import { IsEnum, IsNumber, IsOptional, Min } from "class-validator";
+import { IsEnum, IsNumber, IsOptional, Max, Min } from "class-validator";
 import { FranchiseeJwtGuard } from "../../../infrastructure/auth/franchisee-jwt.guard";
 import { FranchiseOperationalAccessGuard } from "../../../infrastructure/auth/franchise-operational-access.guard";
 import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator";
@@ -24,6 +24,7 @@ class UpdateProgressionDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(100)
   marks?: number | null;
 }
 

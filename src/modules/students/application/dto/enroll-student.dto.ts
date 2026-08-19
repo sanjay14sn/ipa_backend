@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from "class-validator";
@@ -18,11 +19,12 @@ export class PreviousLevelProgressionDto {
   @Min(1)
   levelId: number;
 
-  /** Obtained marks. The level's intrinsic `totalMarks` is the cap and lives
-   *  on the Level entity — progression rows never carry total/theory marks. */
+  /** Obtained marks on the fixed 0–100 scale (every level's `totalMarks` is
+   *  100) — progression rows never carry total/theory marks. */
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(100)
   marks: number;
 
   @IsDateString()

@@ -6,6 +6,8 @@ import {
   IsInt,
   IsNumber,
   IsOptional,
+  Max,
+  Min,
   ValidateNested,
 } from "class-validator";
 
@@ -14,9 +16,12 @@ export class StudentCertificateEntryDto {
   @IsInt()
   studentId: number;
 
+  /** Marks are on a fixed 0–100 scale. */
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
+  @Min(0)
+  @Max(100)
   marksObtained?: number;
 
   @IsDateString()
