@@ -25,6 +25,15 @@ function rowWith(id: number, pdfPath: string | null = `certificates/p-${id}.pdf`
   return { ...base, get: () => ({ ...base }) };
 }
 
+/** Progression service whose live render always fails → exercises the stored-file fallback. */
+function renderUnavailable() {
+  return {
+    buildCertificatePdfBuffer: jest
+      .fn()
+      .mockRejectedValue(new Error('render unavailable')),
+  };
+}
+
 describe('CertificatePdfMergeService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -32,11 +41,40 @@ describe('CertificatePdfMergeService', () => {
 
   it('throws BAD_REQUEST when called with empty list', async () => {
     const progressions = { findByIdsForDispatch: jest.fn() };
-    const svc = new CertificatePdfMergeService(progressions as any);
+    const svc = new CertificatePdfMergeService(
+      progressions as any,
+      renderUnavailable() as any,
+    );
     await expect(svc.mergeIssuedCertificates([])).rejects.toThrow(/No certificates/);
   });
 
-  it('merges N single-page PDFs into one N-page PDF, preserving input order', async () => {
+  it('prefers the live render over the stored file and never touches disk', async () => {
+    const ids = [10, 20];
+    const progressions = {
+      findByIdsForDispatch: jest
+        .fn()
+        .mockResolvedValue(ids.map((id) => rowWith(id))),
+    };
+    const renderer = {
+      buildCertificatePdfBuffer: jest
+        .fn()
+        .mockResolvedValueOnce(await singlePagePdfBytes('fresh-A'))
+        .mockResolvedValueOnce(await singlePagePdfBytes('fresh-B')),
+    };
+
+    const svc = new CertificatePdfMergeService(
+      progressions as any,
+      renderer as any,
+    );
+    const out = await svc.mergeIssuedCertificates(ids);
+
+    const reloaded = await PDFDocument.load(out);
+    expect(reloaded.getPageCount()).toBe(2);
+    expect(renderer.buildCertificatePdfBuffer).toHaveBeenCalledTimes(2);
+    expect(mockedFs.readFileSync).not.toHaveBeenCalled();
+  });
+
+  it('merges N single-page PDFs into one N-page PDF, preserving input order (stored-file fallback)', async () => {
     const ids = [10, 20, 30];
     const progressions = {
       findByIdsForDispatch: jest
@@ -50,7 +88,10 @@ describe('CertificatePdfMergeService', () => {
     mockOnce(b);
     mockOnce(c);
 
-    const svc = new CertificatePdfMergeService(progressions as any);
+    const svc = new CertificatePdfMergeService(
+      progressions as any,
+      renderUnavailable() as any,
+    );
     const out = await svc.mergeIssuedCertificates(ids);
 
     expect(out).toBeInstanceOf(Uint8Array);
@@ -69,7 +110,10 @@ describe('CertificatePdfMergeService', () => {
     const b = await singlePagePdfBytes('B');
     mockOnce(b);
 
-    const svc = new CertificatePdfMergeService(progressions as any);
+    const svc = new CertificatePdfMergeService(
+      progressions as any,
+      renderUnavailable() as any,
+    );
     const out = await svc.mergeIssuedCertificates(ids);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(1);
@@ -87,7 +131,10 @@ describe('CertificatePdfMergeService', () => {
     });
     mockOnce(await singlePagePdfBytes('B'));
 
-    const svc = new CertificatePdfMergeService(progressions as any);
+    const svc = new CertificatePdfMergeService(
+      progressions as any,
+      renderUnavailable() as any,
+    );
     const out = await svc.mergeIssuedCertificates(ids);
     const reloaded = await PDFDocument.load(out);
     expect(reloaded.getPageCount()).toBe(1);
@@ -104,7 +151,10 @@ describe('CertificatePdfMergeService', () => {
       throw new Error('ENOENT');
     });
 
-    const svc = new CertificatePdfMergeService(progressions as any);
+    const svc = new CertificatePdfMergeService(
+      progressions as any,
+      renderUnavailable() as any,
+    );
     await expect(svc.mergeIssuedCertificates(ids)).rejects.toThrow(
       /Failed to merge any certificate PDFs/,
     );
