@@ -171,7 +171,8 @@ async function main() {
   const throughIdx = args.indexOf('--through');
   const through = throughIdx !== -1 ? args[throughIdx + 1] : undefined;
   const positional = args.filter(
-    (a, i) => !a.startsWith('--') && i !== throughIdx + 1,
+    (a, i) =>
+      !a.startsWith('--') && (throughIdx === -1 || i !== throughIdx + 1),
   );
   const command = positional[0] || 'up';
   const force = args.includes('--force');
