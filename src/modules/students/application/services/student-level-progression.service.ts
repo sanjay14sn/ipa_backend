@@ -28,6 +28,20 @@ import {
 } from "../../infrastructure/repositories/student-level-certificate.repository";
 import { CertificatePdfRendererService } from "../../../certification/application/services/certificate-pdf-renderer.service";
 
+/**
+ * Certificates print the level as a Roman numeral keyed off the level's
+ * displayOrder (1 → I … 20 → XX, the catalog maximum). Certificate-only —
+ * everywhere else in the app levels stay Arabic. Out-of-range orders fall
+ * back to the plain number rather than printing an empty field.
+ */
+const LEVEL_ROMAN_NUMERALS = [
+  "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
+  "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX",
+];
+function levelDisplayOrderToRoman(displayOrder: number): string {
+  return LEVEL_ROMAN_NUMERALS[displayOrder - 1] ?? String(displayOrder);
+}
+
 @Injectable()
 export class StudentLevelProgressionService {
   private readonly log = new Logger(StudentLevelProgressionService.name);
@@ -661,7 +675,7 @@ export class StudentLevelProgressionService {
 
     const fields: Record<string, string> = {
       student_name: student.name ?? "",
-      student_level: level ? String(level.displayOrder) : "",
+      student_level: level ? levelDisplayOrderToRoman(level.displayOrder) : "",
       student_program: stream?.name ?? "",
       franchise_name: franchiseRaw?.name ?? student.franchiseId,
       year: String(new Date().getFullYear()),
