@@ -4,6 +4,7 @@ jest.mock('fs', () => ({
   unlinkSync: jest.fn(),
 }));
 
+import { DatabaseError, ForeignKeyConstraintError } from '@sequelize/core';
 import { CertificateTemplateService } from '../../src/modules/certification/application/services/certificate-template.service';
 
 // Stream-keyed templates were removed; certificates are now a named per-program
@@ -69,5 +70,48 @@ describe('CertificateTemplateService (named pool)', () => {
     await service.deleteTemplate(9);
     expect(levelTemplates.deleteByTemplateId).toHaveBeenCalledWith(9);
     expect(templates.destroy).toHaveBeenCalledWith({ id: 9 });
+  });
+
+  // A template with issued student certificates cannot be deleted (RESTRICT
+  // FK). PG < 18 raises 23503 → ForeignKeyConstraintError; PG 18+ raises
+  // 23001 → generic DatabaseError. Both must surface the friendly message.
+  it('deleteTemplate maps ForeignKeyConstraintError (PG < 18) to the issued-certs message', async () => {
+    const { service, templates } = makeService();
+    templates.destroy.mockRejectedValue(
+      new ForeignKeyConstraintError({
+        message: 'violates foreign key constraint',
+        cause: Object.assign(new Error('violates foreign key constraint'), {
+          sql: 'DELETE FROM "certificate_template"',
+        }),
+      }),
+    );
+    await expect(service.deleteTemplate(9)).rejects.toThrow(
+      /already been issued to students/,
+    );
+  });
+
+  it('deleteTemplate maps SQLSTATE 23001 (PG 18+) to the issued-certs message', async () => {
+    const { service, templates } = makeService();
+    const pgErr = Object.assign(
+      new Error(
+        'update or delete on table "certificate_template" violates RESTRICT setting of foreign key constraint',
+      ),
+      { code: '23001' },
+    );
+    templates.destroy.mockRejectedValue(new DatabaseError(pgErr as any));
+    await expect(service.deleteTemplate(9)).rejects.toThrow(
+      /already been issued to students/,
+    );
+  });
+
+  it('deleteTemplate rethrows unrelated database errors untouched', async () => {
+    const { service, templates } = makeService();
+    const pgErr = Object.assign(new Error('numeric field overflow'), {
+      code: '22003',
+    });
+    templates.destroy.mockRejectedValue(new DatabaseError(pgErr as any));
+    await expect(service.deleteTemplate(9)).rejects.toThrow(
+      /numeric field overflow/,
+    );
   });
 });

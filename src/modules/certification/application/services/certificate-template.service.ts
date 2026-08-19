@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { ForeignKeyConstraintError } from "@sequelize/core";
+import { DatabaseError, ForeignKeyConstraintError } from "@sequelize/core";
 import * as fs from "fs";
 import * as path from "path";
 import { ErrorException } from "@shared/errors/error-exception";
@@ -153,14 +153,31 @@ export class CertificateTemplateService {
     try {
       await this.templates.destroy({ id } as any);
     } catch (err) {
-      if (err instanceof ForeignKeyConstraintError) {
+      if (isBlockedByIssuedCertificates(err)) {
         throw new ErrorException(
           "BAD_REQUEST",
           "This certificate has already been issued to students and cannot be deleted. " +
-            "It has been removed from all levels so it won't be issued again.",
+            "It has been removed from all levels — attach a replacement template " +
+            "to those levels instead, and mark this one inactive.",
         );
       }
       throw err;
     }
   }
+}
+
+/**
+ * PostgreSQL < 18 reports a blocked ON DELETE RESTRICT as SQLSTATE 23503,
+ * which Sequelize maps to ForeignKeyConstraintError. PostgreSQL 18+ raises
+ * 23001 (restrict_violation) instead, which falls through Sequelize's mapping
+ * as a generic DatabaseError with the driver error on `cause` — so both
+ * shapes must be detected. The only RESTRICT FK referencing
+ * certificate_template is student_level_certificates.
+ */
+function isBlockedByIssuedCertificates(err: unknown): boolean {
+  if (err instanceof ForeignKeyConstraintError) return true;
+  return (
+    err instanceof DatabaseError &&
+    (err.cause as { code?: string } | undefined)?.code === "23001"
+  );
 }
