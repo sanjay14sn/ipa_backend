@@ -73,6 +73,11 @@ export class ListQueryDto extends PaginationQueryDto {
   @IsString()
   paymentStatus?: string;
 
+  /** Certificate dispatch scope — raw enum: NOT_DISPATCHED | DISPATCHED. */
+  @IsOptional()
+  @IsString()
+  dispatchStatus?: string;
+
   @IsOptional()
   @Transform(({ value }) => {
     if (value === undefined || value === null || value === '') return undefined;

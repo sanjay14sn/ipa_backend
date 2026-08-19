@@ -20,7 +20,17 @@ export interface CertificateFranchiseSummaryRow {
   franchiseName: string;
   totalPending: number;
   totalIssued: number;
+  /** ISSUED but not yet dispatched — the pipeline's "ready" stage. */
+  totalReadyToDispatch: number;
+  totalDispatched: number;
   totalRejected: number;
+}
+
+/** Cross-franchise grand totals for the summary header strip. */
+export interface CertificateSummaryTotals {
+  totalPending: number;
+  totalReadyToDispatch: number;
+  totalDispatched: number;
 }
 
 /** One PENDING child row to create/heal at certificate-request time. */
@@ -593,6 +603,12 @@ export class StudentLevelCertificateRepository extends BaseRepository<
       extraWhere.certificateStatus = { [Op.ne]: "NONE" };
     }
 
+    // Must merge before the search Op.and wrap below, or the key is lost.
+    const rawDispatch = query.dispatchStatus?.trim().toUpperCase();
+    if (rawDispatch === "NOT_DISPATCHED" || rawDispatch === "DISPATCHED") {
+      extraWhere.certificateDispatchStatus = rawDispatch;
+    }
+
     const search = query.search?.trim();
     if (search) {
       const like = `%${search}%`;
@@ -623,18 +639,38 @@ export class StudentLevelCertificateRepository extends BaseRepository<
 
   async listCertificateSummariesForAdmin(
     query: ListQueryDto,
-  ): Promise<PaginatedResult<CertificateFranchiseSummaryRow>> {
+  ): Promise<
+    PaginatedResult<CertificateFranchiseSummaryRow> & {
+      totals: CertificateSummaryTotals;
+    }
+  > {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const offset = (page - 1) * limit;
+
+    const sumCase = (condition: string) =>
+      fn(
+        "SUM",
+        literal(`CASE WHEN ${condition} THEN 1 ELSE 0 END`),
+      );
+    const pendingCase = `"StudentLevelCertificate"."certificateStatus" = 'PENDING'`;
+    const readyCase = `"StudentLevelCertificate"."certificateStatus" = 'ISSUED' AND "StudentLevelCertificate"."certificateDispatchStatus" = 'NOT_DISPATCHED'`;
+    const dispatchedCase = `"StudentLevelCertificate"."certificateStatus" = 'ISSUED' AND "StudentLevelCertificate"."certificateDispatchStatus" = 'DISPATCHED'`;
 
     const studentWhere = this.certAdminStudentWhereForSummary(query);
     const slcWhere: Record<string, unknown> = {
       certificateStatus: { [Op.ne]: "NONE" },
     };
 
+    // Also carries the pipeline sums so the cross-franchise grand totals need
+    // no extra query — this group-by already scans every matching franchise.
     const countRows = await StudentLevelCertificate.findAll({
-      attributes: [[col("student.franchiseId"), "franchiseId"]],
+      attributes: [
+        [col("student.franchiseId"), "franchiseId"],
+        [sumCase(pendingCase), "totalPending"],
+        [sumCase(readyCase), "totalReadyToDispatch"],
+        [sumCase(dispatchedCase), "totalDispatched"],
+      ],
       include: [
         {
           model: Student,
@@ -648,36 +684,30 @@ export class StudentLevelCertificateRepository extends BaseRepository<
       group: [col("student.franchiseId")],
     } as any);
     const total = countRows.length;
-    if (total === 0) return { rows: [], total: 0, page, limit };
+    const totals: CertificateSummaryTotals = countRows.reduce(
+      (acc, r: any) => {
+        const plain = r.get({ plain: true }) as any;
+        acc.totalPending += Number(plain.totalPending ?? 0);
+        acc.totalReadyToDispatch += Number(plain.totalReadyToDispatch ?? 0);
+        acc.totalDispatched += Number(plain.totalDispatched ?? 0);
+        return acc;
+      },
+      { totalPending: 0, totalReadyToDispatch: 0, totalDispatched: 0 },
+    );
+    if (total === 0) return { rows: [], total: 0, page, limit, totals };
 
     const groupRows = await StudentLevelCertificate.findAll({
       attributes: [
         [col("student.franchiseId"), "franchiseId"],
+        [sumCase(pendingCase), "totalPending"],
         [
-          fn(
-            "SUM",
-            literal(
-              `CASE WHEN "StudentLevelCertificate"."certificateStatus" = 'PENDING' THEN 1 ELSE 0 END`,
-            ),
-          ),
-          "totalPending",
-        ],
-        [
-          fn(
-            "SUM",
-            literal(
-              `CASE WHEN "StudentLevelCertificate"."certificateStatus" = 'ISSUED' THEN 1 ELSE 0 END`,
-            ),
-          ),
+          sumCase(`"StudentLevelCertificate"."certificateStatus" = 'ISSUED'`),
           "totalIssued",
         ],
+        [sumCase(readyCase), "totalReadyToDispatch"],
+        [sumCase(dispatchedCase), "totalDispatched"],
         [
-          fn(
-            "SUM",
-            literal(
-              `CASE WHEN "StudentLevelCertificate"."certificateStatus" = 'REJECTED' THEN 1 ELSE 0 END`,
-            ),
-          ),
+          sumCase(`"StudentLevelCertificate"."certificateStatus" = 'REJECTED'`),
           "totalRejected",
         ],
       ],
@@ -713,6 +743,8 @@ export class StudentLevelCertificateRepository extends BaseRepository<
         ),
         totalPending: Number(plain.totalPending ?? 0),
         totalIssued: Number(plain.totalIssued ?? 0),
+        totalReadyToDispatch: Number(plain.totalReadyToDispatch ?? 0),
+        totalDispatched: Number(plain.totalDispatched ?? 0),
         totalRejected: Number(plain.totalRejected ?? 0),
       };
     });
@@ -738,7 +770,7 @@ export class StudentLevelCertificateRepository extends BaseRepository<
       }
     }
 
-    return { rows, total, page, limit };
+    return { rows, total, page, limit, totals };
   }
 
   // ── Private include / scope helpers ─────────────────────────────────────────
