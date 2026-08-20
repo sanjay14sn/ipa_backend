@@ -20,10 +20,12 @@ import { PHOTO_UPLOAD_LIMITS } from "../../../shared-kernel/upload/upload-limits
 import type { UploadedPhoto } from "../../../infrastructure/uploads/profile-photo-storage.service";
 import { IsDateString } from "class-validator";
 import { AdminJwtGuard } from "../../../infrastructure/auth/admin-jwt.guard";
+import { SuperAdminGuard } from "../../../infrastructure/auth/super-admin.guard";
 import { CurrentUser } from "../../../infrastructure/auth/current-user.decorator";
 import type { AdminJwtPayload } from "../../../infrastructure/auth/auth.types";
 import { ListQueryDto } from "../../../shared-kernel/pagination/pagination.dto";
 import { StudentEnrollmentService } from "../application/services/student-enrollment.service";
+import { StudentDeletionService } from "../application/services/student-deletion.service";
 import { StudentPhotoService } from "../application/services/student-photo.service";
 import { StudentIdCardService } from "../application/services/student-id-card.service";
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
@@ -42,6 +44,7 @@ export class StudentAdminController {
     private readonly enrollment: StudentEnrollmentService,
     private readonly lifecycle: StudentLifecycleService,
     private readonly photos: StudentPhotoService,
+    private readonly deletion: StudentDeletionService,
   ) {}
 
   @Get()
@@ -120,6 +123,13 @@ export class StudentAdminController {
     @Body() dto: UpdateStudentDto,
   ) {
     return this.enrollment.updateForAdmin(id, dto, user.sub);
+  }
+
+  /** Irreversible hard delete — superadmin only, like every aggregate delete. */
+  @Delete(":id")
+  @UseGuards(SuperAdminGuard)
+  remove(@Param("id", ParseIntPipe) id: number) {
+    return this.deletion.deleteStudent(id);
   }
 
   /** No @Body(): the request carries only the file field, so the global

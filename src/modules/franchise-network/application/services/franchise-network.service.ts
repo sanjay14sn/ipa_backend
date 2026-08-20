@@ -22,12 +22,31 @@ import {
   ReceivablesInitialPayableCollectedEvent,
 } from "@shared/events/domain-events.classes";
 import { FranchiseNetworkEventEmitter } from "../../events/franchise-network.emitter";
+import {
+  FranchiseDeletionBlockedError,
+  FranchiseDeletionReferencedError,
+  FranchiseNotFoundError,
+} from "../../franchise-network.errors";
 import { SetFranchiseTermsDto } from "../dto/set-franchise-terms.dto";
 import { UpdateFranchiseDetailsDto } from "../dto/update-franchise-details.dto";
 import { FranchiseListQueryDto } from "../dto/franchise-list-query.dto";
 import { buildFranchiseExportCsv } from "./franchise-csv.builder";
 import { FranchiseeRepository } from "../../../partner-identity/infrastructure/repositories/franchisee.repository";
 import { TransactionService } from "@infra/database/transaction.service";
+import { SESSION_STORE, SessionStore } from "@infra/auth/session-store";
+import { sessionPrincipal } from "@infra/auth/session";
+import { ProfilePhotoStorageService } from "@infra/uploads/profile-photo-storage.service";
+import { isRestrictViolation } from "@shared/errors/restrict-violation";
+import {
+  COURSE_INSTRUCTOR_READER,
+  type CourseInstructorReader,
+} from "@course-instructor/index-contracts";
+import { STUDENTS_READER, type StudentsReader } from "@students/index-contracts";
+import {
+  ORDER_DISPLAY_READER,
+  type OrderDisplayReader,
+} from "@order-management/index-contracts";
+import { ProgramRequestRepository } from "../../infrastructure/repositories/program-request.repository";
 import { ProgramReadRepository } from "../../infrastructure/repositories/program-read.repository";
 import {
   FranchiseMapper,
@@ -84,6 +103,17 @@ export class FranchiseNetworkService {
     private readonly transactionService: TransactionService,
     private readonly domainEvents: EventPublisher,
     private readonly receivables: ReceivablesReadFacade,
+    // Trailing on purpose: spec files construct this service positionally.
+    @Inject(STUDENTS_READER)
+    private readonly studentReads: StudentsReader,
+    @Inject(COURSE_INSTRUCTOR_READER)
+    private readonly ciReads: CourseInstructorReader,
+    @Inject(ORDER_DISPLAY_READER)
+    private readonly orderReads: OrderDisplayReader,
+    private readonly programRequests: ProgramRequestRepository,
+    @Inject(SESSION_STORE)
+    private readonly sessions: SessionStore,
+    private readonly photoStorage: ProfilePhotoStorageService,
   ) {}
 
   findById(id: string) {
@@ -570,6 +600,103 @@ export class FranchiseNetworkService {
     });
 
     return this.franchiseRepo.findById(franchiseId);
+  }
+
+  /**
+   * Irreversible hard delete of a franchise (route-gated by SuperAdminGuard).
+   *
+   * Refused while anything irreplaceable hangs off the row: students and
+   * course instructors (their FKs would CASCADE), issued agreements and
+   * membership history (RESTRICT by design — financial/tenure records), or
+   * orders. In practice that limits deletion to applications and onboarding
+   * mistakes, which is the intent. What does go: unsigned Draft terms,
+   * program requests, and — when this was the owner's only franchise — the
+   * franchisee login row, so no orphaned portal account survives.
+   */
+  async deleteFranchise(
+    franchiseId: string,
+  ): Promise<{ message: string; franchiseeRemoved: boolean }> {
+    const f = await this.franchiseRepo.findById(franchiseId);
+    if (!f) throw new FranchiseNotFoundError();
+
+    const [studentCount, ciCounts, membershipRows, agreementCount, orderCount] =
+      await Promise.all([
+        this.studentReads.countStudentsForFranchise(franchiseId),
+        this.ciReads.getCounts(franchiseId),
+        this.ciReads.countMembershipRowsForFranchise(franchiseId),
+        this.agreements.countNonDraftAgreementsForFranchise(franchiseId),
+        this.orderReads.countForFranchise(franchiseId),
+      ]);
+
+    const plural = (n: number, noun: string) =>
+      `${n} ${noun}${n === 1 ? "" : "s"}`;
+    const blockers: string[] = [];
+    if (studentCount > 0) blockers.push(plural(studentCount, "student"));
+    if (ciCounts.ciTotal > 0) {
+      blockers.push(plural(ciCounts.ciTotal, "course instructor"));
+    } else if (membershipRows > 0) {
+      blockers.push(
+        plural(membershipRows, "course-instructor attachment record"),
+      );
+    }
+    if (agreementCount > 0) {
+      blockers.push(plural(agreementCount, "issued agreement"));
+    }
+    if (orderCount > 0) blockers.push(plural(orderCount, "order"));
+    if (blockers.length > 0) {
+      throw new FranchiseDeletionBlockedError(blockers);
+    }
+
+    const franchiseeId = f.franchiseeId ?? null;
+    let franchiseeRemoved = false;
+    let franchiseePhotoPath: string | null = null;
+    try {
+      await this.transactionService.run(async (t) => {
+        await this.agreements.deleteDraftAgreementsForFranchise(franchiseId, t);
+        await this.programRequests.deleteAllForFranchise(franchiseId, t);
+        await this.franchiseRepo.destroy({ id: franchiseId } as any, {
+          transaction: t,
+        });
+        if (franchiseeId == null) return;
+        // The owner's login goes with their last franchise — an orphaned
+        // franchisee row would still be able to sign in. With zero franchises
+        // left they can hold no agreements/orders (those all carry a
+        // franchiseId), so this destroy cannot trip a RESTRICT.
+        const remaining = await this.franchiseRepo.findAllForFranchisee(
+          franchiseeId,
+        );
+        const others = remaining.filter((row) => row.id !== franchiseId);
+        if (others.length === 0) {
+          const fe = await this.franchiseeRepo.findById(franchiseeId, {
+            transaction: t,
+          });
+          franchiseePhotoPath = fe?.photoPath ?? null;
+          await this.franchiseeRepo.destroy({ id: franchiseeId } as any, {
+            transaction: t,
+          });
+          franchiseeRemoved = true;
+        }
+      });
+    } catch (err) {
+      if (isRestrictViolation(err)) {
+        throw new FranchiseDeletionReferencedError();
+      }
+      throw err;
+    }
+
+    // Post-commit, best-effort: kick the removed owner's sessions and drop
+    // their photo blob. Neither may fail the already-committed delete.
+    if (franchiseeRemoved && franchiseeId != null) {
+      try {
+        await this.sessions.revokeAllFor(
+          sessionPrincipal("franchisee", franchiseeId),
+        );
+      } catch {
+        /* best-effort */
+      }
+      this.photoStorage.deletePhoto(franchiseePhotoPath);
+    }
+    return { message: "Franchise deleted", franchiseeRemoved };
   }
 
   async getApplicationDetailForAdmin(

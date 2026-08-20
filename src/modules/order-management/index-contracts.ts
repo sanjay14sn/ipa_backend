@@ -21,4 +21,9 @@ export interface OrderDisplayRef {
 export interface OrderDisplayReader {
   /** Batch lookup; unknown ids are simply absent from the result. */
   getOrderDisplayRefs(orderIds: number[]): Promise<OrderDisplayRef[]>;
+  /**
+   * All orders of the franchise, any status — franchise-network's hard-delete
+   * guard (a franchise with order history must never be deleted).
+   */
+  countForFranchise(franchiseId: string): Promise<number>;
 }

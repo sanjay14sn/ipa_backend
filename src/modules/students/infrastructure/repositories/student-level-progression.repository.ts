@@ -39,6 +39,17 @@ export class StudentLevelProgressionRepository extends BaseRepository<
     super(StudentLevelProgression, s);
   }
 
+  /** Student hard delete only: drop the student's whole progression history. */
+  async deleteAllForStudent(
+    studentId: number,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.destroy(
+      { studentId } as any,
+      this.getTransactionOptions(transaction),
+    );
+  }
+
   async findByStudentAndLevel(
     studentId: number,
     levelId: number,

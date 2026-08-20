@@ -12,6 +12,16 @@ export class StudentInactiveError extends ErrorException {
   }
 }
 
+/** Hard delete hit a DB-level RESTRICT the pre-checks did not anticipate. */
+export class StudentDeletionReferencedError extends ErrorException {
+  constructor() {
+    super(
+      "CONFLICT",
+      "This student is still referenced by other records and cannot be deleted.",
+    );
+  }
+}
+
 export class StudentIdAlreadyRequestedError extends ErrorException {
   constructor() {
     super(

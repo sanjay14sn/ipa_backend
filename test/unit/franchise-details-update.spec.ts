@@ -53,6 +53,12 @@ describe('FranchiseNetworkService.updateFranchiseDetails', () => {
       {} as any,
       {} as any,
       {} as any,
+    {} as any, // studentReads
+    {} as any, // ciReads
+    {} as any, // orderReads
+    {} as any, // programRequests
+    {} as any, // sessions
+    {} as any, // photoStorage
     );
   });
 

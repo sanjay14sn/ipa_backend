@@ -54,4 +54,8 @@ export class CourseInstructorReadAdapter implements CourseInstructorReader {
   listActiveInstructorIdsForFranchise(franchiseId: string): Promise<number[]> {
     return this.memberships.listActiveInstructorIdsByFranchise(franchiseId);
   }
+
+  countMembershipRowsForFranchise(franchiseId: string): Promise<number> {
+    return this.memberships.countAllForFranchise(franchiseId);
+  }
 }

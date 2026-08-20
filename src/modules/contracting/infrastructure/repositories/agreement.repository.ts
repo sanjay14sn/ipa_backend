@@ -528,6 +528,44 @@ export class AgreementRepository
 
   // ── counts ─────────────────────────────────────────────────────────────────
 
+  /**
+   * Every agreement row naming the instructor, any kind/status — mirrors the
+   * ON DELETE RESTRICT FK, so the CI hard-delete guard sees exactly what the
+   * database would block on.
+   */
+  async countByInstructor(instructorId: number): Promise<number> {
+    const n = await (this.model as typeof Agreement).count({
+      where: { courseInstructorId: instructorId } as any,
+    });
+    return Number(n);
+  }
+
+  /**
+   * Every issued (non-Draft) agreement row for the franchise, CI kind
+   * included — the franchise hard-delete guard. Drafts are excluded because
+   * the delete flow drops them itself (unsigned terms, no receivables).
+   */
+  async countNonDraftForFranchise(franchiseId: string): Promise<number> {
+    const n = await (this.model as typeof Agreement).count({
+      where: {
+        franchiseId,
+        status: { [Op.ne]: AgreementStatus.Draft },
+      } as any,
+    });
+    return Number(n);
+  }
+
+  /** Franchise hard delete only: drop the unsigned Draft terms rows. */
+  async deleteDraftsForFranchise(
+    franchiseId: string,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return (this.model as typeof Agreement).destroy({
+      where: { franchiseId, status: AgreementStatus.Draft } as any,
+      ...this.getTransactionOptions(transaction),
+    } as any);
+  }
+
   /** In-force (ACTIVE) non-CI agreements for a franchise. */
   async countActiveForFranchise(franchiseId: string): Promise<number> {
     return (this.model as typeof Agreement).count({

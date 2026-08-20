@@ -71,6 +71,8 @@ describe('CiFranchiseAdminService', () => {
       deps.ciAgreementViews,
       deps.transactions,
       deps.outbox,
+      {} as any, // sessions
+      {} as any, // photoStorage
     );
     return { service, deps, ci };
   }

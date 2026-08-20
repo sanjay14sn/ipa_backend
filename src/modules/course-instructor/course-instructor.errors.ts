@@ -32,6 +32,28 @@ export class CiAdminScopeForbiddenError extends ErrorException {
   }
 }
 
+/** Hard-delete guard: agreement rows are permanent financial history. */
+export class CiDeletionBlockedByAgreementsError extends ErrorException {
+  constructor(agreementCount: number) {
+    super(
+      "CONFLICT",
+      `This course instructor has ${agreementCount} agreement${
+        agreementCount === 1 ? "" : "s"
+      } on record. Agreements are permanent financial history, so the instructor cannot be deleted — reject the application or let the agreement lapse instead.`,
+    );
+  }
+}
+
+/** DB-level RESTRICT the pre-checks did not anticipate (schema drift). */
+export class CiDeletionReferencedError extends ErrorException {
+  constructor() {
+    super(
+      "CONFLICT",
+      "This course instructor is still referenced by other records and cannot be deleted.",
+    );
+  }
+}
+
 export class CiTargetFranchiseNotFoundError extends ErrorException {
   constructor() {
     super("NOT_FOUND", "Franchise not found");

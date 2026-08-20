@@ -7,10 +7,11 @@ import {
   StudentDashboardCounts,
   StudentView,
 } from "../../domain/interfaces/students-read.facade.interface";
+import type { StudentsReader } from "../../index-contracts";
 import { Student } from "../../infrastructure/persistence/student.model";
 
 @Injectable()
-export class StudentsReadFacade implements IStudentsReadFacade {
+export class StudentsReadFacade implements IStudentsReadFacade, StudentsReader {
   constructor(
     private readonly repo: StudentRepository,
     private readonly progressions: StudentLevelProgressionRepository,
@@ -31,6 +32,11 @@ export class StudentsReadFacade implements IStudentsReadFacade {
       this.progressions.countPendingCertificatesForFranchise(franchiseId),
     ]);
     return { studentTotal, certTotal, certPending };
+  }
+
+  /** STUDENTS_READER: all students of the franchise, any status. */
+  countStudentsForFranchise(franchiseId: string): Promise<number> {
+    return this.repo.countForFranchise(franchiseId);
   }
 
   async findByIdForFranchise(

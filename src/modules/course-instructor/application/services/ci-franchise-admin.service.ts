@@ -6,6 +6,8 @@ import {
   CiAlreadyAttachedError,
   CiAlreadyHandlerError,
   CiAttachStartDateInvalidError,
+  CiDeletionBlockedByAgreementsError,
+  CiDeletionReferencedError,
   CiFranchiseTargetInvalidError,
   CiHandlerDetachError,
   CiNotApprovedError,
@@ -20,7 +22,11 @@ import {
   CourseInstructorOwnershipTransferredEvent,
 } from "@shared/events/domain-events.classes";
 import { OutboxPublisherService } from "@shared/events/outbox-publisher.service";
+import { isRestrictViolation } from "@shared/errors/restrict-violation";
 import { TransactionService } from "@infra/database/transaction.service";
+import { SESSION_STORE, SessionStore } from "@infra/auth/session-store";
+import { sessionPrincipal } from "@infra/auth/session";
+import { ProfilePhotoStorageService } from "@infra/uploads/profile-photo-storage.service";
 import {
   FRANCHISE_READER,
   type FranchiseReader,
@@ -71,6 +77,10 @@ export class CiFranchiseAdminService {
     private readonly ciAgreementViews: CiAgreementViewService,
     private readonly transactions: TransactionService,
     private readonly outbox: OutboxPublisherService,
+    // Trailing on purpose: 63 spec files construct services positionally.
+    @Inject(SESSION_STORE)
+    private readonly sessions: SessionStore,
+    private readonly photoStorage: ProfilePhotoStorageService,
   ) {}
 
   // ── shared guards ──────────────────────────────────────────────────────────
@@ -298,6 +308,57 @@ export class CiFranchiseAdminService {
     });
 
     return { ok: true, voidedAgreementId: live?.id ?? null };
+  }
+
+  // ── hard delete ────────────────────────────────────────────────────────────
+
+  /**
+   * Irreversible hard delete of a course instructor (route-gated by
+   * SuperAdminGuard; the handler-scope guard still runs for defense in depth).
+   *
+   * Agreements are permanent financial history behind an ON DELETE RESTRICT
+   * FK, so a CI with ANY agreement row (live, voided or expired) is refused —
+   * in practice that limits deletion to pending/rejected applications and
+   * onboarding mistakes, which is the intent. Membership rows go explicitly
+   * (their FK is RESTRICT too); training rows cascade; progression/order rows
+   * keep their history with the instructor link nulled by the DB.
+   */
+  async deleteInstructor(
+    instructorId: number,
+    admin: AdminJwtPayload,
+  ): Promise<{ message: string }> {
+    const ci = await this.getScopedInstructor(instructorId, admin);
+    const photoPath = ci.photoPath ?? null;
+
+    const agreementCount =
+      await this.agreements.countAgreementsTouchingInstructor(instructorId);
+    if (agreementCount > 0) {
+      throw new CiDeletionBlockedByAgreementsError(agreementCount);
+    }
+
+    try {
+      await this.transactions.run(async (t) => {
+        await this.membershipRepo.deleteAllForInstructor(instructorId, t);
+        await this.ciRepo.destroy({ id: instructorId } as any, {
+          transaction: t,
+        });
+      });
+    } catch (err) {
+      if (isRestrictViolation(err)) {
+        throw new CiDeletionReferencedError();
+      }
+      throw err;
+    }
+
+    // Post-commit, best-effort: kick live portal sessions and drop the photo
+    // blob. Neither may fail the already-committed delete.
+    try {
+      await this.sessions.revokeAllFor(sessionPrincipal("ci", instructorId));
+    } catch {
+      /* best-effort */
+    }
+    this.photoStorage.deletePhoto(photoPath);
+    return { message: "Course instructor deleted" };
   }
 
   // ── transfer ───────────────────────────────────────────────────────────────

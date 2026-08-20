@@ -182,6 +182,13 @@ export class FranchiseNetworkAdminAuthController {
     return this.franchisees.removePhotoForAdmin(franchiseeId, admin);
   }
 
+  /** Irreversible hard delete — superadmin only, like every aggregate delete. */
+  @Delete(":id")
+  @UseGuards(SuperAdminGuard)
+  remove(@Param("id") id: string) {
+    return this.franchiseNetwork.deleteFranchise(id);
+  }
+
   /**
    * Edit a franchise's descriptive details. Class-level AdminJwtGuard;
    * staff-admin franchise scoping is enforced inside the service.

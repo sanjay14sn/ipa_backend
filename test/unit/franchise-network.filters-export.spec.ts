@@ -64,6 +64,12 @@ describe('FranchiseNetworkService program/active-agreement filters + export', ()
       {} as any,
       {} as any,
       { getSummariesForAgreementIds: jest.fn().mockResolvedValue(new Map()) } as any,
+    {} as any, // studentReads
+    {} as any, // ciReads
+    {} as any, // orderReads
+    {} as any, // programRequests
+    {} as any, // sessions
+    {} as any, // photoStorage
     );
   });
 

@@ -91,6 +91,12 @@ describe('FranchiseNetworkService admin program joins', () => {
       {} as any,
       {} as any,
       receivables as any,
+    {} as any, // studentReads
+    {} as any, // ciReads
+    {} as any, // orderReads
+    {} as any, // programRequests
+    {} as any, // sessions
+    {} as any, // photoStorage
     );
   });
 

@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentsReadFacade } from "./application/facades/students-read.facade";
+import { STUDENTS_READER } from "./index-contracts";
 
 /**
  * Read-only surface of students. A LEAF: `imports: []`.
@@ -16,7 +17,8 @@ import { StudentsReadFacade } from "./application/facades/students-read.facade";
     StudentRepository,
     StudentLevelProgressionRepository,
     StudentsReadFacade,
+    { provide: STUDENTS_READER, useExisting: StudentsReadFacade },
   ],
-  exports: [StudentRepository, StudentsReadFacade],
+  exports: [StudentRepository, StudentsReadFacade, STUDENTS_READER],
 })
 export class StudentsReadModule {}

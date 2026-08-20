@@ -642,6 +642,37 @@ export class AgreementsService {
     return this.agreementRepo.countActiveForFranchise(franchiseId);
   }
 
+  /**
+   * Every agreement row naming the instructor, any kind/status — the CI
+   * hard-delete guard (mirrors the ON DELETE RESTRICT FK).
+   */
+  async countAgreementsTouchingInstructor(
+    instructorId: number,
+  ): Promise<number> {
+    return this.agreementRepo.countByInstructor(instructorId);
+  }
+
+  /**
+   * Every issued (non-Draft) agreement row for the franchise, CI kind
+   * included — the franchise hard-delete guard.
+   */
+  async countNonDraftAgreementsForFranchise(
+    franchiseId: string,
+  ): Promise<number> {
+    return this.agreementRepo.countNonDraftForFranchise(franchiseId);
+  }
+
+  /**
+   * Franchise hard delete only: Draft rows are unsigned terms with no
+   * receivables or signatures, so they go with their franchise.
+   */
+  async deleteDraftAgreementsForFranchise(
+    franchiseId: string,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.agreementRepo.deleteDraftsForFranchise(franchiseId, transaction);
+  }
+
   async countOperationalFranchises(franchiseIds?: string[]): Promise<number> {
     return this.agreementRepo.countDistinctFranchisesWithActiveAgreement(
       franchiseIds,

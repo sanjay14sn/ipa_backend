@@ -47,6 +47,17 @@ export class ProgramRequestRepository extends BaseRepository<
     } as any);
   }
 
+  /** Franchise hard delete only: requests are workflow rows, not history. */
+  async deleteAllForFranchise(
+    franchiseId: string,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.destroy(
+      { franchiseId } as any,
+      this.getTransactionOptions(transaction),
+    );
+  }
+
   async findByFranchise(franchiseId: string): Promise<ProgramRequest[]> {
     return this.findAll({
       where: { franchiseId } as any,

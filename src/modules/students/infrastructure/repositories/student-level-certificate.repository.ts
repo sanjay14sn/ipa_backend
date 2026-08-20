@@ -66,6 +66,17 @@ export class StudentLevelCertificateRepository extends BaseRepository<
     super(StudentLevelCertificate, s);
   }
 
+  /** Student hard delete only: drop the student's certificate rows. */
+  async deleteAllForStudent(
+    studentId: number,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.destroy(
+      { studentId } as any,
+      this.getTransactionOptions(transaction),
+    );
+  }
+
   // ── Includes / serialization (mirrors the old SLP cert contract) ────────────
 
   private static readonly certIncludes = [

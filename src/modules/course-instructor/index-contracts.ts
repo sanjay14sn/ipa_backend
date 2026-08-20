@@ -59,6 +59,12 @@ export interface CourseInstructorReader {
   ): Promise<boolean>;
   listActiveFranchiseIdsForInstructor(instructorId: number): Promise<string[]>;
   listActiveInstructorIdsForFranchise(franchiseId: string): Promise<number[]>;
+  /**
+   * ALL membership rows for the franchise — ACTIVE and REMOVED. The rows are
+   * tenure history behind an ON DELETE RESTRICT FK, so franchise-network's
+   * hard-delete guard blocks while any exist.
+   */
+  countMembershipRowsForFranchise(franchiseId: string): Promise<number>;
 }
 
 export const COURSE_INSTRUCTOR_SIGNATURE = Symbol('COURSE_INSTRUCTOR_SIGNATURE');

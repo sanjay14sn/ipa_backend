@@ -4,6 +4,8 @@ import { PartnerIdentityReadModule } from "@partner-identity/partner-identity-re
 import { StudentsReadModule } from "@students/students-read.module";
 import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-read.module";
 import { CourseInstructorReadModule } from "@course-instructor/course-instructor-read.module";
+import { OrderManagementReadModule } from "@order-management/order-management-read.module";
+import { ProfilePhotoStorageService } from "@infra/uploads/profile-photo-storage.service";
 import { FranchiseRepository } from "./infrastructure/repositories/franchise.repository";
 import { ProgramRequestRepository } from "./infrastructure/repositories/program-request.repository";
 import { AdminRepository } from "../platform-admin/infrastructure/repositories/admin.repository";
@@ -51,8 +53,10 @@ import { CITrainingModule } from "../ci-training/ci-training.module";
     CITrainingModule,
     /** Leaf read module — catalog reads without a module edge. */
     AcademicCatalogReadModule,
-    /** Leaf: StudentsReadFacade.getDashboardCounts only. */
+    /** Leaf: StudentsReadFacade.getDashboardCounts + STUDENTS_READER. */
     StudentsReadModule,
+    /** Leaf: ORDER_DISPLAY_READER, for the franchise hard-delete order guard. */
+    OrderManagementReadModule,
   ],
   controllers: [
     FranchiseNetworkPublicController,
@@ -74,6 +78,7 @@ import { CITrainingModule } from "../ci-training/ci-training.module";
     // cycle — same pattern as AdminRepository above.
     OrderRepository,
     ProgramReadRepository,
+    ProfilePhotoStorageService,
     FranchiseNetworkEventEmitter,
     AgreementActivatedListener,
     FranchiseNetworkService,

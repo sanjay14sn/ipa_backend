@@ -44,6 +44,12 @@ function makeService(d: ReturnType<typeof makeDeps>) {
     d.transactionService as any,
     {} as any, // domainEvents
     {} as any, // receivables
+    {} as any, // studentReads
+    {} as any, // ciReads
+    {} as any, // orderReads
+    {} as any, // programRequests
+    {} as any, // sessions
+    {} as any, // photoStorage
   );
 }
 

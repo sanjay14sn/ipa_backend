@@ -161,4 +161,27 @@ export class CourseInstructorFranchiseRepository extends BaseRepository<
     } as any);
     return [...new Set(rows.map((r) => r.instructorId))];
   }
+
+  /** ALL rows for the franchise — ACTIVE and REMOVED tenure history. */
+  async countAllForFranchise(franchiseId: string): Promise<number> {
+    const n = await (this.model as typeof CourseInstructorFranchise).count({
+      where: { franchiseId } as any,
+    } as any);
+    return Number(n);
+  }
+
+  /**
+   * CI hard delete only: drop every membership row (ACTIVE and REMOVED) for
+   * the instructor so the RESTRICT FK cannot block the row delete that
+   * follows in the same transaction.
+   */
+  async deleteAllForInstructor(
+    instructorId: number,
+    transaction?: Transaction,
+  ): Promise<number> {
+    return this.destroy(
+      { instructorId } as any,
+      this.getTransactionOptions(transaction),
+    );
+  }
 }

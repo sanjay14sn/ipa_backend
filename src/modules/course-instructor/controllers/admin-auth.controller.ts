@@ -16,6 +16,7 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { AdminJwtGuard } from "@infra/auth/admin-jwt.guard";
+import { SuperAdminGuard } from "@infra/auth/super-admin.guard";
 import { CurrentUser } from "@infra/auth/current-user.decorator";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { ListQueryDto } from "@shared/pagination/pagination.dto";
@@ -160,6 +161,16 @@ export class CourseInstructorAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
   ) {
     return this.ci.adminReject(id, admin.sub, admin);
+  }
+
+  /** Irreversible hard delete — superadmin only, like every aggregate delete. */
+  @Delete(":id")
+  @UseGuards(SuperAdminGuard)
+  remove(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+  ) {
+    return this.ciFranchises.deleteInstructor(id, admin);
   }
 
   @Post(":id/resend-credentials-email")
