@@ -65,7 +65,7 @@ describe('CIService.adminResendCredentialsEmail (un-gated, F30)', () => {
     const deps = makeDeps({ ...approvedCi });
     const service = makeService(deps);
 
-    const result = await service.adminResendCredentialsEmail(9, superAdmin);
+    const result = await service.adminResendCredentialsEmail(9, 'ReplacementPass123', superAdmin);
 
     expect(result).toEqual({ ok: true });
     expect(deps.ciRepo.update).toHaveBeenCalledTimes(1);
@@ -88,7 +88,7 @@ describe('CIService.adminResendCredentialsEmail (un-gated, F30)', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminResendCredentialsEmail(9, superAdmin),
+      service.adminResendCredentialsEmail(9, 'ReplacementPass123', superAdmin),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(deps.ciRepo.update).not.toHaveBeenCalled();
   });
@@ -106,7 +106,7 @@ describe('CIService.adminApprove requires an email (F30)', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminApprove(9, 1, 12, superAdmin),
+      service.adminApprove(9, 1, 12, 'ReplacementPass123', superAdmin),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: expect.stringContaining('no email address'),

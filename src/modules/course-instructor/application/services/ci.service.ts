@@ -2,7 +2,6 @@ import { Injectable, Inject } from "@nestjs/common";
 import { Op } from "@sequelize/core";
 import type { Transaction } from "@sequelize/core";
 import * as bcrypt from "bcrypt";
-import { randomBytes } from "crypto";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { CiStatus } from "@shared/enums/domain.enums";
 import { ErrorException } from "@shared/errors/error-exception";
@@ -47,10 +46,6 @@ export class CIService {
     private readonly membershipRepo: CourseInstructorFranchiseRepository,
   ) {}
 
-  private issueTempPassword(): string {
-    return randomBytes(8).toString("hex");
-  }
-
   findById(id: number) {
     return this.ciRepo.findById(id);
   }
@@ -60,10 +55,11 @@ export class CIService {
    * course instructor directly in the Approved review state inside the
    * caller's transaction, with portal credentials issued on the spot.
    * Course-instructor owns the insert (roll allocation + instructor code) and
-   * the credentials columns; the plaintext temp password is returned so the
-   * ORCHESTRATOR can emit the credentials email post-commit (plaintext must
-   * never persist in an outbox row). Operational standing (valid/expired/
-   * void) stays derived from the back-signed CI agreement the caller creates.
+   * the credentials columns; the admin-chosen plaintext password is echoed
+   * back so the ORCHESTRATOR can emit the credentials email post-commit
+   * (plaintext must never persist in an outbox row). Operational standing
+   * (valid/expired/void) stays derived from the back-signed CI agreement the
+   * caller creates.
    */
   async createApprovedExisting(
     input: {
@@ -81,6 +77,7 @@ export class CIService {
       education: string;
       occupation: string;
       reference: string;
+      password: string;
       createdBy: number;
     },
     opts: { transaction: Transaction },
@@ -135,8 +132,8 @@ export class CIService {
       { transaction: t },
     );
 
-    // Issue credentials (temp password, bcrypt-hashed, stored on the CI row).
-    const plainPassword = this.issueTempPassword();
+    // Issue credentials (admin-chosen password, bcrypt-hashed on the CI row).
+    const plainPassword = input.password;
     const password = await bcrypt.hash(plainPassword, 10);
     await this.ciRepo.update(
       { id: instructorId } as any,
@@ -316,6 +313,7 @@ export class CIService {
     id: number,
     adminId: number,
     tenure: number,
+    password: string,
     admin?: AdminJwtPayload,
     trainingPlan?: CiTrainingPlanRowInput[] | null,
   ) {
@@ -332,13 +330,36 @@ export class CIService {
         "Course instructor has no email address — add one before approving",
       );
     }
+    const email = ci.email.trim().toLowerCase();
     const next = CourseInstructorMapper.toDomain(ci).approve(adminId);
+    // Credentials are the admin-typed password from the approval dialog,
+    // issued in the same write as the status transition (the old
+    // COURSE_INSTRUCTOR_APPROVED auto-generation listener is gone).
+    const passwordHash = await bcrypt.hash(password, 10);
     await this.ciRepo.update(
       { id } as any,
-      { ...next.toStatusPatch() } as any,
+      {
+        ...next.toStatusPatch(),
+        email,
+        password: passwordHash,
+        credentialsIssuedAt: new Date(),
+        isActive: true,
+      } as any,
     );
     const approved = await this.ciRepo.findById(id);
     if (!approved) return null;
+
+    // Credential email rides the bare event pipeline — the plaintext must
+    // never persist in an outbox row.
+    await this.events.publish(
+      DomainEvent.COURSE_INSTRUCTOR_CREDENTIALS_ISSUED,
+      new CourseInstructorCredentialsIssuedEvent(
+        approved.id,
+        approved.instructorCode,
+        email,
+        password,
+      ),
+    );
 
     // Idempotent ensure-attach: rows exist from application time; this only
     // repairs CIs that predate the membership backfill running.
@@ -383,10 +404,14 @@ export class CIService {
 
   /**
    * Manual recovery valve for a lost/failed CI credential email (audit F30):
-   * regenerates the temp password and re-emails it. Available in every
+   * sets the admin-typed password and re-emails it. Available in every
    * environment — the old NODE_ENV gate left production CIs stranded.
    */
-  async adminResendCredentialsEmail(id: number, admin: AdminJwtPayload) {
+  async adminResendCredentialsEmail(
+    id: number,
+    plainPassword: string,
+    admin: AdminJwtPayload,
+  ) {
     const ci = await this.ciRepo.findById(id);
     if (!ci)
       throw new ErrorException("NOT_FOUND", "Course instructor not found");
@@ -406,7 +431,6 @@ export class CIService {
       );
     }
 
-    const plainPassword = this.issueTempPassword();
     const password = await bcrypt.hash(plainPassword, 10);
 
     await this.ciRepo.update(

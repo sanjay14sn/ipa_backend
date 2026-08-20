@@ -1,4 +1,5 @@
 import { Injectable, Inject } from "@nestjs/common";
+import * as bcrypt from "bcrypt";
 import {
   FranchiseRepository,
   type FranchiseIdScope,
@@ -17,6 +18,7 @@ import {
   FranchiseApprovedEvent,
   FranchiseActivatedEvent,
   FranchiseRejectedEvent,
+  FranchiseeCredentialsIssuedEvent,
   ReceivablesInitialPayableCollectedEvent,
 } from "@shared/events/domain-events.classes";
 import { FranchiseNetworkEventEmitter } from "../../events/franchise-network.emitter";
@@ -603,6 +605,7 @@ export class FranchiseNetworkService {
   async approveFranchise(
     franchiseId: string,
     adminId: number,
+    password: string,
     programId?: number,
     adminScope?: AdminJwtPayload,
   ) {
@@ -679,6 +682,21 @@ export class FranchiseNetworkService {
       );
     }
 
+    // Portal credentials are the admin-typed password from the approval
+    // dialog — issued synchronously here (the old AGREEMENT_DRAFT_READY
+    // auto-generation listener is gone). On a re-application by an
+    // already-credentialed franchisee this deliberately rotates to the
+    // password the admin just typed.
+    const passwordHash = await bcrypt.hash(password, 10);
+    await this.franchiseeRepo.update(
+      { id: franchisee.id } as any,
+      {
+        password: passwordHash,
+        credentialsIssuedAt: new Date(),
+        mustChangePassword: false,
+      } as any,
+    );
+
     await this.franchiseEmitter.emitFranchiseApproved(
       new FranchiseApprovedEvent(
         franchiseId,
@@ -690,6 +708,19 @@ export class FranchiseNetworkService {
         franchisee.email ?? "",
         franchisee.name ?? "",
         draftRow.id ?? null,
+      ),
+    );
+
+    // Credential email rides the bare event pipeline — the plaintext must
+    // never persist in an outbox row.
+    await this.domainEvents.publish(
+      DomainEvent.FRANCHISEE_CREDENTIALS_ISSUED,
+      new FranchiseeCredentialsIssuedEvent(
+        franchiseId,
+        franchisee.id,
+        franchisee.name ?? "",
+        franchisee.email ?? "",
+        password,
       ),
     );
 

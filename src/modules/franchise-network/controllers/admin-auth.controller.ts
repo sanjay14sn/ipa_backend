@@ -29,6 +29,7 @@ import { FranchiseListQueryDto } from "../application/dto/franchise-list-query.d
 import { SetFranchiseTermsDto } from "../application/dto/set-franchise-terms.dto";
 import { ApproveFranchiseDto } from "../application/dto/approve-franchise.dto";
 import { RejectFranchiseDto } from "../application/dto/reject-franchise.dto";
+import { ResendCredentialsDto } from "../application/dto/resend-credentials.dto";
 import { UpdateFranchiseDetailsDto } from "../application/dto/update-franchise-details.dto";
 import { UpdateFranchiseeDetailsDto } from "@partner-identity/application/dto/update-franchisee-details.dto";
 import { CheckFranchiseeAvailabilityDto } from "@partner-identity/application/dto/check-franchisee-availability.dto";
@@ -130,6 +131,7 @@ export class FranchiseNetworkAdminAuthController {
     return this.franchiseNetwork.approveFranchise(
       id,
       admin.sub,
+      dto.password,
       dto.programId,
       admin,
     );
@@ -194,15 +196,16 @@ export class FranchiseNetworkAdminAuthController {
   }
 
   /**
-   * Manual recovery valve: regenerate + re-email the franchise owner's portal
-   * credentials (F5). Class-level AdminJwtGuard; staff-admin franchise
-   * scoping is enforced inside the service.
+   * Manual recovery valve: set + re-email the franchise owner's portal
+   * credentials (F5) with the admin-typed password. Class-level AdminJwtGuard;
+   * staff-admin franchise scoping is enforced inside the service.
    */
   @Post(":id/resend-credentials")
   resendCredentials(
     @Param("id") id: string,
     @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: ResendCredentialsDto,
   ) {
-    return this.franchisees.adminResendCredentials(id, admin);
+    return this.franchisees.adminResendCredentials(id, dto.password, admin);
   }
 }

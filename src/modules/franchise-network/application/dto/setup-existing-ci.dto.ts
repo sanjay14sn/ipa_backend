@@ -10,7 +10,9 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 
@@ -50,6 +52,8 @@ export class SetupExistingCICIDto {
   @IsString() @IsNotEmpty() education: string;
   @IsString() @IsNotEmpty() occupation: string;
   @IsString() @IsNotEmpty() reference: string;
+  /** Admin-chosen portal password (no auto-generation). */
+  @IsString() @MinLength(8) @MaxLength(72) password: string;
 }
 
 export class SetupExistingCIDto {

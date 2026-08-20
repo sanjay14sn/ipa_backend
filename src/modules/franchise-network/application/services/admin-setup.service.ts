@@ -454,7 +454,7 @@ export class AdminSetupService {
       };
     }
 
-    // Partner-identity owns the insert (dup checks, temp password, hashing).
+    // Partner-identity owns the insert (dup checks, password hashing).
     const input = dto.franchisee.newFranchisee!;
     const created = await this.franchisees.createProvisionedFranchisee(
       {
@@ -470,6 +470,7 @@ export class AdminSetupService {
         education: input.education ?? null,
         occupation: input.occupation ?? null,
         reference: input.reference ?? null,
+        password: input.password,
       },
       { transaction: t },
     );
@@ -857,6 +858,7 @@ export class AdminSetupService {
           education: dto.ci.education.trim(),
           occupation: dto.ci.occupation.trim(),
           reference: dto.ci.reference.trim(),
+          password: dto.ci.password,
           createdBy: admin.sub,
         },
         { transaction: t },

@@ -26,6 +26,7 @@ import { CIPhotoService } from "../application/services/ci-photo.service";
 import { CiFranchiseAdminService } from "../application/services/ci-franchise-admin.service";
 import { ApproveCiApplicationDto } from "../application/dto/approve-ci-application.dto";
 import { CheckCiEmailAvailabilityDto } from "../application/dto/check-ci-email-availability.dto";
+import { ResendCiCredentialsDto } from "../application/dto/resend-ci-credentials.dto";
 import {
   AttachCiFranchiseDto,
   TransferCiOwnershipDto,
@@ -143,7 +144,14 @@ export class CourseInstructorAdminAuthController {
     @CurrentUser() admin: AdminJwtPayload,
     @Body() dto: ApproveCiApplicationDto,
   ) {
-    return this.ci.adminApprove(id, admin.sub, dto.tenure, admin, dto.trainingPlan);
+    return this.ci.adminApprove(
+      id,
+      admin.sub,
+      dto.tenure,
+      dto.password,
+      admin,
+      dto.trainingPlan,
+    );
   }
 
   @Patch(":id/reject")
@@ -158,8 +166,9 @@ export class CourseInstructorAdminAuthController {
   resendCredentialsEmail(
     @Param("id", ParseIntPipe) id: number,
     @CurrentUser() admin: AdminJwtPayload,
+    @Body() dto: ResendCiCredentialsDto,
   ) {
-    return this.ci.adminResendCredentialsEmail(id, admin);
+    return this.ci.adminResendCredentialsEmail(id, dto.password, admin);
   }
 
   /** No @Body(): the request carries only the file field, so the global

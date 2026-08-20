@@ -32,20 +32,22 @@ export interface ProvisionFranchiseeInput {
   education?: string | null;
   occupation?: string | null;
   reference?: string | null;
+  /** Admin-chosen portal password (plaintext in, hashed at rest). */
+  password: string;
 }
 
 export interface ProvisionedFranchisee {
   id: number;
   name: string;
   email: string;
-  /** Generated temp password — returned once, never stored in the clear. */
+  /** The admin-chosen password — echoed once for the post-commit credential email, never stored in the clear. */
   plainPassword: string;
 }
 
 export interface FranchiseeProvisioningPort {
   /**
    * Insert a franchisee as part of the caller's transaction: partner-identity
-   * owns the duplicate checks, temp-password generation and hashing.
+   * owns the duplicate checks and password hashing.
    *
    * `transaction` is deliberately opaque — typing it would mean importing
    * Sequelize here, and this file has to stay import-free. Callers pass the

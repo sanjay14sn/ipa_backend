@@ -35,7 +35,7 @@ function makeService(d: ReturnType<typeof makeDeps>) {
 const superAdmin = { sub: 1, adminRole: 'super' } as any;
 
 describe('FranchiseeService.adminResendCredentials', () => {
-  it('regenerates the password and publishes FRANCHISEE_CREDENTIALS_ISSUED bare', async () => {
+  it('sets the admin-typed password and publishes FRANCHISEE_CREDENTIALS_ISSUED bare', async () => {
     const deps = makeDeps({
       id: 'FR-1',
       status: FranchiseStatus.Approved,
@@ -44,17 +44,18 @@ describe('FranchiseeService.adminResendCredentials', () => {
     });
     const service = makeService(deps);
 
-    const result = await service.adminResendCredentials('FR-1', superAdmin);
+    const result = await service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin);
 
     expect(result).toEqual({ ok: true });
 
-    // password regenerated: bcrypt hash + issued stamp. The reissued password
-    // is final — there is no self-service rotation to force.
+    // admin-typed password stored as a bcrypt hash + issued stamp. The
+    // reissued password is final — there is no self-service rotation to force.
     expect(deps.repo.update).toHaveBeenCalledTimes(1);
     const [where, patch] = deps.repo.update.mock.calls[0];
     expect(where).toEqual({ id: 42 });
     expect(patch.credentialsIssuedAt).toBeInstanceOf(Date);
     expect(patch.mustChangePassword).toBe(false);
+    expect(bcrypt.compareSync('ReplacementPass123', patch.password)).toBe(true);
 
     // published via the bare EventPublisher (plaintext never rides the outbox)
     expect(deps.events.publish).toHaveBeenCalledTimes(1);
@@ -84,7 +85,7 @@ describe('FranchiseeService.adminResendCredentials', () => {
     });
     const service = makeService(deps);
 
-    await service.adminResendCredentials('FR-1', superAdmin);
+    await service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin);
 
     expect(deps.sessions.revokeAllFor).toHaveBeenCalledWith('franchisee:42');
   });
@@ -100,7 +101,7 @@ describe('FranchiseeService.adminResendCredentials', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminResendCredentials('FR-1', superAdmin),
+      service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin),
     ).resolves.toEqual({ ok: true });
     // The password is already committed and the mail must still go out —
     // rolling back on a store blip would strand the franchisee instead.
@@ -117,7 +118,7 @@ describe('FranchiseeService.adminResendCredentials', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminResendCredentials('FR-1', superAdmin),
+      service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin),
     ).rejects.toMatchObject({ code: 'INVALID_STATE' });
     expect(deps.sessions.revokeAllFor).not.toHaveBeenCalled();
   });
@@ -132,7 +133,7 @@ describe('FranchiseeService.adminResendCredentials', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminResendCredentials('FR-1', superAdmin),
+      service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin),
     ).rejects.toMatchObject({ code: 'INVALID_STATE' });
     expect(deps.repo.update).not.toHaveBeenCalled();
     expect(deps.events.publish).not.toHaveBeenCalled();
@@ -143,7 +144,7 @@ describe('FranchiseeService.adminResendCredentials', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminResendCredentials('FR-404', superAdmin),
+      service.adminResendCredentials('FR-404', 'ReplacementPass123', superAdmin),
     ).rejects.toMatchObject({ code: 'FRANCHISE_NOT_FOUND' });
   });
 
@@ -157,7 +158,7 @@ describe('FranchiseeService.adminResendCredentials', () => {
     const service = makeService(deps);
 
     await expect(
-      service.adminResendCredentials('FR-1', {
+      service.adminResendCredentials('FR-1', 'ReplacementPass123', {
         sub: 2,
         adminRole: 'staff',
       } as any),
@@ -174,8 +175,8 @@ describe('FranchiseeService.adminResendCredentials', () => {
     });
     const service = makeService(deps);
 
-    await service.adminResendCredentials('FR-1', superAdmin);
-    await service.adminResendCredentials('FR-1', superAdmin);
+    await service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin);
+    await service.adminResendCredentials('FR-1', 'ReplacementPass123', superAdmin);
 
     expect(deps.repo.update).toHaveBeenCalledTimes(2);
     expect(deps.events.publish).toHaveBeenCalledTimes(2);

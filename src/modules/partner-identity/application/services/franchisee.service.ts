@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
-import { randomBytes } from "crypto";
 import type { Transaction } from "@sequelize/core";
 import { FranchiseeRepository } from "../../infrastructure/repositories/franchisee.repository";
 import { FRANCHISE_READER, type FranchiseReader } from "@franchise-network/index-contracts";
@@ -60,15 +59,6 @@ export class FranchiseeService {
     };
   }
 
-  /**
-   * Admin back-fill provisioning port: partner-identity owns the franchisee
-   * insert. Creates the identity with a temp password inside the caller's
-   * transaction and returns the plaintext so the ORCHESTRATOR can emit the
-   * credentials email post-commit (the plaintext must never persist in an
-   * outbox row). The issued password is final — there is no self-service
-   * rotation; `credentialsIssuedAt: null` arms the issue-credentials listener
-   * guard.
-   */
   /** Load-or-throw shared by every single-franchisee path. */
   private async requireFranchisee(franchiseeId: number) {
     const franchisee = await this.repo.findById(franchiseeId);
@@ -252,13 +242,17 @@ export class FranchiseeService {
 
   /**
    * Manual recovery valve for a lost/failed credential email (audit F5):
-   * regenerates a temporary password for the franchise's owner and re-sends
-   * the credential email via the bare event pipeline (the plaintext password
+   * sets the admin-typed password on the franchise's owner and re-sends the
+   * credential email via the bare event pipeline (the plaintext password
    * must never persist in an outbox row). Deliberately NO idempotency
    * tombstone and NO `credentialsIssuedAt` guard — this must work no matter
    * which original issuing path ran (or half-ran).
    */
-  async adminResendCredentials(franchiseId: string, admin?: AdminJwtPayload) {
+  async adminResendCredentials(
+    franchiseId: string,
+    plainPassword: string,
+    admin?: AdminJwtPayload,
+  ) {
     const franchise = await this.franchiseRepo.findById(franchiseId);
     if (!franchise) throw new ErrorException("FRANCHISE_NOT_FOUND");
     if (admin && admin.adminRole !== "super") {
@@ -276,7 +270,6 @@ export class FranchiseeService {
     const franchisee = await this.repo.findById(franchise.franchiseeId);
     if (!franchisee) throw new ErrorException("FRANCHISEE_NOT_FOUND");
 
-    const plainPassword = randomBytes(8).toString("hex");
     const password = await bcrypt.hash(plainPassword, 10);
 
     await this.repo.update(

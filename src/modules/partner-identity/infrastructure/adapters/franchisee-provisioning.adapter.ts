@@ -1,6 +1,5 @@
 import { Injectable } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
-import { randomBytes } from "crypto";
 import type { Transaction } from "@sequelize/core";
 import { ErrorException } from "@shared/errors/error-exception";
 import { FranchiseeRepository } from "../repositories/franchisee.repository";
@@ -47,7 +46,8 @@ export class FranchiseeProvisioningAdapter implements FranchiseeProvisioningPort
       });
     }
 
-    const plainPassword = randomBytes(12).toString("hex");
+    // Admin-set password (no auto-generation anywhere in the app).
+    const plainPassword = input.password;
     const passwordHash = await bcrypt.hash(plainPassword, 10);
 
     const row = await this.repo.create(

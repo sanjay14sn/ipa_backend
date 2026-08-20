@@ -13,7 +13,9 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from "class-validator";
 import { FranchiseType } from "@shared/enums/domain.enums";
@@ -189,6 +191,8 @@ export class NewFranchiseeIdentityDto {
   @IsOptional() @IsString() education?: string;
   @IsOptional() @IsString() occupation?: string;
   @IsOptional() @IsString() reference?: string;
+  /** Admin-chosen portal password (no auto-generation). */
+  @IsString() @MinLength(8) @MaxLength(72) password: string;
 }
 
 export class FranchiseeSelectorDto {

@@ -6,8 +6,6 @@ import { FranchiseeSignatureService } from "./application/services/franchisee-si
 import { SignatureSanitizerService } from "./application/services/signature-sanitizer.service";
 import { FranchiseNetworkReadModule } from "@franchise-network/franchise-network-read.module";
 import { FranchiseNetworkModule } from "@franchise-network/franchise-network.module";
-import { IssueFranchiseeCredentialsListener } from "./application/listeners/issue-franchisee-credentials.listener";
-import { IssueCourseInstructorCredentialsListener } from "./application/listeners/issue-course-instructor-credentials.listener";
 import { PartnerIdentityPublicController } from "./controllers/public.controller";
 import { PartnerIdentityFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { CourseInstructorAuthService } from "./application/services/course-instructor-auth.service";
@@ -46,8 +44,6 @@ import { CourseInstructorModule } from "../course-instructor/course-instructor.m
     SignatureSanitizerService,
     ProfilePhotoStorageService,
     PartnerIdentityReadFacade,
-    IssueFranchiseeCredentialsListener,
-    IssueCourseInstructorCredentialsListener,
     CourseInstructorAuthService,
   ],
   exports: [
