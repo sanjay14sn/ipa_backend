@@ -65,6 +65,50 @@ describe('CertificateTemplateService (named pool)', () => {
     expect(templates.create).not.toHaveBeenCalled();
   });
 
+  it('replaceTemplateFile swaps the PDF on the same row and keeps level attachments', async () => {
+    const { service, templates, levelTemplates } = makeService();
+    templates.findById.mockResolvedValue({
+      id: 5,
+      programId: 3,
+      templatePdfPath: 'certificate-templates/old.pdf',
+    });
+    await service.replaceTemplateFile(5, 7, pdf as any, {
+      fieldCoordinates: { year: { rect: [1, 2, 3, 4] } },
+    });
+    expect(templates.create).not.toHaveBeenCalled();
+    expect(templates.update).toHaveBeenCalledWith(
+      { id: 5 },
+      expect.objectContaining({
+        templatePdfPath: expect.stringMatching(/^certificate-templates\/template-3-/),
+        fieldCoordinates: { year: { rect: [1, 2, 3, 4] } },
+        updatedBy: 7,
+      }),
+    );
+    expect(levelTemplates.deleteByTemplateId).not.toHaveBeenCalled();
+  });
+
+  it('replaceTemplateFile 404s on a missing template and writes nothing', async () => {
+    const { service, templates } = makeService();
+    templates.findById.mockResolvedValue(null);
+    await expect(
+      service.replaceTemplateFile(99, 7, pdf as any, {}),
+    ).rejects.toThrow(/not found/i);
+    expect(templates.update).not.toHaveBeenCalled();
+  });
+
+  it('replaceTemplateFile rejects non-PDF files', async () => {
+    const { service, templates } = makeService();
+    await expect(
+      service.replaceTemplateFile(
+        5,
+        7,
+        { mimetype: 'image/png', buffer: Buffer.from('x') } as any,
+        {},
+      ),
+    ).rejects.toThrow(/PDF/);
+    expect(templates.update).not.toHaveBeenCalled();
+  });
+
   it('deleteTemplate detaches from every level then destroys', async () => {
     const { service, templates, levelTemplates } = makeService();
     await service.deleteTemplate(9);

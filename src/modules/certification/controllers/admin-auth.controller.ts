@@ -213,6 +213,19 @@ export class CertificationAdminController {
     );
   }
 
+  /** Replace an existing template's PDF in place (id and level attachments kept). */
+  @Post("template/:id/upload")
+  @UseInterceptors(FileInterceptor("file", DOCUMENT_UPLOAD_LIMITS))
+  replaceTemplateFile(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() admin: AdminJwtPayload,
+    @Body("data") rawData: string,
+    @UploadedFile() file: CertificateTemplateUploadFile,
+  ) {
+    const data = rawData ? JSON.parse(rawData) : {};
+    return this.templateService.replaceTemplateFile(id, admin.sub, file, data);
+  }
+
   @Post("template")
   createTemplate(
     @CurrentUser() admin: AdminJwtPayload,

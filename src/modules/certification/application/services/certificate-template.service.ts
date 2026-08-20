@@ -120,6 +120,81 @@ export class CertificateTemplateService {
     }
   }
 
+  /**
+   * Replace the PDF of an EXISTING pool template in place — same id, level
+   * attachments untouched. Safe because issued certificates are rendered at
+   * approval time and stored per student; a file swap only affects renders
+   * from now on (pending approvals included). Coordinates ride along in the
+   * same call so fields can be re-placed against the new layout.
+   */
+  async replaceTemplateFile(
+    id: number,
+    adminId: number,
+    file: CertificateTemplateUploadFile,
+    data: {
+      name?: string;
+      certificateTitle?: string;
+      issuerName?: string;
+      fieldCoordinates?: Record<string, unknown>;
+      additionalText?: string;
+      isActive?: boolean;
+    },
+  ) {
+    if (!file || file.mimetype !== "application/pdf") {
+      throw new BadRequestException("Only PDF files are allowed");
+    }
+    const existing = await this.templates.findById(id);
+    if (!existing) {
+      throw new ErrorException("NOT_FOUND", "Certificate template not found");
+    }
+
+    const dir = path.join(
+      resolveProjectRoot(),
+      "uploads",
+      "certificate-templates",
+    );
+    fs.mkdirSync(dir, { recursive: true });
+    const filename = `template-${existing.programId}-${Date.now()}.pdf`;
+    const fullPath = path.join(dir, filename);
+    fs.writeFileSync(fullPath, file.buffer);
+    const templatePdfPath = `certificate-templates/${filename}`;
+
+    const patch: Record<string, unknown> = { templatePdfPath, updatedBy: adminId };
+    if (data.name?.trim()) patch.name = data.name.trim();
+    if (data.certificateTitle !== undefined)
+      patch.certificateTitle = data.certificateTitle;
+    if (data.issuerName !== undefined) patch.issuerName = data.issuerName;
+    if (data.fieldCoordinates !== undefined)
+      patch.fieldCoordinates = data.fieldCoordinates;
+    if (data.additionalText !== undefined)
+      patch.additionalText = data.additionalText;
+    if (data.isActive !== undefined) patch.isActive = data.isActive;
+
+    try {
+      await this.templates.update({ id } as any, patch as any);
+    } catch (err) {
+      // Revert the saved file if the DB write fails.
+      try {
+        fs.unlinkSync(fullPath);
+      } catch {
+        /* ignore */
+      }
+      throw err;
+    }
+
+    // Nothing references the old source file after the swap (issued certs
+    // keep their own rendered PDFs) — best-effort cleanup.
+    const oldPath = existing.templatePdfPath;
+    if (oldPath && oldPath !== templatePdfPath) {
+      try {
+        fs.unlinkSync(path.join(resolveProjectRoot(), "uploads", oldPath));
+      } catch {
+        /* ignore */
+      }
+    }
+    return this.templates.findById(id);
+  }
+
   async updateTemplate(
     id: number,
     adminId: number,
