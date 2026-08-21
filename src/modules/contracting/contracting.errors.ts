@@ -66,3 +66,13 @@ export class InvalidAgreementTermsError extends ErrorException {
     super("BAD_REQUEST", message);
   }
 }
+
+/** Free activation was requested for an agreement that carries a payable fee. */
+export class AgreementNotZeroFeeError extends ErrorException {
+  constructor() {
+    super(
+      "INVALID_STATE",
+      "This agreement has a payable franchise fee — use the payment flow",
+    );
+  }
+}

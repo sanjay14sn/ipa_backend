@@ -22,6 +22,7 @@ import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import {
   AgreementNotFoundError,
   AgreementNotRenewableError,
+  AgreementNotZeroFeeError,
 } from "../../contracting.errors";
 import { AgreementLifecycleEvent } from "@shared/events/domain-events.classes";
 import { AgreementsEventEmitter } from "../../events/agreements.emitter";
@@ -893,6 +894,41 @@ export class AgreementsService {
         t,
       );
     });
+  }
+
+  /**
+   * Franchisee-initiated activation for a zero-fee agreement. FRANCHISE and
+   * PROGRAM agreements normally activate on payment capture; when the agreed
+   * franchise fee is 0 there is nothing to collect, so the signed APPROVED
+   * agreement activates directly. Idempotent when already ACTIVE.
+   */
+  async activateZeroFeeForFranchisee(agreementId: number, franchiseeId: number) {
+    const savedProps = await this.transactions.run(async (t) => {
+      const entity = await this.agreementRepo.findByIdForUpdate(agreementId, {
+        transaction: t,
+      });
+      if (!entity || entity.toProps().franchiseeId !== franchiseeId) {
+        throw new AgreementNotFoundError();
+      }
+      const p = entity.toProps();
+      // Double-click / refresh safe: already in force means the job is done.
+      if (p.status === AgreementStatus.Active) return p;
+      // Same invariants the payment path enforces (non-CI, APPROVED, signed).
+      entity.assertSignedForPayment();
+      if (!entity.isZeroFee) {
+        throw new AgreementNotZeroFeeError();
+      }
+      const saved = await this.agreementRepo.save(entity.activate(), {
+        transaction: t,
+      });
+      const sp = saved.toProps();
+      await this.agreementsEmitter.emitAgreementActivated(
+        this.lifecycleEvent(sp),
+        t,
+      );
+      return sp;
+    });
+    return this.plainFromProps(savedProps);
   }
 
   // ── renewal ────────────────────────────────────────────────────────────────

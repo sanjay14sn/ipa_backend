@@ -173,6 +173,19 @@ export class ContractingFranchiseeAuthController {
     });
   }
   /**
+   * Zero-fee agreements have no Razorpay leg: once signed, the franchisee
+   * confirms activation here and the APPROVED agreement flips to ACTIVE
+   * directly (fee must be 0 — priced agreements are rejected).
+   */
+  @Post(":id/activate-free")
+  activateFree(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    return this.agreements.activateZeroFeeForFranchisee(id, user.sub);
+  }
+
+  /**
    * Update the franchisee's on-file signature without changing agreement state.
    * Used when an agreement was created by admin and the signature was never captured.
    */

@@ -487,6 +487,16 @@ export class AgreementEntity {
     return this.requiredSignatories.some((s) => s.isSigned);
   }
 
+  /**
+   * FRANCHISE/PROGRAM: the agreed franchise fee leaves nothing to collect, so
+   * the agreement may activate directly instead of via payment capture.
+   */
+  get isZeroFee(): boolean {
+    const terms = this.props.terms;
+    if (!isFranchiseTerms(this.props.kind, terms)) return false;
+    return !(Number(terms.franchiseFee) > 0);
+  }
+
   get franchiseeSignedAt(): Date | null {
     return (
       this.props.signatories.find(
