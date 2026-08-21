@@ -107,7 +107,9 @@ export class CertificatePdfRendererService {
           continue;
         }
 
-        const text = opts.fields[key] ?? "";
+        // Certificates always print text in caps, whatever case the data
+        // is stored in. Uppercase before measuring so centering stays true.
+        const text = (opts.fields[key] ?? "").toUpperCase();
         const font = await getFont(coord.font);
         let x: number;
         let y: number;
