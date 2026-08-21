@@ -32,3 +32,13 @@ export class InvalidStockMovementRangeError extends ErrorException {
     super("BAD_REQUEST", message);
   }
 }
+
+/** A catalog delete was blocked by RESTRICT FKs on transactional history. */
+export class InventoryItemHistoryReferencedError extends ErrorException {
+  constructor() {
+    super(
+      "CONFLICT",
+      "This item has order, stock or procurement history and cannot be deleted. Mark it inactive instead.",
+    );
+  }
+}

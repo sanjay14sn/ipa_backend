@@ -60,6 +60,16 @@ export class ProgramKitRepository extends BaseRepository<ProgramKit, number> {
     return rows.map((r) => r.id);
   }
 
+  async findIdsByItemId(inventoryItemId: number): Promise<number[]> {
+    // One row per program that kits this item — bounded by program count.
+    const rows = await this.findAll({
+      where: { inventoryItemId } as any,
+      attributes: ["id"],
+      limit: 500,
+    } as any);
+    return rows.map((r) => r.id);
+  }
+
   async updateProgramKit(
     id: number,
     patch: Record<string, unknown>,
@@ -94,7 +104,10 @@ export class ProgramKitRepository extends BaseRepository<ProgramKit, number> {
     } as any);
   }
 
-  async deleteByItemId(inventoryItemId: number): Promise<void> {
-    await this.destroy({ inventoryItemId } as any);
+  async deleteByItemId(
+    inventoryItemId: number,
+    options?: { transaction?: Transaction },
+  ): Promise<void> {
+    await this.destroy({ inventoryItemId } as any, options);
   }
 }

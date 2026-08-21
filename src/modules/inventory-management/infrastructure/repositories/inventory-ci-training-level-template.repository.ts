@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Op, Sequelize } from "@sequelize/core";
+import { Op, Sequelize, Transaction } from "@sequelize/core";
 import { BaseRepository } from "@shared/repository/base.repository";
 import { InventoryCITrainingLevelTemplate } from "../persistence/inventory-ci-training-level-template.model";
 
@@ -74,7 +74,10 @@ export class InventoryCITrainingLevelTemplateRepository extends BaseRepository<
     } as any);
   }
 
-  async deleteByItemId(inventoryItemId: number): Promise<void> {
-    await this.destroy({ inventoryItemId } as any);
+  async deleteByItemId(
+    inventoryItemId: number,
+    options?: { transaction?: Transaction },
+  ): Promise<void> {
+    await this.destroy({ inventoryItemId } as any, options);
   }
 }

@@ -98,9 +98,15 @@ export class FranchiseProgramKitRepository extends BaseRepository<
     await this.destroy({ programKitId } as any, { transaction: t });
   }
 
-  async deleteByProgramKitIds(programKitIds: number[]): Promise<void> {
+  async deleteByProgramKitIds(
+    programKitIds: number[],
+    options?: { transaction?: Transaction },
+  ): Promise<void> {
     if (!programKitIds.length) return;
-    await this.destroy({ programKitId: { [Op.in]: programKitIds } } as any);
+    await this.destroy(
+      { programKitId: { [Op.in]: programKitIds } } as any,
+      options,
+    );
   }
 
   async bulkCreateSelections(

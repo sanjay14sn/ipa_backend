@@ -7,12 +7,14 @@ import {
 } from "@nestjs/common";
 import { UniqueConstraintError } from "@sequelize/core";
 import { InventoryCategory } from "@shared/enums/inventory-category.enum";
+import { isRestrictViolation } from "@shared/errors/restrict-violation";
 import { TransactionService } from "@infra/database/transaction.service";
 import { LevelRepository } from "@academic-catalog/infrastructure/repositories/level.repository";
 import { ProgramRepository } from "@academic-catalog/infrastructure/repositories/program.repository";
 import { CITrainingLevelService } from "@academic-catalog/application/services/ci-training-level.service";
 import { CONTRACTING_READER, type ContractingReader } from "@contracting/index-contracts";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
+import { InventoryItemHistoryReferencedError } from "../../inventory-management.errors";
 import { InventoryItemRepository } from "../../infrastructure/repositories/inventory-item.repository";
 import { InventoryBalanceRepository } from "../../infrastructure/repositories/inventory-balance.repository";
 import { InventoryLevelTemplateRepository } from "../../infrastructure/repositories/inventory-level-template.repository";
@@ -661,16 +663,36 @@ export class InventoryQueryService {
     );
   }
 
+  /**
+   * Remove a catalog item. Config references (program-kit rows, franchise kit
+   * selections, level/training-level template assignments, balances) are
+   * cleared in the same transaction as the destroy, so a blocked delete rolls
+   * everything back instead of leaving a half-stripped item. Transactional
+   * history (order lines, stock movements/adjustments, procurement lines) is
+   * RESTRICT-protected in the DB — a blocked destroy surfaces a friendly 409.
+   */
   async deleteItem(id: number) {
-    const programKitIds = await this.programKits.findIdsByProgramId(id);
-    if (programKitIds.length > 0) {
-      await this.franchiseProgramKits.deleteByProgramKitIds(programKitIds);
-      await this.programKits.deleteByItemId(id);
+    try {
+      await this.transactionService.run(async (t) => {
+        const programKitIds = await this.programKits.findIdsByItemId(id);
+        if (programKitIds.length > 0) {
+          await this.franchiseProgramKits.deleteByProgramKitIds(
+            programKitIds,
+            { transaction: t },
+          );
+          await this.programKits.deleteByItemId(id, { transaction: t });
+        }
+        await this.levelTemplates.deleteByItemId(id, { transaction: t });
+        await this.ciLevelTemplates.deleteByItemId(id, { transaction: t });
+        await this.inventoryBalances.deleteByItemId(id, { transaction: t });
+        await this.inventoryItems.destroy({ id } as any, { transaction: t });
+      });
+    } catch (err) {
+      if (isRestrictViolation(err)) {
+        throw new InventoryItemHistoryReferencedError();
+      }
+      throw err;
     }
-    await this.levelTemplates.deleteByItemId(id);
-    await this.ciLevelTemplates.deleteByItemId(id);
-    await this.inventoryBalances.deleteByItemId(id);
-    await this.inventoryItems.destroy({ id } as any);
     return { message: "Inventory item deleted" };
   }
 

@@ -1,4 +1,5 @@
 import { ErrorException } from '@shared/errors/error-exception';
+import { StockAdjustmentReasonType } from '@shared/enums/domain.enums';
 import { StockAdjustmentAggregate } from '@inventory-management/domain/entities/stock-adjustment.aggregate';
 
 describe('StockAdjustmentAggregate.create', () => {
@@ -6,7 +7,8 @@ describe('StockAdjustmentAggregate.create', () => {
     inventoryItemId: 1,
     locationId: 1,
     deltaQty: 5,
-    reason: 'physical recount',
+    reasonType: StockAdjustmentReasonType.CYCLE_COUNT_CORRECTION,
+    reason: 'physical recount' as string | null,
     unitCost: null as number | null,
     adjustedBy: 99,
   };
@@ -18,7 +20,7 @@ describe('StockAdjustmentAggregate.create', () => {
     expect(agg.toProps().unitCost).toBeNull();
   });
 
-  it('creates a valid adjustment with negative delta', () => {
+  it('creates a valid adjustment with negative delta on a neutral reason type', () => {
     const agg = StockAdjustmentAggregate.create({ ...base, deltaQty: -3 });
     expect(agg.toProps().deltaQty).toBe(-3);
   });
@@ -35,16 +37,48 @@ describe('StockAdjustmentAggregate.create', () => {
     ).toThrow(ErrorException);
   });
 
-  it('throws when reason is empty', () => {
-    expect(() => StockAdjustmentAggregate.create({ ...base, reason: '' })).toThrow(
-      ErrorException,
-    );
+  it('throws on an unknown reason type', () => {
+    expect(() =>
+      StockAdjustmentAggregate.create({
+        ...base,
+        reasonType: 'NOT_A_REASON' as any,
+      }),
+    ).toThrow(ErrorException);
   });
 
-  it('throws when reason is whitespace only', () => {
+  it('throws when a positive-only reason type removes stock', () => {
     expect(() =>
-      StockAdjustmentAggregate.create({ ...base, reason: '   ' }),
-    ).toThrow(ErrorException);
+      StockAdjustmentAggregate.create({
+        ...base,
+        reasonType: StockAdjustmentReasonType.OPENING_STOCK,
+        deltaQty: -3,
+      }),
+    ).toThrow(/can only add stock/);
+  });
+
+  it('throws when a negative-only reason type adds stock', () => {
+    expect(() =>
+      StockAdjustmentAggregate.create({
+        ...base,
+        reasonType: StockAdjustmentReasonType.DAMAGED,
+        deltaQty: 3,
+      }),
+    ).toThrow(/can only remove stock/);
+  });
+
+  it('requires details when the reason type is OTHER', () => {
+    expect(() =>
+      StockAdjustmentAggregate.create({
+        ...base,
+        reasonType: StockAdjustmentReasonType.OTHER,
+        reason: '   ',
+      }),
+    ).toThrow(/Details are required/);
+  });
+
+  it('accepts a null reason on a typed (non-OTHER) adjustment', () => {
+    const agg = StockAdjustmentAggregate.create({ ...base, reason: null });
+    expect(agg.toProps().reason).toBeNull();
   });
 
   it('throws when reason exceeds 500 characters', () => {
