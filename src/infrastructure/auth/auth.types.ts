@@ -1,4 +1,4 @@
-export type JwtRole = "admin" | "franchisee" | "course-instructor";
+export type JwtRole = "admin" | "franchisee" | "course-instructor" | "student";
 
 export interface FranchiseeJwtPayload {
   sub: number;
@@ -6,6 +6,12 @@ export interface FranchiseeJwtPayload {
   role: "franchisee";
   /** Session id (JWT jti) — the server-side revocation handle. Set by verifySession. */
   sid?: string;
+}
+
+export interface StudentJwtPayload {
+  sub: number;
+  franchiseId: string;
+  role: "student";
 }
 
 export interface AdminJwtPayload {

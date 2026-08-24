@@ -39,10 +39,18 @@ async function bootstrap() {
     next();
   });
 
-  const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:3000,http://localhost:3001')
+  const configuredOrigins = (process.env.CORS_ALLOWED_ORIGINS ||
+    'http://localhost:3000,http://localhost:3001')
     .split(',')
-    .map(o => o.trim())
+    .map((o) => o.trim())
     .filter(Boolean);
+  const localDevOrigins = [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'http://127.0.0.1:3000',
+    'http://127.0.0.1:3001',
+  ];
+  const allowedOrigins = [...new Set([...configuredOrigins, ...localDevOrigins])];
 
   app.enableCors({
     origin: (origin, callback) => {
@@ -121,7 +129,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = process.env.PORT ?? 5500;
-  await app.listen(port);
-  console.log(`IPA-new listening on ${port}`);
+  await app.listen(port, '0.0.0.0');
+  console.log(`IPA-new listening on 0.0.0.0:${port}`);
 }
 void bootstrap();

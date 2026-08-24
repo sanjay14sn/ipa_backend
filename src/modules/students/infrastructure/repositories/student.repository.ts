@@ -78,7 +78,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
         include: [
           {
             model: Level,
-            attributes: ["id", "name", "code", "streamId", "displayOrder"],
+            attributes: ["id", "name", "code", "streamId", "displayOrder", "durationInMonths"],
             include: [{ model: Stream, attributes: ["id", "name"] }],
           },
         ],
@@ -180,6 +180,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
+<<<<<<< HEAD
       include: this.adminListInclude(),
     });
   }
@@ -831,5 +832,33 @@ export class StudentRepository extends BaseRepository<Student, number> {
         },
       ],
     } as any);
+  }
+
+  private authProfileIncludes() {
+    return [
+      { association: "franchise", attributes: ["name"] },
+      {
+        association: "level",
+        attributes: ["name", "streamId"],
+        include: [{ association: "stream", attributes: ["name"] }],
+      },
+    ];
+  }
+
+  async findForMobileLogin(mobile: string, password: string): Promise<Student | null> {
+    return (await Student.findOne({
+      where: {
+        [Op.or]: [{ fatherContactNo: mobile }, { motherContactNo: mobile }],
+        password,
+      },
+      include: this.authProfileIncludes(),
+    } as any)) as Student | null;
+  }
+
+  async findAuthProfileById(studentId: number): Promise<Student | null> {
+    return (await Student.findOne({
+      where: { id: studentId },
+      include: this.authProfileIncludes(),
+    } as any)) as Student | null;
   }
 }

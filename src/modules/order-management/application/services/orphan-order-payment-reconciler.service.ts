@@ -44,7 +44,11 @@ export class OrphanOrderPaymentReconcilerService
   ) {}
 
   /** Startup catch-up; idempotent (the service re-checks the row before acting). */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       await this.reconcile();
     } catch (error) {

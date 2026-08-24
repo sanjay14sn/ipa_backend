@@ -25,6 +25,7 @@ import {
 } from "@franchise-network/index-contracts";
 import type { AdminJwtPayload } from "@infra/auth/auth.types";
 import { buildStudentExportCsv } from "./student-csv.builder";
+import { StudentFeeConfigurationService } from "./student-fee-configuration.service";
 
 @Injectable()
 export class StudentEnrollmentService {
@@ -39,6 +40,7 @@ export class StudentEnrollmentService {
     private readonly transactions: TransactionService,
     @Inject(FRANCHISE_READER)
     private readonly franchiseReads: FranchiseReader,
+    private readonly feeConfigurations: StudentFeeConfigurationService,
   ) {}
 
   async listByFranchise(
@@ -51,7 +53,9 @@ export class StudentEnrollmentService {
         programId: scope.programId,
         agreementId: scope.agreementId,
       })) ?? undefined;
-    return this.repo.listByFranchise(franchiseId, query, programId);
+    const result = await this.repo.listByFranchise(franchiseId, query, programId);
+    const rows = await this.feeConfigurations.attachSummaries(result.rows);
+    return { ...result, rows };
   }
 
   /** Admin list rows carry the enrolment agreement id + its current status. */
@@ -288,6 +292,9 @@ export class StudentEnrollmentService {
         rollNo: rollSeq,
       });
       const rollNo = code; // keep rollNo in sync for back-compat
+      
+      // Auto-generate 8 character password for student/parent login
+      const password = Math.random().toString(36).slice(-8);
 
       return this.repo.create(
         {
@@ -297,6 +304,7 @@ export class StudentEnrollmentService {
           levelId: dto.levelId,
           name: dto.name,
           rollNo,
+          password,
           code,
           programCode,
           franchiseCode: franchiseRollCode,

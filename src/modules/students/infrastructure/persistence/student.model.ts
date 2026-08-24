@@ -146,6 +146,9 @@ export class Student extends Model<
   @Attribute(DataTypes.STRING)
   declare photoPath: string | null;
 
+  @Attribute(DataTypes.STRING)
+  declare password: string | null;
+
   @Attribute(DataTypes.VIRTUAL)
   @Default(false)
   declare materialsOrdered?: boolean;

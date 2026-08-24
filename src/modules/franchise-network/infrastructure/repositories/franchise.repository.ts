@@ -234,7 +234,10 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       this.buildAdminScopedOptions(
         query,
         ADMIN_VISIBLE_STATUSES,
-        extraWhere,
+        {
+          hiddenFromAdminList: false,
+          ...extraWhere,
+        },
         idScope,
       ),
     );
@@ -256,7 +259,10 @@ export class FranchiseRepository extends BaseRepository<Franchise, string> {
       ...this.buildAdminScopedOptions(
         query,
         ADMIN_VISIBLE_STATUSES,
-        extraWhere,
+        {
+          hiddenFromAdminList: false,
+          ...extraWhere,
+        },
         idScope,
       ),
       limit: 10_000,

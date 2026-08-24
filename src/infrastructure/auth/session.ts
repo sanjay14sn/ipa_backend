@@ -8,7 +8,7 @@ import { JwtService } from "@nestjs/jwt";
  * lives server-side as the session record's TTL (see session-store.ts).
  */
 
-export type SessionRealm = "admin" | "franchisee" | "ci";
+export type SessionRealm = "admin" | "franchisee" | "ci" | "student";
 
 const SESSION_ISSUER = "ipa";
 const SESSION_TYP = "session+jwt";
@@ -18,6 +18,7 @@ const SESSION_AUDIENCE: Record<SessionRealm, string> = {
   admin: "ipa:admin",
   franchisee: "ipa:franchisee",
   ci: "ipa:ci",
+  student: "ipa:student",
 };
 
 /** One httpOnly cookie per realm so admin + franchisee logins can coexist in one browser. */
@@ -25,6 +26,7 @@ export const SESSION_COOKIE: Record<SessionRealm, string> = {
   admin: "adminSession",
   franchisee: "franchiseeSession",
   ci: "ciSession",
+  student: "studentSession",
 };
 
 /** The realm's user id, namespaced so one store serves all three realms. */

@@ -35,7 +35,11 @@ export class OutboxRelayService implements OnApplicationBootstrap {
    * process was down. Redelivery is safe — listeners guard with idempotency
    * records or natural status re-checks — so running on every boot is fine.
    */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       await this.tick();
     } catch (error) {

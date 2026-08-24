@@ -9,7 +9,8 @@ import { Level } from '@academic-catalog/infrastructure/persistence/level.model'
 import { InventoryItem } from '@inventory-management/infrastructure/persistence/inventory-item.model';
 import {
   AgreementStatus,
-  AgreementType,
+  AgreementKind,
+  AgreementOrigin,
   FranchiseStatus,
   FranchiseType,
 } from '@shared/enums/domain.enums';
@@ -114,8 +115,9 @@ export async function seedPayroll(input: {
   kitCost?: number;
 }) {
   return Agreement.create({
-    type: AgreementType.NEW_FRANCHISE,
-    status: AgreementStatus.Signed,
+    kind: AgreementKind.FRANCHISE,
+    origin: AgreementOrigin.NEW,
+    status: AgreementStatus.Active,
     franchiseId: input.franchiseId,
     franchiseeId: input.franchiseeId,
     programId: input.programId,
@@ -123,22 +125,20 @@ export async function seedPayroll(input: {
     notes: null,
     tenure: 12,
     expiresAt: new Date(Date.now() + 86400000 * 365),
-    franchiseFee: 1000,
-    monthlyFee: 100,
-    materialCost: 50,
-    kitCost: input.kitCost ?? 500,
-    royalty: 0,
-    ciShare: 0,
-    franchiseShare: 0,
-    gstFranchiseFee: false,
-    gstRoyalty: false,
-    gstMaterialCost: false,
-    installment: false,
+    terms: {
+      franchiseFee: 1000,
+      monthlyFee: 100,
+      materialCost: 50,
+      kitCost: input.kitCost ?? 500,
+      royalty: 0,
+      ciShare: 0,
+      franchiseShare: 0,
+      gstFranchiseFee: false,
+      gstRoyalty: false,
+      gstMaterialCost: false,
+      installment: false,
+    },
     metadata: null,
-    paymentId: null,
-    franchiseeSignature: 'e2e',
-    franchiseeSignedAt: new Date(),
-    dateOfSigning: new Date(),
     createdBy: null,
     updatedBy: null,
   } as any);

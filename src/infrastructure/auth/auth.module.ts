@@ -7,6 +7,7 @@ import { AdminJwtGuard } from "./admin-jwt.guard";
 import { SuperAdminGuard } from "./super-admin.guard";
 import { AdminOrFranchiseeJwtGuard } from "./admin-or-franchisee-jwt.guard";
 import { CourseInstructorJwtGuard } from "./course-instructor-jwt.guard";
+import { StudentJwtGuard } from "./student-jwt.guard";
 import {
   InMemorySessionStore,
   RedisSessionStore,
@@ -46,6 +47,7 @@ import { PartnerIdentityModule } from "../../modules/partner-identity/partner-id
     SuperAdminGuard,
     AdminOrFranchiseeJwtGuard,
     CourseInstructorJwtGuard,
+    StudentJwtGuard,
   ],
   exports: [
     JwtModule,
@@ -56,6 +58,7 @@ import { PartnerIdentityModule } from "../../modules/partner-identity/partner-id
     SuperAdminGuard,
     AdminOrFranchiseeJwtGuard,
     CourseInstructorJwtGuard,
+    StudentJwtGuard,
     PlatformAdminModule,
     PartnerIdentityModule,
   ],

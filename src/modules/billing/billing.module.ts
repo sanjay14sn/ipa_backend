@@ -45,6 +45,7 @@ import { PaymentReconcilerService } from "./application/services/payment-reconci
     FranchiseePaymentRepository,
     BillingEventEmitter,
     PaymentService,
+    RazorpayGateway,
   ],
 })
 export class BillingModule {}

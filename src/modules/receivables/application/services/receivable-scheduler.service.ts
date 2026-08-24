@@ -16,12 +16,15 @@ export class ReceivableSchedulerService implements OnApplicationBootstrap {
    * and overdue transitions are idempotent — so running it on every boot in
    * addition to the cron is safe.
    */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       await this.plans.processDaily(new Date());
       this.logger.log("Startup catch-up receivables run complete");
     } catch (error) {
-      // Never block application startup on a receivables reconciliation failure.
       this.logger.error(
         "Startup catch-up receivables run failed",
         error instanceof Error ? error.stack : String(error),

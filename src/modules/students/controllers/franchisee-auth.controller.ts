@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   UploadedFile,
   UseGuards,
@@ -24,10 +25,12 @@ import { StudentEnrollmentService } from "../application/services/student-enroll
 import { StudentPhotoService } from "../application/services/student-photo.service";
 import { StudentIdCardService } from "../application/services/student-id-card.service";
 import { StudentLifecycleService } from "../application/services/student-lifecycle.service";
+import { StudentFeeConfigurationService } from "../application/services/student-fee-configuration.service";
 import { EnrollStudentDto } from "../application/dto/enroll-student.dto";
 import { UpdateStudentFranchiseDto } from "../application/dto/update-student.dto";
 import { StudentListQueryDto } from "../application/dto/student-list-query.dto";
 import { RequestIdCardDto } from "../application/dto/request-id-card.dto";
+import { SaveStudentFeeConfigurationDto } from "../application/dto/save-student-fee-configuration.dto";
 
 @Controller("student")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
@@ -37,6 +40,7 @@ export class StudentFranchiseeController {
     private readonly idCard: StudentIdCardService,
     private readonly lifecycle: StudentLifecycleService,
     private readonly photos: StudentPhotoService,
+    private readonly feeConfigurations: StudentFeeConfigurationService,
   ) {}
 
   @Post()
@@ -105,6 +109,28 @@ export class StudentFranchiseeController {
   @Get("eligible")
   eligible(@CurrentUser() user: FranchiseeJwtPayload) {
     return this.enrollment.listEligible(user.franchiseId);
+  }
+
+  @Get(":id/fees")
+  getFees(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.feeConfigurations.getForFranchiseStudent(user.franchiseId, id);
+  }
+
+  @Put(":id/fees")
+  saveFees(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: SaveStudentFeeConfigurationDto,
+  ) {
+    return this.feeConfigurations.saveForFranchiseStudent(
+      user.franchiseId,
+      id,
+      dto,
+      user.sub,
+    );
   }
 
   @Get(":id/lifecycle")

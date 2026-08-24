@@ -18,14 +18,17 @@ export class StudentLifecycleSchedulerService
    * inactive and are skipped by the next candidate query — so running it on
    * every boot in addition to the cron is safe.
    */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       const result = await this.lifecycle.runDailyInvalidation(new Date());
       this.logger.log(
         `Startup catch-up invalidation complete: ${result.invalidatedCount} student(s) invalidated`,
       );
     } catch (error) {
-      // Never block application startup on a lifecycle reconciliation failure.
       this.logger.error(
         "Startup catch-up invalidation failed",
         error instanceof Error ? error.stack : String(error),

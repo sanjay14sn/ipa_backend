@@ -26,6 +26,8 @@ import { FulfillmentModule } from './modules/fulfillment/fulfillment.module';
 import { ReceivablesModule } from './modules/receivables/receivables.module';
 import { StudentsModule } from './modules/students/students.module';
 import { CertificationModule } from './modules/certification/certification.module';
+import { CompetitionsModule } from './modules/competitions/competitions.module';
+import { LearningManagementModule } from './modules/learning-management/learning-management.module';
 
 @Module({
   imports: [
@@ -59,6 +61,8 @@ import { CertificationModule } from './modules/certification/certification.modul
     ReceivablesModule,
     StudentsModule,
     CertificationModule,
+    CompetitionsModule,
+    LearningManagementModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

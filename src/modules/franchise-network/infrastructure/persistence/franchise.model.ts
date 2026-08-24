@@ -77,6 +77,11 @@ export class Franchise extends Model<
   @Attribute(DataTypes.STRING)
   declare pincode: string | null;
 
+  /** When true, excluded from super-admin franchise lists (dev/test accounts). */
+  @Attribute(DataTypes.BOOLEAN)
+  @NotNull
+  declare hiddenFromAdminList: boolean;
+
   @Attribute(DataTypes.INTEGER)
   @NotNull
   declare franchiseeId: number;

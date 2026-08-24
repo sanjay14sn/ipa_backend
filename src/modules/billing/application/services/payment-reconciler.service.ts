@@ -51,7 +51,11 @@ export class PaymentReconcilerService implements OnApplicationBootstrap {
    * process was down. Both sweeps are idempotent (row locks + status
    * re-checks), so running on every boot is safe.
    */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       await this.reconcile();
     } catch (error) {

@@ -6,6 +6,7 @@ import { AcademicCatalogReadModule } from "@academic-catalog/academic-catalog-re
 import { ContractingModule } from "../contracting/contracting.module";
 import { BulkImportModule } from "../bulk-import/bulk-import.module";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
+import { StudentFeeConfigurationRepository } from "./infrastructure/repositories/student-fee-configuration.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentLevelCertificateRepository } from "./infrastructure/repositories/student-level-certificate.repository";
 import { StudentEnrollmentService } from "./application/services/student-enrollment.service";
@@ -16,6 +17,7 @@ import { StudentIdCardService } from "./application/services/student-id-card.ser
 import { StudentLevelProgressionService } from "./application/services/student-level-progression.service";
 import { StudentLifecycleService } from "./application/services/student-lifecycle.service";
 import { StudentLifecycleSchedulerService } from "./application/services/student-lifecycle-scheduler.service";
+import { StudentFeeConfigurationService } from "./application/services/student-fee-configuration.service";
 import { StudentBulkImportService } from "./application/services/student-bulk-import.service";
 import { StudentsReadFacade } from "./application/facades/students-read.facade";
 import { StudentsEventEmitter } from "./events/students.emitter";
@@ -29,6 +31,7 @@ import {
 } from "./controllers/admin-auth.controller";
 import { StudentBulkImportAdminController } from "./controllers/student-bulk-import-admin.controller";
 import { StudentProgressionController } from "./controllers/student-progression.controller";
+import { StudentPublicController } from "./controllers/public.controller";
 import { FranchiseRepository } from "../franchise-network/infrastructure/repositories/franchise.repository";
 import { CertificateTemplateRepository } from "../certification/infrastructure/repositories/certificate-template.repository";
 import { CertificateTemplateLevelRepository } from "../certification/infrastructure/repositories/certificate-template-level.repository";
@@ -57,9 +60,11 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     IdCardAdminController,
     StudentProgressionController,
     StudentBulkImportAdminController,
+    StudentPublicController,
   ],
   providers: [
     StudentRepository,
+    StudentFeeConfigurationRepository,
     StudentLevelProgressionRepository,
     StudentLevelCertificateRepository,
     StudentEnrollmentService,
@@ -70,6 +75,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
     StudentLevelProgressionService,
     StudentLifecycleService,
     StudentLifecycleSchedulerService,
+    StudentFeeConfigurationService,
     StudentBulkImportService,
     StudentsReadFacade,
     StudentsEventEmitter,

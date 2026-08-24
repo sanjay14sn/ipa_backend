@@ -23,7 +23,11 @@ export class AgreementExpirySchedulerService implements OnApplicationBootstrap {
    * happens, including 3am. The claim caps it at one message per agreement per
    * rung ever, so it is harmless, but it is a consequence worth knowing.
    */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       await this.runDailyPass(new Date());
     } catch (error) {

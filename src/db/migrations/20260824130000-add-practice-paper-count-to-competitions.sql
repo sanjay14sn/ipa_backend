@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE competitions
+  ADD COLUMN IF NOT EXISTS "practicePaperCount" INTEGER NOT NULL DEFAULT 0;
+
+COMMIT;

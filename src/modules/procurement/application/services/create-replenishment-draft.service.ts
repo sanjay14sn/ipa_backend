@@ -39,7 +39,10 @@ export class CreateReplenishmentDraftService {
     const preferredTerm = await this.reads.findPreferredSupplierTerm(
       event.inventoryItemId,
     );
-    const supplierId = preferredTerm?.supplierId ?? 0;
+    const supplierId = preferredTerm?.supplierId;
+    if (!supplierId || supplierId <= 0) {
+      return null;
+    }
     const supplierName = preferredTerm?.supplierName ?? "Unassigned Supplier";
     const existingDraft = await this.orders.findOpenDraftBySupplierAndSignal(
       supplierId,

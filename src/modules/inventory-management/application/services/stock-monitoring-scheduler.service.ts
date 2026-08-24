@@ -22,7 +22,12 @@ export class StockMonitoringSchedulerService implements OnApplicationBootstrap {
    * supplier+item dedupes downstream (silent early-return — deliberate, a
    * daily re-notify for a known-open draft would spam admins).
    */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
+    // Defer so HTTP listeners come up before the daily sweep (can take ~1 min).
+    void this.runStartupCatchUp();
+  }
+
+  private async runStartupCatchUp(): Promise<void> {
     try {
       const triggered = await this.runOnce();
       this.logger.log(

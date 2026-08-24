@@ -119,7 +119,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
         : readable(rawObject?.title)
           ? rawObject.title
           : def.title;
-    const message = resolveMessage(exception, status, isValidationError, rawMessage, def.message);
+    const message = (status >= HttpStatus.INTERNAL_SERVER_ERROR && exception instanceof Error) 
+      ? exception.message 
+      : resolveMessage(exception, status, isValidationError, rawMessage, def.message);
     const details =
       exception instanceof ErrorException
         ? exception.details
