@@ -33,6 +33,14 @@ import {
 } from "@receivables/index-contracts";
 import { applyGstToFranchiseFee } from "@shared/money/gst.util";
 import type { FranchiseePayment } from "../../infrastructure/persistence/franchisee-payment.model";
+import {
+  AgreementFeeAlreadyRecordedError,
+  AgreementFeeOnInstallmentPlanError,
+  AgreementHasNoPayableFeeError,
+  AgreementNotFoundForPaymentError,
+  ManualPaymentDateInFutureError,
+  UnsupportedAgreementKindForPaymentError,
+} from "../../billing.errors";
 
 @Injectable()
 export class PaymentService {
@@ -968,6 +976,109 @@ export class PaymentService {
       opts?.transaction ? ({ transaction: opts.transaction } as any) : undefined,
     );
     return (row as { id: number }).id;
+  }
+
+  /**
+   * Admin offline collection of the LUMP-SUM agreement fee (franchise /
+   * program / renewal). Installment agreements are rejected — their offline
+   * collections go through `recordManualReceivablePayment` per schedule item.
+   *
+   * Creates a Completed manual payment row and emits PAYMENT_CAPTURED, so
+   * activation rides the exact same listener path as a Razorpay capture
+   * (AgreementPaymentListener is idempotent via recordOnce).
+   */
+  async recordManualAgreementFeePayment(input: {
+    agreementId: number;
+    paidAt: Date;
+    mode: string;
+    reference: string | null;
+    adminId: number;
+  }): Promise<{ paymentId: number; amount: number }> {
+    if (input.paidAt > new Date()) {
+      throw new ManualPaymentDateInFutureError();
+    }
+
+    const byId = await this.contracting.getAgreementRecordsByIds([
+      input.agreementId,
+    ]);
+    const record = byId.get(input.agreementId);
+    if (!record) {
+      throw new AgreementNotFoundForPaymentError();
+    }
+
+    // Same invariant the online flow enforces (non-CI, APPROVED, fully signed).
+    const row = await this.contracting.requireSignedAgreementForPayment(
+      input.agreementId,
+      record.franchiseeId,
+    );
+
+    const receivableInitial =
+      await this.receivables.getAgreementInitialPayableItem({
+        agreementId: input.agreementId,
+        franchiseeId: record.franchiseeId,
+      });
+    if (receivableInitial) {
+      throw new AgreementFeeOnInstallmentPlanError();
+    }
+
+    if (row.activatedAt != null || row.status === AgreementStatus.Active) {
+      throw new AgreementFeeAlreadyRecordedError();
+    }
+    const priorPayments = await this.payments.findCompletedByAgreementId(
+      input.agreementId,
+    );
+    if (priorPayments.some((p) => p.receivableItemId == null)) {
+      throw new AgreementFeeAlreadyRecordedError(
+        "A completed payment already exists for this agreement",
+      );
+    }
+
+    const fee = row.franchiseFee != null ? Number(row.franchiseFee) : NaN;
+    if (!Number.isFinite(fee) || fee <= 0) {
+      throw new AgreementHasNoPayableFeeError();
+    }
+    const breakdown = applyGstToFranchiseFee(fee, row.gstFranchiseFee);
+    let paymentType: PaymentType;
+    if (row.origin === AgreementOrigin.RENEWAL) {
+      paymentType = PaymentType.RENEWAL_FEE;
+    } else if (row.kind === AgreementKind.FRANCHISE) {
+      paymentType = PaymentType.FRANCHISE_FEE;
+    } else if (row.kind === AgreementKind.PROGRAM) {
+      paymentType = PaymentType.PROGRAM_FEE;
+    } else {
+      throw new UnsupportedAgreementKindForPaymentError();
+    }
+
+    const created = await this.payments.create({
+      franchiseeId: record.franchiseeId,
+      payerType: PaymentPayerType.FRANCHISEE,
+      courseInstructorId: null,
+      franchiseId: row.franchiseId,
+      type: paymentType,
+      agreementId: input.agreementId,
+      receivableItemId: null,
+      razorpayOrderId: `admin-manual-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+      razorpayPaymentId: null,
+      amount: breakdown.payable,
+      currency: "INR",
+      status: PaymentRecordStatus.Completed,
+      method: input.mode,
+      acquirerData: {
+        manualEntry: true,
+        adminId: input.adminId,
+        ...(input.reference ? { reference: input.reference } : {}),
+      },
+      goodsGstAmount: breakdown.gst,
+      paidAt: input.paidAt,
+    } as any);
+
+    await this.billingEmitter.emitPaymentCaptured(
+      this.buildPaymentCapturedEvent(created as FranchiseePayment),
+    );
+    return {
+      paymentId: (created as { id: number }).id,
+      amount: breakdown.payable,
+    };
   }
 
   verifyCourseInstructorPayment(input: {
