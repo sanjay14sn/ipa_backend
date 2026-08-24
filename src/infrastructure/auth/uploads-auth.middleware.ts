@@ -10,7 +10,7 @@ import {
   toSafeRelPath,
 } from "./uploads-ownership.resolver";
 
-const REALMS: SessionRealm[] = ["admin", "franchisee", "ci"];
+const REALMS = ["admin", "franchisee", "ci"] as const satisfies readonly SessionRealm[];
 
 /**
  * Authorizes every read under /uploads before `serve-static` hands out bytes.

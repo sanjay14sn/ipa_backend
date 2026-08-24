@@ -180,7 +180,6 @@ export class StudentRepository extends BaseRepository<Student, number> {
       extraWhere: Object.keys(extraWhere).length ? extraWhere : undefined,
       searchFields: ["name", "rollNo", "email"],
       defaultSortField: "id",
-<<<<<<< HEAD
       include: this.adminListInclude(),
     });
   }
