@@ -1,4 +1,16 @@
+require('dotenv').config();
 const { Client } = require('pg');
+
+function createClient() {
+  return new Client({
+    host: process.env.DB_HOST || 'localhost',
+    port: parseInt(process.env.DB_PORT || '5432', 10),
+    user: process.env.DB_USERNAME || 'postgres',
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME || 'ipa_new',
+    ssl: process.env.DB_SSL !== 'false' ? { rejectUnauthorized: false } : false,
+  });
+}
 
 const mappingsToSeed = [
   {
@@ -134,10 +146,7 @@ const mappingsToSeed = [
 ];
 
 async function main() {
-  const client = new Client({
-    connectionString: 'postgresql://ipa:REDACTED@dbaas-db-9303856-do-user-35544842-0.f.db.ondigitalocean.com:25060/ipa_test',
-    ssl: { rejectUnauthorized: false }
-  });
+  const client = createClient();
   
   await client.connect();
   console.log('Connected to database. Starting seeding practice paper mappings with ages...');

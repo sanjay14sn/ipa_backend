@@ -150,6 +150,9 @@ dist
 
 .cursor/
 
+# Local one-off DB scripts (never commit credentials)
+query_db.js
+
 DDD-REMAINING-MODULE-AUDITS.md
 src/contexts
 /uploads/
