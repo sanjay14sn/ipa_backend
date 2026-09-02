@@ -8,6 +8,7 @@ import { StudentPracticePaperUnlock } from "./student-practice-paper-unlock.mode
 import { StudentPracticePaperBalance } from "./student-practice-paper-balance.model";
 import { StudentPracticePaperAttempt } from "./student-practice-paper-attempt.model";
 import { StudentPracticePaperAttemptSection } from "./student-practice-paper-attempt-section.model";
+import { CertificateRequest } from "./certificate-request.model";
 
 export const competitionsModels = [
   Competition,
@@ -20,6 +21,7 @@ export const competitionsModels = [
   StudentPracticePaperBalance,
   StudentPracticePaperAttempt,
   StudentPracticePaperAttemptSection,
+  CertificateRequest,
 ];
 
 export { Competition } from "./competition.model";
@@ -32,3 +34,5 @@ export { StudentPracticePaperUnlock } from "./student-practice-paper-unlock.mode
 export { StudentPracticePaperBalance } from "./student-practice-paper-balance.model";
 export { StudentPracticePaperAttempt } from "./student-practice-paper-attempt.model";
 export { StudentPracticePaperAttemptSection } from "./student-practice-paper-attempt-section.model";
+export { CertificateRequest } from "./certificate-request.model";
+export type { CertificateRequestStatus } from "./certificate-request.model";

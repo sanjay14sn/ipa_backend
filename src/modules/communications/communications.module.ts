@@ -5,6 +5,8 @@ import { NotificationDispatchService } from "./application/services/notification
 import { CommunicationsFranchiseeAuthController } from "./controllers/franchisee-auth.controller";
 import { CommunicationsAdminAuthController } from "./controllers/admin-auth.controller";
 import { CommunicationsCiAuthController } from "./controllers/ci-auth.controller";
+import { ParentMessagingController } from "./controllers/parent-messaging.controller";
+import { MessagingGateway } from "./infrastructure/messaging.gateway";
 import { NotificationRepository } from "./infrastructure/repositories/notification.repository";
 import { NotificationService } from "./application/services/notification.service";
 import { PartnerIdentityModule } from "@partner-identity/partner-identity.module";
@@ -15,17 +17,13 @@ import { PlatformAdminModule } from "../platform-admin/platform-admin.module";
   imports: [
     PartnerIdentityModule,
     PlatformAdminModule,
-    /**
-     * A LEAF (`imports: []`) — supplies COURSE_INSTRUCTOR_READER so expiry mail
-     * can resolve an instructor's address without a module edge to the
-     * course-instructor root. A graph sink cannot form a cycle.
-     */
     CourseInstructorReadModule,
   ],
   controllers: [
     CommunicationsFranchiseeAuthController,
     CommunicationsAdminAuthController,
     CommunicationsCiAuthController,
+    ParentMessagingController,
   ],
   providers: [
     CommunicationsEventListener,
@@ -33,7 +31,8 @@ import { PlatformAdminModule } from "../platform-admin/platform-admin.module";
     NotificationRepository,
     NotificationStreamService,
     NotificationService,
+    MessagingGateway,
   ],
-  exports: [NotificationService],
+  exports: [NotificationService, MessagingGateway],
 })
 export class CommunicationsModule {}

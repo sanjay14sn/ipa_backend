@@ -38,6 +38,7 @@ function mapAuthStudent(student: Student) {
     streamName: student.level?.stream?.name ?? null,
     franchiseId: student.franchiseId,
     franchiseName: student.franchise?.name ?? null,
+    fatherName: student.fatherName ?? null,
   };
 }
 
@@ -100,5 +101,18 @@ export class StudentPublicController {
       throw new ErrorException("NOT_FOUND", "Student not found");
     }
     return mapAuthStudent(student);
+  }
+
+  @Get("attendance/summary")
+  @UseGuards(StudentJwtGuard)
+  async attendanceSummary(@CurrentUser() user: StudentJwtPayload) {
+    return {
+      presentCount: 0,
+      absentCount: 0,
+      leaveCount: 0,
+      total: 0,
+      percentage: 0.0,
+      items: [],
+    };
   }
 }

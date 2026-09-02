@@ -1,5 +1,6 @@
 import { Notification } from "./notification.model";
+import { ParentMessage } from "./parent-message.model";
 
-export { Notification };
+export { Notification, ParentMessage };
 
-export const communicationsModels = [Notification];
+export const communicationsModels = [Notification, ParentMessage];

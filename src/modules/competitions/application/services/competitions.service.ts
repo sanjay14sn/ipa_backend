@@ -6,6 +6,7 @@ import { RegisterStudentDto } from "../dtos/register-student.dto";
 import { Competition } from "../../infrastructure/persistence/competition.model";
 import { FranchiseCompetition } from "../../infrastructure/persistence/franchise-competition.model";
 import { StudentCompetitionRegistration } from "../../infrastructure/persistence/student-competition-registration.model";
+import { CertificateRequest } from "../../infrastructure/persistence/certificate-request.model";
 import { PracticePaperMapping } from "../../infrastructure/persistence/practice-paper-mapping.model";
 import type { PaperRulesConfig } from "../dtos/paper-rules.dto";
 import {
@@ -18,6 +19,7 @@ import { resolveQuestionPapers, normalizePaperRulesFromSharedSections, questionP
 import { StudentLevelCertificate } from "../../../students/infrastructure/persistence/student-level-certificate.model";
 import { Level } from "../../../academic-catalog/infrastructure/persistence/level.model";
 import { Stream } from "../../../academic-catalog/infrastructure/persistence/stream.model";
+import { Program } from "../../../academic-catalog/infrastructure/persistence/program.model";
 import { Student } from "../../../students/infrastructure/persistence/student.model";
 import { Franchise } from "../../../franchise-network/infrastructure/persistence/franchise.model";
 import { RazorpayGateway } from "../../../billing/infrastructure/gateways/razorpay.gateway";
@@ -329,8 +331,31 @@ export class CompetitionsService {
       order: [["createdAt", "DESC"]]
     });
 
+    // Match DB unique key (studentId, competitionId); REJECTED requests can be resubmitted.
+    const studentIds = registrations.map((r) => r.studentId);
+    const existingRequests =
+      studentIds.length === 0
+        ? []
+        : await CertificateRequest.findAll({
+            where: {
+              competitionId,
+              studentId: { [Op.in]: studentIds },
+              status: { [Op.in]: ["PENDING", "APPROVED"] },
+            },
+            attributes: ["studentId"],
+          });
+    const requestedStudentIds = new Set(existingRequests.map((r) => r.studentId));
+
+    const mappedRegistrations = registrations.map((r) => {
+      const json = r.toJSON();
+      return {
+        ...json,
+        hasCertificateRequest: requestedStudentIds.has(r.studentId),
+      };
+    });
+
     return {
-      result: registrations,
+      result: mappedRegistrations,
       keyId: this.razorpayGateway.getKeyId(),
       competition,
       franchiseClosingDate: franchiseSetting?.franchiseClosingDate ?? null,
@@ -426,6 +451,14 @@ export class CompetitionsService {
   async registerStudent(dto: RegisterStudentDto, franchiseId: string, userId: number) {
     const competition = await Competition.findByPk(dto.competitionId);
     if (!competition) throw new NotFoundException("Competition not found");
+
+    // Check for duplicate registration
+    const existing = await StudentCompetitionRegistration.findOne({
+      where: { studentId: dto.studentId, competitionId: dto.competitionId }
+    });
+    if (existing) {
+      throw new BadRequestException("This student is already registered for this competition.");
+    }
 
     const franchiseComp = await FranchiseCompetition.findOne({
       where: { competitionId: dto.competitionId, franchiseId }
@@ -1110,5 +1143,419 @@ export class CompetitionsService {
     await mapping.save();
 
     return mapping;
+  }
+
+  // -----------------------------------------------------------------------
+  // Certificate Request methods
+  // -----------------------------------------------------------------------
+
+  /** Franchisee submits a certificate request for a paid, completed registration. */
+  async submitCertificateRequest(
+    studentId: number,
+    competitionId: number,
+    franchiseId: string,
+    userId: number,
+  ) {
+    // Guard: registration must exist and be COMPLETED (paid)
+    const registration = await StudentCompetitionRegistration.findOne({
+      where: { studentId, competitionId, franchiseId, paymentStatus: "COMPLETED" },
+    });
+    if (!registration) {
+      throw new BadRequestException(
+        "No completed registration found for this student and competition. Only paid registrations can request a certificate.",
+      );
+    }
+
+    // Unique constraint is (studentId, competitionId) — check without franchiseId.
+    const existing = await CertificateRequest.findOne({
+      where: { studentId, competitionId },
+    });
+    if (existing) {
+      if (existing.status === "REJECTED") {
+        await existing.update({
+          franchiseId,
+          registrationId: registration.id,
+          status: "PENDING",
+          adminNote: null,
+          actionedBy: null,
+          actionedAt: null,
+          createdBy: userId,
+        });
+        return existing;
+      }
+      throw new BadRequestException(
+        `A certificate request already exists for this student (status: ${existing.status}).`,
+      );
+    }
+
+    return CertificateRequest.create({
+      studentId,
+      franchiseId,
+      competitionId,
+      registrationId: registration.id,
+      status: "PENDING",
+      adminNote: null,
+      actionedBy: null,
+      actionedAt: null,
+      createdBy: userId,
+    });
+  }
+
+  /** Franchisee: list their own certificate requests with related data. */
+  async listFranchiseeCertificateRequests(
+    franchiseId: string,
+    page: number = 1,
+    limit: number = 20,
+  ) {
+    const offset = (page - 1) * limit;
+    const franchiseStudentIds = await Student.findAll({
+      where: { franchiseId },
+      attributes: ["id"],
+    }).then((rows) => rows.map((r) => r.id));
+
+    const listWhere =
+      franchiseStudentIds.length > 0
+        ? {
+            [Op.or]: [
+              { franchiseId },
+              { studentId: { [Op.in]: franchiseStudentIds } },
+            ],
+          }
+        : { franchiseId };
+
+    const { count, rows } = await CertificateRequest.findAndCountAll({
+      where: listWhere,
+      include: [
+        { model: Student, as: "student", attributes: ["id", "name", "rollNo"] },
+        {
+          model: Competition,
+          as: "competition",
+          attributes: ["id", "title", "competitionDate"],
+        },
+        {
+          model: StudentCompetitionRegistration,
+          as: "registration",
+          include: [{ model: Level, as: "completedLevel", attributes: ["id", "name"] }],
+        },
+      ],
+      order: [["createdAt", "DESC"]],
+      limit,
+      offset,
+    });
+    return { items: rows, total: count, page, totalPages: Math.ceil(count / limit) };
+  }
+
+  /** Admin: list all certificate requests with franchise + student info. */
+  async listAdminCertificateRequests(
+    page: number = 1,
+    limit: number = 20,
+    status?: string,
+    search?: string,
+  ) {
+    const offset = (page - 1) * limit;
+    const where: any = {};
+    if (status && status !== "all") where.status = status.toUpperCase();
+
+    const { count, rows } = await CertificateRequest.findAndCountAll({
+      where,
+      include: [
+        { model: Student, as: "student", attributes: ["id", "name", "rollNo"] },
+        { model: Franchise, as: "franchise", attributes: ["id", "name"] },
+        {
+          model: Competition,
+          as: "competition",
+          attributes: ["id", "title", "competitionDate"],
+        },
+        {
+          model: StudentCompetitionRegistration,
+          as: "registration",
+          include: [{ model: Level, as: "completedLevel", attributes: ["id", "name"] }],
+        },
+      ],
+      order: [["createdAt", "DESC"]],
+      limit,
+      offset,
+    });
+
+    // Optional client-side search filter (franchise name or student name)
+    let filtered = rows;
+    if (search) {
+      const q = search.toLowerCase();
+      filtered = rows.filter(
+        (r) =>
+          (r.student as any)?.name?.toLowerCase().includes(q) ||
+          (r.franchise as any)?.name?.toLowerCase().includes(q),
+      );
+    }
+
+    return { items: filtered, total: count, page, totalPages: Math.ceil(count / limit) };
+  }
+
+  /** Admin: approve a certificate request. */
+  async approveCertificateRequest(id: number, adminId: number, note?: string) {
+    const req = await CertificateRequest.findByPk(id);
+    if (!req) throw new NotFoundException("Certificate request not found");
+    if (req.status !== "PENDING") {
+      throw new BadRequestException(`Cannot approve a request with status "${req.status}".`);
+    }
+    req.status = "APPROVED";
+    req.adminNote = note || null;
+    req.actionedBy = adminId;
+    req.actionedAt = new Date();
+    await req.save();
+    return req;
+  }
+
+  /** Admin: bulk approve certificate requests. */
+  async bulkApproveCertificateRequests(ids: number[], adminId: number, note?: string) {
+    if (!ids || !ids.length) return [];
+    
+    const reqs = await CertificateRequest.findAll({
+      where: { id: { [Op.in]: ids } }
+    });
+
+    const toApprove = reqs.filter(r => r.status === "PENDING");
+    if (toApprove.length === 0) return [];
+
+    const updateIds = toApprove.map(r => r.id);
+    await CertificateRequest.update(
+      {
+        status: "APPROVED",
+        adminNote: note || null,
+        actionedBy: adminId,
+        actionedAt: new Date(),
+      },
+      { where: { id: { [Op.in]: updateIds } } }
+    );
+
+    return updateIds;
+  }
+
+  /** Admin: reject a certificate request (reason required). */
+  async rejectCertificateRequest(id: number, adminId: number, reason: string) {
+    if (!reason?.trim()) {
+      throw new BadRequestException("A rejection reason is required.");
+    }
+    const req = await CertificateRequest.findByPk(id);
+    if (!req) throw new NotFoundException("Certificate request not found");
+    if (req.status !== "PENDING") {
+      throw new BadRequestException(`Cannot reject a request with status "${req.status}".`);
+    }
+    req.status = "REJECTED";
+    req.adminNote = reason.trim();
+    req.actionedBy = adminId;
+    req.actionedAt = new Date();
+    await req.save();
+    return req;
+  }
+
+  /** Franchisee: get certificate data for PDF generation */
+  async getCertificateDataForPdf(id: number, franchiseId: string) {
+    const req = await CertificateRequest.findOne({
+      where: { id, franchiseId },
+      include: [
+        { model: Student, as: "student", attributes: ["name"] },
+        { model: Franchise, as: "franchise", attributes: ["name"] },
+        { model: Competition, as: "competition", attributes: ["competitionDate"] },
+        {
+          model: StudentCompetitionRegistration,
+          as: "registration",
+          include: [
+            {
+              model: Level,
+              as: "completedLevel",
+              attributes: ["name"],
+              include: [
+                {
+                  model: Stream,
+                  as: "stream",
+                  attributes: ["name"],
+                  include: [
+                    {
+                      model: Program,
+                      as: "program",
+                      attributes: ["name"],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!req) {
+      throw new NotFoundException("Certificate request not found");
+    }
+    if (req.status !== "APPROVED") {
+      throw new BadRequestException("Certificate request is not approved yet");
+    }
+
+    const year = req.competition?.competitionDate 
+      ? new Date(req.competition.competitionDate).getFullYear().toString()
+      : new Date().getFullYear().toString();
+
+    const programName = (req.registration?.completedLevel as any)?.stream?.program?.name || "";
+    const levelName = req.registration?.completedLevel?.name || "";
+    const studentName = req.student?.name || "";
+    const franchiseName = req.franchise?.name || "";
+
+    return {
+      studentName,
+      levelName,
+      programName,
+      franchiseName,
+      year,
+    };
+  }
+  /** Admin: get certificate data for PDF generation */
+  async getAdminCertificateDataForPdf(id: number) {
+    const req = await CertificateRequest.findOne({
+      where: { id },
+      include: [
+        { model: Student, as: "student", attributes: ["name"] },
+        { model: Franchise, as: "franchise", attributes: ["name"] },
+        { model: Competition, as: "competition", attributes: ["competitionDate"] },
+        {
+          model: StudentCompetitionRegistration,
+          as: "registration",
+          include: [
+            {
+              model: Level,
+              as: "completedLevel",
+              attributes: ["name"],
+              include: [
+                {
+                  model: Stream,
+                  as: "stream",
+                  attributes: ["name"],
+                  include: [
+                    {
+                      model: Program,
+                      as: "program",
+                      attributes: ["name"],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!req) {
+      throw new NotFoundException("Certificate request not found");
+    }
+    if (req.status !== "APPROVED") {
+      throw new BadRequestException("Certificate request is not approved yet");
+    }
+
+    const year = req.competition?.competitionDate 
+      ? new Date(req.competition.competitionDate).getFullYear().toString()
+      : new Date().getFullYear().toString();
+
+    const programName = (req.registration?.completedLevel as any)?.stream?.program?.name || "";
+    const levelName = req.registration?.completedLevel?.name || "";
+    const studentName = req.student?.name || "";
+    const franchiseName = req.franchise?.name || "";
+
+    return {
+      studentName,
+      levelName,
+      programName,
+      franchiseName,
+      year,
+    };
+  }
+
+  /** Student: list their own approved certificate requests. */
+  async listStudentCertificateRequests(studentId: number, page: number = 1, limit: number = 20) {
+    const offset = (page - 1) * limit;
+    
+    const { count, rows } = await CertificateRequest.findAndCountAll({
+      where: { 
+        studentId,
+        status: "APPROVED" 
+      },
+      include: [
+        { model: Student, as: "student", attributes: ["id", "name", "rollNo"] },
+        {
+          model: Competition,
+          as: "competition",
+          attributes: ["id", "title", "competitionDate"],
+        },
+        {
+          model: StudentCompetitionRegistration,
+          as: "registration",
+          include: [{ model: Level, as: "completedLevel", attributes: ["id", "name"] }],
+        },
+      ],
+      order: [["createdAt", "DESC"]],
+      limit,
+      offset,
+    });
+    
+    return { items: rows, total: count, page, totalPages: Math.ceil(count / limit) };
+  }
+
+  /** Student: get certificate data for PDF generation */
+  async getStudentCertificateDataForPdf(id: number, studentId: number) {
+    const req = await CertificateRequest.findOne({
+      where: { id, studentId },
+      include: [
+        { model: Student, as: "student", attributes: ["name"] },
+        { model: Franchise, as: "franchise", attributes: ["name"] },
+        { model: Competition, as: "competition", attributes: ["competitionDate"] },
+        {
+          model: StudentCompetitionRegistration,
+          as: "registration",
+          include: [
+            {
+              model: Level,
+              as: "completedLevel",
+              attributes: ["name"],
+              include: [
+                {
+                  model: Stream,
+                  as: "stream",
+                  attributes: ["name"],
+                  include: [
+                    {
+                      model: Program,
+                      as: "program",
+                      attributes: ["name"],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    if (!req) {
+      throw new NotFoundException("Certificate not found");
+    }
+    if (req.status !== "APPROVED") {
+      throw new BadRequestException("Certificate is not approved yet");
+    }
+
+    const year = req.competition?.competitionDate 
+      ? new Date(req.competition.competitionDate).getFullYear().toString()
+      : new Date().getFullYear().toString();
+
+    const programName = (req.registration?.completedLevel as any)?.stream?.program?.name || "";
+    const levelName = req.registration?.completedLevel?.name || "";
+
+    return {
+      studentName: req.student?.name || "",
+      levelName,
+      programName,
+      franchiseName: req.franchise?.name || "",
+      year,
+    };
   }
 }

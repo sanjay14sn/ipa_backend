@@ -29,6 +29,18 @@ const CONSTRAINT_FIELD_MAP: Record<string, Record<string, string>> = {
   stream_transitions_program_id_from_stream_id_unique: {
     fromStreamId: 'A transition for this stream already exists',
   },
+  certificate_requests_studentId_competitionId_key: {
+    studentId: 'A certificate request already exists for this student in this competition.',
+  },
+  certificate_requests_studentid_competitionid_key: {
+    studentId: 'A certificate request already exists for this student in this competition.',
+  },
+  student_competition_registrations_studentId_competitionId_key: {
+    studentId: 'This student is already registered for this competition.',
+  },
+  student_competition_registrations_studentid_competitionid_key: {
+    studentId: 'This student is already registered for this competition.',
+  },
 };
 
 /** DB column → canonical form-field key, where they differ. */

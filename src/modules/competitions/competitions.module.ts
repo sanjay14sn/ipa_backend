@@ -6,6 +6,7 @@ import { PracticePaperPricingPlanService } from "./application/services/practice
 import { PracticePaperPurchaseService } from "./application/services/practice-paper-purchase.service";
 import { PracticePaperAccessService } from "./application/services/practice-paper-access.service";
 import { PracticePaperAttemptService } from "./application/services/practice-paper-attempt.service";
+import { CertificateGeneratorService } from "./application/services/certificate-generator.service";
 import { BillingModule } from "../billing/billing.module";
 import { MailModule } from "../../infrastructure/mail/mail.module";
 import { CompetitionsListener } from "./application/events/competitions.listener";
@@ -22,6 +23,7 @@ import { StudentPracticePaperAttemptSectionRepository } from "./infrastructure/r
   controllers: [CompetitionsController, PracticePaperPricingController],
   providers: [
     CompetitionsService,
+    CertificateGeneratorService,
     PracticePaperPricingPlanService,
     PracticePaperPurchaseService,
     PracticePaperAccessService,

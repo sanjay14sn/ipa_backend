@@ -220,11 +220,15 @@ export class PracticePaperAccessService {
 
     const purchases = await this.purchaseRepo.listByStudentId(studentId);
     const hasPurchased = purchases.some((purchase) => purchase.paymentStatus === "COMPLETED");
+    const purchasedPlanIds = purchases
+      .filter((purchase) => purchase.paymentStatus === "COMPLETED" && purchase.planId != null)
+      .map((purchase) => purchase.planId as number);
 
     return {
       remainingCredits: balance.remainingCredits,
       unlocks,
       hasPurchased,
+      purchasedPlanIds,
       mapping: mappingInfo
         ? {
             id: mappingInfo.mapping.id,

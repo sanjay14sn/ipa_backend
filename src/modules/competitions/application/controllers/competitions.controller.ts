@@ -1,5 +1,7 @@
-import { Controller, Post, Get, Body, Param, UseGuards, Put, Delete, Query, Patch, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Get, Body, Param, UseGuards, Put, Delete, Query, Patch, BadRequestException, StreamableFile, Res } from "@nestjs/common";
+import { Response } from "express";
 import { CompetitionsService } from "../services/competitions.service";
+import { CertificateGeneratorService } from "../services/certificate-generator.service";
 import { ApproveFranchiseCompetitionDto } from "../dtos/approve-franchise-competition.dto";
 import { CreateCompetitionDto } from "../dtos/create-competition.dto";
 import { RegisterStudentDto } from "../dtos/register-student.dto";
@@ -12,7 +14,20 @@ import type { AdminJwtPayload, FranchiseeJwtPayload, StudentJwtPayload } from ".
 
 @Controller("competitions")
 export class CompetitionsController {
-  constructor(private readonly competitionsService: CompetitionsService) {}
+  constructor(
+    private readonly competitionsService: CompetitionsService,
+    private readonly certificateGeneratorService: CertificateGeneratorService,
+  ) {}
+
+  /** Franchise UUID from the JWT — never fall back to franchisee numeric id. */
+  private resolveFranchiseId(user: FranchiseeJwtPayload): string {
+    if (!user.franchiseId) {
+      throw new BadRequestException(
+        "Franchise context is missing from your session. Please sign in again.",
+      );
+    }
+    return user.franchiseId;
+  }
 
   @Get("student")
   @UseGuards(StudentJwtGuard)
@@ -31,6 +46,41 @@ export class CompetitionsController {
     );
   }
 
+  @Get("student/certificate-requests")
+  @UseGuards(StudentJwtGuard)
+  async getStudentCertificates(
+    @CurrentUser() user: StudentJwtPayload,
+    @Query("page") page: string,
+    @Query("limit") limit: string
+  ) {
+    return this.competitionsService.listStudentCertificateRequests(
+      user.sub,
+      parseInt(page) || 1,
+      parseInt(limit) || 20
+    );
+  }
+
+  @Get("student/certificate-requests/:id/download")
+  @UseGuards(StudentJwtGuard)
+  async downloadStudentCertificate(
+    @Param("id") id: string,
+    @CurrentUser() user: StudentJwtPayload,
+    @Res() res: Response,
+  ) {
+    const data = await this.competitionsService.getStudentCertificateDataForPdf(parseInt(id), user.sub);
+    const pdfBytes = await this.certificateGeneratorService.generatePdf(data);
+    
+    const filename = `certificate_${data.studentName.replace(/\s+/g, "_")}.pdf`;
+
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Length": pdfBytes.length,
+    });
+    
+    return res.send(Buffer.from(pdfBytes));
+  }
+
   @Post("admin")
   @UseGuards(AdminJwtGuard)
   async createCompetition(@Body() dto: CreateCompetitionDto, @CurrentUser() user: AdminJwtPayload) {
@@ -41,6 +91,97 @@ export class CompetitionsController {
   @UseGuards(AdminJwtGuard)
   async getAllForAdmin() {
     return this.competitionsService.getAllCompetitions();
+  }
+
+  // -----------------------------------------------------------------------
+  // Admin Certificate Request endpoints
+  // -----------------------------------------------------------------------
+
+  /** Admin: list all certificate requests with optional status/search filters. */
+  @Get("admin/certificate-requests")
+  @UseGuards(AdminJwtGuard)
+  async listAdminCertificateRequests(
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+    @Query("status") status?: string,
+    @Query("search") search?: string,
+  ) {
+    return this.competitionsService.listAdminCertificateRequests(
+      parseInt(page || "1") || 1,
+      parseInt(limit || "20") || 20,
+      status,
+      search,
+    );
+  }
+
+  /** Admin: bulk approve certificate requests. */
+  @Patch("admin/certificate-requests/bulk-approve")
+  @UseGuards(AdminJwtGuard)
+  async bulkApproveCertificateRequests(
+    @Body("ids") ids: number[],
+    @Body("note") note: string | undefined,
+    @CurrentUser() user: AdminJwtPayload,
+  ) {
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new BadRequestException("An array of request IDs is required");
+    }
+    return this.competitionsService.bulkApproveCertificateRequests(
+      ids,
+      user.sub,
+      note,
+    );
+  }
+
+  /** Admin: approve a certificate request. */
+  @Patch("admin/certificate-requests/:id/approve")
+  @UseGuards(AdminJwtGuard)
+  async approveCertificateRequest(
+    @Param("id") id: string,
+    @Body("note") note: string | undefined,
+    @CurrentUser() user: AdminJwtPayload,
+  ) {
+    return this.competitionsService.approveCertificateRequest(
+      parseInt(id, 10),
+      user.sub,
+      note,
+    );
+  }
+
+  /** Admin: reject a certificate request (reason required). */
+  @Patch("admin/certificate-requests/:id/reject")
+  @UseGuards(AdminJwtGuard)
+  async rejectCertificateRequest(
+    @Param("id") id: string,
+    @Body("reason") reason: string,
+    @CurrentUser() user: AdminJwtPayload,
+  ) {
+    if (!reason?.trim()) {
+      throw new BadRequestException("Rejection reason is required.");
+    }
+    return this.competitionsService.rejectCertificateRequest(
+      parseInt(id, 10),
+      user.sub,
+      reason,
+    );
+  }
+
+  /** Admin: download the generated PDF certificate. */
+  @Get("admin/certificate-requests/:id/download")
+  @UseGuards(AdminJwtGuard)
+  async downloadAdminCertificate(
+    @Param("id") id: string,
+    @Res() res: Response,
+  ) {
+    const data = await this.competitionsService.getAdminCertificateDataForPdf(
+      parseInt(id, 10),
+    );
+
+    const pdfBytes = await this.certificateGeneratorService.generatePdf(data);
+    
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="certificate_${data.studentName.replace(/\s+/g, '_')}.pdf"`);
+    
+    res.send(Buffer.from(pdfBytes));
   }
 
   @Get("admin/:id")
@@ -71,6 +212,64 @@ export class CompetitionsController {
     return this.competitionsService.deleteCompetition(parseInt(id, 10));
   }
 
+  // -----------------------------------------------------------------------
+  // Certificate Request endpoints (Franchisee)
+  // -----------------------------------------------------------------------
+
+  /** Franchisee: download the generated PDF certificate. */
+  @Get("franchise/certificate-requests/:id/download")
+  @UseGuards(FranchiseeJwtGuard)
+  async downloadCertificate(
+    @Param("id") id: string,
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Res() res: Response,
+  ) {
+    const data = await this.competitionsService.getCertificateDataForPdf(
+      parseInt(id, 10),
+      this.resolveFranchiseId(user)
+    );
+
+    const pdfBytes = await this.certificateGeneratorService.generatePdf(data);
+    
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="certificate_${data.studentName.replace(/\s+/g, '_')}.pdf"`);
+    
+    res.send(Buffer.from(pdfBytes));
+  }
+
+  // -----------------------------------------------------------------------
+  @Post("franchise/certificate-requests")
+  @UseGuards(FranchiseeJwtGuard)
+  async submitCertificateRequest(
+    @Body("studentId") studentId: number,
+    @Body("competitionId") competitionId: number,
+    @CurrentUser() user: FranchiseeJwtPayload,
+  ) {
+    const franchiseId = this.resolveFranchiseId(user);
+    return this.competitionsService.submitCertificateRequest(
+      Number(studentId),
+      Number(competitionId),
+      franchiseId,
+      user.sub,
+    );
+  }
+
+  /** Franchisee: list own certificate requests. */
+  @Get("franchise/certificate-requests")
+  @UseGuards(FranchiseeJwtGuard)
+  async listFranchiseeCertificateRequests(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+  ) {
+    const franchiseId = this.resolveFranchiseId(user);
+    return this.competitionsService.listFranchiseeCertificateRequests(
+      franchiseId,
+      parseInt(page || "1") || 1,
+      parseInt(limit || "20") || 20,
+    );
+  }
+
   @Get("franchise")
   @UseGuards(FranchiseeJwtGuard)
   async getFranchiseCompetitions(
@@ -78,7 +277,7 @@ export class CompetitionsController {
     @Query("page") page: string,
     @Query("limit") limit: string
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub; 
+    const franchiseId = this.resolveFranchiseId(user); 
     return this.competitionsService.getFranchiseCompetitions(franchiseId, parseInt(page) || 1, parseInt(limit) || 10);
   }
 
@@ -95,7 +294,7 @@ export class CompetitionsController {
     @Body() dto: ApproveFranchiseCompetitionDto,
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.approveCompetitionForFranchise(
       franchiseId,
       parseInt(id, 10),
@@ -112,7 +311,7 @@ export class CompetitionsController {
     @Param("id") id: string,
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.getFranchiseCompetitionStudents(franchiseId, parseInt(id, 10));
   }
 
@@ -122,7 +321,7 @@ export class CompetitionsController {
     @Param("studentId") studentId: string,
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.getStudentCertificateData(parseInt(studentId, 10), franchiseId);
   }
 
@@ -132,7 +331,7 @@ export class CompetitionsController {
     @Body() dto: RegisterStudentDto,
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.registerStudent(dto, franchiseId, user.sub);
   }
 
@@ -142,7 +341,7 @@ export class CompetitionsController {
     @Param("id") id: string,
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.deletePendingRegistration(parseInt(id, 10), franchiseId);
   }
 
@@ -152,7 +351,7 @@ export class CompetitionsController {
     @Body("registrationIds") registrationIds: number[],
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.createBulkPaymentOrder(registrationIds, franchiseId);
   }
 
@@ -163,7 +362,7 @@ export class CompetitionsController {
     @Body("isPaidToFranchise") isPaidToFranchise: boolean,
     @CurrentUser() user: FranchiseeJwtPayload
   ) {
-    const franchiseId = (user as any).franchiseId || user.sub;
+    const franchiseId = this.resolveFranchiseId(user);
     return this.competitionsService.updatePaidToFranchiseStatus(parseInt(id, 10), isPaidToFranchise, franchiseId);
   }
 
@@ -345,4 +544,5 @@ export class CompetitionsController {
       questionPaperName.trim(),
     );
   }
+
 }
