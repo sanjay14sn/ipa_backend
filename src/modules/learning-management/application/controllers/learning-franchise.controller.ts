@@ -18,11 +18,17 @@ import type { FranchiseeJwtPayload } from "../../../../infrastructure/auth/auth.
 import { BookMasterService } from "../services/book-master.service";
 import { StudentBatchService } from "../services/student-batch.service";
 import { AssignmentService } from "../services/assignment.service";
+import { ClassSessionService } from "../services/class-session.service";
 import {
   CreateLearningBatchDto,
   UpdateLearningBatchDto,
 } from "../dtos/create-learning-batch.dto";
 import { CreateLearningAssignmentDto } from "../dtos/create-learning-assignment.dto";
+import {
+  CreateClassSessionDto,
+  UpdateClassSessionDto,
+  SaveAttendanceDto,
+} from "../dtos/create-class-session.dto";
 
 @Controller("learning/franchise")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
@@ -31,10 +37,61 @@ export class LearningFranchiseController {
     private readonly books: BookMasterService,
     private readonly batches: StudentBatchService,
     private readonly assignments: AssignmentService,
+    private readonly sessions: ClassSessionService,
   ) {}
 
   private franchiseId(user: FranchiseeJwtPayload): string {
     return String(user.franchiseId ?? user.sub);
+  }
+
+  @Get("sessions")
+  listSessions(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Query("day") day?: string,
+  ) {
+    return this.sessions.list(this.franchiseId(user), day);
+  }
+
+  @Get("sessions/:id")
+  getSession(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.sessions.getById(this.franchiseId(user), id);
+  }
+
+  @Post("sessions")
+  createSession(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Body() dto: CreateClassSessionDto,
+  ) {
+    return this.sessions.create(this.franchiseId(user), dto, user.sub);
+  }
+
+  @Put("sessions/:id")
+  updateSession(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateClassSessionDto,
+  ) {
+    return this.sessions.update(this.franchiseId(user), id, dto, user.sub);
+  }
+
+  @Put("sessions/:id/attendance")
+  saveAttendance(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: SaveAttendanceDto,
+  ) {
+    return this.sessions.saveAttendance(this.franchiseId(user), id, dto.roster);
+  }
+
+  @Delete("sessions/:id")
+  deleteSession(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.sessions.remove(this.franchiseId(user), id);
   }
 
   @Get("books")

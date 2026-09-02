@@ -4,6 +4,7 @@ import { LearningStudentBatch } from "./learning-student-batch.model";
 import { LearningBatchStudent } from "./learning-batch-student.model";
 import { LearningAssignment } from "./learning-assignment.model";
 import { LearningAssignmentStudent } from "./learning-assignment-student.model";
+import { ClassSession } from "./class-session.model";
 
 export {
   LearningBook,
@@ -12,6 +13,7 @@ export {
   LearningBatchStudent,
   LearningAssignment,
   LearningAssignmentStudent,
+  ClassSession,
 };
 
 export const learningManagementModels = [
@@ -21,4 +23,5 @@ export const learningManagementModels = [
   LearningBatchStudent,
   LearningAssignment,
   LearningAssignmentStudent,
+  ClassSession,
 ];

@@ -5,6 +5,7 @@ import { LearningStudentController } from "./application/controllers/learning-st
 import { BookMasterService } from "./application/services/book-master.service";
 import { StudentBatchService } from "./application/services/student-batch.service";
 import { AssignmentService } from "./application/services/assignment.service";
+import { ClassSessionService } from "./application/services/class-session.service";
 import { LearningBookRepository } from "./infrastructure/repositories/learning-book.repository";
 import { LearningBatchRepository } from "./infrastructure/repositories/learning-batch.repository";
 import { LearningAssignmentRepository } from "./infrastructure/repositories/learning-assignment.repository";
@@ -15,10 +16,11 @@ import { LearningAssignmentRepository } from "./infrastructure/repositories/lear
     BookMasterService,
     StudentBatchService,
     AssignmentService,
+    ClassSessionService,
     LearningBookRepository,
     LearningBatchRepository,
     LearningAssignmentRepository,
   ],
-  exports: [BookMasterService, AssignmentService],
+  exports: [BookMasterService, AssignmentService, ClassSessionService],
 })
 export class LearningManagementModule {}
