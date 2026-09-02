@@ -9,9 +9,21 @@ import {
 @Injectable()
 export class ClassSessionService {
   /**
+   * Ensures class_sessions table exists in PostgreSQL database before executing queries.
+   */
+  private async ensureTableExists(): Promise<void> {
+    try {
+      await ClassSession.sync();
+    } catch {
+      /* ignore table sync error if table already exists */
+    }
+  }
+
+  /**
    * Seed default initial sessions if a franchise has 0 sessions created.
    */
   private async seedDefaultSessionsIfEmpty(franchiseId: string): Promise<void> {
+    await this.ensureTableExists();
     const count = await ClassSession.count({ where: { franchiseId } });
     if (count > 0) return;
 
@@ -96,6 +108,7 @@ export class ClassSessionService {
   }
 
   async getById(franchiseId: string, id: number): Promise<ClassSession> {
+    await this.ensureTableExists();
     const session = await ClassSession.findOne({ where: { id, franchiseId } });
     if (!session) {
       throw new NotFoundException(`Class session #${id} not found`);
@@ -108,6 +121,7 @@ export class ClassSessionService {
     dto: CreateClassSessionDto,
     userId: number,
   ): Promise<ClassSession> {
+    await this.ensureTableExists();
     return ClassSession.create({
       franchiseId,
       batchId: dto.batchId ?? null,
