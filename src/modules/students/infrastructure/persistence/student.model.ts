@@ -153,6 +153,16 @@ export class Student extends Model<
   @Default(false)
   declare materialsOrdered?: boolean;
 
+  /** Populated on franchise list rows by StudentFeeConfigurationService.attachSummaries. */
+  @Attribute(DataTypes.VIRTUAL)
+  declare feeConfiguration?: NonAttribute<{
+    configured: boolean;
+    nextDueDate: string | null;
+    nextDueAmount: number | null;
+    totalPayable: number | null;
+    feeRule?: string;
+  }>;
+
   @BelongsTo((s) => s.models.getOrThrow<Franchise>("Franchise"), { foreignKey: "franchiseId" })
   declare franchise?: NonAttribute<Franchise | null>;
 

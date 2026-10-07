@@ -37,6 +37,18 @@ export class CourseInstructorRepository extends BaseRepository<
     return this.findOne({ email } as any);
   }
 
+  findByPhone(phone: string) {
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    if (!digits) return Promise.resolve(null);
+    return this.findOne({
+      [Op.or]: [
+        { phone: digits },
+        { phone: `+91${digits}` },
+        { phone: { [Op.like]: `%${digits}` } },
+      ],
+    } as any);
+  }
+
   /** Franchisee-dashboard count: CIs of a franchise, optionally by review status. */
   async countForFranchise(
     franchiseId: string,

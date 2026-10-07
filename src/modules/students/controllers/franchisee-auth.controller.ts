@@ -31,6 +31,7 @@ import { UpdateStudentFranchiseDto } from "../application/dto/update-student.dto
 import { StudentListQueryDto } from "../application/dto/student-list-query.dto";
 import { RequestIdCardDto } from "../application/dto/request-id-card.dto";
 import { SaveStudentFeeConfigurationDto } from "../application/dto/save-student-fee-configuration.dto";
+import { UpdateStudentFeeInstallmentDto } from "../application/dto/update-student-fee-installment.dto";
 
 @Controller("student")
 @UseGuards(FranchiseeJwtGuard, FranchiseOperationalAccessGuard)
@@ -111,6 +112,22 @@ export class StudentFranchiseeController {
     return this.enrollment.listEligible(user.franchiseId);
   }
 
+  @Get("fees/summaries")
+  listFeeSummaries(@CurrentUser() user: FranchiseeJwtPayload) {
+    return this.feeConfigurations.listSummariesForFranchise(user.franchiseId);
+  }
+
+  @Get(":id/fees/history")
+  getFeeHistory(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.feeConfigurations.getFeeHistoryForFranchiseStudent(
+      user.franchiseId,
+      id,
+    );
+  }
+
   @Get(":id/fees")
   getFees(
     @CurrentUser() user: FranchiseeJwtPayload,
@@ -128,6 +145,34 @@ export class StudentFranchiseeController {
     return this.feeConfigurations.saveForFranchiseStudent(
       user.franchiseId,
       id,
+      dto,
+      user.sub,
+    );
+  }
+
+  @Post(":id/fees/pay")
+  markFeesAsPaid(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+  ) {
+    return this.feeConfigurations.markAsPaidForFranchiseStudent(
+      user.franchiseId,
+      id,
+      user.sub,
+    );
+  }
+
+  @Patch(":id/fees/installments/:sequence")
+  updateFeeInstallment(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("id", ParseIntPipe) id: number,
+    @Param("sequence", ParseIntPipe) sequence: number,
+    @Body() dto: UpdateStudentFeeInstallmentDto,
+  ) {
+    return this.feeConfigurations.updateInstallmentForFranchiseStudent(
+      user.franchiseId,
+      id,
+      sequence,
       dto,
       user.sub,
     );

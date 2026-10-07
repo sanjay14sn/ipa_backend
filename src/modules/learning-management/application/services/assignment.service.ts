@@ -10,6 +10,33 @@ import { LearningAssignmentRepository } from "../../infrastructure/repositories/
 import { CreateLearningAssignmentDto } from "../dtos/create-learning-assignment.dto";
 import { BookMasterService } from "./book-master.service";
 
+function toDateOnly(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (match) return match[1];
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+function todayDateOnly(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function isDueDatePassed(dueDate: string | Date | null | undefined): boolean {
+  const due = toDateOnly(dueDate);
+  return due != null && due < todayDateOnly();
+}
+
+function effectiveAssignmentStatus(status: string, dueDate: string | Date | null | undefined): string {
+  if (status === "ACTIVE" && isDueDatePassed(dueDate)) return "CLOSED";
+  return status;
+}
+
 @Injectable()
 export class AssignmentService {
   constructor(
@@ -28,8 +55,16 @@ export class AssignmentService {
       batchId?: number;
     },
   ) {
-    const rows = await this.assignments.findForFranchise(franchiseId, filters);
-    return Promise.all(rows.map((row) => this.toAssignmentResponse(row)));
+    const dbFilters =
+      filters?.status === "CLOSED"
+        ? { ...filters, status: "ACTIVE" }
+        : filters;
+    const rows = await this.assignments.findForFranchise(franchiseId, dbFilters);
+    const mapped = await Promise.all(rows.map((row) => this.toAssignmentResponse(row)));
+    if (filters?.status === "CLOSED" || filters?.status === "ACTIVE") {
+      return mapped.filter((row) => row.status === filters.status);
+    }
+    return mapped;
   }
 
   async listProgressForFranchise(franchiseId: string, studentId?: number) {
@@ -191,6 +226,9 @@ export class AssignmentService {
     if (row.status === "CANCELLED") {
       throw new BadRequestException("Cancelled assignment cannot be updated");
     }
+    if (isDueDatePassed(row.dueDate)) {
+      throw new BadRequestException("Closed assignment cannot be updated");
+    }
     const target = (row.studentRows ?? []).find(
       (studentRow) => studentRow.studentId === studentId,
     );
@@ -244,6 +282,7 @@ export class AssignmentService {
       (s: any) => s.status === "COMPLETED",
     ).length;
     const totalCount = (row.studentRows ?? []).length;
+    const status = effectiveAssignmentStatus(row.status, row.dueDate);
 
     return {
       id: row.id,
@@ -261,7 +300,7 @@ export class AssignmentService {
       dueDate: row.dueDate,
       instructions: row.instructions,
       priority: row.priority,
-      status: row.status,
+      status,
       completionSummary:
         totalCount > 0 ? `${completedCount}/${totalCount} Completed` : "0/0 Completed",
       students: (row.studentRows ?? []).map((studentRow: any) => {

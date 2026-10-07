@@ -90,6 +90,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.warn(
         `Unique violation constraint=${(exception.cause as any)?.constraint ?? 'unknown'} - ${req.method} ${req.url} requestId=${req.requestId ?? 'none'}`,
       );
+      try {
+        require('fs').appendFileSync('/tmp/backend_errors.log', JSON.stringify({
+          time: new Date(),
+          url: req.url,
+          constraint: (exception.cause as any)?.constraint,
+          fields: exception.fields,
+          sqlMessage: (exception.parent as any)?.message,
+          errorName: exception.name
+        }) + '\n');
+      } catch(e) {}
       exception = uniqueViolationToErrorException(exception);
     }
     const status =
@@ -141,6 +151,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.warn(
         `${req.method} ${req.url} failed status=${status} code=${code} requestId=${requestId ?? 'none'}`,
       );
+    }
+    
+    if (code === 'DUPLICATE_VALUE') {
+      try {
+        require('fs').appendFileSync('/tmp/backend_errors_duplicate.log', JSON.stringify({
+          time: new Date(),
+          url: req.url,
+          exceptionDetails: exception instanceof ErrorException ? exception.details : null,
+          exceptionStack: exception instanceof Error ? exception.stack : null,
+          message: message,
+          code: code
+        }) + '\n');
+      } catch(e) {}
     }
 
     const body: {

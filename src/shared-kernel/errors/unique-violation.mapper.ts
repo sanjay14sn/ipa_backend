@@ -48,6 +48,17 @@ const COLUMN_ALIAS: Record<string, string> = {
   mail: 'email',
 };
 
+const FIELD_SPECIFIC_MESSAGES: Record<string, string> = {
+  email: 'This email address is already registered.',
+  mail: 'This email address is already registered.',
+  phone: 'This phone number is already registered.',
+  fatherContactNo: 'A student with this father\'s contact number already exists.',
+  motherContactNo: 'A student with this mother\'s contact number already exists.',
+  name: 'A record with this name already exists.',
+  rollNo: 'This roll number is already in use.',
+  code: 'This code is already in use.',
+};
+
 export function uniqueViolationToErrorException(
   e: UniqueConstraintError,
 ): ErrorException {
@@ -61,16 +72,54 @@ export function uniqueViolationToErrorException(
     });
   }
 
-  const columns = Object.keys(e.fields ?? {});
-  if (columns.length > 0) {
-    const fields: Record<string, string> = {};
-    for (const column of columns) {
-      fields[COLUMN_ALIAS[column] ?? column] = 'This value already exists.';
+  // Parse constraint if not explicitly mapped
+  let topLevelMessage = 'This value is already in use.';
+  const fields: Record<string, string> = {};
+  
+  if (constraint) {
+    const c = constraint.toLowerCase();
+    if (c.includes('email') || c.includes('mail')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.email;
+      fields.email = FIELD_SPECIFIC_MESSAGES.email;
+    } else if (c.includes('father') && c.includes('contact')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.fatherContactNo;
+      fields.fatherContactNo = FIELD_SPECIFIC_MESSAGES.fatherContactNo;
+    } else if (c.includes('mother') && c.includes('contact')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.motherContactNo;
+      fields.motherContactNo = FIELD_SPECIFIC_MESSAGES.motherContactNo;
+    } else if (c.includes('phone') || c.includes('contact')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.phone;
+      fields.phone = FIELD_SPECIFIC_MESSAGES.phone;
+    } else if (c.includes('name')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.name;
+      fields.name = FIELD_SPECIFIC_MESSAGES.name;
+    } else if (c.includes('roll')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.rollNo;
+      fields.rollNo = FIELD_SPECIFIC_MESSAGES.rollNo;
+    } else if (c.includes('code')) {
+      topLevelMessage = FIELD_SPECIFIC_MESSAGES.code;
+      fields.code = FIELD_SPECIFIC_MESSAGES.code;
     }
-    return new ErrorException('DUPLICATE_VALUE', { details: { fields } });
   }
 
-  return new ErrorException('DUPLICATE_VALUE', {
-    details: { fields: { form: ['This value already exists.'] } },
+  const columns = Object.keys(e.fields ?? {});
+  if (columns.length > 0) {
+    const firstCol = columns[0];
+    const canonicalField = COLUMN_ALIAS[firstCol] ?? firstCol;
+    topLevelMessage = FIELD_SPECIFIC_MESSAGES[firstCol] ?? FIELD_SPECIFIC_MESSAGES[canonicalField] ?? topLevelMessage;
+
+    for (const column of columns) {
+      const field = COLUMN_ALIAS[column] ?? column;
+      fields[field] = FIELD_SPECIFIC_MESSAGES[column] ?? FIELD_SPECIFIC_MESSAGES[field] ?? 'This value already exists.';
+    }
+  }
+
+  if (Object.keys(fields).length === 0) {
+    fields.form = 'This value already exists.';
+  }
+
+  return new ErrorException('DUPLICATE_VALUE', { 
+    message: topLevelMessage,
+    details: { fields } 
   });
 }

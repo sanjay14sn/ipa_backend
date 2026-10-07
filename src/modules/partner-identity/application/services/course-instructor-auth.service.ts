@@ -19,8 +19,15 @@ import {
 import { ErrorException } from "@shared/errors/error-exception";
 import type { ToursCompleted } from "@shared/types/tour-state";
 import { CourseInstructorRepository } from "@course-instructor/infrastructure/repositories/course-instructor.repository";
+import { Franchise } from "@franchise-network/infrastructure/persistence/franchise.model";
 import { LoginCourseInstructorDto } from "../dto/login-course-instructor.dto";
 import { CompleteTourDto } from "../dto/complete-tour.dto";
+
+function normalizeMobile(input: string): string {
+  const digits = input.replace(/\D/g, "");
+  if (digits.length > 10) return digits.slice(-10);
+  return digits;
+}
 
 @Injectable()
 export class CourseInstructorAuthService {
@@ -79,7 +86,15 @@ export class CourseInstructorAuthService {
   }
 
   async login(dto: LoginCourseInstructorDto, res: Response) {
-    const ci = await this.ciRepo.findByEmail(dto.email.trim().toLowerCase());
+    const mobile = dto.mobile?.trim() ? normalizeMobile(dto.mobile) : "";
+    const email = dto.email?.trim().toLowerCase() ?? "";
+    if (!mobile && !email) {
+      throw new ErrorException("BAD_REQUEST", "Email or mobile is required");
+    }
+
+    const ci = mobile
+      ? await this.ciRepo.findByPhone(mobile)
+      : await this.ciRepo.findByEmail(email);
     // Use constant-time fake bcrypt when user is missing to prevent timing enumeration
     const passwordHash =
       ci?.isActive && ci?.password
@@ -97,11 +112,43 @@ export class CourseInstructorAuthService {
       role: "course-instructor",
     };
     await this.establishSession(payload, res);
+    const token = this.jwt.sign(payload, {
+      secret: this.secret(),
+      expiresIn: "30d",
+    });
     return {
+      token,
       instructorId: ci.id,
       franchiseId: ci.franchiseId,
       programId: ci.programId,
       role: "course-instructor",
+      instructor: await this.toInstructorProfile(ci),
+    };
+  }
+
+  private async toInstructorProfile(ci: {
+    id: number;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    instructorCode: string;
+    franchiseId: string;
+    programId: number;
+    city: string | null;
+  }) {
+    const franchise = await Franchise.findByPk(ci.franchiseId, {
+      attributes: ["id", "name"],
+    }).catch(() => null);
+    return {
+      id: ci.id,
+      name: ci.name,
+      phone: ci.phone,
+      email: ci.email,
+      instructorCode: ci.instructorCode,
+      franchiseId: ci.franchiseId,
+      franchiseName: franchise?.name ?? null,
+      programId: ci.programId,
+      city: ci.city,
     };
   }
 
@@ -142,14 +189,9 @@ export class CourseInstructorAuthService {
 
   async me(payload: CourseInstructorJwtPayload) {
     const ci = await this.requireInstructor(payload.instructorId);
+    const profile = await this.toInstructorProfile(ci);
     return {
-      id: ci.id,
-      instructorCode: ci.instructorCode,
-      name: ci.name,
-      email: ci.email,
-      phone: ci.phone,
-      programId: ci.programId,
-      franchiseId: ci.franchiseId,
+      ...profile,
       credentialsIssuedAt: ci.credentialsIssuedAt ?? null,
       toursCompleted: ci.toursCompleted ?? {},
     };

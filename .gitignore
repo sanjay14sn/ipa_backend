@@ -152,6 +152,9 @@ dist
 
 # Local one-off DB scripts (never commit credentials)
 query_db.js
+scratch-db.js
+check_db.js
+check_counters.js
 
 DDD-REMAINING-MODULE-AUDITS.md
 src/contexts

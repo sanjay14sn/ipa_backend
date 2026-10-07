@@ -7,6 +7,7 @@ import { ContractingModule } from "../contracting/contracting.module";
 import { BulkImportModule } from "../bulk-import/bulk-import.module";
 import { StudentRepository } from "./infrastructure/repositories/student.repository";
 import { StudentFeeConfigurationRepository } from "./infrastructure/repositories/student-fee-configuration.repository";
+import { StudentFeePaymentRepository } from "./infrastructure/repositories/student-fee-payment.repository";
 import { StudentLevelProgressionRepository } from "./infrastructure/repositories/student-level-progression.repository";
 import { StudentLevelCertificateRepository } from "./infrastructure/repositories/student-level-certificate.repository";
 import { StudentEnrollmentService } from "./application/services/student-enrollment.service";
@@ -65,6 +66,7 @@ import { StreamRepository } from "../academic-catalog/infrastructure/repositorie
   providers: [
     StudentRepository,
     StudentFeeConfigurationRepository,
+    StudentFeePaymentRepository,
     StudentLevelProgressionRepository,
     StudentLevelCertificateRepository,
     StudentEnrollmentService,

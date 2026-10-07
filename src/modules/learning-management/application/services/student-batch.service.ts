@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { Student } from "@students/infrastructure/persistence/student.model";
 import { Level } from "@academic-catalog/infrastructure/persistence/level.model";
+import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import { LearningBatchRepository } from "../../infrastructure/repositories/learning-batch.repository";
 import {
   CreateLearningBatchDto,
@@ -22,6 +23,18 @@ export class StudentBatchService {
   async list(franchiseId: string, activeOnly = false) {
     const rows = await this.batches.findByFranchise(franchiseId, activeOnly);
     return Promise.all(rows.map((row) => this.toBatchResponse(row)));
+  }
+
+  async listForInstructor(
+    franchiseId: string,
+    instructorId: number,
+    activeOnly = true,
+  ) {
+    const rows = await this.batches.findByFranchise(franchiseId, activeOnly);
+    const mine = rows.filter(
+      (row) => Number(row.coordinatorInstructorId) === Number(instructorId),
+    );
+    return Promise.all(mine.map((row) => this.toBatchResponse(row)));
   }
 
   async getById(franchiseId: string, id: number) {
@@ -112,7 +125,7 @@ export class StudentBatchService {
 
   private async toBatchResponse(row: any) {
     const studentIds = (row.members ?? []).map((m: any) => m.studentId);
-    const [students, level] = await Promise.all([
+    const [students, level, instructor] = await Promise.all([
       studentIds.length
         ? Student.findAll({
             where: { id: studentIds },
@@ -122,6 +135,11 @@ export class StudentBatchService {
       row.levelId
         ? Level.findByPk(row.levelId, { attributes: ["id", "name", "code"] })
         : Promise.resolve(null),
+      row.coordinatorInstructorId
+        ? CourseInstructor.findByPk(row.coordinatorInstructorId, {
+            attributes: ["id", "name", "phone", "instructorCode"],
+          })
+        : Promise.resolve(null),
     ]);
     return {
       id: row.id,
@@ -130,6 +148,9 @@ export class StudentBatchService {
       levelId: row.levelId,
       levelName: level?.name ?? null,
       coordinatorInstructorId: row.coordinatorInstructorId,
+      coordinatorInstructorName: instructor?.name ?? null,
+      coordinatorInstructorPhone: instructor?.phone ?? null,
+      coordinatorInstructorCode: instructor?.instructorCode ?? null,
       isActive: row.isActive,
       studentIds,
       students: students.map((student) => ({

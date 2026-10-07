@@ -9,8 +9,14 @@ import type { PaperRulesConfig } from "../dtos/paper-rules.dto";
 import { AdminJwtGuard } from "../../../../infrastructure/auth/admin-jwt.guard";
 import { FranchiseeJwtGuard } from "../../../../infrastructure/auth/franchisee-jwt.guard";
 import { StudentJwtGuard } from "../../../../infrastructure/auth/student-jwt.guard";
+import { CourseInstructorJwtGuard } from "../../../../infrastructure/auth/course-instructor-jwt.guard";
 import { CurrentUser } from "../../../../infrastructure/auth/current-user.decorator";
-import type { AdminJwtPayload, FranchiseeJwtPayload, StudentJwtPayload } from "../../../../infrastructure/auth/auth.types";
+import type {
+  AdminJwtPayload,
+  FranchiseeJwtPayload,
+  StudentJwtPayload,
+  CourseInstructorJwtPayload,
+} from "../../../../infrastructure/auth/auth.types";
 
 @Controller("competitions")
 export class CompetitionsController {
@@ -267,6 +273,39 @@ export class CompetitionsController {
       franchiseId,
       parseInt(page || "1") || 1,
       parseInt(limit || "20") || 20,
+    );
+  }
+
+  @Get("ci")
+  @UseGuards(CourseInstructorJwtGuard)
+  async getInstructorCompetitions(
+    @CurrentUser() user: CourseInstructorJwtPayload,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+  ) {
+    if (!user.franchiseId) {
+      throw new BadRequestException("Franchise context is missing from your session.");
+    }
+    return this.competitionsService.getFranchiseCompetitions(
+      String(user.franchiseId),
+      parseInt(page || "1", 10) || 1,
+      parseInt(limit || "50", 10) || 50,
+      true,
+    );
+  }
+
+  @Get("ci/:id/students")
+  @UseGuards(CourseInstructorJwtGuard)
+  async getInstructorCompetitionStudents(
+    @Param("id") id: string,
+    @CurrentUser() user: CourseInstructorJwtPayload,
+  ) {
+    if (!user.franchiseId) {
+      throw new BadRequestException("Franchise context is missing from your session.");
+    }
+    return this.competitionsService.getFranchiseCompetitionStudents(
+      String(user.franchiseId),
+      parseInt(id, 10),
     );
   }
 

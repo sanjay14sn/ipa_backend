@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { ClassSession } from "../../infrastructure/persistence/class-session.model";
+import { LearningBatchStudent } from "../../infrastructure/persistence/learning-batch-student.model";
 import {
   CreateClassSessionDto,
   UpdateClassSessionDto,
@@ -88,6 +89,103 @@ export class ClassSessionService {
         roster: defaultRoster3,
       },
     ]);
+  }
+
+  async listForStudent(
+    franchiseId: string,
+    studentId: number,
+    rollNo?: string | null,
+  ): Promise<ClassSession[]> {
+    await this.ensureTableExists();
+    const sessions = await ClassSession.findAll({
+      where: { franchiseId },
+      order: [
+        ["date", "ASC"],
+        ["startTime", "ASC"],
+      ],
+    });
+
+    let memberships: LearningBatchStudent[] = [];
+    try {
+      memberships = await LearningBatchStudent.findAll({ where: { studentId } });
+    } catch {
+      memberships = [];
+    }
+
+    const batchIds = new Set(memberships.map((row) => row.batchId));
+
+    return sessions.filter((session) => {
+      if (session.batchId != null && batchIds.has(session.batchId)) {
+        return true;
+      }
+      const roster = session.roster ?? [];
+      return roster.some((row) => {
+        if (row.studentId === studentId) return true;
+        if (rollNo && row.studentRollNo && row.studentRollNo === rollNo) {
+          return true;
+        }
+        return false;
+      });
+    });
+  }
+
+  async listForInstructor(
+    franchiseId: string,
+    options: {
+      instructorName?: string | null;
+      assignedBatchIds?: number[];
+      assignedBatchNames?: string[];
+      day?: string;
+    },
+  ): Promise<ClassSession[]> {
+    const sessions = await this.list(franchiseId, options.day);
+    return sessions.filter((session) =>
+      this.isVisibleToInstructor(session, options),
+    );
+  }
+
+  isVisibleToInstructor(
+    session: ClassSession,
+    options: {
+      instructorName?: string | null;
+      assignedBatchIds?: number[];
+      assignedBatchNames?: string[];
+    },
+  ): boolean {
+    const batchIds = new Set(
+      (options.assignedBatchIds ?? []).map((id) => Number(id)),
+    );
+    const batchNames = new Set(
+      (options.assignedBatchNames ?? [])
+        .map((name) => name.trim().toLowerCase())
+        .filter((name) => name.length > 0),
+    );
+    if (session.batchId != null && batchIds.has(Number(session.batchId))) {
+      return true;
+    }
+    const sessionBatchName = session.batchName?.trim().toLowerCase() ?? "";
+    if (sessionBatchName && batchNames.has(sessionBatchName)) {
+      return true;
+    }
+    if (session.batchId != null || sessionBatchName) {
+      return false;
+    }
+    const name = options.instructorName?.trim().toLowerCase() ?? "";
+    if (!name) return false;
+    return session.instructorName?.trim().toLowerCase() === name;
+  }
+
+  assertInstructorAccess(
+    session: ClassSession,
+    options: {
+      instructorName?: string | null;
+      assignedBatchIds?: number[];
+      assignedBatchNames?: string[];
+    },
+  ) {
+    if (!this.isVisibleToInstructor(session, options)) {
+      throw new ForbiddenException("This class is not assigned to you");
+    }
   }
 
   async list(franchiseId: string, day?: string): Promise<ClassSession[]> {

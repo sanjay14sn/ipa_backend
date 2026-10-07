@@ -93,6 +93,12 @@ export class StudentPublicController {
     return this.feeConfigurations.getMobileSummary(user.sub);
   }
 
+  @Get("fees/history")
+  @UseGuards(StudentJwtGuard)
+  async feeHistory(@CurrentUser() user: StudentJwtPayload) {
+    return this.feeConfigurations.getMobileFeeHistory(user.sub);
+  }
+
   @Get("profile")
   @UseGuards(StudentJwtGuard)
   async profile(@CurrentUser() user: StudentJwtPayload) {

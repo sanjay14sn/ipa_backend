@@ -55,7 +55,30 @@ export class StudentEnrollmentService {
       })) ?? undefined;
     const result = await this.repo.listByFranchise(franchiseId, query, programId);
     const rows = await this.feeConfigurations.attachSummaries(result.rows);
-    return { ...result, rows };
+    return {
+      ...result,
+      rows: rows.map((row) => this.toFranchiseListPlainRow(row)),
+    };
+  }
+
+  /** Plain JSON rows so virtual fields (feeConfiguration, materialsOrdered) serialize. */
+  private toFranchiseListPlainRow(row: unknown) {
+    const model = row as {
+      get?: (opts: { plain: true }) => Record<string, unknown>;
+      feeConfiguration?: unknown;
+      materialsOrdered?: unknown;
+    };
+    const plain =
+      typeof model.get === "function"
+        ? model.get({ plain: true })
+        : ({ ...(row as Record<string, unknown>) } as Record<string, unknown>);
+    if (model.feeConfiguration !== undefined) {
+      plain.feeConfiguration = model.feeConfiguration;
+    }
+    if (model.materialsOrdered !== undefined) {
+      plain.materialsOrdered = model.materialsOrdered;
+    }
+    return plain;
   }
 
   /** Admin list rows carry the enrolment agreement id + its current status. */
