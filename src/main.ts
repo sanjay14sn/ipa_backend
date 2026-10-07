@@ -52,9 +52,26 @@ async function bootstrap() {
   ];
   const allowedOrigins = [...new Set([...configuredOrigins, ...localDevOrigins])];
 
+  const isAllowedOrigin = (origin?: string) => {
+    if (!origin) return true;
+    if (allowedOrigins.includes(origin)) return true;
+    try {
+      const { protocol, hostname } = new URL(origin);
+      if (protocol !== 'https:') return false;
+      const host = hostname.toLowerCase();
+      // Vercel production + git preview deployments of ipafrontend
+      return (
+        host === 'ipa-frountend.vercel.app' ||
+        (host.endsWith('.vercel.app') && host.startsWith('ipa-frountend'))
+      );
+    } catch {
+      return false;
+    }
+  };
+
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (isAllowedOrigin(origin)) {
         callback(null, true);
       } else {
         callback(new Error(`Origin ${origin} not allowed by CORS`));
