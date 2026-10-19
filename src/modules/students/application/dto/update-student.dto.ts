@@ -1,5 +1,13 @@
 import { OmitType, PartialType } from "@nestjs/mapped-types";
-import { IsIn, IsOptional } from "class-validator";
+import {
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from "class-validator";
 import { EnrollStudentDto } from "./enroll-student.dto";
 
 export class UpdateStudentDto extends OmitType(PartialType(EnrollStudentDto), [
@@ -11,6 +19,11 @@ export class UpdateStudentDto extends OmitType(PartialType(EnrollStudentDto), [
   @IsOptional()
   @IsIn(["active", "inactive"])
   status?: "active" | "inactive";
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(72)
+  password?: string;
 }
 
 /**
@@ -29,3 +42,40 @@ export class UpdateStudentFranchiseDto extends OmitType(UpdateStudentDto, [
   "dateOfJoining",
   "status",
 ] as const) {}
+
+/** Parent/student app: contact + name only. Academic identity stays server-owned. */
+export class UpdateStudentSelfDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(120)
+  name: string;
+
+  @IsEmail()
+  @MaxLength(120)
+  email: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/^\d{10}$/, { message: "Phone must be a 10-digit mobile number" })
+  fatherContactNo: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fatherName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  motherName?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{10}$/, { message: "Mother phone must be a 10-digit mobile number" })
+  motherContactNo?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  residentialAddress?: string;
+}

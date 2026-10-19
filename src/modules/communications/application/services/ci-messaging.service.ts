@@ -8,6 +8,8 @@ import { ParentMessage } from "../../infrastructure/persistence/parent-message.m
 import { LearningStudentBatch } from "../../../learning-management/infrastructure/persistence/learning-student-batch.model";
 import { LearningBatchStudent } from "../../../learning-management/infrastructure/persistence/learning-batch-student.model";
 import { Student } from "@students/infrastructure/persistence/student.model";
+import { NotificationType } from "../../domain/notification-types";
+import { StudentAlertService } from "./student-alert.service";
 
 type AssignedStudent = {
   studentId: number;
@@ -19,6 +21,8 @@ type AssignedStudent = {
 
 @Injectable()
 export class CiMessagingService {
+  constructor(private readonly alerts: StudentAlertService) {}
+
   teacherRecipientFilter(instructorId: number) {
     return {
       [Op.or]: [
@@ -173,7 +177,7 @@ export class CiMessagingService {
       instructorId,
       Number(body.studentId),
     );
-    return ParentMessage.create({
+    const message = await ParentMessage.create({
       studentId: assigned.studentId,
       parentName: body.parentName?.trim() || assigned.parentName,
       studentName: body.studentName?.trim() || assigned.studentName,
@@ -184,6 +188,14 @@ export class CiMessagingService {
       content,
       isRead: false,
     });
+    void this.alerts.notifyStudent({
+      studentId: assigned.studentId,
+      type: NotificationType.STUDENT_CHAT,
+      title: "New message from teacher",
+      body: content.length > 80 ? `${content.slice(0, 77)}...` : content,
+      metadata: { route: "messages" },
+    });
+    return message;
   }
 
   async markRead(franchiseId: string, instructorId: number, studentId: number) {

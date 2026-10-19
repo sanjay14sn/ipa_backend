@@ -5,6 +5,9 @@ import { LearningStudentBatch } from "../../../learning-management/infrastructur
 import { LearningBatchStudent } from "../../../learning-management/infrastructure/persistence/learning-batch-student.model";
 import { CourseInstructor } from "@course-instructor/infrastructure/persistence/course-instructor.model";
 import { Student } from "@students/infrastructure/persistence/student.model";
+import { NotificationType } from "../../domain/notification-types";
+import { StudentAlertService } from "./student-alert.service";
+import { MessagingGateway } from "../../infrastructure/messaging.gateway";
 
 type AssignedTeacher = {
   id: number;
@@ -14,6 +17,11 @@ type AssignedTeacher = {
 
 @Injectable()
 export class StudentMessagingService {
+  constructor(
+    private readonly alerts: StudentAlertService,
+    private readonly messaging: MessagingGateway,
+  ) {}
+
   isTeacherRecipient(type: string) {
     return (
       type === "teacher" ||
@@ -178,7 +186,7 @@ export class StudentMessagingService {
       attributes: ["id", "name", "rollNo", "fatherName", "motherName"],
     });
     const studentName = student?.name?.toString() || "Student";
-    return ParentMessage.create({
+    const message = await ParentMessage.create({
       studentId,
       parentName:
         student?.fatherName?.trim() ||
@@ -192,6 +200,20 @@ export class StudentMessagingService {
       content,
       isRead: false,
     });
+    this.messaging.publish(message);
+    if (recipientType === "teacher") {
+      const teacher = await this.assignedTeacher(studentId);
+      if (teacher) {
+        void this.alerts.notifyInstructor({
+          instructorId: teacher.id,
+          type: NotificationType.STUDENT_CHAT,
+          title: `Message from ${studentName}'s parent`,
+          body: content.length > 80 ? `${content.slice(0, 77)}...` : content,
+          metadata: { route: "chat", studentId },
+        });
+      }
+    }
+    return message;
   }
 
   async markRead(

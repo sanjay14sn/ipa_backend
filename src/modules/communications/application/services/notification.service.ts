@@ -8,6 +8,8 @@ import { ListQueryDto } from "@shared/pagination/pagination.dto";
 import { NotificationStreamService } from "./notification-stream.service";
 import { assertPositiveNotificationId } from "../../domain/validators/notification.validator";
 import { AdminRepository } from "../../../platform-admin/infrastructure/repositories/admin.repository";
+import { sendPushNotification } from "../../../../infrastructure/push/firebase-push";
+import { PushTokenService } from "./push-token.service";
 
 @Injectable()
 export class NotificationService {
@@ -17,6 +19,7 @@ export class NotificationService {
     private readonly repo: NotificationRepository,
     private readonly stream: NotificationStreamService,
     private readonly adminRepo: AdminRepository,
+    private readonly pushTokens: PushTokenService,
   ) {}
 
   async send(dto: SendNotificationDto) {
@@ -57,6 +60,14 @@ export class NotificationService {
       // Stream errors must not undo a successfully persisted notification
       this.logger.error("Failed to emit notification to stream", err);
     }
+    await this.pushToDevice(
+      String(dto.recipientType),
+      dto.recipientId,
+      dto.metadata,
+      title,
+      body,
+      String(dto.type),
+    );
     return row;
   }
 
@@ -72,6 +83,46 @@ export class NotificationService {
           recipientType: NotificationRecipientType.admin,
         }).catch((err) =>
           this.logger.error(`Failed to notify admin ${id}`, err),
+        ),
+      ),
+    );
+  }
+
+  private async pushToDevice(
+    recipientType: string,
+    recipientId: number,
+    metadata: Record<string, unknown> | undefined,
+    title: string,
+    body: string,
+    type = "notification",
+  ) {
+    const tokens = new Set<string>();
+    const explicit = metadata?.fcmToken;
+    if (typeof explicit === "string" && explicit.trim().length > 0) {
+      tokens.add(explicit.trim());
+    }
+    try {
+      for (const token of await this.pushTokens.tokensFor(
+        recipientType,
+        recipientId,
+      )) {
+        tokens.add(token);
+      }
+    } catch (err) {
+      this.logger.error("Failed to load device push tokens", err);
+    }
+    await Promise.all(
+      [...tokens].map((token) =>
+        sendPushNotification({
+          token,
+          title,
+          body,
+          data: {
+            type,
+            route: String(metadata?.route ?? "notifications"),
+          },
+        }).catch((err) =>
+          this.logger.error("Failed to send push notification", err),
         ),
       ),
     );

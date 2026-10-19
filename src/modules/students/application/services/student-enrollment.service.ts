@@ -9,6 +9,7 @@ import { EnrollStudentDto } from "../dto/enroll-student.dto";
 import {
   UpdateStudentDto,
   UpdateStudentFranchiseDto,
+  UpdateStudentSelfDto,
 } from "../dto/update-student.dto";
 import { StudentLevelProgressionService } from "./student-level-progression.service";
 import { FranchiseRepository } from "@franchise-network/infrastructure/repositories/franchise.repository";
@@ -191,6 +192,18 @@ export class StudentEnrollmentService {
     );
     await this.repo.update({ id: studentId } as any, patch as any);
     return this.repo.findById(studentId);
+  }
+
+  async updateForSelf(studentId: number, dto: UpdateStudentSelfDto) {
+    const row = await this.repo.findById(studentId);
+    if (!row) throw new StudentNotFoundError();
+    const patch = Object.fromEntries(
+      Object.entries({ ...dto, updatedBy: studentId }).filter(
+        ([, v]) => v !== undefined,
+      ),
+    );
+    await this.repo.update({ id: studentId } as any, patch as any);
+    return this.repo.findAuthProfileById(studentId);
   }
 
   async updateForAdmin(

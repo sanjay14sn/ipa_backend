@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "dev": "nest start --watch",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
@@ -24,7 +25,8 @@
     "backfill:entity-codes": "node scripts/backfill-entity-codes.cjs",
     "backfill:certificate-children": "node scripts/backfill-certificate-children.cjs",
     "backfill:stock-movements": "node scripts/backfill-stock-movements.cjs",
-    "seed:agreement-templates": "node scripts/seed-agreement-templates.cjs"
+    "seed:agreement-templates": "node scripts/seed-agreement-templates.cjs",
+    "push:send": "node test-push.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.27",

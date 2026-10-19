@@ -1,10 +1,27 @@
-import { Body, Controller, Get, Post, Res, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Patch,
+  Post,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { PHOTO_UPLOAD_LIMITS } from "../../../shared-kernel/upload/upload-limits";
+import type { UploadedPhoto } from "../../../infrastructure/uploads/profile-photo-storage.service";
 import { Throttle } from "@nestjs/throttler";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import { Response } from "express";
 import { StudentRepository } from "../infrastructure/repositories/student.repository";
 import { StudentFeeConfigurationService } from "../application/services/student-fee-configuration.service";
+import { StudentEnrollmentService } from "../application/services/student-enrollment.service";
+import { StudentPhotoService } from "../application/services/student-photo.service";
+import { UpdateStudentSelfDto } from "../application/dto/update-student.dto";
 import { ErrorException } from "@shared/errors/error-exception";
 import { StudentJwtPayload } from "@infra/auth/auth.types";
 import { IsString, IsNotEmpty } from "class-validator";
@@ -39,6 +56,12 @@ function mapAuthStudent(student: Student) {
     franchiseId: student.franchiseId,
     franchiseName: student.franchise?.name ?? null,
     fatherName: student.fatherName ?? null,
+    motherName: student.motherName ?? null,
+    email: student.email ?? null,
+    fatherContactNo: student.fatherContactNo ?? null,
+    motherContactNo: student.motherContactNo ?? null,
+    residentialAddress: student.residentialAddress ?? null,
+    photoPath: student.photoPath ?? null,
   };
 }
 
@@ -47,6 +70,8 @@ export class StudentPublicController {
   constructor(
     private readonly repo: StudentRepository,
     private readonly feeConfigurations: StudentFeeConfigurationService,
+    private readonly enrollment: StudentEnrollmentService,
+    private readonly photos: StudentPhotoService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
   ) {}
@@ -107,6 +132,35 @@ export class StudentPublicController {
       throw new ErrorException("NOT_FOUND", "Student not found");
     }
     return mapAuthStudent(student);
+  }
+
+  @Patch("profile")
+  @UseGuards(StudentJwtGuard)
+  async updateProfile(
+    @CurrentUser() user: StudentJwtPayload,
+    @Body() dto: UpdateStudentSelfDto,
+  ) {
+    const student = await this.enrollment.updateForSelf(Number(user.sub), dto);
+    if (!student) {
+      throw new ErrorException("NOT_FOUND", "Student not found");
+    }
+    return mapAuthStudent(student);
+  }
+
+  @Post("profile/photo")
+  @UseGuards(StudentJwtGuard)
+  @UseInterceptors(FileInterceptor("photo", PHOTO_UPLOAD_LIMITS))
+  async replacePhoto(
+    @CurrentUser() user: StudentJwtPayload,
+    @UploadedFile() file?: UploadedPhoto,
+  ) {
+    return this.photos.replaceForSelf(Number(user.sub), file ?? {});
+  }
+
+  @Delete("profile/photo")
+  @UseGuards(StudentJwtGuard)
+  async removePhoto(@CurrentUser() user: StudentJwtPayload) {
+    return this.photos.removeForSelf(Number(user.sub));
   }
 
   @Get("attendance/summary")

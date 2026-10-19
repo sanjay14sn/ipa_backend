@@ -6,6 +6,7 @@ import {
 } from "@infra/uploads/profile-photo-storage.service";
 import { StudentRepository } from "../../infrastructure/repositories/student.repository";
 import { StudentEnrollmentService } from "./student-enrollment.service";
+import { StudentNotFoundError } from "../../students.errors";
 
 /**
  * Profile-photo replace/remove for students. Scoping is delegated to the
@@ -38,6 +39,23 @@ export class StudentPhotoService {
   ): Promise<{ photoPath: string | null }> {
     const student = await this.enrollment.findByIdForFranchise(id, franchiseId);
     return this.remove(id, student.photoPath ?? null, updatedBy);
+  }
+
+  async replaceForSelf(
+    studentId: number,
+    file: UploadedPhoto,
+  ): Promise<{ photoPath: string | null }> {
+    const student = await this.repo.findById(studentId);
+    if (!student) throw new StudentNotFoundError();
+    return this.replace(studentId, student.photoPath ?? null, file, studentId);
+  }
+
+  async removeForSelf(
+    studentId: number,
+  ): Promise<{ photoPath: string | null }> {
+    const student = await this.repo.findById(studentId);
+    if (!student) throw new StudentNotFoundError();
+    return this.remove(studentId, student.photoPath ?? null, studentId);
   }
 
   async replaceForAdmin(

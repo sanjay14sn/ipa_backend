@@ -10,6 +10,8 @@ import {
 import { Server, Socket } from "socket.io";
 import { Injectable, Logger } from "@nestjs/common";
 import { ParentMessage } from "./persistence/parent-message.model";
+import { StudentAlertService } from "../application/services/student-alert.service";
+import { NotificationType } from "../domain/notification-types";
 
 @WebSocketGateway({
   cors: {
@@ -23,6 +25,46 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
   server: Server;
 
   private readonly logger = new Logger(MessagingGateway.name);
+
+  constructor(private readonly alerts: StudentAlertService) {}
+
+  publish(message: { toJSON: () => object }) {
+    if (!this.server) return;
+    const messageJson = message.toJSON() as Record<string, unknown>;
+    const franchiseId = String(messageJson.franchiseId ?? "");
+    const studentId = Number(messageJson.studentId);
+    const recipientType = String(messageJson.recipientType ?? "franchise");
+    const senderRole = String(messageJson.senderRole ?? "");
+    const franchiseRoom = `franchise:${franchiseId}`;
+    const parentRoom = `parent:${studentId}`;
+    const teacherRoom = `teacher-franchise:${franchiseId}`;
+
+    if (senderRole === "parent") {
+      this.server.to(franchiseRoom).emit("new_parent_message", messageJson);
+      if (recipientType !== "franchise") {
+        this.server.to(teacherRoom).emit("new_parent_message", messageJson);
+      }
+      return;
+    }
+
+    this.server.to(parentRoom).emit("new_franchise_reply", messageJson);
+    if (senderRole === "teacher" || recipientType === "teacher") {
+      this.server.to(teacherRoom).emit("new_teacher_reply", messageJson);
+    } else {
+      this.server.to(franchiseRoom).emit("new_franchise_reply", messageJson);
+    }
+  }
+
+  private notifyParentOfReply(studentId: number, title: string, content: string) {
+    const text = content.trim();
+    void this.alerts.notifyStudent({
+      studentId: Number(studentId),
+      type: NotificationType.STUDENT_CHAT,
+      title,
+      body: text.length > 80 ? `${text.slice(0, 77)}...` : text,
+      metadata: { route: "messages" },
+    });
+  }
 
   handleConnection(client: Socket) {
     this.logger.log(`Client connected: ${client.id}`);
@@ -93,20 +135,9 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         isRead: false,
       });
 
-      const messageJson = message.toJSON();
+      this.publish(message);
 
-      // Emit to Franchise room
-      const franchiseRoom = `franchise:${payload.franchiseId}`;
-      if (this.server) {
-        this.server.to(franchiseRoom).emit("new_parent_message", messageJson);
-        if (recipientType !== "franchise") {
-          this.server
-            .to(`teacher-franchise:${payload.franchiseId}`)
-            .emit("new_parent_message", messageJson);
-        }
-      }
-
-      return { status: "ok", message: messageJson };
+      return { status: "ok", message: message.toJSON() };
     } catch (err: any) {
       this.logger.error("Error saving parent message", err);
       return { status: "error", message: err.message };
@@ -139,19 +170,14 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         isRead: false,
       });
 
-      const messageJson = message.toJSON();
+      this.notifyParentOfReply(
+        message.studentId,
+        "New message from your centre",
+        payload.content || "",
+      );
+      this.publish(message);
 
-      if (this.server) {
-        // Emit to Parent room
-        const parentRoom = `parent:${payload.studentId}`;
-        this.server.to(parentRoom).emit("new_franchise_reply", messageJson);
-
-        // Emit to Franchise room so open web tabs update
-        const franchiseRoom = `franchise:${payload.franchiseId}`;
-        this.server.to(franchiseRoom).emit("new_franchise_reply", messageJson);
-      }
-
-      return { status: "ok", message: messageJson };
+      return { status: "ok", message: message.toJSON() };
     } catch (err: any) {
       this.logger.error("Error saving franchise reply", err);
       return { status: "error", message: err.message };
@@ -184,18 +210,14 @@ export class MessagingGateway implements OnGatewayConnection, OnGatewayDisconnec
         isRead: false,
       });
 
-      const messageJson = message.toJSON();
+      this.notifyParentOfReply(
+        message.studentId,
+        "New message from your teacher",
+        payload.content || "",
+      );
+      this.publish(message);
 
-      if (this.server) {
-        this.server
-          .to(`parent:${payload.studentId}`)
-          .emit("new_franchise_reply", messageJson);
-        this.server
-          .to(`teacher-franchise:${payload.franchiseId}`)
-          .emit("new_teacher_reply", messageJson);
-      }
-
-      return { status: "ok", message: messageJson };
+      return { status: "ok", message: message.toJSON() };
     } catch (err: any) {
       this.logger.error("Error saving teacher reply", err);
       return { status: "error", message: err.message };

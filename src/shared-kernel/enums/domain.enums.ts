@@ -239,6 +239,7 @@ export enum NotificationRecipientType {
   admin = 'admin',
   franchisee = 'franchisee',
   courseInstructor = 'course-instructor',
+  student = 'student',
 }
 
 /**

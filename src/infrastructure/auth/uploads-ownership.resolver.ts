@@ -11,8 +11,8 @@ import { ShipmentRecord } from "../../modules/fulfillment/infrastructure/persist
  * own an artifact are carried.
  */
 export interface UploadsPrincipal {
-  realm: "admin" | "franchisee" | "ci";
-  /** Franchisee id (franchisee realm) or admin/CI user id. */
+  realm: "admin" | "franchisee" | "ci" | "student";
+  /** Franchisee id (franchisee realm) or admin/CI/student user id. */
   sub: number;
   /** Present for the franchisee and CI realms. */
   franchiseId?: string;
@@ -97,6 +97,13 @@ export class UploadsOwnershipResolver {
     const entity = relPath.split("/")[1];
 
     if (entity === "students") {
+      if (principal.realm === "student") {
+        const own = (await Student.findOne({
+          where: { photoPath: relPath, id: principal.sub } as any,
+          attributes: ["id"],
+        } as any)) as Student | null;
+        return !!own;
+      }
       // Only the owning franchise (admins passed above); the CI realm has no
       // student surface.
       if (principal.realm !== "franchisee" || !principal.franchiseId) {

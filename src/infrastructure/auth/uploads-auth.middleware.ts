@@ -111,6 +111,28 @@ export function createUploadsAuthMiddleware(deps: {
     }
 
     if (!principal) {
+      const authHeader = req.headers.authorization;
+      if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+        try {
+          const payload = jwt.verify(authHeader.slice(7), { secret }) as {
+            role?: string;
+            sub?: number;
+            franchiseId?: string;
+          };
+          if (payload.role === "student" || payload.role === "parent") {
+            principal = {
+              realm: "student",
+              sub: Number(payload.sub),
+              franchiseId: payload.franchiseId,
+            };
+          }
+        } catch {
+          principal = null;
+        }
+      }
+    }
+
+    if (!principal) {
       return deny(
         res,
         HttpStatus.UNAUTHORIZED,

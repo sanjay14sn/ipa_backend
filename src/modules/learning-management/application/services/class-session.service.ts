@@ -1,4 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { NotificationType } from "../../../communications/domain/notification-types";
+import { StudentAlertService } from "../../../communications/application/services/student-alert.service";
 import { ClassSession } from "../../infrastructure/persistence/class-session.model";
 import { LearningBatchStudent } from "../../infrastructure/persistence/learning-batch-student.model";
 import {
@@ -9,6 +11,8 @@ import {
 
 @Injectable()
 export class ClassSessionService {
+  constructor(private readonly alerts: StudentAlertService) {}
+
   /**
    * Ensures class_sessions table exists in PostgreSQL database before executing queries.
    */
@@ -271,6 +275,18 @@ export class ClassSessionService {
     session.roster = roster;
     session.isAttendanceMarked = true;
     await session.save();
+    for (const row of roster ?? []) {
+      const studentId = Number(row.studentId ?? 0);
+      if (!studentId) continue;
+      const status = String(row.status || "PRESENT").toUpperCase();
+      void this.alerts.notifyStudent({
+        studentId,
+        type: NotificationType.STUDENT_ATTENDANCE,
+        title: "Attendance marked",
+        body: `${session.subject} on ${session.date}: marked ${status}.`,
+        metadata: { route: "attendance", sessionId: session.id, status },
+      });
+    }
     return session;
   }
 

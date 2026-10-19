@@ -1625,4 +1625,31 @@ ${studentDeadlineList(rows)}
       ];
     },
   },
+
+  [NotificationType.STUDENT_CHAT]: studentAlert("New message"),
+  [NotificationType.STUDENT_ATTENDANCE]: studentAlert("Attendance update"),
+  [NotificationType.STUDENT_BIRTHDAY]: studentAlert("Happy Birthday"),
+  [NotificationType.STUDENT_CLASS_REMINDER]: studentAlert("Class reminder"),
+  [NotificationType.STUDENT_FEE_DUE]: studentAlert("Fee due"),
+  [NotificationType.STUDENT_COMPETITION]: studentAlert("Competition update"),
 };
+
+function studentAlert(fallbackTitle: string): NotificationCatalogEntry {
+  return {
+    channels: { inApp: true, email: false },
+    recipients: (event: { studentId?: number }) =>
+      event.studentId
+        ? [
+            {
+              audience: "user",
+              recipientType: NotificationRecipientType.student,
+              recipientId: event.studentId,
+            },
+          ]
+        : [],
+    build: (event: { title?: string; body?: string }) => ({
+      title: event.title || fallbackTitle,
+      body: event.body || "",
+    }),
+  };
+}

@@ -10,6 +10,11 @@ import { CiMessagingController } from "./controllers/ci-messaging.controller";
 import { CiMessagingService } from "./application/services/ci-messaging.service";
 import { StudentMessagingController } from "./controllers/student-messaging.controller";
 import { StudentMessagingService } from "./application/services/student-messaging.service";
+import { PushTokenService } from "./application/services/push-token.service";
+import { PushTokenController } from "./controllers/push-token.controller";
+import { StudentNotificationController } from "./controllers/student-notification.controller";
+import { StudentAlertService } from "./application/services/student-alert.service";
+import { DevicePushTokenRepository } from "./infrastructure/repositories/device-push-token.repository";
 import { MessagingGateway } from "./infrastructure/messaging.gateway";
 import { NotificationRepository } from "./infrastructure/repositories/notification.repository";
 import { NotificationService } from "./application/services/notification.service";
@@ -30,6 +35,8 @@ import { PlatformAdminModule } from "../platform-admin/platform-admin.module";
     ParentMessagingController,
     CiMessagingController,
     StudentMessagingController,
+    PushTokenController,
+    StudentNotificationController,
   ],
   providers: [
     CommunicationsEventListener,
@@ -39,8 +46,11 @@ import { PlatformAdminModule } from "../platform-admin/platform-admin.module";
     NotificationService,
     CiMessagingService,
     StudentMessagingService,
+    DevicePushTokenRepository,
+    PushTokenService,
+    StudentAlertService,
     MessagingGateway,
   ],
-  exports: [NotificationService, MessagingGateway],
+  exports: [NotificationService, StudentAlertService, MessagingGateway],
 })
 export class CommunicationsModule {}

@@ -15,6 +15,10 @@ import { resolveProjectRoot } from './infrastructure/paths/project-root';
 import { createUploadsAuthMiddleware } from './infrastructure/auth/uploads-auth.middleware';
 import { UploadsOwnershipResolver } from './infrastructure/auth/uploads-ownership.resolver';
 import { SESSION_STORE, SessionStore } from './infrastructure/auth/session-store';
+import {
+  firebaseServiceAccountPath,
+  initFirebasePush,
+} from './infrastructure/push/firebase-push';
 
 async function bootstrap() {
   // rawBody:true + Nest-registered parsers: the Razorpay webhook needs the
@@ -148,5 +152,12 @@ async function bootstrap() {
   const port = process.env.PORT ?? 5500;
   await app.listen(port, '0.0.0.0');
   console.log(`IPA-new listening on 0.0.0.0:${port}`);
+  if (initFirebasePush()) {
+    console.log('Push notifications ready');
+  } else {
+    console.warn(
+      `Push notifications off. Add a Firebase service account at ${firebaseServiceAccountPath()}`,
+    );
+  }
 }
 void bootstrap();

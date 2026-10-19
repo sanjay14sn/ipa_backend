@@ -10,8 +10,10 @@ import { ClassSessionService } from "./application/services/class-session.servic
 import { LearningBookRepository } from "./infrastructure/repositories/learning-book.repository";
 import { LearningBatchRepository } from "./infrastructure/repositories/learning-batch.repository";
 import { LearningAssignmentRepository } from "./infrastructure/repositories/learning-assignment.repository";
+import { CommunicationsModule } from "../communications/communications.module";
 
 @Module({
+  imports: [CommunicationsModule],
   controllers: [
     LearningBookAdminController,
     LearningFranchiseController,

@@ -9,9 +9,13 @@ import {
   Query,
 } from "@nestjs/common";
 import { ParentMessage } from "../infrastructure/persistence/parent-message.model";
+import { NotificationType } from "../domain/notification-types";
+import { StudentAlertService } from "../application/services/student-alert.service";
 
 @Controller("communications/messages")
 export class ParentMessagingController {
+  constructor(private readonly alerts: StudentAlertService) {}
+
   @Get("parent/:studentId")
   async getParentMessages(
     @Param("studentId", ParseIntPipe) studentId: number,
@@ -92,6 +96,19 @@ export class ParentMessagingController {
       content: body.content,
       isRead: false,
     });
+    const sender = String(body.senderRole || "parent");
+    if (sender !== "parent" && msg.studentId) {
+      void this.alerts.notifyStudent({
+        studentId: msg.studentId,
+        type: NotificationType.STUDENT_CHAT,
+        title: "New message from your centre",
+        body:
+          String(body.content || "").length > 80
+            ? `${String(body.content).slice(0, 77)}...`
+            : String(body.content || ""),
+        metadata: { route: "messages" },
+      });
+    }
     return msg;
   }
 
