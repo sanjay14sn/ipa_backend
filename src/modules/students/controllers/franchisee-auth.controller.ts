@@ -207,4 +207,17 @@ export class IdCardFranchiseeController {
   ) {
     return this.idCard.requestIdCard(dto.studentId, user.franchiseId, user.sub);
   }
+
+  /** Publishes the digital ID to the student/parent app (`idIssued = Issued`). */
+  @Patch(":studentId/issue")
+  issue(
+    @CurrentUser() user: FranchiseeJwtPayload,
+    @Param("studentId", ParseIntPipe) studentId: number,
+  ) {
+    return this.idCard.issueForFranchise(
+      studentId,
+      user.franchiseId,
+      user.sub,
+    );
+  }
 }

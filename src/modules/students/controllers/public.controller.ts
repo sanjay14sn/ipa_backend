@@ -45,6 +45,17 @@ export class LoginStudentDto {
   password: string;
 }
 
+function franchiseAddress(student: Student): string | null {
+  const franchise = student.franchise as
+    | { address?: string | null; city?: string | null }
+    | undefined;
+  if (!franchise) return null;
+  const parts = [franchise.address, franchise.city]
+    .map((value) => value?.toString().trim())
+    .filter((value): value is string => !!value && value.length > 0);
+  return parts.length ? parts.join(", ") : null;
+}
+
 function mapAuthStudent(student: Student) {
   return {
     id: student.id,
@@ -55,6 +66,7 @@ function mapAuthStudent(student: Student) {
     streamName: student.level?.stream?.name ?? null,
     franchiseId: student.franchiseId,
     franchiseName: student.franchise?.name ?? null,
+    franchiseAddress: franchiseAddress(student),
     fatherName: student.fatherName ?? null,
     motherName: student.motherName ?? null,
     email: student.email ?? null,
@@ -62,6 +74,22 @@ function mapAuthStudent(student: Student) {
     motherContactNo: student.motherContactNo ?? null,
     residentialAddress: student.residentialAddress ?? null,
     photoPath: student.photoPath ?? null,
+    dateOfBirth: student.dateOfBirth ?? null,
+    sex: student.sex ?? null,
+    idIssued: student.idIssued ?? "Not Requested",
+    idIssueDate: student.idIssueDate ?? null,
+  };
+}
+
+function mapIdCard(student: Student) {
+  const profile = mapAuthStudent(student);
+  const issued = String(profile.idIssued ?? "").toLowerCase() === "issued";
+  return {
+    ...profile,
+    status: profile.idIssued,
+    issuedAt: profile.idIssueDate,
+    /** App shows the digital card only after the centre issues it. */
+    available: issued,
   };
 }
 
@@ -132,6 +160,16 @@ export class StudentPublicController {
       throw new ErrorException("NOT_FOUND", "Student not found");
     }
     return mapAuthStudent(student);
+  }
+
+  @Get("id-card")
+  @UseGuards(StudentJwtGuard)
+  async idCard(@CurrentUser() user: StudentJwtPayload) {
+    const student = await this.repo.findAuthProfileById(Number(user.sub));
+    if (!student) {
+      throw new ErrorException("NOT_FOUND", "Student not found");
+    }
+    return mapIdCard(student);
   }
 
   @Patch("profile")

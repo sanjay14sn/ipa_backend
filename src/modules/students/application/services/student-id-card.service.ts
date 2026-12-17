@@ -57,6 +57,28 @@ export class StudentIdCardService {
     return this.repo.findById(studentId);
   }
 
+  /**
+   * Franchise portal: make the digital ID visible in the student app.
+   * If the card was never requested, request + issue in one step so the
+   * centre can publish without the admin two-step queue.
+   */
+  async issueForFranchise(
+    studentId: number,
+    franchiseId: string,
+    franchiseeId: number,
+  ) {
+    const row = await this.repo.findById(studentId);
+    if (!row) throw new StudentNotFoundError();
+    if (row.franchiseId !== franchiseId) throw new ErrorException("FORBIDDEN");
+    if (row.idIssued === "Issued") {
+      return row;
+    }
+    if (row.idIssued !== "Requested") {
+      await this.requestIdCard(studentId, franchiseId, franchiseeId);
+    }
+    return this.issueIdCard(studentId);
+  }
+
   async issueIdCard(studentId: number, targetOrderId?: number) {
     const row = await this.repo.findById(studentId);
     if (!row) throw new StudentNotFoundError();

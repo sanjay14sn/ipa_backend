@@ -835,7 +835,7 @@ export class StudentRepository extends BaseRepository<Student, number> {
 
   private authProfileIncludes() {
     return [
-      { association: "franchise", attributes: ["name"] },
+      { association: "franchise", attributes: ["name", "address", "city"] },
       {
         association: "level",
         attributes: ["name", "streamId"],
